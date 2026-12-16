@@ -120,7 +120,7 @@ class NativeFormatTest {
     @Test
     fun `the example in docs format md is valid`() {
         val doc = Files.readString(Path.of("../../docs/format.md"))
-        val examples = Regex("```json\\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(doc).map { it.groupValues[1] }
+        val examples = Regex("```json\\r?\\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(doc).map { it.groupValues[1] }
             .filter { "\"format\": \"ermaster2\"" in it && "…" !in it }.toList()
         assertEquals(1, examples.size)
         examples.forEach { text ->
