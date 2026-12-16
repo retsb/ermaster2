@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,8 +29,6 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 
-/** Index access methods in PostgreSQL. */
-private val INDEX_METHODS = listOf("btree", "hash", "gin", "gist", "brin", "spgist")
 
 /** Indexes, unique, check and free-text constraints and table options of a table. */
 @Composable
@@ -117,7 +116,7 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
     val elements = index.columns.joinToString(", ") { c ->
         (c.expression?.let { "($it)" } ?: table.columnName(c.columnId)) + (c.operatorClass?.let { " $it" } ?: "") + if (c.descending) " DESC" else ""
     }
-    val flags = listOfNotNull("UNIQUE".takeIf { index.unique }, index.method?.takeIf { it != "btree" }, tr("partiell", "partial").takeIf { !index.where.isNullOrBlank() })
+    val flags = listOfNotNull("UNIQUE".takeIf { index.unique }, index.method?.takeIf { it != DialectConfig.of(editor.diagram.database).indexMethods.default }, tr("partiell", "partial").takeIf { !index.where.isNullOrBlank() })
     Expandable(editor, index.id, "${index.name} (${elements.ifEmpty { tr("leer", "empty") }})" + if (flags.isEmpty()) "" else " – " + flags.joinToString(", ")) {
         Labeled("Name") { CompactField(index.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth()) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
@@ -126,8 +125,9 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
             Spacer(Modifier.width(16.dp))
             Text(tr("Methode", "Method"), style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.width(6.dp))
-            Dropdown(index.method ?: "btree", INDEX_METHODS, { it }, Modifier.width(100.dp)) { m ->
-                change("method") { it.copy(method = m.takeIf { m != "btree" }) }
+            val methods = DialectConfig.of(editor.diagram.database).indexMethods
+            Dropdown(index.method ?: methods.default.orEmpty(), methods.all, { it }, Modifier.width(100.dp)) { m ->
+                change("method") { it.copy(method = m.takeIf { m != methods.default }) }
             }
         }
 

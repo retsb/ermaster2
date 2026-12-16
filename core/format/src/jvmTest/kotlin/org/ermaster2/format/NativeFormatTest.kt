@@ -71,7 +71,7 @@ class NativeFormatTest {
     @Test
     fun `file is compact and readable`() {
         val text = NativeFormat.write(sample)
-        assertTrue(text.startsWith("{\n  \"format\": \"ermaster2\",\n  \"version\": 1,"))
+        assertTrue(text.startsWith("{\n  \"format\": \"ermaster2\",\n  \"version\": 2,\n  \"database\": \"postgresql\","), text)
         assertTrue("\"color\": \"#ff0080\"" in text)
         assertTrue("\"defaultSql\": \"now()\"" in text)
         assertFalse("\"unique\": false" in text, "default values are omitted")
@@ -79,10 +79,21 @@ class NativeFormatTest {
 
     @Test
     fun `newer versions and foreign files are rejected`() {
-        val newer = NativeFormat.write(sample).replace("\"version\": 1", "\"version\": 99")
+        val newer = NativeFormat.write(sample).replace("\"version\": 2", "\"version\": 99")
         assertTrue("neueren Version" in assertFailsWith<NativeFormatException> { NativeFormat.read(newer) }.message!!)
         assertFailsWith<NativeFormatException> { NativeFormat.read("""{"format":"other","version":1,"diagram":{}}""") }
         assertFailsWith<NativeFormatException> { NativeFormat.read("<xml/>") }
+    }
+
+    @Test
+    fun `the database is required, version 1 files are not read`() {
+        val text = NativeFormat.write(sample)
+        assertTrue("\"database\": \"postgresql\"" in text, text)
+        fun message(file: String) = assertFailsWith<NativeFormatException> { NativeFormat.read(file) }.message!!
+        assertEquals("Die Datei gibt keine Datenbank an („database“ fehlt)", message(text.replace("  \"database\": \"postgresql\",\n", "")))
+        assertEquals("Unbekannte Datenbank „oracle“", message(text.replace("\"database\": \"postgresql\"", "\"database\": \"oracle\"")))
+        assertEquals("Die Datei hat ein veraltetes Format (Version 1); bitte aus der .erm-Quelle neu importieren.",
+            message("""{"format": "ermaster2", "version": 1, "diagram": {}}"""))
     }
 
     @Test
@@ -132,7 +143,7 @@ class NativeFormatTest {
     @Test
     fun `tables and notes without position are placed below the others`() {
         val text = """
-            {"format": "ermaster2", "version": 1, "diagram": {
+            {"format": "ermaster2", "version": 2, "database": "postgresql", "diagram": {
               "tables": [
                 {"id": "a", "name": "a", "bounds": {"x": 100, "y": 50}, "columns": [{"id": "c", "name": "id", "type": "bigint"}]},
                 {"id": "b", "name": "b"},

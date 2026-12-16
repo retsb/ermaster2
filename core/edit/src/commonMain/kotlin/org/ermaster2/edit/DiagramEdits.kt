@@ -1,5 +1,6 @@
 package org.ermaster2.edit
 
+import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.tr
 import org.ermaster2.model.Anchor
 import org.ermaster2.model.Bounds
@@ -40,12 +41,13 @@ object DiagramEdits {
 
     private val GENERATED_NAME = Regex("""(table|view|column|Kategorie |Category )\d+""")
 
-    /** New table with primary key `id` (identity) at the position; returns diagram and ID. */
+    /** New table with the primary key column of the database's template (`id bigint` identity in PostgreSQL) at the position; returns diagram and ID. */
     fun addTable(d: Diagram, x: Int, y: Int): Pair<Diagram, String> {
         val name = uniqueName("table", d.tables.map { it.name })
+        val pk = DialectConfig.of(d.database).newTable.primaryKey
         val table = Table(
             id = newId("t"), name = name, bounds = Bounds(x, y),
-            columns = listOf(Column(newId("c"), "id", "bigint", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT)),
+            columns = listOf(Column(newId("c"), pk.name, pk.type, notNull = true, primaryKey = true, identity = pk.keyGeneration)),
         )
         return d.copy(tables = d.tables + table) to table.id
     }
@@ -260,7 +262,7 @@ object DiagramEdits {
         val fkColumns = parent.primaryKey.map { pk ->
             val name = uniqueName(if (self) "parent_${pk.name}" else "${parent.name}_${pk.name}", names, firstPlain = true)
             names += name
-            Column(newId("c"), name, foreignKeyType(pk.type), notNull = !self).also { pairs += ColumnPair(it.id, pk.id) }
+            Column(newId("c"), name, foreignKeyType(d, pk.type), notNull = !self).also { pairs += ColumnPair(it.id, pk.id) }
         }
         val relationship = Relationship(
             id = newId("r"), parentTableId = parentId, childTableId = childId, columns = pairs,
@@ -329,13 +331,8 @@ object DiagramEdits {
         return deleteColumns(rest, r.childTableId, r.columns.map { it.childColumnId }.filter { it !in stillUsed }.toSet())
     }
 
-    /** Type of an FK column: serial types become their base type. */
-    fun foreignKeyType(type: String): String = when (type.trim().lowercase()) {
-        "smallserial", "serial2" -> "smallint"
-        "serial", "serial4" -> "integer"
-        "bigserial", "serial8" -> "bigint"
-        else -> type
-    }
+    /** Type of an FK column in [d]'s database: key-generating types (serial …) become their base type. */
+    fun foreignKeyType(d: Diagram, type: String): String = DialectConfig.of(d.database).typeSystem.foreignKeyType(type)
 
     private fun uniqueName(base: String, existing: List<String>, firstPlain: Boolean = false): String {
         val taken = existing.map { it.lowercase() }.toSet()

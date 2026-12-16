@@ -1,14 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/retsb/ermaster2/docs/erm2.schema.json",
-  "title": "ERMaster2 diagram (.erm2), format version 1",
+  "title": "ERMaster2 diagram (.erm2), format version 2",
   "description": "Native file format of ERMaster2. See docs/format.md. Omitted properties take their defaults. IDs are free strings but must be unique: element IDs across the whole diagram, column/index/constraint IDs within their table.",
   "type": "object",
-  "required": ["format", "version", "diagram"],
+  "required": ["format", "version", "database", "diagram"],
   "additionalProperties": false,
   "properties": {
     "format": { "const": "ermaster2" },
-    "version": { "const": 1 },
+    "version": { "const": 2 },
+    "database": { "enum": ["postgresql"], "description": "Database the model is built for; fixed when the model is created." },
     "diagram": { "$ref": "#/$defs/diagram" }
   },
   "$defs": {

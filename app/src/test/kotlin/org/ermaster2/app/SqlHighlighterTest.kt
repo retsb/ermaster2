@@ -5,12 +5,14 @@ import kotlin.test.assertEquals
 
 class SqlHighlighterTest {
 
-    private fun styled(sql: String) = SqlHighlighter.highlight(sql).let { a -> a.spanStyles.map { a.text.substring(it.start, it.end) } }
+    private val keywords = org.ermaster2.dialect.DialectConfig.of(org.ermaster2.model.Database.POSTGRESQL).keywords
+
+    private fun styled(sql: String) = SqlHighlighter.highlight(sql, keywords).let { a -> a.spanStyles.map { a.text.substring(it.start, it.end) } }
 
     @Test
     fun `text stays unchanged, only sections are styled`() {
         val sql = "/* Tabellen */\nCREATE TABLE \"Work\".task\n(\n\tname text DEFAULT 'it''s -- kein Kommentar' NOT NULL -- Hinweis\n);"
-        assertEquals(sql, SqlHighlighter.highlight(sql).text)
+        assertEquals(sql, SqlHighlighter.highlight(sql, keywords).text)
         assertEquals(
             listOf("/* Tabellen */", "CREATE", "TABLE", "\"Work\"", "DEFAULT", "'it''s -- kein Kommentar'", "NOT", "NULL", "-- Hinweis"),
             styled(sql),

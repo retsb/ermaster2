@@ -47,12 +47,14 @@ static files can be served by any web server; `?file=<address>` opens a file rig
 | `core/edit` | editing steps, undo/redo history, copy/paste (no UI) |
 | `core/erm-import` | importer for ERMaster files |
 | `core/format` | native file format `.erm2` (JSON, versioned) |
+| `core/dialect` | one configuration file per database (types, names, features; `src/commonMain/dialects/*.json`), model check |
 | `dialect/postgres` | PostgreSQL DDL generation, tested against real PostgreSQL 18 and 19 |
+| `dialect/all` | lookup of the dialect of a model's database |
 | `render` | diagram layout and drawing (Skia): screen and export |
 | `app` | desktop UI (Compose) |
 | `web` | read-only web viewer (Compose for Web, Kotlin/Wasm) |
 
-`core/model`, `core/edit`, `core/format`, `render` and `dialect/postgres` are Kotlin Multiplatform modules (JVM and
+`core/model`, `core/edit`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform modules (JVM and
 Wasm); their tests run on the JVM. JVM only: file access, SVG export and deriving view columns (JSqlParser).
 
 Tests with real `.erm` files use `testdata/`. The directory is not under version control and only exists locally;

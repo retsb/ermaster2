@@ -9,7 +9,8 @@ structure is in the JSON Schema [`erm2.schema.json`](erm2.schema.json); this pag
 ```json
 {
   "format": "ermaster2",
-  "version": 1,
+  "version": 2,
+  "database": "postgresql",
   "diagram": {
     "tables": [ … ],
     "relationships": [ … ],
@@ -20,10 +21,13 @@ structure is in the JSON Schema [`erm2.schema.json`](erm2.schema.json); this pag
 }
 ```
 
+Every model is built for one database, named in `database` (required): `postgresql`. It decides which column
+types, names and features the app offers and checks, and which SQL it exports.
+
 | Element | Required | Notes |
 |---|---|---|
 | table | `id`, `name` | `columns`, `indexes`, `uniqueConstraints`, `checkConstraints`, `comment`, `schema`, `color` (`#rrggbb`), `bounds`. With `view` it is a view. |
-| column | `id`, `name`, `type` | `type` as in PostgreSQL DDL (`bigint`, `varchar(64)`, `timestamptz`, `numeric(10,2)`, `text[]` …). Flags `primaryKey`, `notNull`, `unique`; `identity` (`ALWAYS`/`BY_DEFAULT`); `defaultValue` (literal) or `defaultSql` (expression such as `now()`); `comment`. |
+| column | `id`, `name`, `type` | `type` as in the DDL of the model's database, e.g. for PostgreSQL (`bigint`, `varchar(64)`, `timestamptz`, `numeric(10,2)`, `text[]` …). Flags `primaryKey`, `notNull`, `unique`; `identity` (`ALWAYS`/`BY_DEFAULT`); `defaultValue` (literal) or `defaultSql` (expression such as `now()`); `comment`. |
 | relationship | `id`, `parent`, `child`, `columns` | A foreign key from the **child** table to the **parent** table. `columns` pairs a child column ID with a parent column ID (`{"child": …, "parent": …}`); the child's FK columns must exist in the child table, the parent columns should be its primary key or unique. `onDelete`/`onUpdate`: `NO_ACTION`, `RESTRICT`, `CASCADE`, `SET_NULL`, `SET_DEFAULT`. Cardinalities: `ONE`, `ZERO_OR_ONE`, `ZERO_OR_MANY`, `ONE_OR_MANY` (defaults: parent `ONE`, child `ZERO_OR_MANY`). |
 | view | `view.sql` | A table with `"view": {"sql": "SELECT …", "materialized": false}`. Its columns are derived from the query by the app; no keys or constraints. Views take part in no relationship. |
 | note | `id`, `text` | |
@@ -50,7 +54,8 @@ structure is in the JSON Schema [`erm2.schema.json`](erm2.schema.json); this pag
 ```json
 {
   "format": "ermaster2",
-  "version": 1,
+  "version": 2,
+  "database": "postgresql",
   "diagram": {
     "tables": [
       { "id": "t_customer", "name": "customer", "comment": "Customers",
@@ -86,11 +91,12 @@ When loading or on an external change the app repairs what is unambiguous (dangl
 indexes, constraints, categories and note connections are removed; keys on views are dropped) and reports duplicate
 IDs and names, which it does not guess at. The app's own saving is not treated as an external change.
 
-The app also checks the input against PostgreSQL (missing or malformed column types, blank, duplicate or padded names,
+The app also checks the input against the model's database (missing or malformed column types, blank, duplicate or padded names,
 identity on a non-integer type …). A file with such errors is shown and the errors are listed; saving or exporting it asks
 for confirmation first. Write column types as PostgreSQL does, e.g. `bigint`, `varchar(128)`, `timestamptz`, `text[]`.
 
 ## Versions
 
-`version` is raised only for incompatible changes; the app then migrates older files when reading. New optional
-properties do not change the version. Files from a newer version are rejected with a message.
+`version` is raised only for incompatible changes. New optional properties do not change the version. Files from a
+newer version are rejected with a message. Version 2 added the required `database`; version 1 files are not migrated
+(decision 2026-12-16) and must be imported again from their `.erm` source.

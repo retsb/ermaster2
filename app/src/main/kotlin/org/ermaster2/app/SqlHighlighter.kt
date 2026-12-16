@@ -19,13 +19,8 @@ object SqlHighlighter {
     /** Block and line comments, strings with '' as escape, quoted identifiers, words. */
     private val TOKEN = Regex("""/\*.*?\*/|--[^\n]*|'(?:[^']|'')*'|"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_$]*""", RegexOption.DOT_MATCHES_ALL)
 
-    private val KEYWORDS = """
-        ACTION ADD ALTER ALWAYS AS ASC BY CASCADE CHECK COLLATE COLUMN COMMENT CONSTRAINT CREATE DEFAULT DEFERRABLE
-        DEFERRED DELETE DESC DISTINCT DROP EXISTS FOREIGN GENERATED IDENTITY IF IMMEDIATE INCLUDE INDEX INITIALLY
-        IS KEY NO NOT NULL NULLS ON PRIMARY REFERENCES RESTRICT SCHEMA SET TABLE UNIQUE UPDATE USING WHERE WITH
-    """.trim().split(Regex("""\s+""")).toSet()
-
-    fun highlight(sql: String): AnnotatedString = buildAnnotatedString {
+    /** [keywords]: upper-case words of the database (configuration file, "keywords"). */
+    fun highlight(sql: String, keywords: Set<String>): AnnotatedString = buildAnnotatedString {
         var last = 0
         for (m in TOKEN.findAll(sql)) {
             append(sql, last, m.range.first)
@@ -34,7 +29,7 @@ object SqlHighlighter {
                 text.startsWith("/*") || text.startsWith("--") -> COMMENT
                 text.startsWith("'") -> STRING
                 text.startsWith("\"") -> IDENTIFIER
-                text.uppercase() in KEYWORDS && text == text.uppercase() -> KEYWORD
+                text.uppercase() in keywords && text == text.uppercase() -> KEYWORD
                 else -> null
             }
             if (style == null) append(text) else withStyle(style) { append(text) }

@@ -199,7 +199,7 @@ class ConvenienceUiTest {
         val editor = EditorState(Diagram(tables = listOf(Table("t1", "customer", Bounds(0, 0), columns = listOf(Column("c1", "id", ""))))))
         var shown: String? = null
         setContent {
-            AppTheme { Surface { SqlExportPanel(editor.diagram, org.ermaster2.postgres.DdlOptions(), {}, {}, {}, editor.issues, onShowIssue = { shown = it.columnId }) } }
+            AppTheme { Surface { SqlExportPanel(editor.diagram, org.ermaster2.dialect.DdlOptions(), {}, {}, {}, editor.issues, onShowIssue = { shown = it.columnId }) } }
         }
         onNodeWithText("1 Fehler – das SQL wird so nicht durchlaufen. Klick zeigt die Stelle.").assertExists()
         // the errors were confirmed when the export was started
@@ -214,7 +214,7 @@ class ConvenienceUiTest {
         var unsaved by mutableStateOf(true)
         var savedModel = 0
         setContent {
-            AppTheme { Surface { SqlExportPanel(editor().diagram, org.ermaster2.postgres.DdlOptions(), {}, {}, {}, unsaved = unsaved, onSaveModel = { savedModel++; unsaved = false }) } }
+            AppTheme { Surface { SqlExportPanel(editor().diagram, org.ermaster2.dialect.DdlOptions(), {}, {}, {}, unsaved = unsaved, onSaveModel = { savedModel++; unsaved = false }) } }
         }
         onNodeWithText("Das Modell hat ungespeicherte Änderungen. Vor dem Exportieren speichern.").assertExists()
         onNodeWithText("Speichern…").assertIsNotEnabled()

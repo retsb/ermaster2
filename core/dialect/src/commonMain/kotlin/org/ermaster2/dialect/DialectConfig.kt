@@ -1,0 +1,102 @@
+package org.ermaster2.dialect
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import org.ermaster2.model.Database
+import org.ermaster2.model.Identity
+import org.ermaster2.model.ReferentialAction
+
+/**
+ * What ERMaster2 knows about one database, read from its configuration file `src/commonMain/dialects/<id>.json`
+ * (schema: `dialect.schema.json` next to it). Logic built on it: [typeSystem], [naming], [ModelCheck];
+ * the DDL syntax is code in the dialect modules ([Dialect]).
+ */
+@Serializable
+data class DialectConfig(
+    val id: String,
+    val name: String,
+    val identifiers: IdentifierRules,
+    val types: TypeRules,
+    /** Kinds of generated keys; empty = the database has no identity columns. */
+    val keyGeneration: List<Identity> = emptyList(),
+    val features: Features,
+    val indexMethods: IndexMethods,
+    val newTable: NewTable,
+    val export: Export,
+    /** Words highlighted in the DDL preview. */
+    val keywords: Set<String> = emptySet(),
+) {
+    /** Column types of this database. */
+    val typeSystem: TypeSystem by lazy { TypeSystem(this) }
+    /** Quoting of names and literals. */
+    val naming: Naming by lazy { Naming(this) }
+
+    @Serializable
+    data class IdentifierRules(
+        /** Longer names are truncated by the database; `null` = no limit. */
+        val maxBytes: Int? = null,
+        /** Regular expression for names that need no quotes. */
+        val plain: String,
+        val quote: String,
+        /** Schema of tables without one; `null` = no schemas. */
+        val defaultSchema: String? = null,
+        val reserved: Set<String> = emptySet(),
+    )
+
+    @Serializable
+    data class TypeRules(
+        val builtIn: List<String>,
+        val aliases: Map<String, String> = emptyMap(),
+        /** Built-in type → regular expression for spellings with extra words. */
+        val patterns: Map<String, String> = emptyMap(),
+        val arrays: Boolean = false,
+        /** Every type name is accepted. */
+        val freeNames: Boolean = false,
+        /** Key-generating type → base type. */
+        val autoIncrement: Map<String, String> = emptyMap(),
+        val identityTypes: List<String> = emptyList(),
+        val compatible: List<Set<String>> = emptyList(),
+    )
+
+    @Serializable
+    data class Features(
+        val schemas: Boolean = false,
+        val comments: Boolean = false,
+        val materializedViews: Boolean = false,
+        val collation: Boolean = false,
+        val operatorClasses: Boolean = false,
+        val indexInclude: Boolean = false,
+        val partialIndexes: Boolean = false,
+        val nullsNotDistinct: Boolean = false,
+        val deferrableUnique: Boolean = false,
+        val referentialActions: List<ReferentialAction>,
+    )
+
+    @Serializable
+    data class IndexMethods(
+        val default: String? = null,
+        val all: List<String>,
+        /** Method → `any` (any number of columns) or `single` (one column only) for supporting a foreign key. */
+        val foreignKey: Map<String, String> = emptyMap(),
+    )
+
+    @Serializable
+    data class NewTable(val primaryKey: PrimaryKey) {
+        @Serializable
+        data class PrimaryKey(val name: String, val type: String, val keyGeneration: Identity? = null)
+    }
+
+    @Serializable
+    data class Export(val options: Set<String>)
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+        private val cache = mutableMapOf<Database, DialectConfig>()
+
+        /** Configuration of [database]; parsed once. */
+        fun of(database: Database): DialectConfig = cache.getOrPut(database) {
+            val text = DialectSources.files[database.id] ?: error("No configuration file for ${database.id}")
+            json.decodeFromString(serializer(), text).also { check(it.id == database.id) { "${database.id}.json has id ${it.id}" } }
+        }
+    }
+}

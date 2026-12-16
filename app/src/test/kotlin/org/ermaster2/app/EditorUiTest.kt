@@ -30,7 +30,7 @@ import org.ermaster2.model.Note
 import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
 import org.ermaster2.postgres.PostgresDdlGenerator
-import org.ermaster2.postgres.DdlOptions
+import org.ermaster2.dialect.DdlOptions
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.imageio.ImageIO

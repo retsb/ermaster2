@@ -13,8 +13,19 @@ data class Diagram(
     val notes: List<Note> = emptyList(),
     val categories: List<Category> = emptyList(),
     val noteConnections: List<NoteConnection> = emptyList(),
+    /** Database the model is built for; fixed when the model is created. */
+    val database: Database = Database.POSTGRESQL,
 ) {
     fun table(id: String): Table? = tables.firstOrNull { it.id == id }
+}
+
+/** Databases a model can be built for; [id] is the name in `.erm2` and of the dialect configuration file. */
+enum class Database(val id: String) {
+    POSTGRESQL("postgresql");
+
+    companion object {
+        fun ofId(id: String): Database? = entries.firstOrNull { it.id == id }
+    }
 }
 
 data class Table(

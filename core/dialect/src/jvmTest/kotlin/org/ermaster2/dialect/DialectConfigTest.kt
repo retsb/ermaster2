@@ -1,0 +1,47 @@
+package org.ermaster2.dialect
+
+import com.networknt.schema.SchemaRegistry
+import com.networknt.schema.SpecificationVersion
+import org.ermaster2.model.Database
+import tools.jackson.databind.json.JsonMapper
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.name
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class DialectConfigTest {
+
+    private val dir = Path.of("src/commonMain/dialects")
+    private val files = Files.list(dir).use { s -> s.filter { it.name.endsWith(".json") && !it.name.endsWith(".schema.json") }.sorted().toList() }
+
+    @Test
+    fun `every configuration file matches dialect schema json`() {
+        val schema = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
+            .getSchema(Files.readString(dir.resolve("dialect.schema.json")))
+        val mapper = JsonMapper.builder().build()
+        files.forEach { f -> assertEquals(emptyList(), schema.validate(mapper.readTree(Files.readString(f))).map { it.toString() }, f.name) }
+    }
+
+    @Test
+    fun `every database has exactly its configuration file`() {
+        assertEquals(Database.entries.map { "${it.id}.json" }.sorted(), files.map { it.name })
+        Database.entries.forEach { assertEquals(it.id, DialectConfig.of(it).id) }
+    }
+
+    @Test
+    fun `configuration files are consistent`() {
+        Database.entries.map(DialectConfig::of).forEach { c ->
+            val t = c.types
+            val known = t.builtIn.toSet()
+            assertTrue(t.aliases.values.all { it in known }, "${c.id}: aliases point to built-in types")
+            assertTrue(t.autoIncrement.keys.all { it in known } && t.autoIncrement.values.all { it in known }, "${c.id}: autoIncrement uses built-in types")
+            assertTrue(t.identityTypes.all { it in known }, "${c.id}: identity types are built in")
+            assertTrue(c.newTable.primaryKey.keyGeneration == null || c.newTable.primaryKey.keyGeneration in c.keyGeneration, "${c.id}: template key generation is offered")
+            assertTrue(c.indexMethods.default == null || c.indexMethods.default in c.indexMethods.all, "${c.id}: default index method is offered")
+            assertTrue((c.identifiers.reserved + c.keywords).all { it == it.uppercase() }, "${c.id}: reserved words and keywords are upper case")
+            assertTrue(c.typeSystem.classify(c.newTable.primaryKey.type) is TypeCheck.Known, "${c.id}: template type is known")
+        }
+    }
+}

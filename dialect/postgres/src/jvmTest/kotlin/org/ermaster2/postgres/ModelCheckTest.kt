@@ -10,9 +10,12 @@ import org.ermaster2.model.Index
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
-import org.ermaster2.postgres.ModelCheck.Severity.ERROR
-import org.ermaster2.postgres.ModelCheck.Severity.WARNING
-import org.ermaster2.postgres.ModelCheck.TypeCheck
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.ModelCheck
+import org.ermaster2.dialect.ModelCheck.Severity.ERROR
+import org.ermaster2.dialect.ModelCheck.Severity.WARNING
+import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.model.Database
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.nio.file.Files
 import java.nio.file.Path
@@ -22,6 +25,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 class ModelCheckTest {
+
+    private val types = DialectConfig.of(Database.POSTGRESQL).typeSystem
 
     /** Valid spellings, each accepted by PostgreSQL (also checked in the database test). */
     val validTypes = listOf(
@@ -35,12 +40,12 @@ class ModelCheckTest {
 
     @Test
     fun `types are classified as known, unknown, invalid or missing`() {
-        validTypes.forEach { assertIs<TypeCheck.Known>(ModelCheck.classify(it), it) }
-        invalidTypes.forEach { assertEquals(TypeCheck.Invalid, ModelCheck.classify(it), it) }
-        assertEquals(TypeCheck.Known("varchar"), ModelCheck.classify("Character Varying(20)[]"))
-        assertEquals(TypeCheck.Known("interval"), ModelCheck.classify("interval year to month"))
-        listOf("citext", "geometry(Point, 4326)", "public.mood", "\"MyType\"").forEach { assertEquals(TypeCheck.Unknown, ModelCheck.classify(it), it) }
-        listOf("", "  ", "?").forEach { assertEquals(TypeCheck.Missing, ModelCheck.classify(it), it) }
+        validTypes.forEach { assertIs<TypeCheck.Known>(types.classify(it), it) }
+        invalidTypes.forEach { assertEquals(TypeCheck.Invalid, types.classify(it), it) }
+        assertEquals(TypeCheck.Known("varchar"), types.classify("Character Varying(20)[]"))
+        assertEquals(TypeCheck.Known("interval"), types.classify("interval year to month"))
+        listOf("citext", "geometry(Point, 4326)", "public.mood", "\"MyType\"").forEach { assertEquals(TypeCheck.Unknown, types.classify(it), it) }
+        listOf("", "  ", "?").forEach { assertEquals(TypeCheck.Missing, types.classify(it), it) }
     }
 
     @Test
@@ -101,15 +106,15 @@ class ModelCheckTest {
         val errors = files.flatMap { f -> ModelCheck.check(ErmImporter.import(f).diagram).filter { it.isError }.map { "${f.fileName}: ${it.message}" } }
         assertEquals(emptyList(), errors)
         val unknown = files.flatMap { f -> ErmImporter.import(f).diagram.tables.flatMap { it.columns }.map { it.type } }
-            .filter { ModelCheck.classify(it) == TypeCheck.Unknown }.toSet()
+            .filter { types.classify(it) == TypeCheck.Unknown }.toSet()
         assertEquals(emptySet(), unknown)
     }
 
     @Test
     fun `identity is allowed on integer types only`() {
-        listOf("bigint", "int", "INTEGER", "int2", "smallint", "int8").forEach { kotlin.test.assertTrue(ModelCheck.identityAllowed(it), it) }
+        listOf("bigint", "int", "INTEGER", "int2", "smallint", "int8").forEach { kotlin.test.assertTrue(types.identityAllowed(it), it) }
         listOf("varchar(20)", "text", "numeric", "bigserial", "serial", "uuid", "bigint[]", "int ARRAY", "", "my_int").forEach {
-            kotlin.test.assertFalse(ModelCheck.identityAllowed(it), it)
+            kotlin.test.assertFalse(types.identityAllowed(it), it)
         }
     }
 }

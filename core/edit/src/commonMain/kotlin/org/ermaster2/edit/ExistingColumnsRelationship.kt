@@ -1,5 +1,6 @@
 package org.ermaster2.edit
 
+import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
@@ -21,7 +22,7 @@ enum class ColumnPairProblem { INCOMPLETE, UNKNOWN_COLUMN, DUPLICATE_COLUMN, SAM
 object ExistingColumnsRelationship {
 
     /**
-     * Keys of [parent] that PostgreSQL accepts as the target of a foreign key: primary key,
+     * Keys of [parent] that the database accepts as the target of a foreign key: primary key,
      * non-deferrable unique constraints, unique columns and unique indexes without expressions or WHERE.
      * Keys with the same column set appear once (the first one wins, the primary key first). Views have none.
      */
@@ -56,7 +57,7 @@ object ExistingColumnsRelationship {
             val candidates = child.columns.filter { it.id !in used && !(parentId == childId && it.id == parentColumnId) }
             val prefixed = candidates.filter { norm(it.name) == norm("${parent.name}_${pc.name}") }
             val sameName = candidates.filter { it.name.equals(pc.name, ignoreCase = true) && !it.primaryKey }
-            val type = DiagramEdits.foreignKeyType(pc.type).lowercase()
+            val type = DiagramEdits.foreignKeyType(d, pc.type).lowercase()
             val match = (prefixed.ifEmpty { sameName }).sortedByDescending { it.type.trim().lowercase() == type }.firstOrNull()
             match?.id?.also { used += it }
         }
@@ -81,10 +82,11 @@ object ExistingColumnsRelationship {
     fun typeMismatches(d: Diagram, parentId: String, childId: String, pairs: List<ColumnPair>): List<ColumnPair> {
         val parent = d.table(parentId) ?: return emptyList()
         val child = d.table(childId) ?: return emptyList()
+        val types = DialectConfig.of(d.database).typeSystem
         return pairs.filter { p ->
             val c = child.column(p.childColumnId) ?: return@filter false
             val pc = parent.column(p.parentColumnId) ?: return@filter false
-            normalizeType(DiagramEdits.foreignKeyType(c.type)) != normalizeType(DiagramEdits.foreignKeyType(pc.type))
+            types.normalize(types.foreignKeyType(c.type)) != types.normalize(types.foreignKeyType(pc.type))
         }
     }
 
@@ -108,17 +110,5 @@ object ExistingColumnsRelationship {
             ownsColumns = false,
         )
         return d.copy(relationships = d.relationships + relationship) to relationship.id
-    }
-
-    /** Spelling variants that PostgreSQL treats as the same type. */
-    private fun normalizeType(type: String): String {
-        val t = type.trim().lowercase().replace(Regex("\\s+"), " ")
-        return when (t) {
-            "int", "int4" -> "integer"
-            "int8" -> "bigint"
-            "int2" -> "smallint"
-            "bool" -> "boolean"
-            else -> t.replace(Regex("^varchar\\b"), "character varying").replace(Regex("^char\\b"), "character")
-        }
     }
 }

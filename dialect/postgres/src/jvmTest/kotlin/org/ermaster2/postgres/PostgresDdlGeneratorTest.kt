@@ -1,5 +1,6 @@
 package org.ermaster2.postgres
 
+import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column

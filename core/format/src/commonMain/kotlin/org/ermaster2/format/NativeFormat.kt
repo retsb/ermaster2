@@ -14,6 +14,7 @@ import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -40,7 +41,7 @@ class NativeFormatException(message: String, cause: Throwable? = null) : Excepti
  */
 object NativeFormat {
     const val FORMAT = "ermaster2"
-    const val FORMAT_VERSION = 1
+    const val FORMAT_VERSION = 2
     const val EXTENSION = "erm2"
 
     private val json = Json {
@@ -50,7 +51,8 @@ object NativeFormat {
         ignoreUnknownKeys = true
     }
 
-    fun write(diagram: Diagram): String = json.encodeToString(FileDto.serializer(), FileDto(FORMAT, FORMAT_VERSION, diagram.toDto())) + "\n"
+    fun write(diagram: Diagram): String =
+        json.encodeToString(FileDto.serializer(), FileDto(FORMAT, FORMAT_VERSION, diagram.database.id, diagram.toDto())) + "\n"
 
     fun read(text: String): Diagram {
         val file = try {
@@ -64,16 +66,27 @@ object NativeFormat {
         if (file.version > FORMAT_VERSION) {
             throw NativeFormatException(tr("Die Datei stammt aus einer neueren Version (Format ${file.version}); bitte ERMaster2 aktualisieren.", "The file comes from a newer version (format ${file.version}); please update ERMaster2."))
         }
+        if (file.version < FORMAT_VERSION) {
+            throw NativeFormatException(tr("Die Datei hat ein veraltetes Format (Version ${file.version}); bitte aus der .erm-Quelle neu importieren.", "The file has an outdated format (version ${file.version}); please import it again from its .erm source."))
+        }
+        val database = file.database?.let { Database.ofId(it) ?: throw NativeFormatException(tr("Unbekannte Datenbank „$it“", "Unknown database “$it”")) }
+            ?: throw NativeFormatException(tr("Die Datei gibt keine Datenbank an („database“ fehlt)", "The file names no database (“database” is missing)"))
         // tables and notes without "bounds" (written by hand or by an AI) are placed below the others
         val unplaced = (file.diagram.tables.filter { it.bounds == null }.map { it.id } + file.diagram.notes.filter { it.bounds == null }.map { it.id }).toSet()
-        return AutoPlacement.place(file.diagram.toModel(), unplaced)
+        return AutoPlacement.place(file.diagram.toModel(database), unplaced)
     }
 }
 
 // ------------------------------------------------------------ Transfer classes
 
 @Serializable
-private data class FileDto(val format: String, val version: Int, val diagram: DiagramDto)
+private data class FileDto(
+    val format: String,
+    val version: Int,
+    /** Database the model is built for ([Database.id]); required, nullable only for a clear message. */
+    val database: String? = null,
+    val diagram: DiagramDto,
+)
 
 @Serializable
 private data class DiagramDto(
@@ -211,9 +224,9 @@ private fun Diagram.toDto() = DiagramDto(
     noteConnections.map { NoteConnectionDto(it.id, it.noteId, it.targetId) },
 )
 
-private fun DiagramDto.toModel() = Diagram(
+private fun DiagramDto.toModel(database: Database) = Diagram(
     tables.map { it.toModel() }, relationships.map { it.toModel() }, notes.map { it.toModel() }, categories.map { it.toModel() },
-    noteConnections.map { NoteConnection(it.id, it.note, it.target) },
+    noteConnections.map { NoteConnection(it.id, it.note, it.target) }, database,
 )
 
 private fun Table.toDto() = TableDto(

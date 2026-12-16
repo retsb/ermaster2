@@ -1,0 +1,84 @@
+{
+  "$schema": "./dialect.schema.json",
+  "id": "postgresql",
+  "name": "PostgreSQL",
+  "identifiers": {
+    "maxBytes": 63,
+    "plain": "[a-z_][a-z0-9_$]*",
+    "quote": "\"",
+    "defaultSchema": "public",
+    "reserved": [
+      "ALL", "ANALYSE", "ANALYZE", "AND", "ANY", "ARRAY", "AS", "ASC", "ASYMMETRIC", "AUTHORIZATION", "BINARY", "BOTH",
+      "CASE", "CAST", "CHECK", "COLLATE", "COLLATION", "COLUMN", "CONCURRENTLY", "CONSTRAINT", "CREATE", "CROSS",
+      "CURRENT_CATALOG", "CURRENT_DATE", "CURRENT_ROLE", "CURRENT_SCHEMA", "CURRENT_TIME", "CURRENT_TIMESTAMP",
+      "CURRENT_USER", "DEFAULT", "DEFERRABLE", "DESC", "DISTINCT", "DO", "ELSE", "END", "EXCEPT", "FALSE", "FETCH", "FOR",
+      "FOREIGN", "FREEZE", "FROM", "FULL", "GRANT", "GROUP", "HAVING", "ILIKE", "IN", "INITIALLY", "INNER", "INTERSECT",
+      "INTO", "IS", "ISNULL", "JOIN", "LATERAL", "LEADING", "LEFT", "LIKE", "LIMIT", "LOCALTIME", "LOCALTIMESTAMP",
+      "NATURAL", "NOT", "NOTNULL", "NULL", "OFFSET", "ON", "ONLY", "OR", "ORDER", "OUTER", "OVERLAPS", "PLACING",
+      "PRIMARY", "REFERENCES", "RETURNING", "RIGHT", "SELECT", "SESSION_USER", "SIMILAR", "SOME", "SYMMETRIC",
+      "SYSTEM_USER", "TABLE", "TABLESAMPLE", "THEN", "TO", "TRAILING", "TRUE", "UNION", "UNIQUE", "USER", "USING",
+      "VARIADIC", "VERBOSE", "WHEN", "WHERE", "WINDOW", "WITH"
+    ]
+  },
+  "types": {
+    "builtIn": [
+      "bigint", "integer", "smallint", "text", "varchar", "boolean", "numeric", "date", "timestamp", "timestamptz",
+      "uuid", "jsonb", "json", "bytea", "double precision", "real", "char", "time", "timetz", "interval",
+      "bigserial", "serial", "smallserial", "money", "inet", "cidr", "macaddr", "macaddr8", "xml",
+      "tsvector", "tsquery", "bit", "varbit", "point", "line", "lseg", "box", "path", "polygon", "circle",
+      "int4range", "int8range", "numrange", "daterange", "tsrange", "tstzrange",
+      "int4multirange", "int8multirange", "nummultirange", "datemultirange", "tsmultirange", "tstzmultirange",
+      "oid", "regclass", "pg_lsn", "pg_snapshot", "jsonpath"
+    ],
+    "aliases": {
+      "int": "integer", "int4": "integer", "int2": "smallint", "int8": "bigint",
+      "serial4": "serial", "serial2": "smallserial", "serial8": "bigserial",
+      "float4": "real", "float8": "double precision", "float": "double precision", "decimal": "numeric",
+      "bool": "boolean", "character varying": "varchar", "character": "char", "bit varying": "varbit",
+      "timestamp without time zone": "timestamp", "timestamp with time zone": "timestamptz",
+      "time without time zone": "time", "time with time zone": "timetz", "bpchar": "char"
+    },
+    "patterns": {
+      "interval": "interval( (year|month|day|hour|minute|second)( to (month|hour|minute|second))?)?"
+    },
+    "arrays": true,
+    "freeNames": false,
+    "autoIncrement": { "smallserial": "smallint", "serial": "integer", "bigserial": "bigint" },
+    "identityTypes": ["smallint", "integer", "bigint"],
+    "compatible": [
+      ["smallint", "integer", "bigint", "numeric"],
+      ["text", "varchar", "char"]
+    ]
+  },
+  "keyGeneration": ["ALWAYS", "BY_DEFAULT"],
+  "features": {
+    "schemas": true,
+    "comments": true,
+    "materializedViews": true,
+    "collation": true,
+    "operatorClasses": true,
+    "indexInclude": true,
+    "partialIndexes": true,
+    "nullsNotDistinct": true,
+    "deferrableUnique": true,
+    "referentialActions": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL", "SET_DEFAULT"]
+  },
+  "indexMethods": {
+    "default": "btree",
+    "all": ["btree", "hash", "gin", "gist", "brin", "spgist"],
+    "foreignKey": { "btree": "any", "hash": "single" }
+  },
+  "newTable": {
+    "primaryKey": { "name": "id", "type": "bigint", "keyGeneration": "BY_DEFAULT" }
+  },
+  "export": {
+    "options": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"]
+  },
+  "keywords": [
+    "ACTION", "ADD", "ALTER", "ALWAYS", "AS", "ASC", "BY", "CASCADE", "CHECK", "COLLATE", "COLUMN", "COMMENT",
+    "CONSTRAINT", "CREATE", "DEFAULT", "DEFERRABLE", "DEFERRED", "DELETE", "DESC", "DISTINCT", "DROP", "EXISTS",
+    "FOREIGN", "GENERATED", "IDENTITY", "IF", "IMMEDIATE", "INCLUDE", "INDEX", "INITIALLY", "IS", "KEY", "NO", "NOT",
+    "NULL", "NULLS", "ON", "PRIMARY", "REFERENCES", "RESTRICT", "SCHEMA", "SET", "TABLE", "UNIQUE", "UPDATE", "USING",
+    "WHERE", "WITH"
+  ]
+}

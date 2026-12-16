@@ -53,6 +53,9 @@ Inhalt:
   nach: **Trotzdem speichern**, **Zum ersten Fehler** (zeigt die Stelle, speichert nicht) oder **Abbrechen**. Warnungen
   lösen keine Nachfrage aus; die Statusleiste nennt nach dem Speichern ihre Anzahl.
 - Die Dateidialoge starten im Ordner der aktuellen Datei und zeigen nur passende Dateitypen.
+- Jede `.erm2`-Datei gehört zu einer Datenbank (bisher immer PostgreSQL); sie bestimmt, welche Typen, Namen und
+  SQL-Funktionen ERMaster2 anbietet und prüft. `.erm2`-Dateien aus Vorversionen ohne diese Angabe öffnet ERMaster2
+  nicht mehr: bitte die ursprüngliche `.erm` neu importieren und speichern.
 
 ### Änderungen von außen, z. B. durch eine KI
 

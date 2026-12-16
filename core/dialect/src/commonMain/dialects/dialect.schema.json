@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/retsb/ermaster2/core/dialect/dialect.schema.json",
+  "title": "ERMaster2 database configuration",
+  "description": "What ERMaster2 knows about one database: types, names, features, templates. One file per database; the file name is the database id. DDL syntax that cannot be described as data lives in the dialect module's code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "identifiers", "types", "keyGeneration", "features", "indexMethods", "newTable", "export", "keywords"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "description": "Id as written in .erm2 files (\"database\"); equals the file name.", "type": "string", "pattern": "^[a-z0-9]+$" },
+    "name": { "description": "Display name, e.g. in the export dialog and in messages.", "type": "string" },
+    "identifiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plain", "quote", "reserved"],
+      "properties": {
+        "maxBytes": { "description": "Longer names are truncated or refused by the database (UTF-8 bytes). Missing = no limit.", "type": "integer", "minimum": 1 },
+        "plain": { "description": "Regular expression for names that need no quotes (reserved words aside).", "type": "string" },
+        "quote": { "description": "Quote character for identifiers; doubled inside a name.", "type": "string", "minLength": 1, "maxLength": 1 },
+        "defaultSchema": { "description": "Schema of tables without a schema. Missing = the database has no schemas.", "type": "string" },
+        "reserved": { "description": "Reserved words (upper case); such names are quoted.", "$ref": "#/$defs/words" }
+      }
+    },
+    "types": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["builtIn"],
+      "properties": {
+        "builtIn": { "description": "Built-in types in the spelling the DDL uses, roughly ordered by how common they are; offered as suggestions.", "$ref": "#/$defs/words" },
+        "aliases": { "description": "Other spellings and their built-in name.", "$ref": "#/$defs/names" },
+        "patterns": { "description": "Built-in type → regular expression for spellings with extra words (e.g. interval fields).", "$ref": "#/$defs/names" },
+        "arrays": { "description": "Array types (type[]) are allowed.", "type": "boolean" },
+        "freeNames": { "description": "Any type name is accepted without a warning (e.g. SQLite).", "type": "boolean" },
+        "autoIncrement": { "description": "Types that generate keys → their base type (used for foreign key columns).", "$ref": "#/$defs/names" },
+        "identityTypes": { "description": "Base types that allow key generation (keyGeneration).", "$ref": "#/$defs/words" },
+        "compatible": { "description": "Groups of base types that may be compared in a foreign key.", "type": "array", "items": { "$ref": "#/$defs/words" } }
+      }
+    },
+    "keyGeneration": {
+      "description": "Kinds of generated keys of a column (model enum Identity).",
+      "type": "array", "uniqueItems": true,
+      "items": { "enum": ["ALWAYS", "BY_DEFAULT"] }
+    },
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["referentialActions"],
+      "properties": {
+        "schemas": { "type": "boolean" },
+        "comments": { "description": "Comments are stored in the database (COMMENT ON).", "type": "boolean" },
+        "materializedViews": { "type": "boolean" },
+        "collation": { "description": "Collation per column.", "type": "boolean" },
+        "operatorClasses": { "type": "boolean" },
+        "indexInclude": { "description": "INCLUDE columns in indexes.", "type": "boolean" },
+        "partialIndexes": { "description": "Indexes with WHERE.", "type": "boolean" },
+        "nullsNotDistinct": { "type": "boolean" },
+        "deferrableUnique": { "description": "Unique constraints may be DEFERRABLE (they cannot be foreign key targets then).", "type": "boolean" },
+        "referentialActions": {
+          "description": "Actions for ON DELETE / ON UPDATE.",
+          "type": "array", "uniqueItems": true,
+          "items": { "enum": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL", "SET_DEFAULT"] }
+        }
+      }
+    },
+    "indexMethods": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["all"],
+      "properties": {
+        "default": { "description": "Method used when an index names none; not written to the DDL.", "type": "string" },
+        "all": { "description": "Methods offered in the index panel (empty: no choice).", "$ref": "#/$defs/words" },
+        "foreignKey": {
+          "description": "Methods whose index supports a foreign key: any = with any number of columns, single = only with one column.",
+          "type": "object", "additionalProperties": { "enum": ["any", "single"] }
+        }
+      }
+    },
+    "newTable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primaryKey"],
+      "properties": {
+        "primaryKey": {
+          "description": "Primary key column of a new table.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "type"],
+          "properties": {
+            "name": { "type": "string" },
+            "type": { "type": "string" },
+            "keyGeneration": { "enum": ["ALWAYS", "BY_DEFAULT"] }
+          }
+        }
+      }
+    },
+    "export": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["options"],
+      "properties": {
+        "options": {
+          "description": "Options shown in the SQL export dialog.",
+          "type": "array", "uniqueItems": true,
+          "items": { "enum": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"] }
+        }
+      }
+    },
+    "keywords": { "description": "Words highlighted in the DDL preview (upper case).", "$ref": "#/$defs/words" }
+  },
+  "$defs": {
+    "words": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "names": { "type": "object", "additionalProperties": { "type": "string" } }
+  }
+}

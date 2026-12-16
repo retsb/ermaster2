@@ -33,13 +33,15 @@ and update it after larger steps.
 | `core/model` | immutable domain model, references by ID only | free of UI and serialization |
 | `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`) | no UI; deleting cleans up dependents |
 | `core/erm-import` | `.erm` importer; `testFixtures`: parser for reference DDL | reads direct child elements only |
-| `core/format` | `.erm2` (JSON with `format`/`version`), own transfer classes | reflect every model change here; incompatible → raise `FORMAT_VERSION` + migration |
-| `dialect/postgres` | DDL generator | add every new SQL feature to the database test |
+| `core/format` | `.erm2` (JSON with `format`/`version`/`database`), own transfer classes | reflect every model change here; incompatible → raise `FORMAT_VERSION` (migration only if the user asks; version 1 was dropped without one) |
+| `core/dialect` | one configuration file per database (`src/commonMain/dialects/<id>.json`, schema `dialect.schema.json`; embedded as `DialectSources` at build time), `TypeSystem`, `Naming`, `ModelCheck`, `Dialect` interface, `DdlOptions` | database knowledge that is data goes into the JSON, not into code; never hard-code PostgreSQL elsewhere, ask `DialectConfig.of(diagram.database)` |
+| `dialect/postgres` | DDL generator (`PostgresDialect`), view columns (JVM) | add every new SQL feature to the database test |
+| `dialect/all` | `Dialects.of(database)` | knows every dialect module |
 | `render` | layout, hit tests, handles, drawing on `org.jetbrains.skia.Canvas` | editor and export share the same code |
 | `app` | Compose UI; `EditorState` holds history, selection, tool, clipboard | every diagram change goes through `EditorState.edit(mergeKey)` |
 | `web` | read-only web viewer (Kotlin/Wasm): open `.erm2`, view, PNG/SQL download | no editing yet (web editor is a backlog item) |
 
-`core/model`, `core/edit`, `core/format`, `render` and `dialect/postgres` are Kotlin Multiplatform (JVM + wasmJs):
+`core/model`, `core/edit`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
 code goes to `commonMain` unless it needs the JDK (then `jvmMain`, e.g. file access, SVG export, `ViewColumns`
 with JSqlParser); tests live in `jvmTest`. Text in `render` is measured and drawn via `textWidth`/`text`
 (`Text.kt`): Skiko's simple text functions do not work in the Wasm build. The browser has no system fonts; the viewer

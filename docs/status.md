@@ -16,8 +16,8 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 - Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
 - `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,
   only name + comment. A differing logical name ends up in the comment on import.
-- Databases in this order: PostgreSQL, MySQL, Oracle, SQL Server, SQLite, H2. Current versions only,
-  with modern features. V1 is PostgreSQL only.
+- Databases: PostgreSQL first, then SQLite (decision 2026-12-16, moved ahead), then MySQL, Oracle, SQL Server, H2.
+  Current versions only, with modern features. Each model is bound to one database.
 - V1 scope: open and edit a model, export SQL and images.
 - Usability modeled on ERMaster (palette on the left, canvas), but a properties panel on the right instead of modal dialogs.
 - The user interface is German and English (`tr(de, en)` pairs, menu "Einstellungen → Sprache", default: system
@@ -37,7 +37,7 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 | AI integration, stage 1 | The open `.erm2` is watched (`FileWatcher`); a change from outside (AI, editor, git) is checked, repaired and adopted as one undo step, new/changed elements get a green halo, a bar offers keep/discard, saving confirms; own saving is ignored |
 | Export | PostgreSQL DDL (tables, indexes, foreign keys, views and materialized views, comments) with options dialog (DROP first, schemas, FKs, indexes, comments, serial → IDENTITY; options remembered per user), live preview with highlighting, copy and save (Ctrl+Shift+E); PNG, SVG |
 | Web viewer | `web` module (Compose for Web, Kotlin/Wasm): open `.erm2` via button, drag and drop or `?file=<address>`, pan/zoom, category tabs, read-only details of tables, views, notes, relationships and categories, download PNG (current tab) and PostgreSQL DDL; bundled Noto Sans (OFL); CI artifact `ermaster2-viewer`. Core modules (`core/model`, `core/edit`, `core/format`, `render`, `dialect/postgres`) are multiplatform; JVM only: file access, SVG export, view column derivation (JSqlParser), `.erm` import (JDK XML parser) |
-| Quality | 268 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
+| Quality | 272 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
 | Documentation | German user manual `docs/manual.md` with screenshots from the UI tests (`docs/images/`); updated with every feature |
 | Distribution | CI on GitHub green; `.deb`/`.rpm` (about 57 MB each) and Windows packages as artifacts; app icon (source `app/icons/ermaster2.svg`, PNG/ICO generated from it) in windows and packages, Linux menu category "Development" |
 
@@ -107,4 +107,19 @@ The same items are tracked in the GitHub project (https://github.com/users/retsb
    stage 2 with its local MCP server stays desktop only).
 5. **Distribution:** `.erm2` file association, macOS icon (`.icns`), versioning (1.0.0, also for macOS), test results in CI,
    possibly releases with packages.
-6. **More databases:** MySQL, then Oracle, SQL Server, SQLite, H2 (one `dialect` module per database).
+6. **Database per model, SQLite** (decision 2026-12-16, in progress): every model is bound to one database
+   (`Diagram.database`, required in `.erm2`, format version 2, no migration of version 1 files). Everything that can be
+   described as data goes into one configuration file per database (`core/dialect`, JSON with a shared schema): types,
+   aliases, type classes, identifier rules, reserved words, feature switches, key generation, new-table template, export
+   options, highlight keywords. What is logic stays code behind the `Dialect` interface (DDL syntax, view column types).
+   The model stays a superset of all features; the UI shows what the database supports, the model check reports the rest.
+   Phases: (1) abstraction with PostgreSQL only, no visible change; (2) `dialect/sqlite` (affinity types, `INTEGER PRIMARY
+   KEY`/AUTOINCREMENT, inline foreign keys, `STRICT` and `WITHOUT ROWID` as per-table check boxes, not STRICT by default;
+   tests with `sqlite-jdbc` in-process); (3) UI: "Datei → Neu" asks for the database (last choice preselected), an empty
+   model may still switch, panels and export dialog per database, `.erm` import takes `<database>`, web viewer;
+   (4, last) "save for another database" as a second `.erm2` with a report of what is lost or changed.
+   Phase 1 done 2026-12-16: `core/dialect` with `postgresql.json` (+ schema, test), `TypeSystem`/`Naming`/`ModelCheck`
+   driven by it, `Dialect` interface, `dialect/all` (`Dialects.of`); `core/edit`, export dialog, highlighter, index
+   methods, menu and web viewer ask the model's database; `.erm2` format version 2 with required `database`.
+   Still PostgreSQL-specific: `ViewColumns` (type derivation) and the hint texts of the export options.
+7. **More databases:** MySQL, then Oracle, SQL Server, H2 (one `dialect` module per database, one configuration file each).

@@ -35,7 +35,7 @@ class ForeignKeyIndexesTest {
 
     @Test
     fun `leading index columns, keys and unique constraints cover a foreign key`() {
-        fun covered(t: Table) = ForeignKeyIndexes.covered(t, setOf("o2"))
+        fun covered(t: Table) = ForeignKeyIndexes.covered(Diagram(), t, setOf("o2"))
         assertTrue(covered(order.copy(indexes = listOf(Index("i", "x", columns = listOf(IndexColumn("o2"), IndexColumn("o3")))))))
         assertTrue(covered(order.copy(indexes = listOf(Index("i", "x", method = "hash", columns = listOf(IndexColumn("o2")))))))
         assertTrue(covered(order.copy(uniqueConstraints = listOf(UniqueConstraint("u", columnIds = listOf("o2", "o1"))))))
@@ -47,7 +47,7 @@ class ForeignKeyIndexesTest {
         assertFalse(covered(order.copy(indexes = listOf(Index("i", "x", columns = listOf(IndexColumn(null, expression = "abs(customer_id)")))))))
         assertFalse(covered(order.copy(indexes = listOf(Index("i", "x", method = "gin", columns = listOf(IndexColumn("o2")))))))
         // composite keys: any order of the leading columns
-        assertTrue(ForeignKeyIndexes.covered(order.copy(columns = order.columns.map { it.copy(primaryKey = true) }), setOf("o2", "o1")))
+        assertTrue(ForeignKeyIndexes.covered(Diagram(), order.copy(columns = order.columns.map { it.copy(primaryKey = true) }), setOf("o2", "o1")))
     }
 
     @Test

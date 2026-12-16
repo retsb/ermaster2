@@ -19,7 +19,7 @@ kotlin {
             implementation(project(":core:format"))
             implementation(project(":core:edit"))
             implementation(project(":render"))
-            implementation(project(":dialect:postgres"))
+            implementation(project(":dialect:all"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)

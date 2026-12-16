@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -162,7 +163,7 @@ private fun app(args: Array<String>) = application {
                     // exports always reflect a saved state: unsaved changes are saved first (or the export is cancelled)
                     Item(tr("Bild (PNG)…", "Image (PNG)…")) { if (window.saveBeforeExport(editor)) window.window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
                     Item(tr("Bild (SVG)…", "Image (SVG)…")) { if (window.saveBeforeExport(editor)) window.window.exportTo(editor, "svg") { ImageExport.svg(it) } }
-                    Item("SQL (PostgreSQL)…", shortcut = KeyShortcut(Key.E, ctrl = true, shift = true)) { if (window.saveBeforeExport(editor)) showSqlExport = true }
+                    Item("SQL (${DialectConfig.of(editor.diagram.database).name})…", shortcut = KeyShortcut(Key.E, ctrl = true, shift = true)) { if (window.saveBeforeExport(editor)) showSqlExport = true }
                 }
                 Menu(tr("Einstellungen", "Settings")) {
                     CheckboxItem(tr("Beim Ziehen einrasten", "Snap while dragging"), checked = snapping) {

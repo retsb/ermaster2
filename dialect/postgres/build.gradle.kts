@@ -8,7 +8,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            api(project(":core:model"))
+            api(project(":core:dialect"))
         }
         jvmMain.dependencies {
             // SQL parser for deriving view columns from their query (desktop only so far)

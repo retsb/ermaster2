@@ -1,12 +1,13 @@
 package org.ermaster2.edit
 
+import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 import org.ermaster2.model.tr
 
 /**
- * Foreign keys without a supporting index. PostgreSQL does not index FK columns by itself; without an index,
+ * Foreign keys without a supporting index. PostgreSQL and SQLite do not index FK columns by themselves; without an index,
  * every delete or key change in the parent table scans the whole child table, and joins over the FK are slow.
  */
 object ForeignKeyIndexes {
@@ -15,7 +16,7 @@ object ForeignKeyIndexes {
     fun missing(d: Diagram): List<Relationship> = d.relationships.filter { r ->
         val child = d.table(r.childTableId) ?: return@filter false
         val columns = r.columns.map { it.childColumnId }.toSet()
-        columns.isNotEmpty() && !child.isView && !covered(child, columns)
+        columns.isNotEmpty() && !child.isView && !covered(d, child, columns)
     }
 
     /** Missing indexes of the FKs in [tableId] (as child table). */
@@ -23,17 +24,19 @@ object ForeignKeyIndexes {
 
     /**
      * An index serves the FK if its first columns are exactly the FK columns (in any order). Partial indexes and
-     * expressions do not count; besides B-tree only a single-column hash index does.
+     * expressions do not count; the methods come from the database configuration (PostgreSQL: B-tree, and a
+     * single-column hash index).
      */
-    fun covered(table: Table, columnIds: Set<String>): Boolean {
+    fun covered(d: Diagram, table: Table, columnIds: Set<String>): Boolean {
+        val methods = DialectConfig.of(d.database).indexMethods
         val candidates = listOf(table.primaryKey.map { it.id }) +
             table.uniqueConstraints.map { it.columnIds } +
             table.columns.filter { it.unique }.map { listOf(it.id) } +
             table.indexes.filter { i ->
-                i.where.isNullOrBlank() && when (i.method?.lowercase()) {
-                    null, "btree" -> true
-                    "hash" -> i.columns.size == 1
-                    else -> false
+                i.where.isNullOrBlank() && when (methods.foreignKey[i.method?.lowercase() ?: methods.default]) {
+                    "any" -> true
+                    "single" -> i.columns.size == 1
+                    else -> methods.all.isEmpty() // without methods every index counts
                 }
             }.map { i -> i.columns.map { c -> c.columnId.takeIf { c.expression.isNullOrBlank() } } }
         return candidates.any { lead -> lead.size >= columnIds.size && lead.take(columnIds.size).toSet() == columnIds }

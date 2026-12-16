@@ -1,7 +1,7 @@
 package org.ermaster2.app
 
 import org.ermaster2.model.Language
-import org.ermaster2.postgres.DdlOptions
+import org.ermaster2.dialect.DdlOptions
 import java.util.Locale
 import java.util.prefs.Preferences
 

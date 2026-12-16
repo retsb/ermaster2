@@ -45,7 +45,7 @@ import androidx.compose.ui.window.ComposeViewport
 import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
 import org.ermaster2.model.tr
-import org.ermaster2.postgres.PostgresDdlGenerator
+import org.ermaster2.dialects.Dialects
 import org.ermaster2.render.DiagramRenderer
 import org.ermaster2.render.DiagramStyle
 import org.ermaster2.render.ImageExport
@@ -150,8 +150,8 @@ private fun Toolbar(state: ViewerState, renderer: DiagramRenderer) {
         ) { Text(tr("Bild (PNG)", "Image (PNG)")) }
         TextButton(
             enabled = open,
-            onClick = { downloadText("${state.baseName}.sql", PostgresDdlGenerator.generate(state.diagram)) },
-        ) { Text(tr("SQL (PostgreSQL)", "SQL (PostgreSQL)")) }
+            onClick = { downloadText("${state.baseName}.sql", Dialects.of(state.diagram.database).generate(state.diagram)) },
+        ) { Text("SQL (${Dialects.of(state.diagram.database).config.name})") }
     }
 }
 

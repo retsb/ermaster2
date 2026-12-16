@@ -25,8 +25,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import org.ermaster2.postgres.PostgresTypes
-import org.ermaster2.postgres.ModelCheck
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.edit.ForeignKeyIndexes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -256,7 +256,7 @@ private fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: 
                 focusRequester = nameFocus, tag = "name-${c.id}")
             Spacer(Modifier.width(4.dp))
             CompactField(c.type, { v -> change("type") { it.copy(type = v) } }, Modifier.weight(1f),
-                suggestions = { PostgresTypes.suggest(it, editor.diagram) }, tag = "type-${c.id}", error = ModelCheck.Field.TYPE in columnErrors)
+                suggestions = { DialectConfig.of(editor.diagram.database).typeSystem.suggest(it, editor.diagram) }, tag = "type-${c.id}", error = ModelCheck.Field.TYPE in columnErrors)
             SmallCheckbox(c.notNull, Modifier.width(24.dp)) { v -> change("nn") { it.copy(notNull = v) } }
             SmallCheckbox(c.unique, Modifier.width(24.dp)) { v -> change("unique") { it.copy(unique = v) } }
         }
@@ -288,9 +288,10 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
             }
         }
         // only integer types can be identity columns; a column that has one keeps the choice open to remove it
-        val identityPossible = ModelCheck.identityAllowed(c.type)
+        val config = DialectConfig.of(editor.diagram.database)
+        val identityPossible = config.typeSystem.identityAllowed(c.type)
         Choice(
-            "Identity", c.identity, listOf(null) + Identity.entries,
+            "Identity", c.identity, listOf(null) + config.keyGeneration,
             { it?.sql?.removePrefix("GENERATED ")?.removeSuffix(" AS IDENTITY") ?: tr("keine", "none") },
             enabled = identityPossible || c.identity != null,
         ) { v ->
@@ -298,7 +299,7 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
         }
         if (!identityPossible && c.identity == null) {
             Text(
-                tr("Identity nur bei smallint, integer, bigint", "Identity only with smallint, integer, bigint"),
+                tr("Identity nur bei ${config.types.identityTypes.joinToString()}", "Identity only with ${config.types.identityTypes.joinToString()}"),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 96.dp),
             )
@@ -399,7 +400,7 @@ private fun ViewProperties(editor: EditorState, v: Table) {
             if (typeDerived) {
                 Text(c.type, Modifier.weight(1f).padding(horizontal = 6.dp), style = MaterialTheme.typography.bodyMedium)
             } else {
-                CompactField(c.type, { s -> column(c, "type") { it.copy(type = s) } }, Modifier.weight(1f), placeholder = "?", suggestions = { PostgresTypes.suggest(it, editor.diagram) })
+                CompactField(c.type, { s -> column(c, "type") { it.copy(type = s) } }, Modifier.weight(1f), placeholder = "?", suggestions = { DialectConfig.of(editor.diagram.database).typeSystem.suggest(it, editor.diagram) })
             }
             CompactField(c.comment, { s -> column(c, "comment") { it.copy(comment = s) } }, Modifier.weight(1.3f).testTag("view-column-comment-$i"))
             if (derived == null) {
