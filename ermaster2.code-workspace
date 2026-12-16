@@ -1,0 +1,141 @@
+{
+	// Open with "File > Open Workspace from File…" or `code ermaster2.code-workspace`.
+	// Run the app: Ctrl+Shift+B ("Run app"), or "Terminal > Run Task…" for the other tasks.
+	// Debug with breakpoints: F5 ("Debug app").
+	"folders": [
+		{ "name": "ermaster2", "path": "." }
+	],
+	"settings": {
+		"files.exclude": {
+			"**/build": true,
+			"**/.gradle": true,
+			"**/.kotlin": true
+		},
+		"search.exclude": {
+			"legacy": true,
+			"testdata": true,
+			"ER Master_files": true
+		},
+		"files.watcherExclude": {
+			"**/build/**": true,
+			"**/.gradle/**": true,
+			"legacy/**": true
+		},
+		"files.associations": {
+			"*.erm": "xml",
+			"*.erm2": "json"
+		},
+		"editor.rulers": [120],
+		// the Kotlin language server imports the Gradle build; the Java extension is only needed for the debugger
+		"java.import.gradle.enabled": false,
+		"java.import.maven.enabled": false,
+		// breakpoints in .kt files for the Java debugger
+		"debug.allowBreakpointsEverywhere": true
+	},
+	"tasks": {
+		"version": "2.0.0",
+		"tasks": [
+			{
+				"label": "Run app",
+				"detail": "Start ERMaster2 with an empty diagram",
+				"type": "shell",
+				"command": "./gradlew :app:run",
+				"windows": { "command": ".\\gradlew.bat :app:run" },
+				"group": { "kind": "build", "isDefault": true },
+				"problemMatcher": []
+			},
+			{
+				"label": "Run app with open file",
+				"detail": "Start ERMaster2 with the .erm/.erm2 file open in the editor",
+				"type": "shell",
+				"command": "./gradlew :app:run --args=\"'${file}'\"",
+				"windows": { "command": ".\\gradlew.bat :app:run --args=\"'${file}'\"" },
+				"problemMatcher": []
+			},
+			{
+				"label": "Run app with file…",
+				"detail": "Start ERMaster2 with a file path you enter",
+				"type": "shell",
+				"command": "./gradlew :app:run --args=\"'${input:diagramFile}'\"",
+				"windows": { "command": ".\\gradlew.bat :app:run --args=\"'${input:diagramFile}'\"" },
+				"problemMatcher": []
+			},
+			{
+				"label": "Debug app",
+				"detail": "Start ERMaster2 suspended on port 5005 (used by F5)",
+				"type": "shell",
+				"command": "./gradlew :app:run --debug-jvm",
+				"windows": { "command": ".\\gradlew.bat :app:run --debug-jvm" },
+				"isBackground": true,
+				"problemMatcher": {
+					"pattern": { "regexp": "^__never__$" },
+					"background": { "activesBegin": true, "beginsPattern": "^> Task", "endsPattern": "Listening for transport dt_socket" }
+				}
+			},
+			{
+				"label": "Build and test",
+				"detail": "All modules; corpus tests run if testdata/ exists",
+				"type": "shell",
+				"command": "./gradlew build",
+				"windows": { "command": ".\\gradlew.bat build" },
+				"group": { "kind": "test", "isDefault": true },
+				"problemMatcher": []
+			},
+			{
+				"label": "Build installer packages",
+				"detail": "Native packages for this OS (app/build/compose/binaries)",
+				"type": "shell",
+				"command": "./gradlew :app:packageDistributionForCurrentOS",
+				"windows": { "command": ".\\gradlew.bat :app:packageDistributionForCurrentOS" },
+				"problemMatcher": []
+			}
+		],
+		"inputs": [
+			{
+				"id": "diagramFile",
+				"type": "promptString",
+				"description": "Path to a .erm or .erm2 file"
+			}
+		]
+	},
+	"launch": {
+		"version": "0.2.0",
+		"configurations": [
+			{
+				// F5: starts the task "Debug app" (the app waits on port 5005) and attaches the debugger
+				"name": "Debug app",
+				"type": "java",
+				"request": "attach",
+				"hostName": "localhost",
+				"port": 5005,
+				"preLaunchTask": "Debug app"
+			}
+		]
+	},
+	"extensions": {
+		"recommendations": [
+			// Kotlin: official language server by JetBrains (completion, navigation, errors; imports the Gradle build)
+			"JetBrains.kotlin-server",
+			// Gradle: task tree, dependencies, syntax for build.gradle.kts
+			"vscjava.vscode-gradle",
+			// debugging the JVM (attach to "Debug app"); needs the Java language support
+			"vscjava.vscode-java-debug",
+			"redhat.java",
+			// gradle/libs.versions.toml
+			"tamasfe.even-better-toml",
+			// .erm files (XML)
+			"redhat.vscode-xml",
+			// docs/*.md
+			"DavidAnson.vscode-markdownlint",
+			// .github/workflows/build.yml and CI runs
+			"github.vscode-github-actions",
+			// Docker for the PostgreSQL tests (Testcontainers)
+			"ms-azuretools.vscode-containers"
+		],
+		"unwantedRecommendations": [
+			// older Kotlin extensions; they clash with the JetBrains language server
+			"fwcd.kotlin",
+			"mathiasfrohlich.Kotlin"
+		]
+	}
+}
