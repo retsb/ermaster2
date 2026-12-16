@@ -13,6 +13,7 @@ import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
+import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -152,6 +153,37 @@ class PostgresDdlGeneratorTest {
     }
 
     @Test
+    fun `views come after the foreign keys in diagram order, with drops and comments`() {
+        val sql = PostgresDdlGenerator.generate(viewDiagram, DdlOptions(dropTables = true))
+        assertTrue(
+            "DROP VIEW IF EXISTS draft CASCADE;\nDROP MATERIALIZED VIEW IF EXISTS busy_accounts CASCADE;\nDROP VIEW IF EXISTS account_invoices CASCADE;\nDROP TABLE IF EXISTS invoice CASCADE;" in sql,
+            sql,
+        )
+        assertTrue(
+            """
+            /* Views */
+
+            CREATE VIEW account_invoices AS
+            SELECT a.email, count(i.id) AS invoices
+            FROM account a
+            LEFT JOIN invoice i ON i.account_email = a.email
+            GROUP BY a.email;
+
+            CREATE MATERIALIZED VIEW busy_accounts AS
+            SELECT email FROM account_invoices WHERE invoices > 10;
+
+            /* View draft: keine Abfrage, übersprungen */
+            """.trimIndent() in sql,
+            sql,
+        )
+        assertTrue(sql.indexOf("/* Fremdschlüssel */") < sql.indexOf("/* Views */"))
+        assertTrue("COMMENT ON VIEW account_invoices IS 'Rechnungen je Konto';" in sql, sql)
+        assertTrue("COMMENT ON MATERIALIZED VIEW busy_accounts IS 'Konten mit vielen Rechnungen';" in sql, sql)
+        assertTrue("COMMENT ON COLUMN busy_accounts.email IS 'Konto';" in sql, sql)
+        assertFalse("CREATE TABLE account_invoices" in sql)
+    }
+
+    @Test
     fun `foreign keys may reference unique columns, constraints and indexes`() {
         val sql = PostgresDdlGenerator.generate(uniqueTargetDiagram)
         assertTrue("\tADD FOREIGN KEY (tenant, account_number)\n\tREFERENCES account (tenant, number)\n;" in sql, sql)
@@ -214,5 +246,25 @@ internal val uniqueTargetDiagram = Diagram(
         Relationship("r1", parentTableId = "a", childTableId = "b", columns = listOf(ColumnPair("b2", "a2")), ownsColumns = false),
         Relationship("r2", parentTableId = "a", childTableId = "b", columns = listOf(ColumnPair("b3", "a3"), ColumnPair("b4", "a4")), ownsColumns = false),
         Relationship("r3", parentTableId = "a", childTableId = "b", columns = listOf(ColumnPair("b5", "a5")), ownsColumns = false),
+    ),
+)
+
+/**
+ * Views on [uniqueTargetDiagram]: a plain view with comments, a materialized view on top of it
+ * (diagram order matters) and a view without a query; also used by the database test.
+ */
+internal val viewDiagram = uniqueTargetDiagram.copy(
+    tables = uniqueTargetDiagram.tables + listOf(
+        Table(
+            "v1", "account_invoices", Bounds(0, 300), comment = "Rechnungen je Konto",
+            columns = listOf(Column("v1a", "email", "text", comment = "Konto"), Column("v1b", "invoices", "bigint")),
+            view = ViewDefinition("SELECT a.email, count(i.id) AS invoices\nFROM account a\nLEFT JOIN invoice i ON i.account_email = a.email\nGROUP BY a.email;\n"),
+        ),
+        Table(
+            "v2", "busy_accounts", Bounds(300, 300), comment = "Konten mit vielen Rechnungen",
+            columns = listOf(Column("v2a", "email", "text", comment = "Konto")),
+            view = ViewDefinition("SELECT email FROM account_invoices WHERE invoices > 10", materialized = true),
+        ),
+        Table("v3", "draft", Bounds(600, 300), view = ViewDefinition("")),
     ),
 )

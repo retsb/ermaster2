@@ -37,6 +37,8 @@ class DiagramStyle(
         val background: Int = Color.WHITE,
         /** Header if the table has no color of its own. */
         val defaultHeader: Int = Color.makeRGB(0x5B, 0x6E, 0xC4),
+        /** Header of a view without a color of its own. */
+        val defaultViewHeader: Int = Color.makeRGB(0x2F, 0x8C, 0x86),
         val tableFill: Int = Color.WHITE,
         val tableBorder: Int = Color.makeRGB(0x55, 0x5E, 0x70),
         val text: Int = Color.makeRGB(0x22, 0x22, 0x22),

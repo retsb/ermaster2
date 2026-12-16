@@ -87,7 +87,7 @@ internal fun SqlExportPanel(
             ) { onOptionsChange(options.copy(serialAsIdentity = it)) }
             Spacer(Modifier.height(12.dp))
             Text(
-                "${diagram.tables.size} Tabellen, ${sql.lines().size} Zeilen",
+                "${diagram.tables.count { !it.isView }} Tabellen, ${diagram.tables.count { it.isView }} Views, ${sql.lines().size} Zeilen",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.weight(1f))

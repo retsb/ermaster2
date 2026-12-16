@@ -78,7 +78,19 @@ class PostgresDatabaseTest {
                     verifyCatalog(conn, uniqueTargetDiagram)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets) + files.map { file ->
+            val views = DynamicTest.dynamicTest("views and materialized views") {
+                db.createConnection("").use { conn ->
+                    for (options in listOf(DdlOptions(), DdlOptions(dropTables = true))) {
+                        reset(conn)
+                        conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(viewDiagram, options)) }
+                        verifyCatalog(conn, viewDiagram)
+                    }
+                    // dropping and recreating over an existing schema works too
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(viewDiagram, DdlOptions(dropTables = true))) }
+                    verifyCatalog(conn, viewDiagram)
+                }
+            }
+            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets, views) + files.map { file ->
                 DynamicTest.dynamicTest(file.name) {
                     val diagram = ErmImporter.import(file).diagram
                     Files.createDirectories(outDir)
@@ -110,15 +122,22 @@ class PostgresDatabaseTest {
         fun names(sql: String) = conn.createStatement().use { st ->
             st.executeQuery(sql).use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } }
         }
+        val tables = diagram.tables.filter { !it.isView }
         assertEquals(
-            diagram.tables.map { it.name }.sorted(),
-            names("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1").sorted(),
+            tables.map { it.name }.sorted(),
+            names("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1").sorted(),
             "tables",
         )
         assertEquals(
-            diagram.tables.sumOf { it.columns.size },
-            count("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'"),
+            tables.sumOf { it.columns.size },
+            count("SELECT count(*) FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name) WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'"),
             "columns",
+        )
+        val views = diagram.tables.filter { it.isView && it.view!!.sql.isNotBlank() }
+        assertEquals(
+            views.map { it.name + if (it.view!!.materialized) " (m)" else "" }.sorted(),
+            names("SELECT viewname FROM pg_views WHERE schemaname = 'public' UNION ALL SELECT matviewname || ' (m)' FROM pg_matviews WHERE schemaname = 'public'").sorted(),
+            "views",
         )
         assertEquals(
             diagram.relationships.size,
@@ -133,7 +152,7 @@ class PostgresDatabaseTest {
         val indexes = names("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'").toSet()
         diagram.tables.flatMap { t -> t.indexes.map { it.name } }.forEach { assertEquals(true, it in indexes, "index $it missing") }
         assertEquals(
-            diagram.tables.sumOf { t -> t.columns.count { it.comment.isNotBlank() } },
+            (tables + views).sumOf { t -> t.columns.count { it.comment.isNotBlank() } },
             count("SELECT count(*) FROM pg_description d JOIN pg_class c ON c.oid = d.objoid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND d.objsubid > 0"),
             "column comments",
         )

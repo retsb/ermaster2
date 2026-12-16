@@ -180,12 +180,39 @@ class ErmImporterUnitTest {
     }
 
     @Test
+    fun `views are imported with query, columns and comment, relationships to views are left out`() {
+        val view = """<view><id>9</id><x>300</x><y>200</y><width>-1</width><height>-1</height>
+            <color><r>128</r><g>128</g><b>192</b></color>
+            <connections>${relation(20, 1, 9)}</connections>
+            <physical_name>open_t</physical_name><logical_name>Offene</logical_name><description>nur offene</description>
+            <sql>SELECT id FROM t WHERE open</sql>
+            <columns>${column(5, wordId = 1, referenced = listOf(1), relations = listOf(20))}${column(6, name = "label", type = "varchar(n)", notNull = true)}</columns>
+            <view_properties><schema>rep</schema></view_properties></view>"""
+        val noteToView = """<note><id>2</id><x>0</x><y>200</y><width>100</width><height>50</height><text>n</text>
+            <connections>${commentConnection(11, 9, 2)}</connections></note>"""
+        val result = import(erm(
+            words = word(1, "id", "bigserial"),
+            tables = table(1, "t", column(1, wordId = 1, pk = true, notNull = true)),
+            extraContents = view + noteToView,
+        ))
+        val v = result.diagram.tables.single { it.isView }
+        assertEquals("open_t", v.name)
+        assertEquals("rep", v.schema)
+        assertEquals("SELECT id FROM t WHERE open", v.view!!.sql)
+        assertTrue("nur offene" in v.comment && "Offene" in v.comment, v.comment)
+        assertEquals(listOf("id", "label"), v.columns.map { it.name })
+        assertTrue(v.columns.none { it.primaryKey || it.notNull || it.unique })
+        assertTrue(result.diagram.relationships.isEmpty())
+        assertTrue(result.warnings.any { "mit einer View weggelassen" in it }, result.warnings.toString())
+        assertEquals(listOf(NoteConnection("nc11", "n2", v.id)), result.diagram.noteConnections)
+        assertTrue(result.warnings.none { "View(s) nicht übernommen" in it })
+    }
+
+    @Test
     fun `unsupported elements are reported`() {
         val result = import(erm(
-            extraContents = "<view><id>9</id><physical_name>v</physical_name></view>",
             extra = "<sequence_set><sequence><name>s</name></sequence></sequence_set><trigger_set></trigger_set>",
         ))
-        assertTrue(result.warnings.any { "View" in it })
         assertTrue(result.warnings.any { "Sequenz" in it })
         assertTrue(result.diagram.tables.isEmpty())
     }
@@ -195,17 +222,17 @@ class ErmImporterUnitTest {
         <source_xp>-1</source_xp><source_yp>-1</source_yp><target_xp>-1</target_xp><target_yp>-1</target_yp></comment_connection>"""
 
     @Test
-    fun `note connections are imported, connections to views are left out`() {
+    fun `note connections are imported, connections to inserted images are left out`() {
         val note = """<note><id>2</id><x>0</x><y>200</y><width>100</width><height>50</height>
             <color><r>255</r><g>255</g><b>206</b></color><text>Hinweis</text>
             <connections>${commentConnection(11, 9, 2)}</connections></note>"""
-        val view = "<view><id>9</id><physical_name>v</physical_name></view>"
+        val image = "<image><id>9</id></image>"
         val result = import(erm(
             words = word(1, "id", "bigint"),
             // ERMaster also allows the line to be drawn from the table to the note
             tables = table(1, "t", column(1, wordId = 1), connections = commentConnection(10, 2, 1)) +
                 table(3, "u", column(2, wordId = 1), connections = commentConnection(12, 3, 2)),
-            extraContents = note + view,
+            extraContents = note + image,
         ))
         assertEquals(
             listOf(NoteConnection("nc10", "n2", "t1"), NoteConnection("nc12", "n2", "t3")),

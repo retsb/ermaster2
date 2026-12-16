@@ -34,10 +34,25 @@ data class Table(
     /** Free-text options after the closing parenthesis of CREATE TABLE. */
     val rawOptions: String = "",
     val color: Rgb? = null,
+    /**
+     * Non-null: this node is a view, not a table. Tables and views share the schema's namespace in PostgreSQL,
+     * and both are drawn, moved, copied and grouped the same way. A view has no keys, indexes or constraints;
+     * its [columns] document the result (name, type, comment) and are not part of the DDL.
+     */
+    val view: ViewDefinition? = null,
 ) {
     val primaryKey: List<Column> get() = columns.filter { it.primaryKey }
     fun column(id: String): Column? = columns.firstOrNull { it.id == id }
+    val isView: Boolean get() = view != null
 }
+
+/** Query of a view. */
+data class ViewDefinition(
+    /** The query after `AS`, e.g. `SELECT … FROM …`. */
+    val sql: String = "",
+    /** `CREATE MATERIALIZED VIEW`: the result is stored and refreshed with `REFRESH MATERIALIZED VIEW`. */
+    val materialized: Boolean = false,
+)
 
 data class Column(
     val id: String,

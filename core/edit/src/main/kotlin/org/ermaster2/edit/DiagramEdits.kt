@@ -18,6 +18,7 @@ import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
+import org.ermaster2.model.ViewDefinition
 import java.util.UUID
 
 /**
@@ -39,6 +40,13 @@ object DiagramEdits {
             columns = listOf(Column(newId("c"), "id", "bigint", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT)),
         )
         return d.copy(tables = d.tables + table) to table.id
+    }
+
+    /** New empty view `view1`, `view2` …; names are unique across tables and views (shared namespace). */
+    fun addView(d: Diagram, x: Int, y: Int): Pair<Diagram, String> {
+        val name = uniqueName("view", d.tables.map { it.name })
+        val view = Table(id = newId("t"), name = name, bounds = Bounds(x, y), view = ViewDefinition())
+        return d.copy(tables = d.tables + view) to view.id
     }
 
     fun addNote(d: Diagram, x: Int, y: Int, text: String = "Notiz"): Pair<Diagram, String> {
@@ -226,12 +234,12 @@ object DiagramEdits {
     /**
      * 1:N relationship as in ERMaster: for each primary key column of the parent table, an FK column
      * is created in the child table (name `<parent>_<column>`, type without serial/identity).
-     * Returns `null` if the parent table has no primary key.
+     * Returns `null` if the parent table has no primary key or one of the two is a view.
      */
     fun addRelationship(d: Diagram, parentId: String, childId: String): Pair<Diagram, String>? {
         val parent = d.table(parentId) ?: return null
         val child = d.table(childId) ?: return null
-        if (parent.primaryKey.isEmpty()) return null
+        if (parent.primaryKey.isEmpty() || parent.isView || child.isView) return null
         val self = parentId == childId
         val names = child.columns.map { it.name }.toMutableList()
         val pairs = mutableListOf<ColumnPair>()
@@ -255,12 +263,12 @@ object DiagramEdits {
      * N:M relationship: a new junction table `<a>_<b>` at the position (in the schema of [aId]) gets a 1:N
      * relationship from each of the two tables. Its FK columns together form the primary key, so that each
      * pair occurs once, and both foreign keys delete along (ON DELETE CASCADE).
-     * Works for a table with itself as well. Returns `null` if one of the tables has no primary key.
+     * Works for a table with itself as well. Returns `null` if one of the tables has no primary key or is a view.
      */
     fun addManyToMany(d: Diagram, aId: String, bId: String, x: Int, y: Int): Pair<Diagram, String>? {
         val a = d.table(aId) ?: return null
         val b = d.table(bId) ?: return null
-        if (a.primaryKey.isEmpty() || b.primaryKey.isEmpty()) return null
+        if (a.primaryKey.isEmpty() || b.primaryKey.isEmpty() || a.isView || b.isView) return null
         val name = uniqueName("${a.name}_${b.name}", d.tables.map { it.name }, firstPlain = true)
         val junction = Table(newId("t"), name, Bounds(x, y), schema = a.schema)
         fun Diagram.linkFrom(parentId: String): Diagram {

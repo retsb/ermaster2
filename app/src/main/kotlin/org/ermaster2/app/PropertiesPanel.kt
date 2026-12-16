@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -77,6 +78,7 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
             ?.let { id -> diagram.categories.firstOrNull { it.id == id } }
         // separate field states per element so that nothing carries over when the selection changes
         key(single ?: editor.activeCategoryId) { when {
+            table != null && table.isView -> ViewProperties(editor, table)
             table != null -> TableProperties(editor, table)
             note != null -> NoteProperties(editor, note)
             relationship != null -> RelationshipProperties(editor, relationship)
@@ -101,7 +103,8 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
 private fun Overview(editor: EditorState) {
     val d = editor.diagram
     Title("Diagramm")
-    Text("Tabellen: ${d.tables.size}")
+    Text("Tabellen: ${d.tables.count { !it.isView }}")
+    if (d.tables.any { it.isView }) Text("Views: ${d.tables.count { it.isView }}")
     Text("Beziehungen: ${d.relationships.size}")
     Text("Notizen: ${d.notes.size}")
     if (d.categories.isNotEmpty()) Text("Kategorien: ${d.categories.size}")
@@ -241,6 +244,65 @@ private fun NoteProperties(editor: EditorState, note: Note) {
         Modifier.fillMaxWidth(), singleLine = false, minLines = 6)
     Spacer(Modifier.height(16.dp))
     OutlinedButton(onClick = editor::deleteSelection) { Text("Notiz löschen") }
+}
+
+@Composable
+private fun ViewProperties(editor: EditorState, v: Table) {
+    val id = v.id
+    val definition = v.view!!
+    fun change(key: String, f: (Table) -> Table) = editor.edit("$id.$key") { DiagramEdits.updateTable(it, id, f) }
+    fun column(c: Column, key: String, f: (Column) -> Column) = editor.edit("$id.${c.id}.$key") { DiagramEdits.updateColumn(it, id, c.id, f) }
+
+    Title(if (definition.materialized) "Materialisierte View" else "View")
+    Labeled("Name") { CompactField(v.name, { s -> change("name") { it.copy(name = s) } }, Modifier.fillMaxWidth()) }
+    Labeled("Schema") {
+        CompactField(v.schema.orEmpty(), { s -> change("schema") { it.copy(schema = s.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = "Standard (public)")
+    }
+    Labeled("Kommentar") {
+        CompactField(v.comment, { s -> change("comment") { it.copy(comment = s) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
+    }
+    ColorRow(editor, setOf(id), v.color)
+    Memberships(editor, id)
+    Row(
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(top = 6.dp).clickable { change("mat") { it.copy(view = definition.copy(materialized = !definition.materialized)) } },
+    ) {
+        SmallCheckbox(definition.materialized, Modifier.width(24.dp)) { m -> change("mat") { it.copy(view = definition.copy(materialized = m)) } }
+        Text("Materialisiert (Ergebnis wird gespeichert)", style = MaterialTheme.typography.bodyMedium)
+    }
+    Labeled("Abfrage (SQL nach AS)") {
+        CompactField(
+            definition.sql, { s -> change("sql") { it.copy(view = it.view!!.copy(sql = s)) } }, Modifier.fillMaxWidth().testTag("view-sql"),
+            singleLine = false, minLines = 8, placeholder = "SELECT … FROM …",
+        )
+    }
+
+    Spacer(Modifier.height(12.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Spalten", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        TextButton(onClick = { editor.edit { d -> DiagramEdits.addColumn(d, id).first } }) { Text("+ Spalte") }
+    }
+    Text(
+        "Nur zur Dokumentation im Diagramm; die Spalten ergeben sich aus der Abfrage.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (v.columns.isNotEmpty()) Row(Modifier.padding(top = 4.dp)) {
+        HeaderCell("Name", Modifier.weight(1f))
+        HeaderCell("Typ", Modifier.weight(1f))
+        HeaderCell("Kommentar", Modifier.weight(1.3f))
+        Spacer(Modifier.width(44.dp))
+    }
+    v.columns.forEachIndexed { i, c ->
+        Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            CompactField(c.name, { s -> column(c, "name") { it.copy(name = s) } }, Modifier.weight(1f))
+            CompactField(c.type, { s -> column(c, "type") { it.copy(type = s) } }, Modifier.weight(1f))
+            CompactField(c.comment, { s -> column(c, "comment") { it.copy(comment = s) } }, Modifier.weight(1.3f))
+            TinyButton("↑") { if (i > 0) editor.edit { DiagramEdits.moveColumn(it, id, c.id, -1) } }
+            TinyButton("✕") { editor.edit { DiagramEdits.deleteColumns(it, id, setOf(c.id)) } }
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+    OutlinedButton(onClick = editor::deleteSelection) { Text("View löschen") }
 }
 
 @Composable

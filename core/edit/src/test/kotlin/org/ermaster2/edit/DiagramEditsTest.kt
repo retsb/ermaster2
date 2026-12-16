@@ -65,6 +65,24 @@ class DiagramEditsTest {
     }
 
     @Test
+    fun `views get unique names across tables and take part in no relationship`() {
+        val (d, vid) = DiagramEdits.addView(base.copy(tables = base.tables + Table("t9", "view1", Bounds(0, 0))), 5, 6)
+        val v = d.table(vid)!!
+        assertEquals("view2", v.name)
+        assertEquals(Bounds(5, 6), v.bounds)
+        assertTrue(v.isView && v.columns.isEmpty())
+        val withPk = DiagramEdits.updateTable(d, vid) { it.copy(columns = listOf(Column("vc", "id", "bigint", primaryKey = true))) }
+        assertNull(DiagramEdits.addRelationship(withPk, "t1", vid))
+        assertNull(DiagramEdits.addRelationship(withPk, vid, "t1"))
+        assertNull(DiagramEdits.addManyToMany(withPk, "t1", vid, 0, 0))
+        assertTrue(ExistingColumnsRelationship.referenceKeys(withPk.table(vid)!!).isEmpty())
+        assertEquals(
+            ColumnPairProblem.VIEW,
+            ExistingColumnsRelationship.problem(withPk, "t1", vid, listOf(org.ermaster2.model.ColumnPair("vc", "p1"))),
+        )
+    }
+
+    @Test
     fun `N to M creates a junction table whose FK columns form the primary key`() {
         val (d, jid) = DiagramEdits.addManyToMany(base, "t1", "t2", 100, 200)!!
         val j = d.table(jid)!!

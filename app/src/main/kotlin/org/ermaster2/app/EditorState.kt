@@ -20,6 +20,7 @@ private const val PASTE_OFFSET = 30
 enum class Tool(val label: String, val hint: String) {
     SELECT("Auswahl", "Klicken wählt aus, Ziehen verschiebt, Shift-Klick erweitert die Auswahl"),
     TABLE("Tabelle", "Auf die Zeichenfläche klicken, um eine Tabelle anzulegen"),
+    VIEW("View", "Auf die Zeichenfläche klicken, um eine View anzulegen"),
     NOTE("Notiz", "Auf die Zeichenfläche klicken, um eine Notiz anzulegen"),
     RELATIONSHIP("1:N-Beziehung", "Von der Eltern- zur Kindtabelle ziehen"),
     CATEGORY("Kategorie", "Rahmen um Tabellen und Notizen ziehen; daraus wird eine Kategorie"),

@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 fun Palette(editor: EditorState, modifier: Modifier) {
     val groups: List<List<Pair<String, Tool?>>> = listOf(
         listOf("Auswahl" to Tool.SELECT),
-        listOf("Tabelle" to Tool.TABLE, "View" to null),
+        listOf("Tabelle" to Tool.TABLE, "View" to Tool.VIEW),
         listOf(
             "1:N-Beziehung" to Tool.RELATIONSHIP, "Beziehung über Spalten" to Tool.EXISTING_COLUMNS_RELATIONSHIP,
             "N:M-Beziehung" to Tool.MANY_TO_MANY, "Selbstbeziehung" to Tool.SELF_RELATIONSHIP,

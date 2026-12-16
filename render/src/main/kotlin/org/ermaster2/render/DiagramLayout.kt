@@ -222,8 +222,10 @@ class DiagramLayout(
                 }
                 role to columnText(c)
             }
+            // a view's header also carries the marker "view" on the right
+            val marker = if (table.isView) style.font.measureTextWidth(VIEW_MARKER) + style.padding else 0f
             val contentWidth = max(
-                style.headerFont.measureTextWidth(table.name) + 2 * style.padding,
+                style.headerFont.measureTextWidth(table.name) + 2 * style.padding + marker,
                 (rows.maxOfOrNull { style.font.measureTextWidth(it.second) } ?: 0f) + style.rowIndent + style.padding,
             )
             val width = max(table.bounds.width?.toFloat() ?: 0f, max(contentWidth, style.minTableWidth))
@@ -238,6 +240,9 @@ class DiagramLayout(
             }
             return TableBox(table, rect, header, rowBoxes)
         }
+
+        /** Marker in the header of a view. */
+        const val VIEW_MARKER = "view"
 
         /** Row text as in ERMaster: `name type (NN)`, unique + NOT NULL as `(UNN)`, unique only as `(U)`. */
         fun columnText(c: Column): String {

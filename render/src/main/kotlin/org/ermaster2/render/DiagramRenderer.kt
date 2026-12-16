@@ -78,7 +78,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
 
     private fun drawTable(box: TableBox, canvas: Canvas, selected: Boolean, rowHighlight: (String) -> Int?) {
         val r = box.rect
-        val headerColor = box.table.color?.toSkia() ?: colors.defaultHeader
+        val headerColor = box.table.color?.toSkia() ?: if (box.table.isView) colors.defaultViewHeader else colors.defaultHeader
         val shape = RRect.makeLTRB(r.left, r.top, r.right, r.bottom, style.cornerRadius)
 
         canvas.drawRRect(shape, fill(colors.tableFill))
@@ -88,6 +88,10 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         canvas.drawLine(r.left, box.header.bottom, r.right, box.header.bottom, stroke(colors.tableBorder, 1f))
 
         drawText(canvas, box.table.name, r.left + style.padding, box.header, style.headerFont, contrastText(headerColor))
+        if (box.table.isView) {
+            val w = style.font.measureTextWidth(DiagramLayout.VIEW_MARKER)
+            drawText(canvas, DiagramLayout.VIEW_MARKER, r.right - style.padding - w, box.header, style.font, Color.withA(contrastText(headerColor), 0xC0))
+        }
         for (row in box.rows) {
             rowHighlight(row.column.id)?.let { canvas.drawRect(row.rect, fill(it)) }
             val color = when (row.role) {

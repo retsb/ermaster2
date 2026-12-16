@@ -152,13 +152,17 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                     }
 
                     when (editor.tool) {
-                        Tool.TABLE, Tool.NOTE -> {
+                        Tool.TABLE, Tool.VIEW, Tool.NOTE -> {
                             follow(down) { }
                             val x = start.x.roundToInt()
                             val y = start.y.roundToInt()
                             var newId: String? = null
                             editor.edit {
-                                val (d, id) = if (editor.tool == Tool.TABLE) DiagramEdits.addTable(it, x, y) else DiagramEdits.addNote(it, x, y)
+                                val (d, id) = when (editor.tool) {
+                                    Tool.TABLE -> DiagramEdits.addTable(it, x, y)
+                                    Tool.VIEW -> DiagramEdits.addView(it, x, y)
+                                    else -> DiagramEdits.addNote(it, x, y)
+                                }
                                 newId = id
                                 d
                             }
@@ -273,6 +277,11 @@ private fun connectNote(editor: EditorState, from: String, to: String) {
     }
 }
 
+private const val VIEW_MESSAGE = "Views können nicht an Beziehungen teilnehmen."
+
+private fun involvesView(editor: EditorState, a: String, b: String) =
+    editor.diagram.table(a)?.isView == true || editor.diagram.table(b)?.isView == true
+
 private fun createRelationship(editor: EditorState, parent: String, child: String) {
     var created: String? = null
     var failed = false
@@ -280,7 +289,7 @@ private fun createRelationship(editor: EditorState, parent: String, child: Strin
         val result = DiagramEdits.addRelationship(it, parent, child)
         if (result == null) { failed = true; it } else { created = result.second; result.first }
     }
-    if (failed) editor.message = "Die Elterntabelle braucht einen Primärschlüssel."
+    if (failed) editor.message = if (involvesView(editor, parent, child)) VIEW_MESSAGE else "Die Elterntabelle braucht einen Primärschlüssel."
     else {
         editor.selection = setOfNotNull(created)
         editor.tool = Tool.SELECT
@@ -301,7 +310,7 @@ private fun createManyToMany(editor: EditorState, layout: DiagramLayout, a: Stri
         val r = sharedRenderer.layout(added).tables.getValue(id).rect
         DiagramEdits.moveNodes(added, setOf(id), (center.x - r.width / 2).roundToInt(), (center.y - r.height / 2).roundToInt())
     }
-    if (created == null) editor.message = "Beide Tabellen brauchen einen Primärschlüssel."
+    if (created == null) editor.message = if (involvesView(editor, a, b)) VIEW_MESSAGE else "Beide Tabellen brauchen einen Primärschlüssel."
     else {
         editor.selection = setOf(created!!)
         editor.tool = Tool.SELECT
@@ -313,6 +322,7 @@ private fun createManyToMany(editor: EditorState, layout: DiagramLayout, a: Stri
 private fun startExistingColumnsRelationship(editor: EditorState, parent: String, child: String) {
     val d = editor.diagram
     when {
+        involvesView(editor, parent, child) -> editor.message = VIEW_MESSAGE
         ExistingColumnsRelationship.referenceKeys(d.table(parent)!!).isEmpty() ->
             editor.message = "Die Elterntabelle braucht einen Primärschlüssel oder eine eindeutige Spalte."
         d.table(child)!!.columns.isEmpty() -> editor.message = "Die Kindtabelle hat noch keine Spalten."

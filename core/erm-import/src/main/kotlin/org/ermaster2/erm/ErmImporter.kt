@@ -17,6 +17,7 @@ import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
+import org.ermaster2.model.ViewDefinition
 import org.w3c.dom.Element
 import java.io.InputStream
 import java.nio.file.Files
@@ -104,7 +105,10 @@ private class ErmReader(private val root: Element) {
         val tableElements = contents?.children("table").orEmpty()
         tableElements.forEach(::readColumnsAndRelations)
 
-        val tables = tableElements.map(::buildTable)
+        val viewElements = contents?.children("view").orEmpty()
+        viewElements.forEach(::readColumnsAndRelations)
+
+        val tables = tableElements.map(::buildTable) + viewElements.map(::buildView)
         val relationships = relations.values.mapNotNull(::buildRelationship)
         val notes = contents?.children("note").orEmpty().map { e ->
             Note(id = noteId(e.text("id")), text = e.text("text"), bounds = e.bounds(), color = e.color())
@@ -124,7 +128,6 @@ private class ErmReader(private val root: Element) {
     private fun reportIgnored() {
         val contents = root.child("contents")
         fun count(parent: Element?, tag: String) = parent?.children(tag)?.size ?: 0
-        count(contents, "view").takeIf { it > 0 }?.let { warn("$it View(s) nicht übernommen (noch nicht unterstützt)") }
         count(contents, "image").takeIf { it > 0 }?.let { warn("$it eingefügte(s) Bild(er) nicht übernommen") }
         count(root.child("sequence_set"), "sequence").takeIf { it > 0 }?.let { warn("$it Sequenz(en) nicht übernommen") }
         count(root.child("trigger_set"), "trigger").takeIf { it > 0 }?.let { warn("$it Trigger nicht übernommen") }
@@ -277,6 +280,28 @@ private class ErmReader(private val root: Element) {
         )
     }
 
+    /**
+     * A view becomes a node with [ViewDefinition]; its columns keep name, type and comment only
+     * (no keys or constraints on views).
+     */
+    private fun buildView(e: Element): Table {
+        val tableId = tableId(e.text("id"))
+        val name = trimmed(e.text("physical_name"), "View")
+        val columns = columnsByTable.getValue(tableId).values.map { buildColumn(it, name) }.map {
+            Column(it.id, it.name, it.type, comment = it.comment)
+        }
+        return Table(
+            id = tableId,
+            name = name,
+            bounds = e.bounds(),
+            schema = e.child("view_properties")?.text("schema")?.ifBlank { null },
+            comment = comment(e.text("description"), e.text("logical_name"), name, "View $name"),
+            columns = columns,
+            color = e.color(),
+            view = ViewDefinition(e.text("sql").trim()),
+        )
+    }
+
     private fun buildColumn(c: RawColumn, tableName: String): Column {
         val e = c.element
         val name = trimmed(name(c), "Tabelle $tableName, Spalte")
@@ -319,6 +344,10 @@ private class ErmReader(private val root: Element) {
         val parentId = tableId(r.sourceNodeErmId)
         val childId = tableId(r.targetNodeErmId)
         val childColumns = columnsByTable[childId]
+        if (parentId in viewIds || childId in viewIds) {
+            warn("Beziehung ${r.ermId} mit einer View weggelassen (Views haben keine Fremdschlüssel)")
+            return null
+        }
         if (columnsByTable[parentId] == null || childColumns == null) {
             warn("Beziehung ${r.ermId}: Tabelle nicht gefunden, übersprungen")
             return null
@@ -346,13 +375,17 @@ private class ErmReader(private val root: Element) {
         )
     }
 
+    private val viewIds: Set<String> by lazy {
+        root.child("contents")?.children("view").orEmpty().map { tableId(it.text("id")) }.toSet()
+    }
+
     /** Node IDs of the .erm file (shared by tables, notes, views …) → IDs of imported tables and notes. */
     private val nodeIds: Map<String, String> by lazy {
         buildMap {
             root.child("contents")?.childElements().orEmpty().forEach { node ->
                 val ermId = node.text("id")
                 when (node.tagName) {
-                    "table" -> put(ermId, tableId(ermId))
+                    "table", "view" -> put(ermId, tableId(ermId))
                     "note" -> put(ermId, noteId(ermId))
                 }
             }

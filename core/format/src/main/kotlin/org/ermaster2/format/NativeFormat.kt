@@ -24,6 +24,7 @@ import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
+import org.ermaster2.model.ViewDefinition
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -112,7 +113,12 @@ private data class TableDto(
     val checkConstraints: List<CheckDto> = emptyList(),
     val rawConstraints: List<String> = emptyList(),
     val rawOptions: String = "",
+    /** Only for views. */
+    val view: ViewDto? = null,
 )
+
+@Serializable
+private data class ViewDto(val sql: String = "", val materialized: Boolean = false)
 
 @Serializable
 private data class ColumnDto(
@@ -230,7 +236,7 @@ private fun Table.toDto() = TableDto(
     },
     uniqueConstraints.map { UniqueDto(it.id, it.name, it.columnIds, it.nullsNotDistinct, it.deferrable, it.initiallyDeferred) },
     checkConstraints.map { CheckDto(it.id, it.name, it.expression) },
-    rawConstraints, rawOptions,
+    rawConstraints, rawOptions, view?.let { ViewDto(it.sql, it.materialized) },
 )
 
 private fun TableDto.toModel() = Table(
@@ -245,6 +251,7 @@ private fun TableDto.toModel() = Table(
     uniqueConstraints = uniqueConstraints.map { UniqueConstraint(it.id, it.name, it.columns, it.nullsNotDistinct, it.deferrable, it.initiallyDeferred) },
     checkConstraints = checkConstraints.map { CheckConstraint(it.id, it.name, it.expression) },
     rawConstraints = rawConstraints, rawOptions = rawOptions, color = color?.let(::parseHex),
+    view = view?.let { ViewDefinition(it.sql, it.materialized) },
 )
 
 private fun Column.toDto() = ColumnDto(

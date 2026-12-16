@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
@@ -28,6 +29,8 @@ import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Note
 import org.ermaster2.model.Table
+import org.ermaster2.model.ViewDefinition
+import org.ermaster2.postgres.PostgresDdlGenerator
 import org.ermaster2.postgres.DdlOptions
 import java.nio.file.Files
 import java.nio.file.Path
@@ -278,6 +281,39 @@ class EditorUiTest {
         onNodeWithText("Alle").performClick()
         waitForIdle()
         assertEquals(3, editor.visibleDiagram.tables.size)
+    }
+
+    @Test
+    fun `view tool, view panel, and views refused by the relationship tools`() = runDesktopComposeUiTest(width = 1400, height = 1000) {
+        val editor = editor()
+        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+
+        onNodeWithText("View").performClick()
+        onNodeWithTag("diagram").performMouseInput { click(screen(0, 200)) }
+        waitForIdle()
+        val view = editor.diagram.tables.single { it.isView }
+        assertEquals("view1", view.name)
+        assertEquals(setOf(view.id), editor.selection)
+        onNodeWithText("View löschen").assertExists()
+
+        onNodeWithTag("view-sql").performTextInput("SELECT id FROM project")
+        onNodeWithText("Materialisiert (Ergebnis wird gespeichert)").performClick()
+        onNodeWithText("+ Spalte").performClick()
+        waitForIdle()
+        val v = editor.diagram.table(view.id)!!
+        assertEquals(ViewDefinition("SELECT id FROM project", materialized = true), v.view)
+        assertEquals(1, v.columns.size)
+        onNodeWithText("Materialisierte View").assertExists()
+        assertTrue("CREATE MATERIALIZED VIEW view1 AS\nSELECT id FROM project;" in PostgresDdlGenerator.generate(editor.diagram))
+        val dir = Files.createDirectories(Path.of("build/test-output"))
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("view.png").toFile())
+
+        // 1:N from a table to the view is refused
+        onNodeWithText("1:N-Beziehung").performClick()
+        onNodeWithTag("diagram").performMouseInput { moveTo(screen(20, 10)); press(); moveTo(screen(20, 100)); moveTo(screen(20, 215)); release() }
+        waitForIdle()
+        assertTrue(editor.diagram.relationships.isEmpty())
+        assertEquals("Views können nicht an Beziehungen teilnehmen.", editor.message)
     }
 
     @Test

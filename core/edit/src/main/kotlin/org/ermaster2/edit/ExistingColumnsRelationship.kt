@@ -12,7 +12,7 @@ data class ReferenceKey(val kind: Kind, val columnIds: List<String>, val name: S
 }
 
 /** Why a column assignment cannot become a relationship. */
-enum class ColumnPairProblem { INCOMPLETE, UNKNOWN_COLUMN, DUPLICATE_COLUMN, SAME_COLUMN, ALREADY_EXISTS }
+enum class ColumnPairProblem { INCOMPLETE, UNKNOWN_COLUMN, DUPLICATE_COLUMN, SAME_COLUMN, ALREADY_EXISTS, VIEW }
 
 /**
  * Relationship over columns that already exist in the child table (ERMaster's "relation by existing columns").
@@ -23,9 +23,10 @@ object ExistingColumnsRelationship {
     /**
      * Keys of [parent] that PostgreSQL accepts as the target of a foreign key: primary key,
      * non-deferrable unique constraints, unique columns and unique indexes without expressions or WHERE.
-     * Keys with the same column set appear once (the first one wins, the primary key first).
+     * Keys with the same column set appear once (the first one wins, the primary key first). Views have none.
      */
     fun referenceKeys(parent: Table): List<ReferenceKey> {
+        if (parent.isView) return emptyList()
         val keys = buildList {
             if (parent.primaryKey.isNotEmpty()) add(ReferenceKey(ReferenceKey.Kind.PRIMARY_KEY, parent.primaryKey.map { it.id }, parent.primaryKeyName))
             parent.uniqueConstraints.filter { !it.deferrable && it.columnIds.isNotEmpty() && it.columnIds.all { id -> parent.column(id) != null } }
@@ -65,6 +66,7 @@ object ExistingColumnsRelationship {
     fun problem(d: Diagram, parentId: String, childId: String, pairs: List<ColumnPair>): ColumnPairProblem? {
         val parent = d.table(parentId) ?: return ColumnPairProblem.UNKNOWN_COLUMN
         val child = d.table(childId) ?: return ColumnPairProblem.UNKNOWN_COLUMN
+        if (parent.isView || child.isView) return ColumnPairProblem.VIEW
         if (pairs.isEmpty() || pairs.any { it.childColumnId.isEmpty() }) return ColumnPairProblem.INCOMPLETE
         if (pairs.any { child.column(it.childColumnId) == null || parent.column(it.parentColumnId) == null }) return ColumnPairProblem.UNKNOWN_COLUMN
         if (pairs.map { it.childColumnId }.toSet().size < pairs.size) return ColumnPairProblem.DUPLICATE_COLUMN

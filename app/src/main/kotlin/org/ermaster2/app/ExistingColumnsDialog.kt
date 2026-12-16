@@ -129,4 +129,5 @@ private fun problemText(problem: ColumnPairProblem?): String? = when (problem) {
     ColumnPairProblem.DUPLICATE_COLUMN -> "Jede Spalte der Kindtabelle darf nur einmal vorkommen."
     ColumnPairProblem.SAME_COLUMN -> "Eine Spalte kann nicht auf sich selbst verweisen."
     ColumnPairProblem.ALREADY_EXISTS -> "Diese Beziehung gibt es bereits."
+    ColumnPairProblem.VIEW -> "Views können nicht an Beziehungen teilnehmen."
 }
