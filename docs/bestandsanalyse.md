@@ -203,7 +203,7 @@ ermaster2/
 
 ### Referenzausgaben im Testkorpus
 
-`testdata/` enthält zu 15 Modellen die von ERMaster erzeugte DDL (`*.sql`) und das Bild (`*.png`), dazu `reqif.pgerd` (pgAdmin-ERD). Die DDL dient als Referenz für den Vergleich mit unserem Generator, wobei Unterschiede durch die Modernisierung beabsichtigt sein können (Identity statt bigserial). Das PNG ist die optische Referenz. Die DDL enthält Spaltenkommentare als `-- …`-Zeilen.
+`testdata/` (nur lokal) enthält zu 14 Modellen die von ERMaster erzeugte DDL (`*.sql`), zu 16 das Bild (`*.png`), dazu `reqif.pgerd` (pgAdmin-ERD). Die DDL dient als Referenz für den Vergleich mit unserem Generator, wobei Unterschiede durch die Modernisierung beabsichtigt sein können (Identity statt bigserial). Das PNG ist die optische Referenz. Die DDL enthält Spaltenkommentare als `-- …`-Zeilen.
 
 ## 9. Nächste Schritte
 

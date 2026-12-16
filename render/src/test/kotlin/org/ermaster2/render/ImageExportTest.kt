@@ -15,7 +15,7 @@ class ImageExportTest {
     private val diagram by lazy {
         val file = Path.of(System.getProperty("ermaster2.testdata")).resolve("backend/tasks/db-model/tasks.erm")
         assumeTrue(Files.isRegularFile(file), "Testdatei nicht vorhanden")
-        ErmImporter.import(file)
+        ErmImporter.import(file).diagram
     }
     private val outDir: Path = Files.createDirectories(Path.of("build/test-output"))
 

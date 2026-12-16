@@ -1,0 +1,199 @@
+package org.ermaster2.erm
+
+import org.ermaster2.model.Cardinality
+import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.Table
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Prüft Sonderfälle des Imports an kleinen, selbst gebauten .erm-Schnipseln (unabhängig von testdata/). */
+class ErmImporterUnitTest {
+
+    // ------------------------------------------------------------ Bausteine für .erm-XML
+
+    private fun word(id: Int, name: String, type: String, length: Int? = null, decimal: Int? = null,
+                     array: Boolean = false, arrayDimension: Int? = null, logical: String = name, description: String = "") = """
+        <word><id>$id</id><length>${length ?: "null"}</length><decimal>${decimal ?: "null"}</decimal>
+        <array>$array</array><array_dimension>${arrayDimension ?: "null"}</array_dimension>
+        <unsigned>false</unsigned><zerofill>false</zerofill><binary>false</binary><args></args><char_semantics>false</char_semantics>
+        <description>$description</description><logical_name>$logical</logical_name><physical_name>$name</physical_name><type>$type</type></word>"""
+
+    private fun column(id: Int, wordId: Int? = null, name: String = "", type: String = "", pk: Boolean = false,
+                       notNull: Boolean = false, default: String = "", referenced: List<Int> = emptyList(),
+                       relations: List<Int> = emptyList(), description: String = "") = """
+        <normal_column>${wordId?.let { "<word_id>$it</word_id>" } ?: ""}<id>$id</id>
+        ${referenced.joinToString("") { "<referenced_column>$it</referenced_column>" }}
+        ${relations.joinToString("") { "<relation>$it</relation>" }}
+        <description>$description</description><unique_key_name></unique_key_name><logical_name>$name</logical_name>
+        <physical_name>$name</physical_name><type>$type</type><constraint></constraint><default_value>$default</default_value>
+        <auto_increment>false</auto_increment><foreign_key>${referenced.isNotEmpty()}</foreign_key><not_null>$notNull</not_null>
+        <primary_key>$pk</primary_key><unique_key>false</unique_key><character_set></character_set><collation></collation>
+        <sequence></sequence></normal_column>"""
+
+    private fun relation(id: Int, source: Int, target: Int, onDelete: String = "RESTRICT", child: String = "0..n") = """
+        <relation><id>$id</id><source>$source</source><target>$target</target>
+        <source_xp>-1</source_xp><source_yp>-1</source_yp><target_xp>-1</target_xp><target_yp>-1</target_yp>
+        <child_cardinality>$child</child_cardinality><parent_cardinality>1</parent_cardinality><reference_for_pk>true</reference_for_pk>
+        <name></name><on_delete_action>$onDelete</on_delete_action><on_update_action>RESTRICT</on_update_action>
+        <referenced_column>null</referenced_column><referenced_complex_unique_key>null</referenced_complex_unique_key></relation>"""
+
+    private fun table(id: Int, name: String, columns: String, connections: String = "", logical: String = name) = """
+        <table><id>$id</id><height>-1</height><width>-1</width><font_name>Segoe UI</font_name><font_size>9</font_size>
+        <x>${id * 100}</x><y>0</y><color><r>128</r><g>128</g><b>192</b></color><connections>$connections</connections>
+        <physical_name>$name</physical_name><logical_name>$logical</logical_name><description></description>
+        <constraint></constraint><primary_key_name></primary_key_name><option></option>
+        <columns>$columns</columns><indexes></indexes><complex_unique_key_list></complex_unique_key_list>
+        <table_properties><schema></schema></table_properties></table>"""
+
+    private fun erm(words: String = "", tables: String = "", extraContents: String = "", groups: String = "", extra: String = "") =
+        """<?xml version="1.0" encoding="UTF-8"?>
+        <diagram><zoom>1.0</zoom><x>0</x><y>0</y>
+        <settings><database>PostgreSQL</database><category_settings><categories></categories></category_settings></settings>
+        <dictionary>$words</dictionary><contents>$tables$extraContents</contents>
+        <column_groups>$groups</column_groups>$extra</diagram>"""
+
+    private fun import(xml: String): ErmImportResult = ErmImporter.import(xml.trim().byteInputStream())
+
+    private fun Diagram.t(name: String): Table = tables.single { it.name == name }
+
+    // ------------------------------------------------------------ Tests
+
+    @Test
+    fun `FK-Spalte erbt Name, Typ und Kommentar, serial wird zu integer`() {
+        val result = import(erm(
+            words = word(1, "id", "serial", description = "Schlüssel"),
+            tables = table(1, "parent", column(10, wordId = 1, pk = true, notNull = true)) +
+                table(2, "child", column(20, referenced = listOf(10), relations = listOf(100), notNull = true),
+                    connections = relation(100, source = 1, target = 2, onDelete = "SET NULL", child = "1..n")),
+        ))
+        val fk = result.diagram.t("child").columns.single()
+        assertEquals("id", fk.name)
+        assertEquals("int", fk.type)
+        assertEquals("Schlüssel", fk.comment)
+        assertEquals("serial", result.diagram.t("parent").columns.single().type)
+
+        val rel = result.diagram.relationships.single()
+        assertEquals(listOf(ColumnPair("c20", "c10")), rel.columns)
+        assertEquals(ReferentialAction.SET_NULL, rel.onDelete)
+        assertEquals(ReferentialAction.RESTRICT, rel.onUpdate)
+        assertEquals(Cardinality.ONE_OR_MANY, rel.childCardinality)
+    }
+
+    @Test
+    fun `FK-Spalte mit eigenem Namen behält ihn, Typ kommt über eine Kette von Beziehungen`() {
+        val result = import(erm(
+            words = word(1, "id", "bigserial"),
+            tables = table(1, "a", column(10, wordId = 1, pk = true)) +
+                table(2, "b", column(20, name = "a_id", referenced = listOf(10), relations = listOf(100), pk = true),
+                    connections = relation(100, 1, 2)) +
+                table(3, "c", column(30, referenced = listOf(20), relations = listOf(101)),
+                    connections = relation(101, 2, 3)),
+        ))
+        assertEquals("a_id" to "bigint", result.diagram.t("b").columns.single().let { it.name to it.type })
+        // c erbt den Namen von b (a_id) und über b den Typ von a
+        assertEquals("a_id" to "bigint", result.diagram.t("c").columns.single().let { it.name to it.type })
+    }
+
+    @Test
+    fun `Defaults werden wie von ERMaster gedeutet`() {
+        val result = import(erm(
+            words = word(1, "n", "integer") + word(2, "s", "varchar(n)", length = 10) +
+                word(3, "ts", "timestamp with time zone") + word(4, "j", "jsonb") + word(5, "d", "date"),
+            tables = table(1, "t",
+                column(1, wordId = 1, default = "0") +
+                    column(2, wordId = 2, default = "medium") +
+                    column(3, wordId = 3, default = "CURRENT_TIMESTAMP") +
+                    column(4, wordId = 3, default = "&lt;CURRENT TIME&gt;") +
+                    column(5, wordId = 2, default = "&lt;EMPTY STRING&gt;") +
+                    column(6, wordId = 4, default = "'{}'") +
+                    column(7, wordId = 5, default = "2024-01-01") +
+                    column(8, wordId = 2)),
+        ))
+        val defaults = result.diagram.t("t").columns.map { it.default }
+        assertEquals(
+            listOf(
+                ColumnDefault.Expression("0"),
+                ColumnDefault.Literal("medium"),
+                ColumnDefault.Expression("CURRENT_TIMESTAMP"),
+                ColumnDefault.Expression("CURRENT_TIMESTAMP"),
+                ColumnDefault.Literal(""),
+                ColumnDefault.Expression("'{}'"), // unbekannter Typ: unverändert
+                ColumnDefault.Literal("2024-01-01"),
+                null,
+            ),
+            defaults,
+        )
+    }
+
+    @Test
+    fun `Typen werden für PostgreSQL formatiert`() {
+        val result = import(erm(
+            words = word(1, "a", "numeric(p,s)", length = 10, decimal = 2) +
+                word(2, "b", "character(n)", length = 3) +
+                word(3, "c", "integer", array = true, arrayDimension = 2) +
+                word(4, "d", "varchar(n)") +
+                word(5, "e", "blob") +
+                word(6, "f", "jsonb"),
+            tables = table(1, "t", (1..6).joinToString("") { column(it, wordId = it) }),
+        ))
+        assertEquals(
+            listOf("numeric(10,2)", "char(3)", "int[][]", "varchar", "bytea", "jsonb"),
+            result.diagram.t("t").columns.map { it.type },
+        )
+        assertTrue(result.warnings.any { "ohne Länge" in it })
+    }
+
+    @Test
+    fun `Spaltengruppen werden je Tabelle in eigene Spalten aufgelöst`() {
+        val group = """<column_group><id>7</id><group_name>audit</group_name><columns>
+            ${column(70, name = "updated_at", type = "timestamp with time zone", notNull = true)}</columns></column_group>"""
+        val result = import(erm(
+            tables = table(1, "a", "<column_group>7</column_group>") + table(2, "b", "<column_group>7</column_group>"),
+            groups = group,
+        ))
+        val a = result.diagram.t("a").columns.single()
+        val b = result.diagram.t("b").columns.single()
+        assertEquals("updated_at", a.name)
+        assertEquals("timestamp with time zone", b.type)
+        assertTrue(a.id != b.id, "IDs müssen je Tabelle eindeutig sein")
+        assertTrue(result.warnings.any { "Spaltengruppe" in it })
+    }
+
+    @Test
+    fun `abweichender logischer Name landet im Kommentar`() {
+        val result = import(erm(
+            words = word(1, "cust_no", "integer", logical = "Kundennummer", description = "fortlaufend") +
+                word(2, "name", "text", logical = "name "),
+            tables = table(1, "customer", column(1, wordId = 1) + column(2, wordId = 2), logical = "Kunde"),
+        ))
+        val t = result.diagram.t("customer")
+        assertEquals("Kunde", t.comment)
+        assertEquals("fortlaufend\n(logischer Name: Kundennummer)", t.columns[0].comment)
+        assertEquals("", t.columns[1].comment)
+        assertEquals(2, result.warnings.count { "logischer Name" in it })
+    }
+
+    @Test
+    fun `nicht unterstützte Elemente werden gemeldet`() {
+        val result = import(erm(
+            extraContents = "<view><id>9</id><physical_name>v</physical_name></view>",
+            extra = "<sequence_set><sequence><name>s</name></sequence></sequence_set><trigger_set></trigger_set>",
+        ))
+        assertTrue(result.warnings.any { "View" in it })
+        assertTrue(result.warnings.any { "Sequenz" in it })
+        assertTrue(result.diagram.tables.isEmpty())
+    }
+
+    @Test
+    fun `Namen werden von Leerzeichen am Rand bereinigt`() {
+        val result = import(erm(words = word(1, "name ", "text"), tables = table(1, " t", column(1, wordId = 1))))
+        assertEquals("t", result.diagram.tables.single().name)
+        assertEquals("name", result.diagram.tables.single().columns.single().name)
+        assertNull(result.warnings.firstOrNull { "logischer Name" in it })
+    }
+}

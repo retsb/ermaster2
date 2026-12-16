@@ -32,7 +32,7 @@ class ErmImporterTest {
     @TestFactory
     fun `jede Datei lässt sich laden`() = ermFiles().map { file ->
         DynamicTest.dynamicTest(file.name) {
-            val diagram = ErmImporter.import(file)
+            val diagram = ErmImporter.import(file).diagram
             assertTrue(diagram.tables.isNotEmpty(), "keine Tabellen")
             assertTrue(diagram.tables.all { it.name.isNotBlank() }, "Tabelle ohne Namen")
         }
@@ -40,14 +40,14 @@ class ErmImporterTest {
 
     @Test
     fun `Gesamtzahl der Tabellen und Notizen entspricht der Bestandsanalyse`() {
-        val diagrams = ermFiles().map(ErmImporter::import)
+        val diagrams = ermFiles().map { ErmImporter.import(it).diagram }
         assertEquals(260, diagrams.sumOf { it.tables.size })
         assertEquals(105, diagrams.sumOf { it.notes.size })
     }
 
     @Test
     fun `tasks erm`() {
-        val diagram = ErmImporter.import(testdata.resolve("backend/tasks/db-model/tasks.erm"))
+        val diagram = ErmImporter.import(testdata.resolve("backend/tasks/db-model/tasks.erm")).diagram
         assertEquals(5, diagram.tables.size)
         assertTrue(diagram.tables.map { it.name }.containsAll(listOf("board", "task", "task_container")))
     }

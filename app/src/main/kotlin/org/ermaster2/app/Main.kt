@@ -76,7 +76,7 @@ fun main(args: Array<String>) = application {
 /** Ein geöffnetes Dokument. Später mit Undo-Historie und Änderungsstatus. */
 data class Document(val path: Path, val diagram: Diagram)
 
-private fun load(path: Path) = Document(path, ErmImporter.import(path))
+private fun load(path: Path) = Document(path, ErmImporter.import(path).diagram)
 
 @Composable
 private fun FrameWindowScope.MainMenu(document: Document?, onOpen: (Path) -> Unit, onExit: () -> Unit) {
