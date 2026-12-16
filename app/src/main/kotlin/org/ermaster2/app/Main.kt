@@ -59,6 +59,7 @@ fun main(args: Array<String>) = application {
         onCloseRequest = { if (windowRef[0]?.confirmDiscard(editor) != false) exitApplication() },
         title = "ERMaster2 – ${editor.name}" + if (editor.dirty) " *" else "",
         state = rememberWindowState(width = 1400.dp, height = 860.dp),
+        icon = AppIcon.painter,
     ) {
         val window = this
         windowRef[0] = this

@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -39,8 +40,21 @@ compose.desktop {
             // For JDBC (reverse engineering) and XML (.erm import)
             modules("java.sql", "java.xml")
 
-            linux { shortcut = true }
-            windows { menu = true; shortcut = true; perUserInstall = true }
+            linux {
+                shortcut = true
+                iconFile = project.file("icons/ermaster2.png")
+                menuGroup = "Development"
+                appCategory = "devel"
+            }
+            windows { menu = true; shortcut = true; perUserInstall = true; iconFile = project.file("icons/ermaster2.ico") }
         }
+    }
+}
+
+// jpackage replaces the icon with its default when building .deb/.rpm from the app image, despite --icon.
+// Files in --resource-dir take precedence: app/icons contains ermaster2.png (Linux) and ermaster2.ico (Windows).
+tasks.withType<AbstractJPackageTask>().configureEach {
+    if (name.startsWith("package") && !name.contains("Distribution")) {
+        freeArgs.addAll("--resource-dir", project.file("icons").absolutePath)
     }
 }

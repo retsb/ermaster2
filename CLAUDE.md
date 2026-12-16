@@ -33,6 +33,9 @@ and update it after larger steps.
 | `render` | layout, hit tests, handles, drawing on `org.jetbrains.skia.Canvas` | editor and export share the same code |
 | `app` | Compose UI; `EditorState` holds history, selection, tool, clipboard | every diagram change goes through `EditorState.edit(mergeKey)` |
 
+App icon: source `app/icons/ermaster2.svg`; regenerate `ermaster2.png` (512 px), `ermaster2.ico` (16–256 px) and
+`app/src/main/resources/ermaster2.png` (256 px, window icon) with ImageMagick after changing it.
+
 `.erm` format knowledge: `docs/analysis.md` section 4; original code in `legacy/svn/` (local; reload with
 `wget -r -l inf -np -nH --cut-dirs=3 -R "index.html*" -e robots=off https://svn.code.sf.net/p/ermaster/svn/org.insightech.er/` in `legacy/svn/`).
 GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.

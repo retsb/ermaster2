@@ -1,6 +1,10 @@
 # Status and plan
 
-As of: 2026-12-16 (commit `56c9c21`). Please keep this up to date after larger steps.
+As of: 2026-12-16, end of day (after the app icon commit). Please keep this up to date after larger steps.
+
+**Next session:** start with backlog item 1 (remaining palette tools), e.g. "relationship using existing columns"
+and N:M with a junction table. Check the CI run of the icon commit first (`gh run list`), in particular whether
+the Windows packages contain the new icon.
 
 ## 1. Decisions
 
@@ -23,10 +27,10 @@ As of: 2026-12-16 (commit `56c9c21`). Please keep this up to date after larger s
 | Rendering | Tables like ERMaster (PK red, FK green, key symbols, `(NN)`/`(UNN)`), IE notation, self relationships, notes, category areas |
 | Editing | Selection, marquee selection, moving (mouse, arrow keys), zoom/scroll, tools table, note, 1:N, self relationship; delete; undo/redo merging typing sequences; copy/cut/paste/duplicate via the system clipboard (`.erm2` JSON, new IDs, duplicate names get `_2` …); color for tables and notes (also several at once); table width and note size via handles; bendpoints dragged out of segment midpoints, moved, removed by double-click; orthogonal or reset routing |
 | Properties panel | Table (name, schema, comment, column grid with details: default as value/SQL, identity, comment, order), indexes (expressions, operator classes, method, INCLUDE, WHERE, NULLS NOT DISTINCT), unique/check/free-text constraints, table options, relationship (name, ON UPDATE/DELETE, cardinalities, routing), note, color |
-| Files | New, open (`.erm2`, `.erm`), save, save as, confirmation on unsaved changes |
+| Files | New, open (`.erm2`, `.erm`), save, save as, confirmation on unsaved changes; native file dialogs starting in the folder of the current file, filtered by type |
 | Export | PostgreSQL DDL with options dialog (DROP first, schemas, FKs, indexes, comments, serial → IDENTITY; options remembered per user), live preview with highlighting, copy and save (Ctrl+Shift+E); PNG, SVG |
 | Quality | 175 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
-| Distribution | CI on GitHub green; `.deb`/`.rpm` (about 57 MB each) and Windows packages as artifacts |
+| Distribution | CI on GitHub green; `.deb`/`.rpm` (about 57 MB each) and Windows packages as artifacts; app icon (source `app/icons/ermaster2.svg`, PNG/ICO generated from it) in windows and packages, Linux menu category "Development" |
 
 ## 3. Known differences and issues
 
@@ -41,6 +45,8 @@ As of: 2026-12-16 (commit `56c9c21`). Please keep this up to date after larger s
 - Linux: AWT opens the native GTK file dialog without a transient-for hint, so Cinnamon (muffin) may place it
   behind the app windows. A Swing `JFileChooser` would stay in front, but the native dialog was preferred
   (decision 2026-12-16). Dialogs now start in the folder of the current file.
+- jpackage replaces the icon with its default when building `.deb`/`.rpm` from the app image; `app/build.gradle.kts`
+  therefore passes `app/icons` as `--resource-dir`.
 - Tables cannot be dragged narrower than their content (column texts are not clipped).
 - A table copied on its own loses its foreign key status (relationships are only copied when both
   tables are copied); pasted tables belong to no category.
@@ -57,6 +63,6 @@ The same items are tracked in the GitHub project (https://github.com/users/retsb
    validation hints (FK without index, duplicate names, reserved words), search; SQL export for selected tables only
    or for a category.
 3. **Display:** detail levels, IDEF1X, grid and alignment, light/dark.
-4. **Distribution:** app icon, `.erm2` file association, versioning (1.0.0, also for macOS), test results in CI,
+4. **Distribution:** `.erm2` file association, macOS icon (`.icns`), versioning (1.0.0, also for macOS), test results in CI,
    possibly releases with packages.
 5. **More databases:** MySQL, then Oracle, SQL Server, SQLite, H2 (one `dialect` module per database).
