@@ -4,6 +4,7 @@ import org.ermaster2.model.Cardinality
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.junit.jupiter.api.Test
@@ -187,6 +188,30 @@ class ErmImporterUnitTest {
         assertTrue(result.warnings.any { "View" in it })
         assertTrue(result.warnings.any { "Sequenz" in it })
         assertTrue(result.diagram.tables.isEmpty())
+    }
+
+    private fun commentConnection(id: Int, source: Int, target: Int) = """
+        <comment_connection><id>$id</id><source>$source</source><target>$target</target>
+        <source_xp>-1</source_xp><source_yp>-1</source_yp><target_xp>-1</target_xp><target_yp>-1</target_yp></comment_connection>"""
+
+    @Test
+    fun `note connections are imported, connections to views are left out`() {
+        val note = """<note><id>2</id><x>0</x><y>200</y><width>100</width><height>50</height>
+            <color><r>255</r><g>255</g><b>206</b></color><text>Hinweis</text>
+            <connections>${commentConnection(11, 9, 2)}</connections></note>"""
+        val view = "<view><id>9</id><physical_name>v</physical_name></view>"
+        val result = import(erm(
+            words = word(1, "id", "bigint"),
+            // ERMaster also allows the line to be drawn from the table to the note
+            tables = table(1, "t", column(1, wordId = 1), connections = commentConnection(10, 2, 1)) +
+                table(3, "u", column(2, wordId = 1), connections = commentConnection(12, 3, 2)),
+            extraContents = note + view,
+        ))
+        assertEquals(
+            listOf(NoteConnection("nc10", "n2", "t1"), NoteConnection("nc12", "n2", "t3")),
+            result.diagram.noteConnections,
+        )
+        assertTrue(result.warnings.any { "1 Notiz-Verbindung(en)" in it }, result.warnings.toString())
     }
 
     @Test

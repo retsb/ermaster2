@@ -7,6 +7,8 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Note
+import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Point
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
@@ -40,6 +42,26 @@ class DiagramEditsTest {
         assertEquals("table2", d2.table(id2)!!.name)
         assertEquals(Bounds(10, 20), d2.table(id1)!!.bounds)
         assertTrue(d2.table(id1)!!.columns.single().let { it.primaryKey && it.identity != null })
+    }
+
+    @Test
+    fun `note connections link a note with a table or note and disappear with their ends`() {
+        val notes = base.copy(notes = listOf(Note("n1", "a", Bounds(0, 200)), Note("n2", "b", Bounds(200, 200))))
+        // from the table to the note is stored with the note first
+        val (d, cid) = DiagramEdits.addNoteConnection(notes, "t1", "n1")!!
+        assertEquals(NoteConnection(cid, "n1", "t1"), d.noteConnections.single())
+        val (d2, _) = DiagramEdits.addNoteConnection(d, "n1", "n2")!!
+        assertEquals(2, d2.noteConnections.size)
+
+        assertNull(DiagramEdits.addNoteConnection(d, "n1", "t1"), "exists already")
+        assertNull(DiagramEdits.addNoteConnection(d, "t1", "n1"), "exists already, other direction")
+        assertNull(DiagramEdits.addNoteConnection(d, "t1", "t2"), "no note involved")
+        assertNull(DiagramEdits.addNoteConnection(d, "n1", "n1"))
+        assertNull(DiagramEdits.addNoteConnection(d, "n1", "missing"))
+
+        assertTrue(DiagramEdits.delete(d2, setOf("t1")).noteConnections.single().targetId == "n2")
+        assertTrue(DiagramEdits.delete(d2, setOf("n1")).noteConnections.isEmpty())
+        assertEquals(1, DiagramEdits.delete(d2, setOf(cid)).noteConnections.size)
     }
 
     @Test

@@ -11,6 +11,7 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
+import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Point
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
@@ -89,8 +90,28 @@ object DiagramEdits {
     }
 
     /**
-     * Deletes tables, notes and relationships. Relationships of deleted tables are removed as well;
-     * their FK columns in remaining tables are removed as in [deleteRelationship].
+     * Connects a note with a table or another note; [fromId] and [toId] may come in either order,
+     * but at least one of them must be a note. Returns `null` for anything else, for an element with
+     * itself and for a connection that exists already (in either direction).
+     */
+    fun addNoteConnection(d: Diagram, fromId: String, toId: String): Pair<Diagram, String>? {
+        if (fromId == toId) return null
+        val noteIds = d.notes.map { it.id }.toSet()
+        val nodeIds = noteIds + d.tables.map { it.id }
+        if (fromId !in nodeIds || toId !in nodeIds) return null
+        val (noteId, targetId) = when {
+            fromId in noteIds -> fromId to toId
+            toId in noteIds -> toId to fromId
+            else -> return null
+        }
+        if (d.noteConnections.any { setOf(it.noteId, it.targetId) == setOf(noteId, targetId) }) return null
+        val connection = NoteConnection(newId("nc"), noteId, targetId)
+        return d.copy(noteConnections = d.noteConnections + connection) to connection.id
+    }
+
+    /**
+     * Deletes tables, notes, relationships and note connections. Relationships of deleted tables are removed as well;
+     * their FK columns in remaining tables are removed as in [deleteRelationship]. Note connections go along with their ends.
      */
     fun delete(d: Diagram, ids: Set<String>): Diagram {
         val relationships = d.relationships.filter { it.id in ids || it.parentTableId in ids || it.childTableId in ids }
@@ -99,6 +120,7 @@ object DiagramEdits {
             tables = result.tables.filter { it.id !in ids },
             notes = result.notes.filter { it.id !in ids },
             categories = result.categories.map { c -> c.copy(nodeIds = c.nodeIds.filter { it !in ids }) },
+            noteConnections = result.noteConnections.filter { it.id !in ids && it.noteId !in ids && it.targetId !in ids },
         )
         return result
     }

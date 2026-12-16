@@ -6,6 +6,7 @@ import org.ermaster2.model.Rgb
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Color
 import org.jetbrains.skia.Paint
+import org.jetbrains.skia.PathEffect
 import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.PathBuilder
 import org.jetbrains.skia.Point
@@ -38,6 +39,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
 
         layout.categories.forEach { drawCategory(it, canvas) }
         layout.notes.forEach { drawNote(it, canvas, it.note.id in selection) }
+        layout.noteConnections.forEach { drawNoteConnection(it, canvas, it.connection.id in selection) }
         layout.relationships.forEach { drawRelationship(it, canvas, it.relationship.id in selection) }
         layout.tables.values.forEach { box ->
             drawTable(box, canvas, box.table.id in selection) { column ->
@@ -156,6 +158,12 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         }
         canvas.restore()
         if (selected) drawSelection(canvas, r, 0f)
+    }
+
+    private fun drawNoteConnection(line: NoteConnectionLine, canvas: Canvas, selected: Boolean) {
+        val paint = if (selected) stroke(colors.selection, 2.2f) else stroke(colors.line, 1f)
+        paint.pathEffect = PathEffect.makeDash(floatArrayOf(5f, 4f), 0f)
+        canvas.drawLine(line.from.x, line.from.y, line.to.x, line.to.y, paint)
     }
 
     // ------------------------------------------------------------ Relationships

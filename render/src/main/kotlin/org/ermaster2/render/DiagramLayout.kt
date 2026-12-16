@@ -6,6 +6,7 @@ import org.ermaster2.model.Category
 import org.ermaster2.model.Column
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Note
+import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 import org.jetbrains.skia.Font
@@ -52,6 +53,9 @@ class RelationshipLine(val relationship: Relationship, val points: List<Point>) 
     val childCardinality: Cardinality get() = relationship.childCardinality
 }
 
+/** Straight dashed line of a note connection, from the border of the note to the border of the target. */
+class NoteConnectionLine(val connection: NoteConnection, val from: Point, val to: Point)
+
 /**
  * Computes sizes and positions of all elements. Used by rendering and export
  * and by the editor for hit tests (click on table, column, line).
@@ -61,11 +65,13 @@ class DiagramLayout(
     val notes: List<NoteBox>,
     val relationships: List<RelationshipLine>,
     val categories: List<CategoryBox> = emptyList(),
+    val noteConnections: List<NoteConnectionLine> = emptyList(),
 ) {
     /** Bounding rectangle of all elements; `null` for an empty diagram. */
     val bounds: Rect? by lazy {
         val rects = tables.values.map { it.rect } + notes.map { it.rect } + categories.map { it.rect } +
-            relationships.flatMap { l -> l.points.map { Rect.makeXYWH(it.x, it.y, 0f, 0f) } }
+            relationships.flatMap { l -> l.points.map { Rect.makeXYWH(it.x, it.y, 0f, 0f) } } +
+            noteConnections.flatMap { l -> listOf(l.from, l.to).map { Rect.makeXYWH(it.x, it.y, 0f, 0f) } }
         if (rects.isEmpty()) null
         else Rect.makeLTRB(rects.minOf { it.left }, rects.minOf { it.top }, rects.maxOf { it.right }, rects.maxOf { it.bottom })
     }
@@ -76,12 +82,13 @@ class DiagramLayout(
     fun nodeRect(id: String): Rect? = tables[id]?.rect ?: notes.firstOrNull { it.note.id == id }?.rect
 
     /**
-     * Topmost element at the point: tables (drawn on top), then relationship lines, then notes.
+     * Topmost element at the point: tables (drawn on top), then relationship lines, note connections, then notes.
      * [tolerance] is the snap radius for lines.
      */
     fun elementAt(x: Float, y: Float, tolerance: Float = 4f): String? {
         tables.values.reversed().firstOrNull { it.rect.contains(x, y) }?.let { return it.table.id }
         relationshipAt(x, y, tolerance)?.let { return it }
+        noteConnections.lastOrNull { distanceToSegment(x, y, it.from, it.to) <= tolerance }?.let { return it.connection.id }
         return notes.reversed().firstOrNull { it.rect.contains(x, y) }?.note?.id
     }
 
@@ -180,7 +187,12 @@ class DiagramLayout(
             }
             val nodeRects = tables.mapValues { it.value.rect } + notes.associate { it.note.id to it.rect }
             val categories = diagram.categories.mapNotNull { c -> categoryRect(c, nodeRects, style)?.let { CategoryBox(c, it) } }
-            return DiagramLayout(tables, notes, lines, categories)
+            val noteConnections = diagram.noteConnections.mapNotNull { c ->
+                val note = nodeRects[c.noteId] ?: return@mapNotNull null
+                val target = nodeRects[c.targetId] ?: return@mapNotNull null
+                NoteConnectionLine(c, borderPoint(note, center(target)), borderPoint(target, center(note)))
+            }
+            return DiagramLayout(tables, notes, lines, categories, noteConnections)
         }
 
         private fun categoryRect(c: Category, nodeRects: Map<String, Rect>, style: DiagramStyle): Rect? {

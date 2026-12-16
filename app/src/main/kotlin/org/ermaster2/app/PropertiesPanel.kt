@@ -51,6 +51,7 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Note
+import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
@@ -68,11 +69,13 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
         val table = single?.let { diagram.table(it) }
         val note = single?.let { id -> diagram.notes.firstOrNull { it.id == id } }
         val relationship = single?.let { id -> diagram.relationships.firstOrNull { it.id == id } }
+        val noteConnection = single?.let { id -> diagram.noteConnections.firstOrNull { it.id == id } }
         // separate field states per element so that nothing carries over when the selection changes
         key(single) { when {
             table != null -> TableProperties(editor, table)
             note != null -> NoteProperties(editor, note)
             relationship != null -> RelationshipProperties(editor, relationship)
+            noteConnection != null -> NoteConnectionProperties(editor, noteConnection)
             selection.size > 1 -> {
                 Title("${selection.size} Elemente markiert")
                 val colorable = selection.filter { id -> diagram.table(id) != null || diagram.notes.any { it.id == id } }.toSet()
@@ -229,6 +232,17 @@ private fun NoteProperties(editor: EditorState, note: Note) {
         Modifier.fillMaxWidth(), singleLine = false, minLines = 6)
     Spacer(Modifier.height(16.dp))
     OutlinedButton(onClick = editor::deleteSelection) { Text("Notiz löschen") }
+}
+
+@Composable
+private fun NoteConnectionProperties(editor: EditorState, c: NoteConnection) {
+    val d = editor.diagram
+    fun label(id: String) = d.table(id)?.let { "Tabelle ${it.name}" }
+        ?: d.notes.firstOrNull { it.id == id }?.let { "Notiz „${it.text.lineSequence().first().take(40)}“" } ?: "?"
+    Title("Notiz-Verbindung")
+    Text("${label(c.noteId)} → ${label(c.targetId)}")
+    Spacer(Modifier.height(16.dp))
+    OutlinedButton(onClick = editor::deleteSelection) { Text("Verbindung löschen") }
 }
 
 @Composable

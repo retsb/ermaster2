@@ -17,6 +17,7 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
+import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Point
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
@@ -90,7 +91,11 @@ private data class DiagramDto(
     val relationships: List<RelationshipDto> = emptyList(),
     val notes: List<NoteDto> = emptyList(),
     val categories: List<CategoryDto> = emptyList(),
+    val noteConnections: List<NoteConnectionDto> = emptyList(),
 )
+
+@Serializable
+private data class NoteConnectionDto(val id: String, val note: String, val target: String)
 
 @Serializable
 private data class TableDto(
@@ -207,10 +212,12 @@ private data class AnchorDto(@SerialName("x") val xPercent: Double, @SerialName(
 
 private fun Diagram.toDto() = DiagramDto(
     tables.map { it.toDto() }, relationships.map { it.toDto() }, notes.map { it.toDto() }, categories.map { it.toDto() },
+    noteConnections.map { NoteConnectionDto(it.id, it.noteId, it.targetId) },
 )
 
 private fun DiagramDto.toModel() = Diagram(
     tables.map { it.toModel() }, relationships.map { it.toModel() }, notes.map { it.toModel() }, categories.map { it.toModel() },
+    noteConnections.map { NoteConnection(it.id, it.note, it.target) },
 )
 
 private fun Table.toDto() = TableDto(

@@ -12,6 +12,7 @@ data class Diagram(
     val relationships: List<Relationship> = emptyList(),
     val notes: List<Note> = emptyList(),
     val categories: List<Category> = emptyList(),
+    val noteConnections: List<NoteConnection> = emptyList(),
 ) {
     fun table(id: String): Table? = tables.firstOrNull { it.id == id }
 }
@@ -177,6 +178,16 @@ data class Note(
     val text: String,
     val bounds: Bounds,
     val color: Rgb? = null,
+)
+
+/**
+ * Dashed line from a note to the table or note it refers to. Documentation only, no effect on SQL.
+ */
+data class NoteConnection(
+    val id: String,
+    val noteId: String,
+    /** Table or other note. */
+    val targetId: String,
 )
 
 /** Partial view of the diagram (tab below the canvas). */

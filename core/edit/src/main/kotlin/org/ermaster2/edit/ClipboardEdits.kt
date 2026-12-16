@@ -9,14 +9,17 @@ import org.ermaster2.model.Point
  */
 object ClipboardEdits {
 
-    /** Selected tables and notes plus the relationships whose two tables are both selected. */
+    /** Selected tables and notes plus the relationships and note connections whose two ends are both selected. */
     fun extract(d: Diagram, ids: Set<String>): Diagram {
         val tables = d.tables.filter { it.id in ids }
+        val notes = d.notes.filter { it.id in ids }
         val tableIds = tables.map { it.id }.toSet()
+        val nodeIds = tableIds + notes.map { it.id }
         return Diagram(
             tables = tables,
-            notes = d.notes.filter { it.id in ids },
+            notes = notes,
             relationships = d.relationships.filter { it.parentTableId in tableIds && it.childTableId in tableIds },
+            noteConnections = d.noteConnections.filter { it.noteId in nodeIds && it.targetId in nodeIds },
         )
     }
 
@@ -64,8 +67,15 @@ object ClipboardEdits {
                 checkConstraints = t.checkConstraints.map { it.copy(id = DiagramEdits.newId("k")) },
             )
         }
+        val noteIds = fragment.notes.associate { it.id to DiagramEdits.newId("n") }
         val notes = fragment.notes.map { n ->
-            n.copy(id = DiagramEdits.newId("n"), bounds = n.bounds.copy(x = n.bounds.x + dx, y = n.bounds.y + dy))
+            n.copy(id = noteIds.getValue(n.id), bounds = n.bounds.copy(x = n.bounds.x + dx, y = n.bounds.y + dy))
+        }
+        val nodeIds = tableIds + noteIds
+        val noteConnections = fragment.noteConnections.mapNotNull { c ->
+            val note = noteIds[c.noteId] ?: return@mapNotNull null
+            val target = nodeIds[c.targetId] ?: return@mapNotNull null
+            c.copy(id = DiagramEdits.newId("nc"), noteId = note, targetId = target)
         }
         val relationships = fragment.relationships.mapNotNull { r ->
             val parent = tableIds[r.parentTableId] ?: return@mapNotNull null
@@ -80,7 +90,10 @@ object ClipboardEdits {
                 bendpoints = r.bendpoints.map { Point(it.x + dx, it.y + dy) },
             )
         }
-        val result = d.copy(tables = d.tables + tables, notes = d.notes + notes, relationships = d.relationships + relationships)
+        val result = d.copy(
+            tables = d.tables + tables, notes = d.notes + notes, relationships = d.relationships + relationships,
+            noteConnections = d.noteConnections + noteConnections,
+        )
         return result to (tables.map { it.id } + notes.map { it.id }).toSet()
     }
 }

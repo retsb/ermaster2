@@ -188,6 +188,20 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                             }
                         }
 
+                        Tool.NOTE_CONNECTION -> {
+                            val from = l.nodeAt(start)
+                            if (from == null) {
+                                follow(down) { }
+                                editor.message = "Die Verbindung beginnt an einer Notiz oder Tabelle: von dort zum anderen Element ziehen."
+                                return@awaitEachGesture
+                            }
+                            val end = follow(down) { p -> connector = start to viewport.toModel(p) }
+                            connector = null
+                            val to = l.nodeAt(viewport.toModel(end))
+                            if (to == null) editor.message = "Zum Verbinden auf einer Tabelle oder Notiz loslassen."
+                            else connectNote(editor, from, to)
+                        }
+
                         Tool.SELECT -> select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it })
                     }
                 }
@@ -212,6 +226,27 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
 }
 
 private fun DiagramLayout.tableAt(p: Offset): String? = elementAt(p.x, p.y)?.takeIf { it in tables }
+
+/** Table or note at the point (lines are ignored). */
+private fun DiagramLayout.nodeAt(p: Offset): String? =
+    tableAt(p) ?: notes.lastOrNull { p.x in it.rect.left..it.rect.right && p.y in it.rect.top..it.rect.bottom }?.note?.id
+
+private fun connectNote(editor: EditorState, from: String, to: String) {
+    val d = editor.diagram
+    val isNote = { id: String -> d.notes.any { it.id == id } }
+    var created: String? = null
+    editor.edit { DiagramEdits.addNoteConnection(it, from, to)?.also { r -> created = r.second }?.first ?: it }
+    when {
+        created != null -> {
+            editor.selection = setOf(created!!)
+            editor.tool = Tool.SELECT
+            editor.message = "Notiz verbunden"
+        }
+        from == to -> editor.message = "Bitte zu einem anderen Element ziehen."
+        !isNote(from) && !isNote(to) -> editor.message = "Eine der beiden Seiten muss eine Notiz sein."
+        else -> editor.message = "Diese Verbindung gibt es bereits."
+    }
+}
 
 private fun createRelationship(editor: EditorState, parent: String, child: String) {
     var created: String? = null

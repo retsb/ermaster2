@@ -8,6 +8,7 @@ import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Note
+import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
 import org.ermaster2.model.Table
@@ -39,6 +40,7 @@ class NativeFormatTest {
             ),
         ),
         notes = listOf(Note("n1", "Zeile 1\nZeile \"2\"", Bounds(0, 0), Rgb(1, 2, 3))),
+        noteConnections = listOf(NoteConnection("nc1", "n1", "t1")),
     )
 
     @Test

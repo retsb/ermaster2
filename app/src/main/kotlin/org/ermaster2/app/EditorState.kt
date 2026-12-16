@@ -21,6 +21,7 @@ enum class Tool(val label: String, val hint: String) {
     TABLE("Tabelle", "Auf die Zeichenfläche klicken, um eine Tabelle anzulegen"),
     NOTE("Notiz", "Auf die Zeichenfläche klicken, um eine Notiz anzulegen"),
     RELATIONSHIP("1:N-Beziehung", "Von der Eltern- zur Kindtabelle ziehen"),
+    NOTE_CONNECTION("Notiz verbinden", "Von einer Notiz zu einer Tabelle oder Notiz ziehen"),
     MANY_TO_MANY("N:M-Beziehung", "Von einer Tabelle zur anderen ziehen; dazwischen entsteht eine Verbindungstabelle"),
     EXISTING_COLUMNS_RELATIONSHIP("Beziehung über Spalten", "Von der Eltern- zur Kindtabelle ziehen, dann vorhandene Spalten zuordnen"),
     SELF_RELATIONSHIP("Selbstbeziehung", "Auf eine Tabelle klicken"),
@@ -180,7 +181,7 @@ class EditorState(
     /** Restricts the selection to elements that still exist (after undo, delete etc.). */
     private fun cleanSelection() {
         val d = diagram
-        val existing = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id }
+        val existing = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id } + d.noteConnections.map { it.id }
         selection = selection.intersect(existing.toSet())
     }
 }

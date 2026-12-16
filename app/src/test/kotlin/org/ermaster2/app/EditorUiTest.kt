@@ -26,6 +26,7 @@ import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Note
 import org.ermaster2.model.Table
 import org.ermaster2.postgres.DdlOptions
 import java.nio.file.Files
@@ -192,6 +193,43 @@ class EditorUiTest {
         editor.undo()
         assertEquals(2, editor.diagram.tables.size)
         assertTrue(editor.diagram.relationships.isEmpty())
+    }
+
+    @Test
+    fun `connect a note with a table, select and delete the connection`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+        val editor = EditorState(editor().diagram.copy(notes = listOf(Note("n1", "Wird nachts befüllt", Bounds(0, 200, 160, 40)))))
+        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+
+        // table to table is refused
+        onNodeWithText("Notiz verbinden").performClick()
+        onNodeWithTag("diagram").performMouseInput { moveTo(screen(20, 10)); press(); moveTo(screen(420, 10)); release() }
+        waitForIdle()
+        assertTrue(editor.diagram.noteConnections.isEmpty())
+        assertEquals("Eine der beiden Seiten muss eine Notiz sein.", editor.message)
+
+        onNodeWithTag("diagram").performMouseInput { moveTo(screen(80, 220)); press(); moveTo(screen(60, 100)); moveTo(screen(40, 10)); release() }
+        waitForIdle()
+        val c = editor.diagram.noteConnections.single()
+        assertEquals("n1" to "t1", c.noteId to c.targetId)
+        assertEquals(setOf(c.id), editor.selection)
+        assertEquals(Tool.SELECT, editor.tool)
+        assertEquals("Notiz verbunden", editor.message)
+        onNodeWithText("Notiz-Verbindung").assertExists()
+        val dir = Files.createDirectories(Path.of("build/test-output"))
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("note-connection.png").toFile())
+
+        // click on the dashed line selects it, Delete removes only the connection
+        val line = sharedRenderer.layout(editor.diagram).noteConnections.single()
+        onNodeWithTag("diagram").performMouseInput { click(screen(-30, 300)) }
+        onNodeWithTag("diagram").performMouseInput {
+            click(Offset(20f + (line.from.x + line.to.x) / 2, 20f + (line.from.y + line.to.y) / 2))
+        }
+        waitForIdle()
+        assertEquals(setOf(c.id), editor.selection)
+        onNodeWithTag("diagram").performKeyInput { pressKey(Key.Delete) }
+        waitForIdle()
+        assertTrue(editor.diagram.noteConnections.isEmpty())
+        assertEquals(1, editor.diagram.notes.size)
     }
 
     @Test

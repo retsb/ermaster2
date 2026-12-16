@@ -36,6 +36,18 @@ class ClipboardEditsTest {
     }
 
     @Test
+    fun `note connections are copied when both ends are, and point to the copies`() {
+        val (d, _) = DiagramEdits.addNoteConnection(base, "n1", "t1")!!
+        assertTrue(ClipboardEdits.extract(d, setOf("n1")).noteConnections.isEmpty())
+        val fragment = ClipboardEdits.extract(d, setOf("n1", "t1"))
+        assertEquals(1, fragment.noteConnections.size)
+        val (pasted, ids) = ClipboardEdits.paste(d, fragment, 30, 30)
+        val copy = pasted.noteConnections.last()
+        assertEquals(2, pasted.noteConnections.size)
+        assertEquals(ids, setOf(copy.noteId, copy.targetId))
+    }
+
+    @Test
     fun `paste assigns new IDs and names and offsets everything`() {
         val (d, newIds) = ClipboardEdits.paste(base, ClipboardEdits.extract(base, setOf("t1", "t2", "n1")), 30, 40)
         assertEquals(3, newIds.size)

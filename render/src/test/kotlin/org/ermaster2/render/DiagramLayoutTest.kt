@@ -6,6 +6,8 @@ import org.ermaster2.model.Category
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Note
+import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 import org.jetbrains.skia.Point
@@ -124,6 +126,22 @@ class DiagramLayoutTest {
 
     private fun assertOrthogonal(points: List<Point>) = points.zipWithNext().forEach { (a, b) ->
         assertTrue(kotlin.math.abs(a.x - b.x) < 0.01f || kotlin.math.abs(a.y - b.y) < 0.01f, "segment $a → $b is diagonal")
+    }
+
+    @Test
+    fun `note connection runs border to border, is hit and counts for the bounds`() {
+        val note = Note("n1", "Hinweis", Bounds(0, 300, 100, 40))
+        val l = DiagramLayout.compute(
+            Diagram(listOf(parent, child), notes = listOf(note), noteConnections = listOf(NoteConnection("nc1", "n1", "t1"))), style,
+        )
+        val line = l.noteConnections.single()
+        assertEquals(300f, line.from.y) // top border of the note
+        assertEquals(l.tables.getValue("t1").rect.bottom, line.to.y) // bottom border of the table
+        val mid = Point((line.from.x + line.to.x) / 2, (line.from.y + line.to.y) / 2)
+        assertEquals("nc1", l.elementAt(mid.x, mid.y))
+        // a connection to a missing element is not drawn
+        val broken = DiagramLayout.compute(Diagram(listOf(parent), notes = listOf(note), noteConnections = listOf(NoteConnection("nc1", "n1", "x"))), style)
+        assertTrue(broken.noteConnections.isEmpty())
     }
 
     @Test

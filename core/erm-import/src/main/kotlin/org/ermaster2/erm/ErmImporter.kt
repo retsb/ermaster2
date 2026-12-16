@@ -10,6 +10,7 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
+import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Point
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
@@ -113,6 +114,7 @@ private class ErmReader(private val root: Element) {
             relationships = relationships,
             notes = notes,
             categories = readCategories(),
+            noteConnections = readNoteConnections(),
         )
         return ErmImportResult(diagram, warnings.distinct())
     }
@@ -128,10 +130,6 @@ private class ErmReader(private val root: Element) {
         count(root.child("trigger_set"), "trigger").takeIf { it > 0 }?.let { warn("$it Trigger nicht übernommen") }
         count(root.child("tablespace_set"), "tablespace").takeIf { it > 0 }?.let { warn("$it Tablespace(s) nicht übernommen") }
         count(root.child("test_data_list"), "test_data").takeIf { it > 0 }?.let { warn("$it Testdatensatz/-sätze nicht übernommen") }
-        val commentConnections = contents?.childElements()?.sumOf { node ->
-            node.child("connections")?.children("comment_connection")?.size ?: 0
-        } ?: 0
-        if (commentConnections > 0) warn("$commentConnections Notiz-Verbindung(en) nicht übernommen")
     }
 
     private fun readDictionary() {
@@ -348,8 +346,9 @@ private class ErmReader(private val root: Element) {
         )
     }
 
-    private fun readCategories(): List<Category> {
-        val nodeIds = buildMap {
+    /** Node IDs of the .erm file (shared by tables, notes, views …) → IDs of imported tables and notes. */
+    private val nodeIds: Map<String, String> by lazy {
+        buildMap {
             root.child("contents")?.childElements().orEmpty().forEach { node ->
                 val ermId = node.text("id")
                 when (node.tagName) {
@@ -358,6 +357,27 @@ private class ErmReader(private val root: Element) {
                 }
             }
         }
+    }
+
+    /**
+     * Note connections hang off their target node like relationships. Connections to elements that are
+     * not imported (views, images) are left out with a warning.
+     */
+    private fun readNoteConnections(): List<NoteConnection> {
+        val raw = root.child("contents")?.childElements().orEmpty()
+            .flatMap { node -> node.child("connections")?.children("comment_connection").orEmpty() }
+        val connections = raw.mapNotNull { e ->
+            val source = nodeIds[e.text("source")] ?: return@mapNotNull null
+            val target = nodeIds[e.text("target")] ?: return@mapNotNull null
+            val (note, other) = if (source.startsWith("n")) source to target else target to source
+            if (!note.startsWith("n")) null else NoteConnection("nc${e.text("id")}", note, other)
+        }.distinctBy { setOf(it.noteId, it.targetId) }
+        val skipped = raw.size - connections.size
+        if (skipped > 0) warn("$skipped Notiz-Verbindung(en) zu nicht übernommenen Elementen weggelassen")
+        return connections
+    }
+
+    private fun readCategories(): List<Category> {
         val categories = root.child("settings")?.child("category_settings")?.child("categories")
         return categories?.children("category").orEmpty().mapIndexed { i, ce ->
             Category(
