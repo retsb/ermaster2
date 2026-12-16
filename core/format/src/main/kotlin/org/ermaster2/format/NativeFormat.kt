@@ -1,9 +1,252 @@
 package org.ermaster2.format
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import org.ermaster2.model.Anchor
+import org.ermaster2.model.Bounds
+import org.ermaster2.model.Cardinality
+import org.ermaster2.model.Category
+import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
+import org.ermaster2.model.Index
+import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Note
+import org.ermaster2.model.Point
+import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.Relationship
+import org.ermaster2.model.Rgb
+import org.ermaster2.model.Table
+import org.ermaster2.model.UniqueConstraint
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** Datei ist kein lesbares ERMaster2-Dokument oder stammt aus einer neueren Version. */
+class NativeFormatException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
 /**
- * Eigenes, versioniertes Dateiformat (JSON, stabile IDs, diff-freundlich).
- * Platzhalter im Projektgerüst; wird umgesetzt, sobald das Modell steht.
+ * Eigenes Dateiformat `.erm2`: JSON mit Formatkennung und Version, stabile IDs, eingerückt und
+ * dadurch gut für Versionsverwaltung geeignet. Leere bzw. Standardwerte werden weggelassen.
+ *
+ * Die Transferklassen unten sind bewusst vom Modell getrennt: Das Modell bleibt frei von
+ * Serialisierung, und Formatänderungen lassen sich hier migrieren.
  */
 object NativeFormat {
+    const val FORMAT = "ermaster2"
     const val FORMAT_VERSION = 1
+    const val EXTENSION = "erm2"
+
+    private val json = Json {
+        prettyPrint = true
+        prettyPrintIndent = "  "
+        encodeDefaults = false
+        ignoreUnknownKeys = true
+    }
+
+    fun write(diagram: Diagram): String = json.encodeToString(FileDto.serializer(), FileDto(FORMAT, FORMAT_VERSION, diagram.toDto())) + "\n"
+
+    fun read(text: String): Diagram {
+        val file = try {
+            json.decodeFromString(FileDto.serializer(), text)
+        } catch (e: SerializationException) {
+            throw NativeFormatException("Keine gültige ERMaster2-Datei: ${e.message}", e)
+        } catch (e: IllegalArgumentException) {
+            throw NativeFormatException("Keine gültige ERMaster2-Datei: ${e.message}", e)
+        }
+        if (file.format != FORMAT) throw NativeFormatException("Unbekanntes Format „${file.format}“")
+        if (file.version > FORMAT_VERSION) {
+            throw NativeFormatException("Die Datei stammt aus einer neueren Version (Format ${file.version}); bitte ERMaster2 aktualisieren.")
+        }
+        return file.diagram.toModel()
+    }
+
+    fun write(diagram: Diagram, path: Path) {
+        // erst vollständig in eine temporäre Datei schreiben, dann ersetzen: kein halbes Dokument bei Fehlern
+        val tmp = Files.createTempFile(path.toAbsolutePath().parent, ".${path.fileName}", ".tmp")
+        try {
+            Files.writeString(tmp, write(diagram))
+            Files.move(tmp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            Files.deleteIfExists(tmp)
+        }
+    }
+
+    fun read(path: Path): Diagram = read(Files.readString(path))
+}
+
+// ------------------------------------------------------------ Transferklassen
+
+@Serializable
+private data class FileDto(val format: String, val version: Int, val diagram: DiagramDto)
+
+@Serializable
+private data class DiagramDto(
+    val tables: List<TableDto> = emptyList(),
+    val relationships: List<RelationshipDto> = emptyList(),
+    val notes: List<NoteDto> = emptyList(),
+    val categories: List<CategoryDto> = emptyList(),
+)
+
+@Serializable
+private data class TableDto(
+    val id: String,
+    val name: String,
+    val bounds: BoundsDto,
+    val schema: String? = null,
+    val comment: String = "",
+    val color: String? = null,
+    val columns: List<ColumnDto> = emptyList(),
+    val primaryKeyName: String? = null,
+    val indexes: List<IndexDto> = emptyList(),
+    val uniqueConstraints: List<UniqueDto> = emptyList(),
+    val rawConstraints: List<String> = emptyList(),
+    val rawOptions: String = "",
+)
+
+@Serializable
+private data class ColumnDto(
+    val id: String,
+    val name: String,
+    val type: String,
+    val notNull: Boolean = false,
+    val primaryKey: Boolean = false,
+    val unique: Boolean = false,
+    val uniqueName: String? = null,
+    val identity: Identity? = null,
+    /** Default als Wert (wird als Literal geschrieben). */
+    val defaultValue: String? = null,
+    /** Default als SQL-Ausdruck. */
+    val defaultSql: String? = null,
+    val rawConstraint: String = "",
+    val collation: String? = null,
+    val comment: String = "",
+)
+
+@Serializable
+private data class IndexDto(
+    val id: String,
+    val name: String,
+    val unique: Boolean = false,
+    val method: String? = null,
+    val columns: List<IndexColumnDto> = emptyList(),
+    val comment: String = "",
+)
+
+@Serializable
+private data class IndexColumnDto(val column: String, val descending: Boolean = false)
+
+@Serializable
+private data class UniqueDto(val id: String, val name: String? = null, val columns: List<String>)
+
+@Serializable
+private data class RelationshipDto(
+    val id: String,
+    val name: String? = null,
+    val parent: String,
+    val child: String,
+    val columns: List<ColumnPairDto>,
+    val onUpdate: ReferentialAction? = null,
+    val onDelete: ReferentialAction? = null,
+    val parentCardinality: Cardinality = Cardinality.ONE,
+    val childCardinality: Cardinality = Cardinality.ZERO_OR_MANY,
+    val bendpoints: List<PointDto> = emptyList(),
+    val parentAnchor: AnchorDto? = null,
+    val childAnchor: AnchorDto? = null,
+)
+
+@Serializable
+private data class ColumnPairDto(val child: String, val parent: String)
+
+@Serializable
+private data class NoteDto(val id: String, val text: String, val bounds: BoundsDto, val color: String? = null)
+
+@Serializable
+private data class CategoryDto(
+    val id: String,
+    val name: String,
+    val nodes: List<String> = emptyList(),
+    val bounds: BoundsDto? = null,
+    val color: String? = null,
+)
+
+@Serializable
+private data class BoundsDto(val x: Int, val y: Int, val width: Int? = null, val height: Int? = null)
+
+@Serializable
+private data class PointDto(val x: Int, val y: Int)
+
+@Serializable
+private data class AnchorDto(@SerialName("x") val xPercent: Int, @SerialName("y") val yPercent: Int)
+
+// ------------------------------------------------------------ Abbildung Modell ↔ Transferklassen
+
+private fun Diagram.toDto() = DiagramDto(
+    tables.map { it.toDto() }, relationships.map { it.toDto() }, notes.map { it.toDto() }, categories.map { it.toDto() },
+)
+
+private fun DiagramDto.toModel() = Diagram(
+    tables.map { it.toModel() }, relationships.map { it.toModel() }, notes.map { it.toModel() }, categories.map { it.toModel() },
+)
+
+private fun Table.toDto() = TableDto(
+    id, name, bounds.toDto(), schema, comment, color?.toHex(), columns.map { it.toDto() }, primaryKeyName,
+    indexes.map { i -> IndexDto(i.id, i.name, i.unique, i.method, i.columns.map { IndexColumnDto(it.columnId, it.descending) }, i.comment) },
+    uniqueConstraints.map { UniqueDto(it.id, it.name, it.columnIds) }, rawConstraints, rawOptions,
+)
+
+private fun TableDto.toModel() = Table(
+    id = id, name = name, bounds = bounds.toModel(), schema = schema, comment = comment,
+    columns = columns.map { it.toModel() }, primaryKeyName = primaryKeyName,
+    indexes = indexes.map { i -> Index(i.id, i.name, i.unique, i.method, i.columns.map { IndexColumn(it.column, it.descending) }, i.comment) },
+    uniqueConstraints = uniqueConstraints.map { UniqueConstraint(it.id, it.name, it.columns) },
+    rawConstraints = rawConstraints, rawOptions = rawOptions, color = color?.let(::parseHex),
+)
+
+private fun Column.toDto() = ColumnDto(
+    id, name, type, notNull, primaryKey, unique, uniqueName, identity,
+    defaultValue = (default as? ColumnDefault.Literal)?.value,
+    defaultSql = (default as? ColumnDefault.Expression)?.sql,
+    rawConstraint = rawConstraint, collation = collation, comment = comment,
+)
+
+private fun ColumnDto.toModel() = Column(
+    id = id, name = name, type = type, notNull = notNull, primaryKey = primaryKey, unique = unique, uniqueName = uniqueName,
+    default = defaultSql?.let { ColumnDefault.Expression(it) } ?: defaultValue?.let { ColumnDefault.Literal(it) },
+    rawConstraint = rawConstraint, collation = collation, comment = comment, identity = identity,
+)
+
+private fun Relationship.toDto() = RelationshipDto(
+    id, name, parentTableId, childTableId, columns.map { ColumnPairDto(it.childColumnId, it.parentColumnId) },
+    onUpdate, onDelete, parentCardinality, childCardinality, bendpoints.map { PointDto(it.x, it.y) },
+    parentAnchor?.let { AnchorDto(it.xPercent, it.yPercent) }, childAnchor?.let { AnchorDto(it.xPercent, it.yPercent) },
+)
+
+private fun RelationshipDto.toModel() = Relationship(
+    id = id, name = name, parentTableId = parent, childTableId = child,
+    columns = columns.map { ColumnPair(it.child, it.parent) }, onUpdate = onUpdate, onDelete = onDelete,
+    parentCardinality = parentCardinality, childCardinality = childCardinality,
+    bendpoints = bendpoints.map { Point(it.x, it.y) },
+    parentAnchor = parentAnchor?.let { Anchor(it.xPercent, it.yPercent) }, childAnchor = childAnchor?.let { Anchor(it.xPercent, it.yPercent) },
+)
+
+private fun Note.toDto() = NoteDto(id, text, bounds.toDto(), color?.toHex())
+private fun NoteDto.toModel() = Note(id, text, bounds.toModel(), color?.let(::parseHex))
+
+private fun Category.toDto() = CategoryDto(id, name, nodeIds, bounds?.toDto(), color?.toHex())
+private fun CategoryDto.toModel() = Category(id, name, nodes, bounds?.toModel(), color?.let(::parseHex))
+
+private fun Bounds.toDto() = BoundsDto(x, y, width, height)
+private fun BoundsDto.toModel() = Bounds(x, y, width, height)
+
+/** Farben als `#rrggbb`. */
+private fun Rgb.toHex() = "#%02x%02x%02x".format(r, g, b)
+
+private fun parseHex(text: String): Rgb {
+    val m = Regex("#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})").matchEntire(text.trim())
+        ?: throw NativeFormatException("Ungültige Farbe „$text“ (erwartet #rrggbb)")
+    return Rgb(m.groupValues[1].toInt(16), m.groupValues[2].toInt(16), m.groupValues[3].toInt(16))
 }

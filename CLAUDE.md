@@ -10,6 +10,10 @@
 - Ins Repository kommen nur neu erstellte Dateien.
 - Das Modell (`core/model`) bleibt frei von UI- und Serialisierungsabhängigkeiten.
 - `render` zeichnet ausschließlich auf `org.jetbrains.skia.Canvas`; Editor und Export nutzen denselben Code.
+- Eigenes Format `.erm2` (`core/format`, JSON mit `format`/`version`); Modelländerungen brauchen dort eine Abbildung
+  und bei inkompatiblen Änderungen eine höhere `FORMAT_VERSION` samt Migration.
+- Alle Änderungen am Diagramm laufen in der App über `EditorState.edit` (Undo/Redo); die Bearbeitungslogik liegt
+  UI-frei in `core/edit`. UI-Tests (`app`, Compose ui-test) laufen ohne Bildschirm.
 - `.erm` wird nur gelesen, nie geschrieben. Der Importer liest nur direkte Kindelemente.
   Formatwissen: `docs/bestandsanalyse.md` Abschnitt 4; Originalcode in `legacy/svn/` (lokal,
   neu laden mit `wget -r -l inf -np -nH --cut-dirs=3 -R "index.html*" -e robots=off https://svn.code.sf.net/p/ermaster/svn/org.insightech.er/` in `legacy/svn/`).

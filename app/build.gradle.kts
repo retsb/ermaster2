@@ -8,6 +8,7 @@ plugins {
 
 dependencies {
     implementation(project(":core:model"))
+    implementation(project(":core:edit"))
     implementation(project(":core:erm-import"))
     implementation(project(":core:format"))
     implementation(project(":dialect:postgres"))
@@ -16,6 +17,7 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.coroutines.swing)
+    testImplementation(libs.compose.ui.test)
 }
 
 compose.desktop {

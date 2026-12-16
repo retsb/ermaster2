@@ -22,6 +22,7 @@ dependencyResolutionManagement {
 
 include(
     ":core:model",
+    ":core:edit",
     ":core:erm-import",
     ":core:format",
     ":dialect:postgres",

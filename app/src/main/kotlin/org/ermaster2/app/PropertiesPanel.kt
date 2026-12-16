@@ -1,0 +1,350 @@
+package org.ermaster2.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.dp
+import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.model.Cardinality
+import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.Identity
+import org.ermaster2.model.Note
+import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.Relationship
+import org.ermaster2.model.Table
+
+private val FK_COLOR = Color(0xFF2E7D32)
+private val PK_COLOR = Color(0xFFC62828)
+
+/** Eigenschaftenbereich rechts: zeigt und bearbeitet das markierte Element (nicht modal). */
+@Composable
+fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
+    val diagram = editor.diagram
+    val selection = editor.selection
+    Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
+        val single = selection.singleOrNull()
+        val table = single?.let { diagram.table(it) }
+        val note = single?.let { id -> diagram.notes.firstOrNull { it.id == id } }
+        val relationship = single?.let { id -> diagram.relationships.firstOrNull { it.id == id } }
+        // je Element eigene Feldzustände, damit beim Wechsel der Auswahl nichts hinübergetragen wird
+        key(single) { when {
+            table != null -> TableProperties(editor, table)
+            note != null -> NoteProperties(editor, note)
+            relationship != null -> RelationshipProperties(editor, relationship)
+            selection.size > 1 -> {
+                Title("${selection.size} Elemente markiert")
+                OutlinedButton(onClick = editor::deleteSelection) { Text("Löschen") }
+            }
+            else -> Overview(editor)
+        } }
+    }
+}
+
+@Composable
+private fun Overview(editor: EditorState) {
+    val d = editor.diagram
+    Title("Diagramm")
+    Text("Tabellen: ${d.tables.size}")
+    Text("Beziehungen: ${d.relationships.size}")
+    Text("Notizen: ${d.notes.size}")
+    Spacer(Modifier.height(16.dp))
+    Text(
+        editor.tool.hint + ".\n\n" +
+            "Ziehen auf freier Fläche: Rahmenauswahl\nMausrad: verschieben, Strg+Mausrad: zoomen\n" +
+            "Mittlere Maustaste: verschieben\nEntf: löschen, Pfeiltasten: verschieben\nEsc: Werkzeug und Auswahl zurücksetzen",
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+// ------------------------------------------------------------ Tabelle
+
+@Composable
+private fun TableProperties(editor: EditorState, table: Table) {
+    val id = table.id
+    fun change(key: String, f: (Table) -> Table) = editor.edit("$id.$key") { DiagramEdits.updateTable(it, id, f) }
+    val fkColumns = editor.diagram.relationships.filter { it.childTableId == id }.flatMap { r -> r.columns.map { it.childColumnId } }.toSet()
+
+    Title("Tabelle")
+    Labeled("Name") { CompactField(table.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth()) }
+    Labeled("Schema") {
+        CompactField(table.schema.orEmpty(), { v -> change("schema") { it.copy(schema = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = "Standard (public)")
+    }
+    Labeled("Kommentar") {
+        CompactField(table.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
+    }
+
+    Spacer(Modifier.height(12.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Spalten", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        TextButton(onClick = {
+            var newId: String? = null
+            editor.edit { d -> DiagramEdits.addColumn(d, id, editor.focusedColumnId).also { newId = it.second }.first }
+            editor.focusedColumnId = newId
+        }) { Text("+ Spalte") }
+    }
+    Row(Modifier.padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        HeaderCell("PK", Modifier.width(24.dp))
+        HeaderCell("Name", Modifier.weight(1f))
+        HeaderCell("Typ", Modifier.weight(1f))
+        HeaderCell("NN", Modifier.width(24.dp))
+        HeaderCell("U", Modifier.width(24.dp))
+    }
+    table.columns.forEach { key(it.id) { ColumnRow(editor, table, it, it.id in fkColumns) } }
+
+    if (table.indexes.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        Text("Indizes", style = MaterialTheme.typography.titleSmall)
+        table.indexes.forEach { i ->
+            val cols = i.columns.joinToString(", ") { ic -> (table.column(ic.columnId)?.name ?: "?") + if (ic.descending) " DESC" else "" }
+            val flags = listOfNotNull("UNIQUE".takeIf { i.unique }, i.method?.takeIf { it != "btree" }).joinToString(", ")
+            Text("${i.name}${if (flags.isEmpty()) "" else " ($flags)"}: $cols", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    val constraints = table.uniqueConstraints.map { u -> "UNIQUE (" + u.columnIds.joinToString(", ") { table.column(it)?.name ?: "?" } + ")" } + table.rawConstraints
+    if (constraints.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        Text("Constraints", style = MaterialTheme.typography.titleSmall)
+        constraints.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+
+    Spacer(Modifier.height(16.dp))
+    OutlinedButton(onClick = editor::deleteSelection) { Text("Tabelle löschen") }
+}
+
+@Composable
+private fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: Boolean) {
+    val expanded = editor.focusedColumnId == c.id
+    fun change(key: String, f: (Column) -> Column) = editor.edit("${table.id}.${c.id}.$key") { DiagramEdits.updateColumn(it, table.id, c.id, f) }
+
+    Column(
+        Modifier.fillMaxWidth()
+            .background(if (expanded) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent, RoundedCornerShape(4.dp))
+            .onFocusEvent { if (it.hasFocus) editor.focusedColumnId = c.id }
+            .clickable { editor.focusedColumnId = if (expanded) null else c.id }
+            .padding(2.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SmallCheckbox(c.primaryKey, Modifier.width(24.dp)) { v -> change("pk") { it.copy(primaryKey = v, notNull = v || it.notNull) } }
+            val nameColor = when {
+                c.primaryKey -> PK_COLOR
+                foreignKey -> FK_COLOR
+                else -> MaterialTheme.colorScheme.onSurface
+            }
+            CompactField(c.name, { v -> change("name") { it.copy(name = v) } }, Modifier.weight(1f), color = nameColor)
+            Spacer(Modifier.width(4.dp))
+            CompactField(c.type, { v -> change("type") { it.copy(type = v) } }, Modifier.weight(1f))
+            SmallCheckbox(c.notNull, Modifier.width(24.dp)) { v -> change("nn") { it.copy(notNull = v) } }
+            SmallCheckbox(c.unique, Modifier.width(24.dp)) { v -> change("unique") { it.copy(unique = v) } }
+        }
+        if (expanded) ColumnDetails(editor, table, c, foreignKey, ::change)
+    }
+}
+
+@Composable
+private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignKey: Boolean, change: (String, (Column) -> Column) -> Unit) {
+    Column(Modifier.padding(start = 24.dp, top = 4.dp, bottom = 4.dp)) {
+        if (foreignKey) Text("Fremdschlüsselspalte", style = MaterialTheme.typography.bodySmall, color = FK_COLOR)
+        val expression = c.default is ColumnDefault.Expression
+        val defaultText = when (val d = c.default) {
+            is ColumnDefault.Literal -> d.value
+            is ColumnDefault.Expression -> d.sql
+            null -> ""
+        }
+        fun default(text: String, asExpression: Boolean): ColumnDefault? = when {
+            text.isEmpty() -> null
+            asExpression -> ColumnDefault.Expression(text)
+            else -> ColumnDefault.Literal(text)
+        }
+        Labeled("Default") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CompactField(defaultText, { v -> change("default") { it.copy(default = default(v, expression)) } }, Modifier.weight(1f),
+                    placeholder = "kein Default")
+                SmallCheckbox(expression, Modifier.width(24.dp)) { v -> change("defaultKind") { it.copy(default = default(defaultText, v)) } }
+                Text("SQL", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Choice("Identity", c.identity, listOf(null) + Identity.entries, { it?.sql?.removePrefix("GENERATED ")?.removeSuffix(" AS IDENTITY") ?: "keine" }) { v ->
+            change("identity") { it.copy(identity = v, notNull = v != null || it.notNull) }
+        }
+        Labeled("Kommentar") {
+            CompactField(c.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, -1) } }) { Text("↑ nach oben") }
+            TextButton(onClick = { editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, 1) } }) { Text("↓ nach unten") }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = {
+                editor.edit { DiagramEdits.deleteColumns(it, table.id, setOf(c.id)) }
+                editor.focusedColumnId = null
+            }) { Text("Löschen") }
+        }
+    }
+}
+
+// ------------------------------------------------------------ Notiz und Beziehung
+
+@Composable
+private fun NoteProperties(editor: EditorState, note: Note) {
+    Title("Notiz")
+    CompactField(note.text, { v -> editor.edit("${note.id}.text") { DiagramEdits.updateNote(it, note.id) { n -> n.copy(text = v) } } },
+        Modifier.fillMaxWidth(), singleLine = false, minLines = 6)
+    Spacer(Modifier.height(16.dp))
+    OutlinedButton(onClick = editor::deleteSelection) { Text("Notiz löschen") }
+}
+
+@Composable
+private fun RelationshipProperties(editor: EditorState, r: Relationship) {
+    val d = editor.diagram
+    val parent = d.table(r.parentTableId)
+    val child = d.table(r.childTableId)
+    fun change(key: String, f: (Relationship) -> Relationship) = editor.edit("${r.id}.$key") { DiagramEdits.updateRelationship(it, r.id, f) }
+
+    Title("Beziehung")
+    Text("${parent?.name} (Eltern) → ${child?.name} (Kind)")
+    r.columns.forEach { p ->
+        Text("${child?.column(p.childColumnId)?.name} → ${parent?.column(p.parentColumnId)?.name}",
+            style = MaterialTheme.typography.bodySmall, color = FK_COLOR)
+    }
+    Spacer(Modifier.height(8.dp))
+    Labeled("Constraint-Name") {
+        CompactField(r.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(),
+            placeholder = "von der Datenbank vergeben")
+    }
+    val actions = listOf(null) + ReferentialAction.entries
+    Choice("ON UPDATE", r.onUpdate, actions, { it?.sql ?: "Standard (NO ACTION)" }) { v -> change("onUpdate") { it.copy(onUpdate = v) } }
+    Choice("ON DELETE", r.onDelete, actions, { it?.sql ?: "Standard (NO ACTION)" }) { v -> change("onDelete") { it.copy(onDelete = v) } }
+    Choice("Eltern", r.parentCardinality, Cardinality.entries, { it.notation }) { v -> change("pc") { it.copy(parentCardinality = v) } }
+    Choice("Kind", r.childCardinality, Cardinality.entries, { it.notation }) { v -> change("cc") { it.copy(childCardinality = v) } }
+    Spacer(Modifier.height(16.dp))
+    OutlinedButton(onClick = editor::deleteSelection) { Text("Beziehung löschen") }
+    Text("Entfernt auch die zugehörigen FK-Spalten.", style = MaterialTheme.typography.bodySmall)
+}
+
+// ------------------------------------------------------------ Bausteine
+
+@Composable
+private fun Title(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium)
+    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+}
+
+@Composable
+private fun HeaderCell(text: String, modifier: Modifier) =
+    Text(text, modifier, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun Labeled(label: String, content: @Composable () -> Unit) {
+    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
+    content()
+}
+
+/**
+ * Platzsparendes Eingabefeld (Material-Textfelder sind für ein Spalten-Grid zu hoch).
+ * Das Feld hält seinen eigenen Textzustand; Änderungen am Modell von außen (z. B. Undo) werden übernommen,
+ * Eingaben gehen über [onChange] ins Modell.
+ */
+@Composable
+private fun CompactField(
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    placeholder: String = "",
+    color: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    val state = rememberTextFieldState(value)
+    val currentValue by rememberUpdatedState(value)
+    val currentOnChange by rememberUpdatedState(onChange)
+    LaunchedEffect(value) {
+        if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { if (it != currentValue) currentOnChange(it) }
+    }
+    BasicTextField(
+        state = state,
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = minLines),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = color),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        decorator = { inner ->
+            Box {
+                if (state.text.isEmpty() && placeholder.isNotEmpty()) {
+                    Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+                }
+                inner()
+            }
+        },
+    )
+}
+
+@Composable
+private fun SmallCheckbox(checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Checkbox(checked, onChange, Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun <T> Choice(label: String, value: T, options: List<T>, text: (T) -> String, onSelect: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp))
+        Box {
+            TextButton(onClick = { open = true }) { Text(text(value) + " ▾") }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { option ->
+                    DropdownMenuItem(text = { Text(text(option)) }, onClick = { open = false; onSelect(option) })
+                }
+            }
+        }
+    }
+}

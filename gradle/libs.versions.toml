@@ -8,6 +8,7 @@ kotlinx-coroutines = "1.11.0"
 junit = "6.1.3"
 
 [libraries]
+compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
 postgresql-jdbc = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose" }

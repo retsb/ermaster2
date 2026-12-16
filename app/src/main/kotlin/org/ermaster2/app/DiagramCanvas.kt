@@ -1,0 +1,281 @@
+package org.ermaster2.app
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.skiaCanvas
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.model.Diagram
+import org.ermaster2.render.DiagramLayout
+import org.ermaster2.render.DiagramRenderer
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.PaintMode
+import org.jetbrains.skia.Rect
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private const val MARGIN = 20f
+
+/** Sichtbarer Ausschnitt: Verschiebung (Bildschirmpixel) und Zoom. */
+@Stable
+private class Viewport(offset: Offset) {
+    var offset by mutableStateOf(offset)
+    var zoom by mutableFloatStateOf(1f)
+
+    fun toModel(p: Offset) = Offset((p.x - offset.x) / zoom, (p.y - offset.y) / zoom)
+
+    fun zoomAround(screen: Offset, factor: Float) {
+        val newZoom = (zoom * factor).coerceIn(0.1f, 5f)
+        offset = screen - (screen - offset) * (newZoom / zoom)
+        zoom = newZoom
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
+    val renderer = remember { DiagramRenderer() }
+    // Vorschau während des Verschiebens; erst beim Loslassen wird ein Undo-Schritt daraus
+    var preview by remember(editor) { mutableStateOf<Diagram?>(null) }
+    val shown = preview ?: editor.diagram
+    val layout = remember(shown) { renderer.layout(shown) }
+    val currentLayout by rememberUpdatedState(layout)
+    val viewport = remember(editor) {
+        Viewport(layout.bounds?.let { Offset(MARGIN - it.left, MARGIN - it.top) } ?: Offset(MARGIN, MARGIN))
+    }
+    var marquee by remember { mutableStateOf<Rect?>(null) }
+    var connector by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
+    val focus = remember { FocusRequester() }
+
+    Canvas(
+        modifier
+            .testTag("diagram")
+            .clipToBounds()
+            .background(Color(0xFFF7F8FC))
+            .pointerHoverIcon(if (editor.tool == Tool.SELECT) PointerIcon.Default else PointerIcon.Crosshair)
+            .focusRequester(focus)
+            .focusable()
+            .onKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                val ctrl = e.isCtrlPressed || e.isMetaPressed
+                val step = if (e.isShiftPressed) 10 else 1
+                fun nudge(dx: Int, dy: Int): Boolean {
+                    val ids = editor.selection
+                    editor.edit("verschieben:$ids") { DiagramEdits.moveNodes(it, ids, dx, dy) }
+                    return true
+                }
+                when {
+                    e.key == Key.Delete || e.key == Key.Backspace -> { editor.deleteSelection(); true }
+                    ctrl && e.key == Key.A -> { editor.selectAll(); true }
+                    e.key == Key.Escape -> { editor.tool = Tool.SELECT; editor.selection = emptySet(); true }
+                    e.key == Key.DirectionLeft -> nudge(-step, 0)
+                    e.key == Key.DirectionRight -> nudge(step, 0)
+                    e.key == Key.DirectionUp -> nudge(0, -step)
+                    e.key == Key.DirectionDown -> nudge(0, step)
+                    else -> false
+                }
+            }
+            .onPointerEvent(PointerEventType.Scroll) { event ->
+                val change = event.changes.first()
+                val delta = change.scrollDelta
+                if (event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed) {
+                    viewport.zoomAround(change.position, if (delta.y < 0) 1.1f else 1 / 1.1f)
+                } else {
+                    // Mausrad/Touchpad verschiebt; Shift vertauscht die Richtung
+                    val d = if (event.keyboardModifiers.isShiftPressed && delta.x == 0f) Offset(delta.y, 0f) else delta
+                    viewport.offset -= d * 40f
+                }
+            }
+            .pointerInput(editor) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    focus.requestFocus()
+                    val event = currentEvent
+                    val additive = event.keyboardModifiers.isShiftPressed || event.keyboardModifiers.isCtrlPressed
+                    val start = viewport.toModel(down.position)
+                    val l = currentLayout
+
+                    if (event.buttons.isTertiaryPressed) {
+                        var previous = down.position
+                        follow(down) { p -> viewport.offset += p - previous; previous = p }
+                        return@awaitEachGesture
+                    }
+
+                    when (editor.tool) {
+                        Tool.TABLE, Tool.NOTE -> {
+                            follow(down) { }
+                            val x = start.x.roundToInt()
+                            val y = start.y.roundToInt()
+                            var newId: String? = null
+                            editor.edit {
+                                val (d, id) = if (editor.tool == Tool.TABLE) DiagramEdits.addTable(it, x, y) else DiagramEdits.addNote(it, x, y)
+                                newId = id
+                                d
+                            }
+                            editor.selection = setOfNotNull(newId)
+                            editor.tool = Tool.SELECT
+                        }
+
+                        Tool.SELF_RELATIONSHIP -> {
+                            follow(down) { }
+                            val table = l.tableAt(start)
+                            if (table == null) editor.message = "Bitte auf eine Tabelle klicken."
+                            else createRelationship(editor, table, table)
+                        }
+
+                        Tool.RELATIONSHIP -> {
+                            val parent = l.tableAt(start)
+                            if (parent == null) {
+                                follow(down) { }
+                                editor.message = "Die Beziehung beginnt an der Elterntabelle: von dort zur Kindtabelle ziehen."
+                                return@awaitEachGesture
+                            }
+                            val end = follow(down) { p -> connector = start to viewport.toModel(p) }
+                            connector = null
+                            val child = l.tableAt(viewport.toModel(end))
+                            if (child == null) editor.message = "Zum Anlegen der Beziehung auf der Kindtabelle loslassen."
+                            else createRelationship(editor, parent, child)
+                        }
+
+                        Tool.SELECT -> select(down, editor, l, start, additive, viewport, setPreview = { preview = it }, setMarquee = { marquee = it })
+                    }
+                }
+            }
+    ) {
+        drawIntoCanvas { canvas ->
+            val skia = canvas.skiaCanvas
+            skia.save()
+            skia.translate(viewport.offset.x, viewport.offset.y)
+            skia.scale(viewport.zoom, viewport.zoom)
+            renderer.render(layout, skia, editor.selection)
+            marquee?.let { r ->
+                skia.drawRect(r, Paint().apply { color = 0x221E88E5 })
+                skia.drawRect(r, Paint().apply { color = 0xFF1E88E5.toInt(); mode = PaintMode.STROKE; strokeWidth = 1f / viewport.zoom })
+            }
+            connector?.let { (a, b) ->
+                skia.drawLine(a.x, a.y, b.x, b.y, Paint().apply { color = 0xFF1E88E5.toInt(); strokeWidth = 2f / viewport.zoom; isAntiAlias = true })
+            }
+            skia.restore()
+        }
+    }
+}
+
+private fun DiagramLayout.tableAt(p: Offset): String? = elementAt(p.x, p.y)?.takeIf { it in tables }
+
+private fun createRelationship(editor: EditorState, parent: String, child: String) {
+    var created: String? = null
+    var failed = false
+    editor.edit {
+        val result = DiagramEdits.addRelationship(it, parent, child)
+        if (result == null) { failed = true; it } else { created = result.second; result.first }
+    }
+    if (failed) editor.message = "Die Elterntabelle braucht einen Primärschlüssel."
+    else {
+        editor.selection = setOfNotNull(created)
+        editor.tool = Tool.SELECT
+    }
+}
+
+/** Folgt dem gedrückten Zeiger bis zum Loslassen; liefert die letzte Position. */
+private suspend fun AwaitPointerEventScope.follow(down: PointerInputChange, onMove: (Offset) -> Unit): Offset {
+    var last = down.position
+    while (true) {
+        val ev = awaitPointerEvent()
+        val ch = ev.changes.firstOrNull { it.id == down.id } ?: return last
+        if (!ch.pressed) return ch.position
+        last = ch.position
+        onMove(ch.position)
+        ch.consume()
+    }
+}
+
+/** Auswahlwerkzeug: Klick, Shift-Klick, Verschieben, Rahmenauswahl. */
+private suspend fun AwaitPointerEventScope.select(
+    down: PointerInputChange,
+    editor: EditorState,
+    layout: DiagramLayout,
+    start: Offset,
+    additive: Boolean,
+    viewport: Viewport,
+    setPreview: (Diagram?) -> Unit,
+    setMarquee: (Rect?) -> Unit,
+) {
+    val hit = layout.elementAt(start.x, start.y, tolerance = 5f / viewport.zoom)
+
+    if (hit == null) {
+        val before = if (additive) editor.selection else emptySet()
+        editor.selection = before
+        follow(down) { p ->
+            val m = viewport.toModel(p)
+            val r = Rect.makeLTRB(minOf(start.x, m.x), minOf(start.y, m.y), maxOf(start.x, m.x), maxOf(start.y, m.y))
+            setMarquee(r)
+            editor.selection = before + layout.nodesIn(r)
+        }
+        setMarquee(null)
+        return
+    }
+
+    if (additive) {
+        editor.selection = if (hit in editor.selection) editor.selection - hit else editor.selection + hit
+        follow(down) { }
+        return
+    }
+    if (hit !in editor.selection) editor.selection = setOf(hit)
+    if (hit in layout.tables) layout.columnAt(hit, start.x, start.y)?.let { editor.focusedColumnId = it.id }
+
+    // Verschieben aller markierten Tabellen und Notizen
+    val movable = editor.selection.filter { layout.nodeRect(it) != null }.toSet()
+    val base = editor.diagram
+    var dx = 0
+    var dy = 0
+    var dragging = false
+    follow(down) { p ->
+        val m = viewport.toModel(p)
+        dx = (m.x - start.x).roundToInt()
+        dy = (m.y - start.y).roundToInt()
+        // kleine Zitterbewegungen beim Klicken sind kein Verschieben
+        if (!dragging && abs(dx) + abs(dy) < 3) return@follow
+        dragging = true
+        setPreview(DiagramEdits.moveNodes(base, movable, dx, dy))
+    }
+    setPreview(null)
+    if (dragging && movable.isNotEmpty()) editor.edit { DiagramEdits.moveNodes(it, movable, dx, dy) }
+}

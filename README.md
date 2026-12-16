@@ -35,8 +35,9 @@ erzeugt sie für Linux, Windows und macOS.
 | Modul | Inhalt |
 |---|---|
 | `core/model` | Fachmodell (unveränderlich, ohne UI) |
+| `core/edit` | Bearbeitungsschritte und Undo/Redo-Verlauf (ohne UI) |
 | `core/erm-import` | Importer für ERMaster-Dateien |
-| `core/format` | eigenes Dateiformat (JSON, versioniert) |
+| `core/format` | eigenes Dateiformat `.erm2` (JSON, versioniert) |
 | `dialect/postgres` | PostgreSQL: Typen, DDL-Erzeugung, später Reverse Engineering |
 | `render` | Diagramm zeichnen (Skia): Bildschirm und Export |
 | `app` | Desktop-Oberfläche (Compose) |

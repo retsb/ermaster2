@@ -46,6 +46,11 @@ class DiagramStyle(
         val foreignKeyIcon: Int = Color.makeRGB(0x8A, 0x8A, 0x8A),
         val line: Int = Color.makeRGB(0x30, 0x30, 0x30),
         val defaultNote: Int = Color.makeRGB(0xFF, 0xF4, 0xB8),
+        val selection: Int = Color.makeRGB(0x1E, 0x88, 0xE5),
+        /** Hinterlegung der referenzierten Spalten einer markierten Beziehung. */
+        val referencedHighlight: Int = Color.makeRGB(0xFF, 0xD6, 0xD6),
+        /** Hinterlegung der FK-Spalten einer markierten Beziehung. */
+        val referencingHighlight: Int = Color.makeRGB(0xD4, 0xF5, 0xD4),
         val defaultCategory: Int = Color.makeRGB(0xB0, 0xB8, 0xD0),
         /** Deckkraft der Kategorieflächen (0–255). */
         val categoryAlpha: Int = 0x70,

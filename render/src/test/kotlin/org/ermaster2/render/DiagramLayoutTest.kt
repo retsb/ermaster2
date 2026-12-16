@@ -98,4 +98,19 @@ class DiagramLayoutTest {
             assertTrue(area.left <= t.rect.left && area.right >= t.rect.right && area.top <= t.rect.top && area.bottom >= t.rect.bottom)
         }
     }
+
+    @Test
+    fun `Treffertests für Tabelle, Spalte, Linie und Rahmenauswahl`() {
+        val l = layout(fk)
+        val p = l.tables.getValue("t1").rect
+        val c = l.tables.getValue("t2").rect
+        assertEquals("t1", l.elementAt(p.left + 5, p.top + 5))
+        assertEquals("c3", l.columnAt("t2", c.left + 30, l.tables.getValue("t2").rows[1].rect.top + 3)?.id)
+        val line = l.relationships.single().points
+        val mid = Point((line.first().x + line.last().x) / 2, (line.first().y + line.last().y) / 2 + 2)
+        assertEquals("r1", l.elementAt(mid.x, mid.y))
+        assertEquals(null, l.elementAt(mid.x, mid.y + 50))
+        assertEquals(setOf("t1"), l.nodesIn(Rect.makeLTRB(p.left - 1, p.top - 1, p.right + 1, p.bottom + 1)))
+        assertEquals(setOf("t1", "t2"), l.nodesIn(Rect.makeLTRB(-10f, -10f, 2000f, 2000f)))
+    }
 }

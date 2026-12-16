@@ -78,7 +78,7 @@ object PostgresDdlGenerator {
         private fun createTable(t: Table) {
             val items = mutableListOf<String>()
             for (c in t.columns) {
-                val parts = mutableListOf(quoteIdentifier(c.name), columnType(c.type))
+                val parts = mutableListOf(quoteIdentifier(c.name), c.identity?.let { "${c.type} ${it.sql}" } ?: columnType(c.type))
                 c.collation?.takeIf { it.isNotBlank() }?.let { parts += "COLLATE ${quoteIdentifier(it)}" }
                 c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
                 if (c.notNull) parts += "NOT NULL"

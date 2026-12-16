@@ -1,0 +1,177 @@
+package org.ermaster2.edit
+
+import org.ermaster2.model.Bounds
+import org.ermaster2.model.Cardinality
+import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
+import org.ermaster2.model.Note
+import org.ermaster2.model.Point
+import org.ermaster2.model.Relationship
+import org.ermaster2.model.Table
+import java.util.UUID
+
+/**
+ * Bearbeitungsschritte als reine Funktionen: Diagramm rein, neues Diagramm raus.
+ * Abhängige Elemente (FK-Paare, Indizes, Unique-Constraints, Kategorien) werden mitgepflegt,
+ * damit das Modell nie auf Gelöschtes verweist.
+ */
+object DiagramEdits {
+
+    fun newId(prefix: String): String = prefix + UUID.randomUUID().toString().replace("-", "").take(12)
+
+    // ------------------------------------------------------------ Tabellen und Notizen
+
+    /** Neue Tabelle mit Primärschlüssel `id` (Identity) an der Position; liefert Diagramm und ID. */
+    fun addTable(d: Diagram, x: Int, y: Int): Pair<Diagram, String> {
+        val name = uniqueName("table", d.tables.map { it.name })
+        val table = Table(
+            id = newId("t"), name = name, bounds = Bounds(x, y),
+            columns = listOf(Column(newId("c"), "id", "bigint", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT)),
+        )
+        return d.copy(tables = d.tables + table) to table.id
+    }
+
+    fun addNote(d: Diagram, x: Int, y: Int, text: String = "Notiz"): Pair<Diagram, String> {
+        val note = Note(newId("n"), text, Bounds(x, y))
+        return d.copy(notes = d.notes + note) to note.id
+    }
+
+    fun updateTable(d: Diagram, tableId: String, change: (Table) -> Table): Diagram =
+        d.copy(tables = d.tables.map { if (it.id == tableId) change(it) else it })
+
+    fun updateNote(d: Diagram, noteId: String, change: (Note) -> Note): Diagram =
+        d.copy(notes = d.notes.map { if (it.id == noteId) change(it) else it })
+
+    fun updateRelationship(d: Diagram, relationshipId: String, change: (Relationship) -> Relationship): Diagram =
+        d.copy(relationships = d.relationships.map { if (it.id == relationshipId) change(it) else it })
+
+    /** Verschiebt Tabellen und Notizen; Knickpunkte wandern mit, wenn beide Enden der Linie mitwandern. */
+    fun moveNodes(d: Diagram, ids: Set<String>, dx: Int, dy: Int): Diagram {
+        if (ids.isEmpty() || (dx == 0 && dy == 0)) return d
+        fun Bounds.moved() = copy(x = x + dx, y = y + dy)
+        return d.copy(
+            tables = d.tables.map { if (it.id in ids) it.copy(bounds = it.bounds.moved()) else it },
+            notes = d.notes.map { if (it.id in ids) it.copy(bounds = it.bounds.moved()) else it },
+            relationships = d.relationships.map { r ->
+                if (r.bendpoints.isNotEmpty() && r.parentTableId in ids && r.childTableId in ids)
+                    r.copy(bendpoints = r.bendpoints.map { Point(it.x + dx, it.y + dy) })
+                else r
+            },
+        )
+    }
+
+    /**
+     * Löscht Tabellen, Notizen und Beziehungen. Beziehungen an gelöschten Tabellen entfallen ebenfalls;
+     * ihre FK-Spalten in verbleibenden Tabellen werden wie bei [deleteRelationship] entfernt.
+     */
+    fun delete(d: Diagram, ids: Set<String>): Diagram {
+        val relationships = d.relationships.filter { it.id in ids || it.parentTableId in ids || it.childTableId in ids }
+        var result = relationships.fold(d) { acc, r -> deleteRelationship(acc, r.id) }
+        result = result.copy(
+            tables = result.tables.filter { it.id !in ids },
+            notes = result.notes.filter { it.id !in ids },
+            categories = result.categories.map { c -> c.copy(nodeIds = c.nodeIds.filter { it !in ids }) },
+        )
+        return result
+    }
+
+    // ------------------------------------------------------------ Spalten
+
+    /** Neue Spalte hinter [afterColumnId] (oder am Ende); liefert Diagramm und ID. */
+    fun addColumn(d: Diagram, tableId: String, afterColumnId: String? = null): Pair<Diagram, String> {
+        val id = newId("c")
+        val result = updateTable(d, tableId) { t ->
+            val column = Column(id, uniqueName("column", t.columns.map { it.name }), "text")
+            val at = t.columns.indexOfFirst { it.id == afterColumnId }.let { if (it < 0) t.columns.size else it + 1 }
+            t.copy(columns = t.columns.take(at) + column + t.columns.drop(at))
+        }
+        return result to id
+    }
+
+    fun updateColumn(d: Diagram, tableId: String, columnId: String, change: (Column) -> Column): Diagram =
+        updateTable(d, tableId) { t -> t.copy(columns = t.columns.map { if (it.id == columnId) change(it) else it }) }
+
+    /** Verschiebt eine Spalte um [delta] Positionen innerhalb der Tabelle. */
+    fun moveColumn(d: Diagram, tableId: String, columnId: String, delta: Int): Diagram = updateTable(d, tableId) { t ->
+        val from = t.columns.indexOfFirst { it.id == columnId }
+        val to = (from + delta).coerceIn(0, t.columns.lastIndex)
+        if (from < 0 || from == to) t
+        else t.copy(columns = t.columns.toMutableList().apply { add(to, removeAt(from)) })
+    }
+
+    /** Löscht Spalten und räumt Indizes, Unique-Constraints und Fremdschlüsselpaare auf. */
+    fun deleteColumns(d: Diagram, tableId: String, columnIds: Set<String>): Diagram {
+        if (columnIds.isEmpty()) return d
+        val tables = d.tables.map { t ->
+            if (t.id != tableId) t
+            else t.copy(
+                columns = t.columns.filter { it.id !in columnIds },
+                indexes = t.indexes.map { i -> i.copy(columns = i.columns.filter { it.columnId !in columnIds }) }
+                    .filter { it.columns.isNotEmpty() },
+                uniqueConstraints = t.uniqueConstraints.map { u -> u.copy(columnIds = u.columnIds.filter { it !in columnIds }) }
+                    .filter { it.columnIds.isNotEmpty() },
+            )
+        }
+        val relationships = d.relationships.map { r ->
+            r.copy(columns = r.columns.filterNot {
+                (r.childTableId == tableId && it.childColumnId in columnIds) ||
+                    (r.parentTableId == tableId && it.parentColumnId in columnIds)
+            })
+        }.filter { it.columns.isNotEmpty() }
+        return d.copy(tables = tables, relationships = relationships)
+    }
+
+    // ------------------------------------------------------------ Beziehungen
+
+    /**
+     * 1:N-Beziehung wie in ERMaster: Für jede Primärschlüsselspalte der Elterntabelle wird in der
+     * Kindtabelle eine FK-Spalte angelegt (Name `<eltern>_<spalte>`, Typ ohne serial/Identity).
+     * Liefert `null`, wenn die Elterntabelle keinen Primärschlüssel hat.
+     */
+    fun addRelationship(d: Diagram, parentId: String, childId: String): Pair<Diagram, String>? {
+        val parent = d.table(parentId) ?: return null
+        val child = d.table(childId) ?: return null
+        if (parent.primaryKey.isEmpty()) return null
+        val self = parentId == childId
+        val names = child.columns.map { it.name }.toMutableList()
+        val pairs = mutableListOf<ColumnPair>()
+        val fkColumns = parent.primaryKey.map { pk ->
+            val name = uniqueName(if (self) "parent_${pk.name}" else "${parent.name}_${pk.name}", names, firstPlain = true)
+            names += name
+            Column(newId("c"), name, foreignKeyType(pk.type), notNull = !self).also { pairs += ColumnPair(it.id, pk.id) }
+        }
+        val relationship = Relationship(
+            id = newId("r"), parentTableId = parentId, childTableId = childId, columns = pairs,
+            parentCardinality = if (self) Cardinality.ZERO_OR_ONE else Cardinality.ONE,
+        )
+        val withColumns = updateTable(d, childId) { t ->
+            val at = t.columns.indexOfLast { it.primaryKey } + 1
+            t.copy(columns = t.columns.take(at) + fkColumns + t.columns.drop(at))
+        }
+        return withColumns.copy(relationships = withColumns.relationships + relationship) to relationship.id
+    }
+
+    /** Löscht die Beziehung samt ihren FK-Spalten, sofern keine andere Beziehung sie nutzt. */
+    fun deleteRelationship(d: Diagram, relationshipId: String): Diagram {
+        val r = d.relationships.firstOrNull { it.id == relationshipId } ?: return d
+        val rest = d.copy(relationships = d.relationships.filter { it.id != relationshipId })
+        val stillUsed = rest.relationships.filter { it.childTableId == r.childTableId }.flatMap { o -> o.columns.map { it.childColumnId } }.toSet()
+        return deleteColumns(rest, r.childTableId, r.columns.map { it.childColumnId }.filter { it !in stillUsed }.toSet())
+    }
+
+    /** Typ einer FK-Spalte: serial-Typen werden zum Basistyp. */
+    fun foreignKeyType(type: String): String = when (type.trim().lowercase()) {
+        "smallserial", "serial2" -> "smallint"
+        "serial", "serial4" -> "integer"
+        "bigserial", "serial8" -> "bigint"
+        else -> type
+    }
+
+    private fun uniqueName(base: String, existing: List<String>, firstPlain: Boolean = false): String {
+        val taken = existing.map { it.lowercase() }.toSet()
+        if (firstPlain && base.lowercase() !in taken) return base
+        return generateSequence(1) { it + 1 }.map { "$base$it" }.first { it.lowercase() !in taken }
+    }
+}

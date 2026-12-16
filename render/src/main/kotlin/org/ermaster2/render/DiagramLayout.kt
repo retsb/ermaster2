@@ -52,7 +52,46 @@ class DiagramLayout(
         else Rect.makeLTRB(rects.minOf { it.left }, rects.minOf { it.top }, rects.maxOf { it.right }, rects.maxOf { it.bottom })
     }
 
+    // ------------------------------------------------------------ Treffertests (Modellkoordinaten)
+
+    /** Rechteck einer Tabelle oder Notiz. */
+    fun nodeRect(id: String): Rect? = tables[id]?.rect ?: notes.firstOrNull { it.note.id == id }?.rect
+
+    /**
+     * Oberstes Element am Punkt: Tabellen (zuoberst gezeichnet), dann Beziehungslinien, dann Notizen.
+     * [tolerance] ist der Fangradius für Linien.
+     */
+    fun elementAt(x: Float, y: Float, tolerance: Float = 4f): String? {
+        tables.values.reversed().firstOrNull { it.rect.contains(x, y) }?.let { return it.table.id }
+        relationshipAt(x, y, tolerance)?.let { return it }
+        return notes.reversed().firstOrNull { it.rect.contains(x, y) }?.note?.id
+    }
+
+    fun relationshipAt(x: Float, y: Float, tolerance: Float): String? = relationships.lastOrNull { line ->
+        line.points.zipWithNext().any { (a, b) -> distanceToSegment(x, y, a, b) <= tolerance }
+    }?.relationship?.id
+
+    /** Spalte unter dem Punkt, falls er auf einer Spaltenzeile einer Tabelle liegt. */
+    fun columnAt(tableId: String, x: Float, y: Float): Column? =
+        tables[tableId]?.rows?.firstOrNull { it.rect.contains(x, y) }?.column
+
+    /** Tabellen und Notizen, die vollständig im Rechteck liegen (Rahmenauswahl). */
+    fun nodesIn(area: Rect): Set<String> =
+        (tables.values.filter { area.containsRect(it.rect) }.map { it.table.id } +
+            notes.filter { area.containsRect(it.rect) }.map { it.note.id }).toSet()
+
+    private fun Rect.contains(x: Float, y: Float) = x >= left && x <= right && y >= top && y <= bottom
+    private fun Rect.containsRect(r: Rect) = r.left >= left && r.right <= right && r.top >= top && r.bottom <= bottom
+
     companion object {
+        internal fun distanceToSegment(x: Float, y: Float, a: Point, b: Point): Float {
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val len2 = dx * dx + dy * dy
+            val t = if (len2 == 0f) 0f else (((x - a.x) * dx + (y - a.y) * dy) / len2).coerceIn(0f, 1f)
+            return kotlin.math.hypot(x - (a.x + t * dx), y - (a.y + t * dy))
+        }
+
         fun compute(diagram: Diagram, style: DiagramStyle): DiagramLayout {
             val fkColumnIds = diagram.relationships.flatMap { r -> r.columns.map { it.childColumnId } }.toSet()
             val tables = diagram.tables.associate { it.id to tableBox(it, fkColumnIds, style) }

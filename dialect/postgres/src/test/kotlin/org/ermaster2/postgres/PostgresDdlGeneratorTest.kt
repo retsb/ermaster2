@@ -5,6 +5,7 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
@@ -130,5 +131,11 @@ class PostgresDdlGeneratorTest {
         val sql = PostgresDdlGenerator.generate(broken, DdlOptions(foreignKeys = false, indexes = false, comments = false))
         assertFalse("FOREIGN KEY" in sql || "INDEX" in sql || "COMMENT" in sql)
         assertEquals(1, Regex("FOREIGN KEY").findAll(PostgresDdlGenerator.generate(broken)).count())
+    }
+
+    @Test
+    fun `Identity-Spalte`() {
+        val t = Table("t", "x", Bounds(0, 0), columns = listOf(Column("c", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.ALWAYS)))
+        assertTrue("\tid bigint GENERATED ALWAYS AS IDENTITY NOT NULL," in PostgresDdlGenerator.generate(Diagram(tables = listOf(t))))
     }
 }

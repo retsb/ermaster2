@@ -27,11 +27,32 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
 
     fun render(diagram: Diagram, canvas: Canvas) = render(layout(diagram), canvas)
 
-    fun render(layout: DiagramLayout, canvas: Canvas) {
+    /**
+     * Zeichnet das Layout. [selection] enthält IDs markierter Tabellen, Notizen und Beziehungen;
+     * bei markierten Beziehungen werden die beteiligten Spalten hinterlegt (wie in ERMaster).
+     */
+    fun render(layout: DiagramLayout, canvas: Canvas, selection: Set<String> = emptySet()) {
+        val selectedLines = layout.relationships.filter { it.relationship.id in selection }
+        val referenced = selectedLines.flatMap { l -> l.relationship.columns.map { l.relationship.parentTableId to it.parentColumnId } }.toSet()
+        val referencing = selectedLines.flatMap { l -> l.relationship.columns.map { l.relationship.childTableId to it.childColumnId } }.toSet()
+
         layout.categories.forEach { drawCategory(it, canvas) }
-        layout.notes.forEach { drawNote(it, canvas) }
-        layout.relationships.forEach { drawRelationship(it, canvas) }
-        layout.tables.values.forEach { drawTable(it, canvas) }
+        layout.notes.forEach { drawNote(it, canvas, it.note.id in selection) }
+        layout.relationships.forEach { drawRelationship(it, canvas, it.relationship.id in selection) }
+        layout.tables.values.forEach { box ->
+            drawTable(box, canvas, box.table.id in selection) { column ->
+                when {
+                    (box.table.id to column) in referenced -> colors.referencedHighlight
+                    (box.table.id to column) in referencing -> colors.referencingHighlight
+                    else -> null
+                }
+            }
+        }
+    }
+
+    private fun drawSelection(canvas: Canvas, r: Rect, radius: Float) {
+        val o = 3f
+        canvas.drawRRect(RRect.makeLTRB(r.left - o, r.top - o, r.right + o, r.bottom + o, radius + o), stroke(colors.selection, 2.5f))
     }
 
     /** Umschließendes Rechteck aller Elemente, für Export und "Alles anzeigen". */
@@ -39,7 +60,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
 
     // ------------------------------------------------------------ Tabellen
 
-    private fun drawTable(box: TableBox, canvas: Canvas) {
+    private fun drawTable(box: TableBox, canvas: Canvas, selected: Boolean, rowHighlight: (String) -> Int?) {
         val r = box.rect
         val headerColor = box.table.color?.toSkia() ?: colors.defaultHeader
         val shape = RRect.makeLTRB(r.left, r.top, r.right, r.bottom, style.cornerRadius)
@@ -52,6 +73,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
 
         drawText(canvas, box.table.name, r.left + style.padding, box.header, style.headerFont, contrastText(headerColor))
         for (row in box.rows) {
+            rowHighlight(row.column.id)?.let { canvas.drawRect(row.rect, fill(it)) }
             val color = when (row.role) {
                 ColumnRole.PRIMARY_KEY, ColumnRole.PRIMARY_AND_FOREIGN_KEY -> colors.primaryKeyText
                 ColumnRole.FOREIGN_KEY -> colors.foreignKeyText
@@ -66,6 +88,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         }
         canvas.restore()
         canvas.drawRRect(shape, stroke(colors.tableBorder, 1.2f))
+        if (selected) drawSelection(canvas, r, style.cornerRadius)
     }
 
     /** Kleines Schlüsselsymbol: Ring mit Bart. */
@@ -97,7 +120,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
 
     // ------------------------------------------------------------ Notizen
 
-    private fun drawNote(box: NoteBox, canvas: Canvas) {
+    private fun drawNote(box: NoteBox, canvas: Canvas, selected: Boolean) {
         val r = box.rect
         val f = style.noteFold
         val outline = PathBuilder()
@@ -118,14 +141,15 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
             drawText(canvas, line, r.left + style.padding, lineRect, style.font, textColor)
         }
         canvas.restore()
+        if (selected) drawSelection(canvas, r, 0f)
     }
 
     // ------------------------------------------------------------ Beziehungen
 
-    private fun drawRelationship(line: RelationshipLine, canvas: Canvas) {
+    private fun drawRelationship(line: RelationshipLine, canvas: Canvas, selected: Boolean) {
         val pts = line.points
         if (pts.size < 2) return
-        val paint = stroke(colors.line, 1.2f)
+        val paint = if (selected) stroke(colors.selection, 2.2f) else stroke(colors.line, 1.2f)
         val path = PathBuilder().moveTo(pts.first()).apply { pts.drop(1).forEach { lineTo(it) } }.detach()
         canvas.drawPath(path, paint)
         // Richtung jeweils vom Tabellenrand weg, entlang der Linie

@@ -6,4 +6,5 @@ plugins {
 dependencies {
     api(project(":core:model"))
     implementation(libs.kotlinx.serialization.json)
+    testImplementation(project(":core:erm-import"))
 }
