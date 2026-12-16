@@ -4,6 +4,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
@@ -71,5 +72,21 @@ class NavigationUiTest {
         onNodeWithTag("diagram").performMouseInput { moveTo(Offset(2f, 2f)); press(); moveTo(Offset(400f, 300f)); moveTo(Offset(790f, 720f)); release() }
         waitForIdle()
         assertEquals(false, "t2" in editor.selection && "t1" in editor.selection)
+    }
+
+    @Test
+    fun `dragging with the middle mouse button pans the view`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+        val editor = editor()
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        val canvas = onNodeWithTag("diagram")
+        canvas.performMouseInput {
+            moveTo(Offset(300f, 300f)); press(MouseButton.Tertiary)
+            moveTo(Offset(350f, 300f)); moveTo(Offset(400f, 300f)); release(MouseButton.Tertiary)
+        }
+        waitForIdle()
+        // customer (model 0, 0) was at (20, 20) and is now 100 px further right
+        canvas.performMouseInput { click(Offset(200f, 30f)) }
+        waitForIdle()
+        assertEquals(setOf("t1"), editor.selection)
     }
 }

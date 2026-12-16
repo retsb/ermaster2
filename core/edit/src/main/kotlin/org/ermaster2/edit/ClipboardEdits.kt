@@ -23,6 +23,13 @@ object ClipboardEdits {
         )
     }
 
+    /** Pastes [fragment] so that its top left element lies at ([x], [y]). */
+    fun pasteAt(d: Diagram, fragment: Diagram, x: Int, y: Int): Pair<Diagram, Set<String>> {
+        val xs = fragment.tables.map { it.bounds.x } + fragment.notes.map { it.bounds.x }
+        val ys = fragment.tables.map { it.bounds.y } + fragment.notes.map { it.bounds.y }
+        return paste(d, fragment, x - (xs.minOrNull() ?: x), y - (ys.minOrNull() ?: y))
+    }
+
     /**
      * Inserts [fragment] offset by ([dx], [dy]). All elements get new IDs; table names and
      * schema-wide unique names (indexes, primary key and unique constraints) get `_2`, `_3` … appended if needed.

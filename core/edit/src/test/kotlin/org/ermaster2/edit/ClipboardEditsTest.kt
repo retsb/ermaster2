@@ -91,4 +91,14 @@ class ClipboardEditsTest {
         assertEquals(listOf(Point(9, 9)), DiagramEdits.removeBendpoint(moved, rid, 0).relationships.single().bendpoints)
         assertTrue(DiagramEdits.resetRoute(moved, rid).relationships.single().let { it.bendpoints.isEmpty() && it.parentAnchor == null })
     }
+
+    @Test
+    fun `paste at a point puts the top left element there and keeps the arrangement`() {
+        val fragment = ClipboardEdits.extract(base, setOf("t1", "t2", "n1"))
+        val (d, ids) = ClipboardEdits.pasteAt(base, fragment, 1000, 500)
+        val pasted = d.tables.filter { it.id in ids }.associate { it.name to it.bounds } + d.notes.filter { it.id in ids }.associate { "note" to it.bounds }
+        assertEquals(Bounds(1000, 500), pasted["project_2"])
+        assertEquals(Bounds(1300, 500), pasted["task_2"])
+        assertEquals(Bounds(1000, 700), pasted["note"])
+    }
 }

@@ -91,6 +91,12 @@ object DiagramEdits {
         categories = d.categories.map { if (it.id in ids) it.copy(color = color) else it },
     )
 
+    /** Back to the natural size: tables, views and notes in [ids] lose their stored width and height. */
+    fun fitToContent(d: Diagram, ids: Set<String>): Diagram = d.copy(
+        tables = d.tables.map { if (it.id in ids) it.copy(bounds = it.bounds.copy(width = null, height = null)) else it },
+        notes = d.notes.map { if (it.id in ids) it.copy(bounds = it.bounds.copy(width = null, height = null)) else it },
+    )
+
     /**
      * Resize: tables only change width (the height follows from the columns),
      * notes change width and height. Values below [minSize] are raised.

@@ -168,7 +168,7 @@ private fun Overview(editor: EditorState) {
             tr("Ziehen auf freier Fläche: Rahmenauswahl\nMausrad: verschieben, Strg+Mausrad: zoomen\n", "Drag on empty area: frame selection\nMouse wheel: scroll, Ctrl+mouse wheel: zoom\n") +
             tr("Mittlere Maustaste: verschieben\nEntf: löschen, Pfeiltasten: verschieben\n", "Middle mouse button: pan\nDel: delete, arrow keys: move\n") +
             tr("Strg+C/X/V: kopieren, ausschneiden, einfügen; Strg+D: duplizieren\n", "Ctrl+C/X/V: copy, cut, paste; Ctrl+D: duplicate\n") +
-            tr("Strg+F: suchen\n", "Ctrl+F: find\n") +
+            tr("Strg+F: suchen; Rechtsklick: Kontextmenü\n", "Ctrl+F: find; right click: context menu\n") +
             tr("Anfasser markierter Elemente: Größe ändern; an Linien Knickpunkte ziehen, Doppelklick entfernt sie\n", "Handles of selected elements: resize; drag bendpoints on lines, double-click removes them\n") +
             tr("Esc: Werkzeug und Auswahl zurücksetzen", "Esc: reset tool and selection"),
         style = MaterialTheme.typography.bodySmall,

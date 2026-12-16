@@ -17,6 +17,7 @@ import org.ermaster2.render.DiagramLayout
 import org.ermaster2.edit.History
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Point
 import org.ermaster2.postgres.ModelCheck
 import org.ermaster2.postgres.ViewColumns
 import java.nio.file.Path
@@ -204,8 +205,14 @@ class EditorState(
         if (copySelection()) deleteSelection()
     }
 
-    /** Pastes the clipboard content; repeated pasting offsets each copy further. */
-    fun paste() {
+    /** Whether the clipboard holds an ERMaster2 diagram. */
+    val canPaste: Boolean get() = clipboard.text?.contains("\"${NativeFormat.FORMAT}\"") == true
+
+    /**
+     * Pastes the clipboard content; repeated pasting offsets each copy further.
+     * With [at] (model coordinates, from the context menu) the top left element lands there.
+     */
+    fun paste(at: Point? = null) {
         val text = clipboard.text ?: return
         if (!text.contains("\"${NativeFormat.FORMAT}\"")) {
             message = tr("Die Zwischenablage enthält kein ERMaster2-Diagramm.", "The clipboard contains no ERMaster2 diagram.")
@@ -213,6 +220,12 @@ class EditorState(
         }
         val fragment = runCatching { NativeFormat.read(text) }.getOrElse {
             message = tr("Einfügen nicht möglich: ${it.message}", "Cannot paste: ${it.message}")
+            return
+        }
+        if (at != null) {
+            var ids = emptySet<String>()
+            edit { d -> ClipboardEdits.pasteAt(d, fragment, at.x, at.y).also { ids = it.second }.first }
+            inserted(fragment, ids)
             return
         }
         if (text != lastPasted) { lastPasted = text; pasteCount = 0 }
@@ -229,6 +242,10 @@ class EditorState(
     private fun insert(fragment: Diagram, offset: Int) {
         var ids = emptySet<String>()
         edit { d -> ClipboardEdits.paste(d, fragment, offset, offset).also { ids = it.second }.first }
+        inserted(fragment, ids)
+    }
+
+    private fun inserted(fragment: Diagram, ids: Set<String>) {
         selection = ids
         message = tr("${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) eingefügt", "${fragment.tables.size} table(s), ${fragment.notes.size} note(s) pasted")
     }

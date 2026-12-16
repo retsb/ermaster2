@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -26,9 +25,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.v2.ScrollbarAdapter
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -51,6 +52,8 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -111,6 +114,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
     var connector by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
     // first element of a click-click connection and where it was clicked (model coordinates)
     var pendingSource by remember { mutableStateOf<Pair<String, Offset>?>(null) }
+    // open context menu and where it opens (canvas coordinates)
+    var contextMenu by remember { mutableStateOf<Pair<ContextMenuRequest, Offset>?>(null) }
     LaunchedEffect(editor.tool) {
         // a started click-click connection ends with the tool, and so does its hint
         if (pendingSource != null) editor.message = null
@@ -216,7 +221,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 }
                 .pointerInput(editor) {
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val down = awaitAnyButtonDown()
                         val doubleClick = clicks.isDoubleClick(down.uptimeMillis, down.position)
                         focus.requestFocus()
                         val event = currentEvent
@@ -227,6 +232,22 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                         if (event.buttons.isTertiaryPressed) {
                             var previous = down.position
                             follow(down) { p -> viewport.offset += p - previous; previous = p }
+                            return@awaitEachGesture
+                        }
+
+                        // right click: context menu for the element under the mouse (selected first, as in file managers)
+                        if (event.buttons.isSecondaryPressed) {
+                            follow(down) { }
+                            if (pendingSource != null) editor.message = null
+                            pendingSource = null
+                            connector = null
+                            editor.tool = Tool.SELECT
+                            val hit = l.elementAt(start.x, start.y, tolerance = 5f / viewport.zoom)
+                            if (hit != null && hit !in editor.selection) {
+                                editor.selection = setOf(hit)
+                                editor.anchorId = hit
+                            }
+                            contextMenu = ContextMenuRequest(hit, start) to down.position
                             return@awaitEachGesture
                         }
 
@@ -379,6 +400,11 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
             remember(viewport) { ViewportScrollbarAdapter(viewport, horizontal = true, bounds, size) },
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(end = 12.dp).testTag("scrollbar-horizontal"),
         )
+        contextMenu?.let { (request, position) ->
+            Box(Modifier.offset { IntOffset(position.x.roundToInt(), position.y.roundToInt()) }) {
+                DiagramContextMenu(editor, request) { contextMenu = null }
+            }
+        }
     }
 }
 
@@ -491,6 +517,14 @@ private fun startExistingColumnsRelationship(editor: EditorState, parent: String
 }
 
 /** Follows the pressed pointer until release; returns the last position. */
+/** First press of any mouse button; `awaitFirstDown` on the desktop only reports the primary button. */
+private suspend fun AwaitPointerEventScope.awaitAnyButtonDown(): PointerInputChange {
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.changedToDownIgnoreConsumed() }
+        if (change != null) return change
+    }
+}
+
 private suspend fun AwaitPointerEventScope.follow(down: PointerInputChange, onMove: (Offset) -> Unit): Offset {
     var last = down.position
     while (true) {

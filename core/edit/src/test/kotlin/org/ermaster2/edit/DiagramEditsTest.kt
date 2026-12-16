@@ -219,4 +219,15 @@ class DiagramEditsTest {
         assertEquals(emptyList(), index.includeColumnIds)
         assertEquals("lower(name)", index.columns.single().expression)
     }
+
+    @Test
+    fun `fit to content drops the stored size of the given tables and notes only`() {
+        val d = Diagram(
+            tables = listOf(Table("t1", "a", Bounds(10, 20, 300, 80)), Table("t2", "b", Bounds(0, 0, 250))),
+            notes = listOf(Note("n1", "x", Bounds(5, 5, 120, 60))),
+        )
+        val fitted = DiagramEdits.fitToContent(d, setOf("t1", "n1"))
+        assertEquals(listOf(Bounds(10, 20), Bounds(0, 0, 250)), fitted.tables.map { it.bounds })
+        assertEquals(Bounds(5, 5), fitted.notes.single().bounds)
+    }
 }

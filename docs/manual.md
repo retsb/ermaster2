@@ -85,6 +85,18 @@ als Anleitung für die KI gedacht).
   zu sehen ist; **Ansicht → Originalgröße** (**Strg+1**) stellt 100 % wieder her.
 
   ![Scrollbalken](images/scrollbars.png)
+- **Kontextmenü:** Ein **Rechtsklick** öffnet ein Menü passend zum Element unter der Maus; ein noch nicht
+  ausgewähltes Element wird dabei zuerst ausgewählt.
+  - auf **Tabelle, View oder Notiz** (bzw. die Auswahl): Ausschneiden, Kopieren, Duplizieren, Löschen,
+    **Ausrichten ▸** (ab zwei Elementen), **Größe an Inhalt anpassen** (gespeicherte Breite/Höhe verwerfen),
+    **Kategorien ▸** (Mitgliedschaft der ausgewählten Elemente umschalten, ✓ = alle gehören dazu) und
+    **Fehlende FK-Indizes anlegen**, wenn Fremdschlüssel der Tabelle keinen Index haben;
+  - auf eine **Beziehung:** Rechtwinklig, Linie zurücksetzen, Index anlegen (falls er fehlt), Löschen;
+  - auf die **freie Fläche:** **Hier einfügen** (die Kopie landet an der angeklickten Stelle), **Neue Tabelle / Neuer
+    View / Neue Notiz hier**, Alles auswählen, Alles anzeigen;
+  - überall: Rückgängig, Wiederholen.
+
+  ![Kontextmenü](images/context-menu.png)
 - **Löschen:** **Entf** oder **Rücktaste**. Wird eine Tabelle gelöscht, verschwinden ihre Beziehungen, die dafür angelegten
   FK-Spalten in anderen Tabellen und ihre Notiz-Verbindungen mit.
 - **Kopieren, Ausschneiden, Einfügen, Duplizieren:** Strg+C, Strg+X, Strg+V, Strg+D. Kopiert werden die
