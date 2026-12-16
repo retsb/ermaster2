@@ -51,7 +51,9 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
   then `DISPLAY=:99 ./gradlew :app:run --args=…`, operate with `DISPLAY=:99 xdotool` (mousemove/click/key),
   screenshot with `DISPLAY=:99 import -window root <file>`, clipboard with `xclip -o -selection clipboard`.
   Without a window manager the window sits at (48, 48); click into the window first to get keyboard focus;
-  use shortcuts rather than arrow keys in menus. Stop the app and Xvfb afterwards.
+  use shortcuts rather than arrow keys in menus. For window stacking issues start the user's window manager
+  on the virtual screen (`DISPLAY=:99 muffin --replace &`) and inspect `xprop -root _NET_CLIENT_LIST_STACKING`
+  and `WM_TRANSIENT_FOR`. Stop the app, the window manager and Xvfb afterwards.
 
 ## Git, GitHub, packages
 

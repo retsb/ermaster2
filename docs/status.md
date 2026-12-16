@@ -38,6 +38,9 @@ As of: 2026-12-16 (commit `56c9c21`). Please keep this up to date after larger s
 - There is no proof that the Testcontainers tests actually run in CI: the log does not show them.
   Uploading test results as an artifact would help.
 - The font is slightly wider than in ERMaster, so some tables become wider than stored.
+- Linux: AWT opens the native GTK file dialog without a transient-for hint, so Cinnamon (muffin) may place it
+  behind the app windows. A Swing `JFileChooser` would stay in front, but the native dialog was preferred
+  (decision 2026-12-16). Dialogs now start in the folder of the current file.
 - Tables cannot be dragged narrower than their content (column texts are not clipped).
 - A table copied on its own loses its foreign key status (relationships are only copied when both
   tables are copied); pasted tables belong to no category.

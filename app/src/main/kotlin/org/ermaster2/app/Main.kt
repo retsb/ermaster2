@@ -33,7 +33,7 @@ import org.ermaster2.erm.ErmImporter
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.model.Diagram
 import org.ermaster2.render.ImageExport
-import java.awt.FileDialog
+import java.awt.Window
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.swing.JOptionPane
@@ -67,13 +67,13 @@ fun main(args: Array<String>) = application {
             try {
                 next()?.let { editor = it }
             } catch (e: Exception) {
-                window.showError("Die Datei konnte nicht geöffnet werden:\n${e.message}")
+                window.window.showError("Die Datei konnte nicht geöffnet werden:\n${e.message}")
             }
         }
         MenuBar {
             Menu("Datei") {
                 Item("Neu", shortcut = KeyShortcut(Key.N, ctrl = true)) { replace { EditorState() } }
-                Item("Öffnen…", shortcut = KeyShortcut(Key.O, ctrl = true)) { replace { window.chooseOpen()?.let(::open) } }
+                Item("Öffnen…", shortcut = KeyShortcut(Key.O, ctrl = true)) { replace { window.window.chooseOpen(editor)?.let(::open) } }
                 Separator()
                 Item("Speichern", shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
                 Item("Speichern unter…", shortcut = KeyShortcut(Key.S, ctrl = true, shift = true)) { window.save(editor, choose = true) }
@@ -94,8 +94,8 @@ fun main(args: Array<String>) = application {
                 Item("Alles auswählen (Strg+A)") { editor.selectAll() }
             }
             Menu("Export", enabled = editor.diagram.tables.isNotEmpty() || editor.diagram.notes.isNotEmpty()) {
-                Item("Bild (PNG)…") { window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
-                Item("Bild (SVG)…") { window.exportTo(editor, "svg") { ImageExport.svg(it) } }
+                Item("Bild (PNG)…") { window.window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
+                Item("Bild (SVG)…") { window.window.exportTo(editor, "svg") { ImageExport.svg(it) } }
                 Item("SQL (PostgreSQL)…", shortcut = KeyShortcut(Key.E, ctrl = true, shift = true)) { showSqlExport = true }
             }
         }
@@ -104,7 +104,7 @@ fun main(args: Array<String>) = application {
                 diagram = editor.diagram,
                 options = sqlOptions,
                 onOptionsChange = { sqlOptions = it; AppSettings.saveDdlOptions(it) },
-                onSave = { sql -> window.exportTo(editor, "sql") { sql.encodeToByteArray() } },
+                onSave = { sql, owner -> owner.exportTo(editor, "sql") { sql.encodeToByteArray() } },
                 onClose = { showSqlExport = false },
             )
         }
@@ -174,7 +174,9 @@ private fun FrameWindowScope.confirmDiscard(editor: EditorState): Boolean {
 private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false): Boolean {
     val target = editor.path.takeUnless { choose } ?: run {
         val base = editor.name.substringBeforeLast('.')
-        val chosen = chooseFile(FileDialog.SAVE, "Speichern unter", "$base.${NativeFormat.EXTENSION}") ?: return false
+        val chosen = FileChooser.save(
+            window, "Speichern unter", editor.directory, "$base.${NativeFormat.EXTENSION}", listOf(NativeFormat.EXTENSION),
+        ) ?: return false
         if (chosen.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) chosen
         else chosen.resolveSibling("${chosen.fileName}.${NativeFormat.EXTENSION}")
     }
@@ -184,22 +186,24 @@ private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false):
         editor.message = "Gespeichert: $target"
         true
     } catch (e: Exception) {
-        showError("Speichern fehlgeschlagen:\n${e.message}")
+        window.showError("Speichern fehlgeschlagen:\n${e.message}")
         false
     }
 }
 
-private fun FrameWindowScope.chooseOpen(): Path? {
-    val dialog = FileDialog(window, "Öffnen (.${NativeFormat.EXTENSION} oder ERMaster .erm)", FileDialog.LOAD)
-    dialog.setFilenameFilter { _, name -> name.endsWith(".${NativeFormat.EXTENSION}", true) || name.endsWith(".erm", true) }
-    if (System.getProperty("os.name").startsWith("Windows")) dialog.file = "*.${NativeFormat.EXTENSION};*.erm"
-    dialog.isVisible = true
-    return dialog.file?.let { Path.of(dialog.directory, it) }
-}
+private fun Window.chooseOpen(editor: EditorState): Path? = FileChooser.open(
+    this, "Öffnen (.${NativeFormat.EXTENSION} oder ERMaster .erm)", editor.directory,
+    listOf(NativeFormat.EXTENSION, "erm"),
+)
 
-private fun FrameWindowScope.exportTo(editor: EditorState, extension: String, export: (Diagram) -> ByteArray) {
+
+/**
+ * Exports the diagram to a file chosen by the user; the dialog is owned by the calling window
+ * (main window or e.g. the SQL export window).
+ */
+private fun Window.exportTo(editor: EditorState, extension: String, export: (Diagram) -> ByteArray) {
     val suggested = editor.name.substringBeforeLast('.') + "." + extension
-    chooseFile(FileDialog.SAVE, "Exportieren als $extension", suggested)?.let { target ->
+    FileChooser.save(this, "Exportieren als $extension", editor.directory, suggested, listOf(extension))?.let { target ->
         try {
             Files.write(target, export(editor.diagram))
             editor.message = "Exportiert: $target"
@@ -209,13 +213,9 @@ private fun FrameWindowScope.exportTo(editor: EditorState, extension: String, ex
     }
 }
 
-private fun FrameWindowScope.chooseFile(mode: Int, title: String, file: String): Path? {
-    val dialog = FileDialog(window, title, mode).apply { this.file = file; isVisible = true }
-    return dialog.file?.let { Path.of(dialog.directory, it) }
-}
 
-private fun FrameWindowScope.showError(message: String) =
-    JOptionPane.showMessageDialog(window, message, "Fehler", JOptionPane.ERROR_MESSAGE)
+private fun Window.showError(message: String) =
+    JOptionPane.showMessageDialog(this, message, "Fehler", JOptionPane.ERROR_MESSAGE)
 
 private fun FrameWindowScope.showWarnings(editor: EditorState) {
     val text = JTextArea(editor.importWarnings.joinToString("\n"), 20, 80).apply { isEditable = false; lineWrap = true; wrapStyleWord = true }

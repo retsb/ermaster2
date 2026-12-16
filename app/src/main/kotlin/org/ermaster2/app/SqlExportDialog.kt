@@ -48,13 +48,13 @@ fun SqlExportDialog(
     diagram: Diagram,
     options: DdlOptions,
     onOptionsChange: (DdlOptions) -> Unit,
-    onSave: (String) -> Unit,
+    onSave: (sql: String, owner: java.awt.Window) -> Unit,
     onClose: () -> Unit,
 ) {
     DialogWindow(onCloseRequest = onClose, title = "SQL exportieren (PostgreSQL)", state = rememberDialogState(width = 1100.dp, height = 760.dp)) {
         MaterialTheme {
             Surface(Modifier.fillMaxSize()) {
-                SqlExportPanel(diagram, options, onOptionsChange, onSave, onClose)
+                SqlExportPanel(diagram, options, onOptionsChange, { sql -> onSave(sql, window) }, onClose)
             }
         }
     }

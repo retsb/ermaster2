@@ -42,6 +42,9 @@ class EditorState(
         private set
     private var saved by mutableStateOf(if (path != null) diagram else Diagram())
 
+    /** Directory for file dialogs: that of the saved or imported file. */
+    val directory: java.nio.file.Path? get() = (path ?: importedFrom)?.toAbsolutePath()?.parent
+
     /** Unsaved changes; an imported diagram counts as unsaved. */
     val dirty: Boolean get() = path == null && importedFrom != null || diagram != saved
 
