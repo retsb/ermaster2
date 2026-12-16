@@ -1,6 +1,5 @@
 package org.ermaster2.app
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -53,7 +52,7 @@ class ExternalChangeTest {
         val file = dir.resolve("model.erm2")
         NativeFormat.write(start, file)
         val editor = EditorState(NativeFormat.read(file), path = file)
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
 
         // the app's own saving is no external change
         editor.onFileChanged(start)

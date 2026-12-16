@@ -24,6 +24,9 @@ import kotlin.math.roundToInt
 
 private const val PASTE_OFFSET = 30
 
+/** Commands of the menu "Ansicht" for the canvas. */
+enum class ViewCommand { FIT_ALL, ACTUAL_SIZE }
+
 /** Palette tools. */
 enum class Tool(private val labelDe: String, private val labelEn: String, private val hintDe: String, private val hintEn: String) {
     SELECT("Auswahl", "Select", "Klicken wählt aus, Ziehen verschiebt, Shift-Klick erweitert die Auswahl",
@@ -31,16 +34,16 @@ enum class Tool(private val labelDe: String, private val labelEn: String, privat
     TABLE("Tabelle", "Table", "Auf die Zeichenfläche klicken, um eine Tabelle anzulegen", "Click on the canvas to create a table"),
     VIEW("View", "View", "Auf die Zeichenfläche klicken, um eine View anzulegen", "Click on the canvas to create a view"),
     NOTE("Notiz", "Note", "Auf die Zeichenfläche klicken, um eine Notiz anzulegen", "Click on the canvas to create a note"),
-    RELATIONSHIP("1:N-Beziehung", "1:N relationship", "Von der Eltern- zur Kindtabelle ziehen", "Drag from the parent to the child table"),
+    RELATIONSHIP("1:N-Beziehung", "1:N relationship", "Elterntabelle, dann Kindtabelle anklicken (oder von der einen zur anderen ziehen)", "Click the parent table, then the child table (or drag from one to the other)"),
     CATEGORY("Kategorie", "Category", "Rahmen um Tabellen und Notizen ziehen; daraus wird eine Kategorie",
         "Drag a frame around tables and notes; it becomes a category"),
-    NOTE_CONNECTION("Notiz verbinden", "Connect note", "Von einer Notiz zu einer Tabelle oder Notiz ziehen",
-        "Drag from a note to a table or note"),
-    MANY_TO_MANY("N:M-Beziehung", "N:M relationship", "Von einer Tabelle zur anderen ziehen; dazwischen entsteht eine Verbindungstabelle",
-        "Drag from one table to the other; a junction table is created between them"),
+    NOTE_CONNECTION("Notiz verbinden", "Connect note", "Notiz, dann Tabelle oder Notiz anklicken (oder ziehen)",
+        "Click a note, then a table or note (or drag)"),
+    MANY_TO_MANY("N:M-Beziehung", "N:M relationship", "Eine Tabelle, dann die andere anklicken (oder ziehen); dazwischen entsteht eine Verbindungstabelle",
+        "Click one table, then the other (or drag); a junction table is created between them"),
     EXISTING_COLUMNS_RELATIONSHIP("Beziehung über Spalten", "Relationship over columns",
-        "Von der Eltern- zur Kindtabelle ziehen, dann vorhandene Spalten zuordnen",
-        "Drag from the parent to the child table, then assign existing columns"),
+        "Elterntabelle, dann Kindtabelle anklicken (oder ziehen), dann vorhandene Spalten zuordnen",
+        "Click the parent table, then the child table (or drag), then assign existing columns"),
     SELF_RELATIONSHIP("Selbstbeziehung", "Self relationship", "Auf eine Tabelle klicken", "Click on a table"),
     ;
 
@@ -289,6 +292,14 @@ class EditorState(
     var searchFocusRequests by mutableStateOf(0)
         private set
     val searchMatches: List<DiagramSearch.Match> get() = searchQuery?.let { DiagramSearch.find(diagram, it) }.orEmpty()
+
+    /** Last command of the menu "Ansicht"; the counter repeats the same command. */
+    var viewRequest by mutableStateOf<Pair<ViewCommand, Int>?>(null)
+        private set
+
+    fun view(command: ViewCommand) {
+        viewRequest = command to ((viewRequest?.second ?: 0) + 1)
+    }
 
     /** Element the canvas scrolls into view; the counter repeats a request for the same element. */
     var revealRequest by mutableStateOf<Pair<String, Int>?>(null)

@@ -151,6 +151,10 @@ private fun app(args: Array<String>) = application {
                     Separator()
                     Item(tr("Suchen…", "Find…"), shortcut = KeyShortcut(Key.F, ctrl = true)) { editor.openSearch() }
                 }
+                Menu(tr("Ansicht", "View")) {
+                    Item(tr("Alles anzeigen", "Show everything"), shortcut = KeyShortcut(Key.Zero, ctrl = true)) { editor.view(ViewCommand.FIT_ALL) }
+                    Item(tr("Originalgröße (100 %)", "Actual size (100 %)"), shortcut = KeyShortcut(Key.One, ctrl = true)) { editor.view(ViewCommand.ACTUAL_SIZE) }
+                }
                 Menu("Export", enabled = editor.diagram.tables.isNotEmpty() || editor.diagram.notes.isNotEmpty()) {
                     // exports always reflect a saved state: unsaved changes are saved first (or the export is cancelled)
                     Item(tr("Bild (PNG)…", "Image (PNG)…")) { if (window.saveBeforeExport(editor)) window.window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
@@ -190,7 +194,7 @@ private fun app(args: Array<String>) = application {
                     onClose = { showSqlExport = false },
                 )
             }
-            MaterialTheme {
+            AppTheme {
                 Surface(Modifier.fillMaxSize()) {
                     MainLayout(editor, onShowWarnings = { window.showWarnings(editor) })
                 }

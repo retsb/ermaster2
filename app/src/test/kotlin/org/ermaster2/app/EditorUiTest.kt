@@ -1,6 +1,5 @@
 package org.ermaster2.app
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,7 +60,7 @@ class EditorUiTest {
     @Test
     fun `click a table, rename it and undo`() = runComposeUiTest {
         val editor = editor()
-        setContent { MaterialTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { MainLayout(editor) {} } }
 
         onNodeWithTag("diagram").performMouseInput { click(screen(20, 10)) }
         waitForIdle()
@@ -81,7 +80,7 @@ class EditorUiTest {
     @Test
     fun `moving with the mouse is one undo step`() = runComposeUiTest {
         val editor = editor().apply { snapping = false } // exact positions; snapping has its own test
-        setContent { MaterialTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { MainLayout(editor) {} } }
 
         onNodeWithTag("diagram").performMouseInput {
             moveTo(screen(20, 10)); press()
@@ -96,7 +95,7 @@ class EditorUiTest {
     @Test
     fun `table and 1 to N tools, then Delete`() = runComposeUiTest {
         val editor = editor()
-        setContent { MaterialTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { MainLayout(editor) {} } }
 
         // new table via palette and click
         onNodeWithText("Tabelle").performClick()
@@ -133,7 +132,7 @@ class EditorUiTest {
                 else t.copy(columns = t.columns + Column("c3", "owner", "bigint") + Column("c4", "project_id", "bigint", notNull = true))
             }),
         )
-        setContent { MaterialTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { MainLayout(editor) {} } }
 
         // dragging to empty space creates nothing
         onNodeWithText("Beziehung über Spalten").performClick()
@@ -174,7 +173,7 @@ class EditorUiTest {
     @Test
     fun `N to M tool creates a junction table between the two tables`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = editor()
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
 
         onNodeWithText("N:M-Beziehung").performClick()
         onNodeWithTag("diagram").performMouseInput {
@@ -201,7 +200,7 @@ class EditorUiTest {
     @Test
     fun `connect a note with a table, select and delete the connection`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = EditorState(editor().diagram.copy(notes = listOf(Note("n1", "Wird nachts befüllt", Bounds(0, 200, 160, 40)))))
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
 
         // table to table is refused
         onNodeWithText("Notiz verbinden").performClick()
@@ -240,7 +239,7 @@ class EditorUiTest {
         fun table(id: String, name: String, x: Int, y: Int) =
             Table(id, name, Bounds(x, y), columns = listOf(Column("$id.c", "id", "bigint", notNull = true, primaryKey = true)))
         val editor = EditorState(Diagram(tables = listOf(table("t1", "project", 0, 100), table("t2", "task", 300, 100), table("t3", "users", 600, 0))))
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         fun at(x: Int, y: Int) = screen(x, y)
 
         onNodeWithText("Kategorie").performClick()
@@ -286,7 +285,7 @@ class EditorUiTest {
     @Test
     fun `view tool, view panel, and views refused by the relationship tools`() = runDesktopComposeUiTest(width = 1400, height = 1000) {
         val editor = editor()
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
 
         onNodeWithText("View").performClick()
         onNodeWithTag("diagram").performMouseInput { click(screen(0, 200)) }
@@ -326,7 +325,7 @@ class EditorUiTest {
     @Test
     fun `marquee selection on empty area`() = runComposeUiTest {
         val editor = editor()
-        setContent { MaterialTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { MainLayout(editor) {} } }
         onNodeWithTag("diagram").performMouseInput {
             moveTo(screen(-10, -10)); press(); moveTo(screen(300, 200)); moveTo(screen(800, 300)); release()
         }
@@ -338,7 +337,7 @@ class EditorUiTest {
     @Test
     fun `screenshot with properties panel`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = editor()
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         onNodeWithTag("diagram").performMouseInput { click(screen(20, 40)) }
         waitForIdle()
         assertEquals("c1", editor.focusedColumnId)
@@ -350,7 +349,7 @@ class EditorUiTest {
     @Test
     fun `create and edit an index via the UI`() = runDesktopComposeUiTest(width = 1400, height = 1000) {
         val editor = editor()
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         // click column "id": new indexes start with the focused column
         onNodeWithTag("diagram").performMouseInput { click(screen(20, 40)) }
         onNodeWithText("+ Index").performClick()
@@ -385,7 +384,7 @@ class EditorUiTest {
         var options by mutableStateOf(DdlOptions())
         var saved: String? = null
         val diagram = editor().diagram
-        setContent { MaterialTheme { Surface { SqlExportPanel(diagram, options, { options = it }, { saved = it }, {}) } } }
+        setContent { AppTheme { Surface { SqlExportPanel(diagram, options, { options = it }, { saved = it }, {}) } } }
 
         onNodeWithText("CREATE TABLE project", substring = true).assertExists()
         onNodeWithText("DROP TABLE IF EXISTS project", substring = true).assertDoesNotExist()
@@ -400,5 +399,43 @@ class EditorUiTest {
         assertTrue(saved!!.startsWith("/* Tabellen löschen */"))
         val dir = Files.createDirectories(Path.of("build/test-output"))
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("sql-export.png").toFile())
+    }
+
+    @Test
+    fun `click parent then child creates a 1 to N relationship, not a self relationship`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+        val editor = editor()
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        val canvas = onNodeWithTag("diagram")
+        editor.tool = Tool.RELATIONSHIP
+        waitForIdle()
+
+        // first click: no relationship yet, the line follows the mouse
+        canvas.performMouseInput { click(screen(20, 10)) }
+        waitForIdle()
+        assertTrue(editor.diagram.relationships.isEmpty())
+        assertEquals("Jetzt auf die Kindtabelle klicken (Esc bricht ab).", editor.message)
+
+        // the same table again: only a hint
+        canvas.performMouseInput { click(screen(30, 10)) }
+        waitForIdle()
+        assertTrue(editor.diagram.relationships.isEmpty())
+
+        // second click on the other table
+        canvas.performMouseInput { click(screen(420, 10)) }
+        waitForIdle()
+        val r = editor.diagram.relationships.single()
+        assertEquals("t1" to "t2", r.parentTableId to r.childTableId)
+        assertEquals(Tool.SELECT, editor.tool)
+        assertEquals(null, editor.message)
+
+        // Esc cancels a started click-click connection
+        editor.tool = Tool.MANY_TO_MANY
+        waitForIdle()
+        canvas.performMouseInput { click(screen(20, 10)) }
+        canvas.performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        assertEquals(Tool.SELECT, editor.tool)
+        assertEquals(1, editor.diagram.relationships.size)
+        assertEquals(null, editor.message)
     }
 }

@@ -1,6 +1,5 @@
 package org.ermaster2.app
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
@@ -57,7 +56,7 @@ class EditingUiTest {
     @Test
     fun `copy and paste twice, then duplicate`() = runComposeUiTest {
         val editor = editor()
-        setContent { MaterialTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { MainLayout(editor) {} } }
 
         editor.selection = setOf("t1", "t2")
         val diagram = onNodeWithTag("diagram")
@@ -88,7 +87,7 @@ class EditingUiTest {
     @Test
     fun `color via the properties panel`() = runComposeUiTest {
         val editor = editor()
-        setContent { MaterialTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { MainLayout(editor) {} } }
         editor.selection = setOf("t1", "n1")
         waitForIdle()
         onNodeWithTag("color-#b3ccff").performClick()
@@ -103,7 +102,7 @@ class EditingUiTest {
     @Test
     fun `resize with the handles`() = runComposeUiTest {
         val editor = editor()
-        setContent { MaterialTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { MainLayout(editor) {} } }
         val t = layout(editor).tables.getValue("t1").rect
         editor.selection = setOf("t1")
         waitForIdle()
@@ -129,7 +128,7 @@ class EditingUiTest {
     @Test
     fun `drag, move and double-click-remove a bendpoint, orthogonal routing`() = runDesktopComposeUiTest(width = 1300, height = 800) {
         val editor = editor()
-        setContent { MaterialTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { MainLayout(editor) {} } }
         val rid = editor.diagram.relationships.single().id
         editor.selection = setOf(rid)
         waitForIdle()

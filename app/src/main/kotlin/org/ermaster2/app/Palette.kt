@@ -33,8 +33,12 @@ fun Palette(editor: EditorState, modifier: Modifier) {
                 TextButton(
                     onClick = { editor.tool = tool },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = if (active) ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                    else ButtonDefaults.textButtonColors(),
+                    // tool names in the text colour; the active tool is highlighted in the accent colour
+                    colors = if (active) ButtonDefaults.textButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    else ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ToolIcon(tool)

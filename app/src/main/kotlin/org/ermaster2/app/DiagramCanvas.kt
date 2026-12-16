@@ -20,6 +20,16 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.HorizontalScrollbar
+import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.v2.ScrollbarAdapter
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.LaunchedEffect
@@ -99,8 +109,42 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
     var marquee by remember { mutableStateOf<Rect?>(null) }
     var guides by remember { mutableStateOf(emptyList<Snapping.Guide>()) }
     var connector by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
+    // first element of a click-click connection and where it was clicked (model coordinates)
+    var pendingSource by remember { mutableStateOf<Pair<String, Offset>?>(null) }
+    LaunchedEffect(editor.tool) {
+        // a started click-click connection ends with the tool, and so does its hint
+        if (pendingSource != null) editor.message = null
+        pendingSource = null
+        connector = null
+    }
     val focus = remember { FocusRequester() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    // a category tab whose content is not entirely visible opens at the start of its content
+    var shownCategory by remember(editor) { mutableStateOf(editor.activeCategoryId) }
+    LaunchedEffect(editor.activeCategoryId) {
+        if (shownCategory == editor.activeCategoryId) return@LaunchedEffect
+        shownCategory = editor.activeCategoryId
+        val b = currentLayout.bounds ?: return@LaunchedEffect
+        val z = viewport.zoom
+        val visible = Rect.makeLTRB(-viewport.offset.x / z, -viewport.offset.y / z, (canvasSize.width - viewport.offset.x) / z, (canvasSize.height - viewport.offset.y) / z)
+        val inside = b.left >= visible.left && b.top >= visible.top && b.right <= visible.right && b.bottom <= visible.bottom
+        if (!inside) viewport.offset = Offset(MARGIN - b.left * z, MARGIN - b.top * z)
+    }
+    // menu "Ansicht": show everything, original size
+    LaunchedEffect(editor.viewRequest) {
+        val command = editor.viewRequest?.first ?: return@LaunchedEffect
+        if (canvasSize == IntSize.Zero) return@LaunchedEffect
+        val center = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
+        when (command) {
+            ViewCommand.ACTUAL_SIZE -> viewport.zoomAround(center, 1f / viewport.zoom)
+            ViewCommand.FIT_ALL -> {
+                val b = currentLayout.bounds ?: return@LaunchedEffect
+                val z = minOf((canvasSize.width - 2 * MARGIN) / b.width, (canvasSize.height - 2 * MARGIN) / b.height).coerceIn(0.1f, 1f)
+                viewport.zoom = z
+                viewport.offset = Offset(center.x - (b.left + b.right) / 2 * z, center.y - (b.top + b.bottom) / 2 * z)
+            }
+        }
+    }
     // scrolls a found or chosen element into view (centered) unless it is visible already
     LaunchedEffect(editor.revealRequest) {
         val id = editor.revealRequest?.first ?: return@LaunchedEffect
@@ -118,175 +162,255 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
         }
     }
 
-    Canvas(
-        modifier
-            .testTag("diagram")
-            .onSizeChanged { canvasSize = it }
-            .clipToBounds()
-            .background(Color(0xFFF7F8FC))
-            .pointerHoverIcon(if (editor.tool == Tool.SELECT) PointerIcon.Default else PointerIcon.Crosshair)
-            .focusRequester(focus)
-            .focusable()
-            .onKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
-                val ctrl = e.isCtrlPressed || e.isMetaPressed
-                val step = if (e.isShiftPressed) 10 else 1
-                fun nudge(dx: Int, dy: Int): Boolean {
-                    val ids = editor.selection
-                    editor.edit("verschieben:$ids") { DiagramEdits.moveNodes(it, ids, dx, dy) }
-                    return true
-                }
-                when {
-                    e.key == Key.Delete || e.key == Key.Backspace -> { editor.deleteSelection(); true }
-                    ctrl && e.key == Key.A -> { editor.selectAll(); true }
-                    ctrl && e.key == Key.C -> { editor.copySelection(); true }
-                    ctrl && e.key == Key.X -> { editor.cutSelection(); true }
-                    ctrl && e.key == Key.V -> { editor.paste(); true }
-                    ctrl && e.key == Key.D -> { editor.duplicateSelection(); true }
-                    e.key == Key.Escape -> { editor.tool = Tool.SELECT; editor.selection = emptySet(); true }
-                    e.key == Key.DirectionLeft -> nudge(-step, 0)
-                    e.key == Key.DirectionRight -> nudge(step, 0)
-                    e.key == Key.DirectionUp -> nudge(0, -step)
-                    e.key == Key.DirectionDown -> nudge(0, step)
-                    else -> false
-                }
-            }
-            .onPointerEvent(PointerEventType.Scroll) { event ->
-                val change = event.changes.first()
-                val delta = change.scrollDelta
-                if (event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed) {
-                    viewport.zoomAround(change.position, if (delta.y < 0) 1.1f else 1 / 1.1f)
-                } else {
-                    // mouse wheel/touchpad pans; Shift swaps the direction
-                    val d = if (event.keyboardModifiers.isShiftPressed && delta.x == 0f) Offset(delta.y, 0f) else delta
-                    viewport.offset -= d * 40f
-                }
-            }
-            .pointerInput(editor) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val doubleClick = clicks.isDoubleClick(down.uptimeMillis, down.position)
-                    focus.requestFocus()
-                    val event = currentEvent
-                    val additive = event.keyboardModifiers.isShiftPressed || event.keyboardModifiers.isCtrlPressed
-                    val start = viewport.toModel(down.position)
-                    val l = currentLayout
-
-                    if (event.buttons.isTertiaryPressed) {
-                        var previous = down.position
-                        follow(down) { p -> viewport.offset += p - previous; previous = p }
-                        return@awaitEachGesture
+    Box(modifier) {
+        Canvas(
+            Modifier.fillMaxSize()
+                .testTag("diagram")
+                .onSizeChanged { canvasSize = it }
+                .clipToBounds()
+                .background(Color(0xFFF7F8FC))
+                .pointerHoverIcon(if (editor.tool == Tool.SELECT) PointerIcon.Default else PointerIcon.Crosshair)
+                .focusRequester(focus)
+                .focusable()
+                .onKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    val ctrl = e.isCtrlPressed || e.isMetaPressed
+                    val step = if (e.isShiftPressed) 10 else 1
+                    fun nudge(dx: Int, dy: Int): Boolean {
+                        val ids = editor.selection
+                        editor.edit("verschieben:$ids") { DiagramEdits.moveNodes(it, ids, dx, dy) }
+                        return true
                     }
+                    when {
+                        e.key == Key.Delete || e.key == Key.Backspace -> { editor.deleteSelection(); true }
+                        ctrl && e.key == Key.A -> { editor.selectAll(); true }
+                        ctrl && e.key == Key.C -> { editor.copySelection(); true }
+                        ctrl && e.key == Key.X -> { editor.cutSelection(); true }
+                        ctrl && e.key == Key.V -> { editor.paste(); true }
+                        ctrl && e.key == Key.D -> { editor.duplicateSelection(); true }
+                        e.key == Key.Escape -> {
+                        if (pendingSource != null) editor.message = null
+                        editor.tool = Tool.SELECT; editor.selection = emptySet(); pendingSource = null; connector = null; true
+                    }
+                        e.key == Key.DirectionLeft -> nudge(-step, 0)
+                        e.key == Key.DirectionRight -> nudge(step, 0)
+                        e.key == Key.DirectionUp -> nudge(0, -step)
+                        e.key == Key.DirectionDown -> nudge(0, step)
+                        else -> false
+                    }
+                }
+                .onPointerEvent(PointerEventType.Move) { event ->
+                    // the line of a click-click connection follows the mouse
+                    pendingSource?.let { (_, from) -> connector = from to viewport.toModel(event.changes.first().position) }
+                }
+                .onPointerEvent(PointerEventType.Scroll) { event ->
+                    val change = event.changes.first()
+                    val delta = change.scrollDelta
+                    if (event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed) {
+                        viewport.zoomAround(change.position, if (delta.y < 0) 1.1f else 1 / 1.1f)
+                    } else {
+                        // mouse wheel/touchpad pans; Shift swaps the direction
+                        val d = if (event.keyboardModifiers.isShiftPressed && delta.x == 0f) Offset(delta.y, 0f) else delta
+                        viewport.offset -= d * 40f
+                    }
+                }
+                .pointerInput(editor) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val doubleClick = clicks.isDoubleClick(down.uptimeMillis, down.position)
+                        focus.requestFocus()
+                        val event = currentEvent
+                        val additive = event.keyboardModifiers.isShiftPressed || event.keyboardModifiers.isCtrlPressed
+                        val start = viewport.toModel(down.position)
+                        val l = currentLayout
 
-                    when (editor.tool) {
-                        Tool.TABLE, Tool.VIEW, Tool.NOTE -> {
-                            follow(down) { }
-                            val x = start.x.roundToInt()
-                            val y = start.y.roundToInt()
-                            var newId: String? = null
-                            editor.edit {
-                                val (d, id) = when (editor.tool) {
-                                    Tool.TABLE -> DiagramEdits.addTable(it, x, y)
-                                    Tool.VIEW -> DiagramEdits.addView(it, x, y)
-                                    else -> DiagramEdits.addNote(it, x, y)
+                        if (event.buttons.isTertiaryPressed) {
+                            var previous = down.position
+                            follow(down) { p -> viewport.offset += p - previous; previous = p }
+                            return@awaitEachGesture
+                        }
+
+                        when (editor.tool) {
+                            Tool.TABLE, Tool.VIEW, Tool.NOTE -> {
+                                follow(down) { }
+                                val x = start.x.roundToInt()
+                                val y = start.y.roundToInt()
+                                var newId: String? = null
+                                editor.edit {
+                                    val (d, id) = when (editor.tool) {
+                                        Tool.TABLE -> DiagramEdits.addTable(it, x, y)
+                                        Tool.VIEW -> DiagramEdits.addView(it, x, y)
+                                        else -> DiagramEdits.addNote(it, x, y)
+                                    }
+                                    newId = id
+                                    d
                                 }
-                                newId = id
-                                d
+                                editor.selection = setOfNotNull(newId)
+                                editor.tool = Tool.SELECT
                             }
-                            editor.selection = setOfNotNull(newId)
-                            editor.tool = Tool.SELECT
-                        }
 
-                        Tool.SELF_RELATIONSHIP -> {
-                            follow(down) { }
-                            val table = l.tableAt(start)
-                            if (table == null) editor.message = tr("Bitte auf eine Tabelle klicken.", "Please click on a table.")
-                            else createRelationship(editor, table, table)
-                        }
-
-                        Tool.RELATIONSHIP, Tool.EXISTING_COLUMNS_RELATIONSHIP, Tool.MANY_TO_MANY -> {
-                            val parent = l.tableAt(start)
-                            if (parent == null) {
+                            Tool.SELF_RELATIONSHIP -> {
                                 follow(down) { }
-                                editor.message = tr("Die Beziehung beginnt an der Elterntabelle: von dort zur Kindtabelle ziehen.", "The relationship starts at the parent table: drag from there to the child table.")
-                                return@awaitEachGesture
+                                val table = l.tableAt(start)
+                                if (table == null) editor.message = tr("Bitte auf eine Tabelle klicken.", "Please click on a table.")
+                                else createRelationship(editor, table, table)
                             }
-                            val end = follow(down) { p -> connector = start to viewport.toModel(p) }
-                            connector = null
-                            val child = l.tableAt(viewport.toModel(end))
-                            if (child == null) editor.message = tr("Zum Anlegen der Beziehung auf der Kindtabelle loslassen.", "Release on the child table to create the relationship.")
-                            else when (editor.tool) {
-                                Tool.RELATIONSHIP -> createRelationship(editor, parent, child)
-                                Tool.MANY_TO_MANY -> createManyToMany(editor, l, parent, child)
-                                else -> startExistingColumnsRelationship(editor, parent, child)
-                            }
-                        }
 
-                        Tool.CATEGORY -> {
-                            follow(down) { p ->
-                                val m = viewport.toModel(p)
-                                marquee = Rect.makeLTRB(minOf(start.x, m.x), minOf(start.y, m.y), maxOf(start.x, m.x), maxOf(start.y, m.y))
+                            Tool.CATEGORY -> {
+                                follow(down) { p ->
+                                    val m = viewport.toModel(p)
+                                    marquee = Rect.makeLTRB(minOf(start.x, m.x), minOf(start.y, m.y), maxOf(start.x, m.x), maxOf(start.y, m.y))
+                                }
+                                val area = marquee
+                                marquee = null
+                                if (area == null || area.width < 10f || area.height < 10f) {
+                                    editor.message = tr("Einen Rahmen um die Tabellen und Notizen der neuen Kategorie ziehen.", "Drag a frame around the tables and notes of the new category.")
+                                    return@awaitEachGesture
+                                }
+                                val members = l.nodesIn(area)
+                                var created: String? = null
+                                editor.edit { d ->
+                                    val bounds = Bounds(area.left.roundToInt(), area.top.roundToInt(), area.width.roundToInt(), area.height.roundToInt())
+                                    CategoryEdits.add(d, members.toList(), bounds).also { created = it.second }.first
+                                }
+                                editor.selection = setOfNotNull(created)
+                                editor.tool = Tool.SELECT
+                                editor.message = tr("Kategorie mit ${members.size} Element(en) angelegt", "Category with ${members.size} element(s) created")
                             }
-                            val area = marquee
-                            marquee = null
-                            if (area == null || area.width < 10f || area.height < 10f) {
-                                editor.message = tr("Einen Rahmen um die Tabellen und Notizen der neuen Kategorie ziehen.", "Drag a frame around the tables and notes of the new category.")
-                                return@awaitEachGesture
-                            }
-                            val members = l.nodesIn(area)
-                            var created: String? = null
-                            editor.edit { d ->
-                                val bounds = Bounds(area.left.roundToInt(), area.top.roundToInt(), area.width.roundToInt(), area.height.roundToInt())
-                                CategoryEdits.add(d, members.toList(), bounds).also { created = it.second }.first
-                            }
-                            editor.selection = setOfNotNull(created)
-                            editor.tool = Tool.SELECT
-                            editor.message = tr("Kategorie mit ${members.size} Element(en) angelegt", "Category with ${members.size} element(s) created")
-                        }
 
-                        Tool.NOTE_CONNECTION -> {
-                            val from = l.nodeAt(start)
-                            if (from == null) {
-                                follow(down) { }
-                                editor.message = tr("Die Verbindung beginnt an einer Notiz oder Tabelle: von dort zum anderen Element ziehen.", "The connection starts at a note or table: drag from there to the other element.")
-                                return@awaitEachGesture
-                            }
-                            val end = follow(down) { p -> connector = start to viewport.toModel(p) }
-                            connector = null
-                            val to = l.nodeAt(viewport.toModel(end))
-                            if (to == null) editor.message = tr("Zum Verbinden auf einer Tabelle oder Notiz loslassen.", "Release on a table or note to connect.")
-                            else connectNote(editor, from, to)
-                        }
+                            // connections: drag from one element to the other, or click one and then the other (as in ERMaster)
+                            Tool.RELATIONSHIP, Tool.EXISTING_COLUMNS_RELATIONSHIP, Tool.MANY_TO_MANY, Tool.NOTE_CONNECTION -> {
+                                val notes = editor.tool == Tool.NOTE_CONNECTION
+                                fun hit(p: Offset) = if (notes) l.nodeAt(p) else l.tableAt(p)
+                                fun connect(from: String, to: String) {
+                                    connector = null
+                                    pendingSource = null
+                                    editor.message = null // the creating step sets its own message where needed
+                                    when (editor.tool) {
+                                        Tool.RELATIONSHIP -> createRelationship(editor, from, to)
+                                        Tool.MANY_TO_MANY -> createManyToMany(editor, l, from, to)
+                                        Tool.NOTE_CONNECTION -> connectNote(editor, from, to)
+                                        else -> startExistingColumnsRelationship(editor, from, to)
+                                    }
+                                }
+                                val sameElement = if (notes) tr("Bitte ein anderes Element anklicken.", "Please click another element.")
+                                else tr("Bitte eine andere Tabelle anklicken; Selbstbeziehungen legt das Werkzeug „Selbstbeziehung“ an.",
+                                    "Please click another table; self relationships are created with the “Self relationship” tool.")
 
-                        Tool.SELECT -> select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it }, setGuides = { guides = it })
+                                // second click of click-click
+                                pendingSource?.let { (source, _) ->
+                                    follow(down) { }
+                                    val target = hit(start)
+                                    when (target) {
+                                        null -> {
+                                            pendingSource = null
+                                            connector = null
+                                            editor.message = tr("Abgebrochen.", "Cancelled.")
+                                        }
+                                        source -> editor.message = sameElement
+                                        else -> connect(source, target)
+                                    }
+                                    return@awaitEachGesture
+                                }
+
+                                val source = hit(start)
+                                if (source == null) {
+                                    follow(down) { }
+                                    editor.message = if (notes) tr("Die Verbindung beginnt an einer Notiz oder Tabelle.", "The connection starts at a note or table.")
+                                    else tr("Die Beziehung beginnt an der Elterntabelle.", "The relationship starts at the parent table.")
+                                    return@awaitEachGesture
+                                }
+                                val end = follow(down) { p -> connector = start to viewport.toModel(p) }
+                                when (val target = hit(viewport.toModel(end))) {
+                                    // a click (or a drag back onto the same element) starts click-click
+                                    source -> {
+                                        pendingSource = source to start
+                                        connector = start to viewport.toModel(end)
+                                        editor.message = if (notes) tr("Jetzt auf das Element klicken, mit dem verbunden werden soll (Esc bricht ab).", "Now click the element to connect to (Esc cancels).")
+                                        else tr("Jetzt auf die Kindtabelle klicken (Esc bricht ab).", "Now click the child table (Esc cancels).")
+                                    }
+                                    null -> {
+                                        connector = null
+                                        editor.message = if (notes) tr("Zum Verbinden auf einer Tabelle oder Notiz loslassen.", "Release on a table or note to connect.")
+                                        else tr("Zum Anlegen der Beziehung auf der Kindtabelle loslassen.", "Release on the child table to create the relationship.")
+                                    }
+                                    else -> connect(source, target)
+                                }
+                            }
+
+                            Tool.SELECT -> select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it }, setGuides = { guides = it })
+                        }
                     }
                 }
-            }
-    ) {
-        drawIntoCanvas { canvas ->
-            val skia = canvas.skiaCanvas
-            skia.save()
-            skia.translate(viewport.offset.x, viewport.offset.y)
-            skia.scale(viewport.zoom, viewport.zoom)
-            renderer.render(layout, skia, editor.selection, handleSize = 8f / viewport.zoom, highlight = editor.externalChange?.diff?.highlighted.orEmpty(),
-                searchHits = editor.searchMatches.map { it.elementId }.toSet(),
-                reference = editor.alignReference.takeIf { editor.alignableCount >= 2 })
-            marquee?.let { r ->
-                skia.drawRect(r, Paint().apply { color = 0x221E88E5 })
-                skia.drawRect(r, Paint().apply { color = 0xFF1E88E5.toInt(); mode = PaintMode.STROKE; strokeWidth = 1f / viewport.zoom })
-            }
-            if (guides.isNotEmpty()) {
-                val paint = Paint().apply {
-                    color = 0xFFE91E63.toInt(); strokeWidth = 1f / viewport.zoom; isAntiAlias = true
-                    pathEffect = PathEffect.makeDash(floatArrayOf(4f / viewport.zoom, 3f / viewport.zoom), 0f)
+        ) {
+            drawIntoCanvas { canvas ->
+                val skia = canvas.skiaCanvas
+                skia.save()
+                skia.translate(viewport.offset.x, viewport.offset.y)
+                skia.scale(viewport.zoom, viewport.zoom)
+                renderer.render(layout, skia, editor.selection, handleSize = 8f / viewport.zoom, highlight = editor.externalChange?.diff?.highlighted.orEmpty(),
+                    searchHits = editor.searchMatches.map { it.elementId }.toSet(),
+                    reference = editor.alignReference.takeIf { editor.alignableCount >= 2 })
+                marquee?.let { r ->
+                    skia.drawRect(r, Paint().apply { color = 0x221E88E5 })
+                    skia.drawRect(r, Paint().apply { color = 0xFF1E88E5.toInt(); mode = PaintMode.STROKE; strokeWidth = 1f / viewport.zoom })
                 }
-                guides.forEach { g -> skia.drawLine(g.x1, g.y1, g.x2, g.y2, paint) }
+                if (guides.isNotEmpty()) {
+                    val paint = Paint().apply {
+                        color = 0xFFE91E63.toInt(); strokeWidth = 1f / viewport.zoom; isAntiAlias = true
+                        pathEffect = PathEffect.makeDash(floatArrayOf(4f / viewport.zoom, 3f / viewport.zoom), 0f)
+                    }
+                    guides.forEach { g -> skia.drawLine(g.x1, g.y1, g.x2, g.y2, paint) }
+                }
+                connector?.let { (a, b) ->
+                    skia.drawLine(a.x, a.y, b.x, b.y, Paint().apply { color = 0xFF1E88E5.toInt(); strokeWidth = 2f / viewport.zoom; isAntiAlias = true })
+                }
+                skia.restore()
             }
-            connector?.let { (a, b) ->
-                skia.drawLine(a.x, a.y, b.x, b.y, Paint().apply { color = 0xFF1E88E5.toInt(); strokeWidth = 2f / viewport.zoom; isAntiAlias = true })
-            }
-            skia.restore()
         }
+        // the scrollbars show where the visible area lies within the diagram and move it
+        val bounds = { currentLayout.bounds }
+        val size = { canvasSize }
+        VerticalScrollbar(
+            remember(viewport) { ViewportScrollbarAdapter(viewport, horizontal = false, bounds, size) },
+            Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(bottom = 12.dp).testTag("scrollbar-vertical"),
+        )
+        HorizontalScrollbar(
+            remember(viewport) { ViewportScrollbarAdapter(viewport, horizontal = true, bounds, size) },
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(end = 12.dp).testTag("scrollbar-horizontal"),
+        )
+    }
+}
+
+/**
+ * Scrollbar adapter for the canvas, in screen pixels. The scrollable content is the diagram (with a margin) together
+ * with the visible area, so that the bar also works when the view was moved beside the diagram.
+ */
+private class ViewportScrollbarAdapter(
+    private val viewport: Viewport,
+    private val horizontal: Boolean,
+    private val bounds: () -> Rect?,
+    private val size: () -> IntSize,
+) : ScrollbarAdapter {
+    private val visible: Float get() = (if (horizontal) size().width else size().height).toFloat()
+
+    /** Start and end of the diagram on screen, including the margin. */
+    private fun content(): Pair<Float, Float> {
+        val b = bounds() ?: return 0f to visible
+        val z = viewport.zoom
+        val o = if (horizontal) viewport.offset.x else viewport.offset.y
+        val start = (if (horizontal) b.left else b.top) * z + o - MARGIN
+        val end = (if (horizontal) b.right else b.bottom) * z + o + MARGIN
+        return start to end
+    }
+
+    override val scrollOffset: Double get() = (-minOf(0f, content().first)).toDouble()
+    override val contentSize: Double get() = content().let { (start, end) -> maxOf(visible, end) - minOf(0f, start) }.toDouble()
+    override val viewportSize: Double get() = visible.toDouble()
+
+    override suspend fun scrollTo(scrollOffset: Double) {
+        val delta = (scrollOffset - this.scrollOffset).toFloat()
+        viewport.offset = if (horizontal) viewport.offset.copy(x = viewport.offset.x - delta) else viewport.offset.copy(y = viewport.offset.y - delta)
     }
 }
 

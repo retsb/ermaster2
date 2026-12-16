@@ -23,7 +23,9 @@ Inhalt:
 - **Palette (links):** Werkzeuge zum Anlegen von Tabellen, Views, Beziehungen, Notizen und Kategorien, jeweils mit
   einem Symbol im Stil des alten ERMaster.
   Nach dem Anlegen springt die Palette zurück auf **Auswahl**; **Esc** bricht ein Werkzeug ab.
-- **Zeichenfläche (Mitte):** das Diagramm. Darunter liegen die **Reiter** „Alle“ und je einer pro Kategorie.
+- **Zeichenfläche (Mitte):** das Diagramm. **Scrollbalken** rechts und unten zeigen, wo der sichtbare Ausschnitt
+  im Diagramm liegt und ob außerhalb noch etwas ist; sie lassen sich ziehen. Darunter liegen die **Reiter** „Alle“
+  und je einer pro Kategorie.
 - **Eigenschaften (rechts):** zeigt und bearbeitet das ausgewählte Element. Es gibt keine modalen Dialoge;
   Änderungen wirken sofort und lassen sich mit **Strg+Z** zurücknehmen. Ist nichts ausgewählt, zeigt das Panel
   eine Übersicht des Diagramms und die wichtigsten Bedienhinweise.
@@ -78,7 +80,11 @@ als Anleitung für die KI gedacht).
 - **Verschieben:** ausgewählte Tabellen und Notizen mit der Maus ziehen oder mit den **Pfeiltasten** bewegen
   (mit Umschalt in 10er-Schritten).
 - **Ansicht:** Mausrad verschiebt, **Umschalt+Mausrad** verschiebt waagerecht, **Strg+Mausrad** zoomt;
-  mit gedrückter **mittlerer Maustaste** lässt sich die Fläche ziehen.
+  mit gedrückter **mittlerer Maustaste** lässt sich die Fläche ziehen; die Scrollbalken lassen sich ebenfalls ziehen.
+  Menü **Ansicht → Alles anzeigen** (**Strg+0**) zoomt so, dass das ganze Diagramm (bzw. der ganze Kategorie-Reiter)
+  zu sehen ist; **Ansicht → Originalgröße** (**Strg+1**) stellt 100 % wieder her.
+
+  ![Scrollbalken](images/scrollbars.png)
 - **Löschen:** **Entf** oder **Rücktaste**. Wird eine Tabelle gelöscht, verschwinden ihre Beziehungen, die dafür angelegten
   FK-Spalten in anderen Tabellen und ihre Notiz-Verbindungen mit.
 - **Kopieren, Ausschneiden, Einfügen, Duplizieren:** Strg+C, Strg+X, Strg+V, Strg+D. Kopiert werden die
@@ -265,9 +271,14 @@ Im Panel einer View:
 Beziehungen sind Fremdschlüssel: Die **Kindtabelle** verweist auf die **Elterntabelle**. Dargestellt wird in
 IE-Notation (Krähenfuß an der Kindseite).
 
+**Verbinden mit der Maus** (gilt für alle Beziehungswerkzeuge und für **Notiz verbinden**): entweder erst die
+Elterntabelle und dann die Kindtabelle **anklicken** – nach dem ersten Klick folgt eine Linie der Maus – oder von der
+einen zur anderen **ziehen**. **Esc**, ein Werkzeugwechsel oder ein Klick ins Leere bricht ab. Ein zweiter Klick auf
+dieselbe Tabelle legt keine Selbstbeziehung an; dafür gibt es das Werkzeug **Selbstbeziehung**.
+
 ### 1:N-Beziehung
 
-Mit **1:N-Beziehung** von der Eltern- zur Kindtabelle ziehen. Für jede Primärschlüsselspalte der Elterntabelle
+Mit **1:N-Beziehung** Eltern- und Kindtabelle verbinden. Für jede Primärschlüsselspalte der Elterntabelle
 entsteht in der Kindtabelle eine FK-Spalte `<eltern>_<spalte>` (z. B. `project_id`) direkt hinter deren
 Primärschlüssel, NOT NULL und mit dem Basistyp (`bigserial` → `bigint`). Die Elterntabelle braucht einen Primärschlüssel.
 
@@ -278,8 +289,8 @@ und die Elternseite ist `0..1` (z. B. für Baumstrukturen).
 
 ### Beziehung über vorhandene Spalten
 
-Für Fremdschlüssel auf Spalten, die es in der Kindtabelle schon gibt. Mit **Beziehung über Spalten** von der
-Eltern- zur Kindtabelle ziehen; danach öffnet sich ein Dialog:
+Für Fremdschlüssel auf Spalten, die es in der Kindtabelle schon gibt. Mit **Beziehung über Spalten** Eltern- und
+Kindtabelle verbinden; danach öffnet sich ein Dialog:
 
 ![Spalten zuordnen](images/existing-columns-dialog.png)
 
@@ -297,7 +308,7 @@ Eltern- zur Kindtabelle ziehen; danach öffnet sich ein Dialog:
 
 ### N:M-Beziehung
 
-Mit **N:M-Beziehung** von einer Tabelle zur anderen ziehen. Mittig dazwischen entsteht die Verbindungstabelle
+Mit **N:M-Beziehung** die beiden Tabellen verbinden. Mittig dazwischen entsteht die Verbindungstabelle
 `<a>_<b>` (z. B. `project_task`) mit je einer 1:N-Beziehung von beiden Tabellen.
 
 ![N:M mit Verbindungstabelle](images/many-to-many.png)
@@ -323,7 +334,7 @@ Mit **N:M-Beziehung** von einer Tabelle zur anderen ziehen. Mittig dazwischen en
 
 - Das Werkzeug **Notiz** legt per Klick eine Notiz an. Text, Farbe und Kategorien stehen im Panel;
   die Größe lässt sich am Anfasser unten rechts ändern.
-- **Notiz verbinden:** von einer Notiz zu einer Tabelle oder anderen Notiz ziehen (oder umgekehrt).
+- **Notiz verbinden:** eine Notiz mit einer Tabelle oder anderen Notiz verbinden (anklicken oder ziehen, in beliebiger Richtung).
   Es entsteht eine gestrichelte Linie. Tabelle zu Tabelle, ein Element mit sich selbst und doppelte Verbindungen
   werden abgelehnt. Die Linie lässt sich anklicken und mit **Entf** oder **Verbindung löschen** entfernen;
   sie verschwindet auch, wenn eines ihrer Enden gelöscht wird. Notiz-Verbindungen haben keine Wirkung auf das SQL.
@@ -349,6 +360,8 @@ Kategorien sind benannte Teilansichten des Diagramms, z. B. für fachliche Berei
 
 - **Reiter:** Unter der Zeichenfläche stehen „Alle“ und ein Reiter je Kategorie mit Farbe und Anzahl der Elemente.
   Ein Kategorie-Reiter zeigt nur deren Tabellen und Notizen. Ist dort nichts ausgewählt, zeigt das Panel die Kategorie.
+  Liegt der Inhalt des Reiters beim Wechsel nicht vollständig im sichtbaren Ausschnitt, springt die Ansicht an seinen
+  Anfang (oben links).
 - **Arbeiten im Reiter:** Was im Reiter einer Kategorie angelegt, eingefügt oder dupliziert wird (auch die
   Verbindungstabelle einer N:M-Beziehung), gehört automatisch zu dieser Kategorie.
 - Beziehungen zu Tabellen außerhalb der Kategorie werden im Reiter nicht gezeichnet; die FK-Spalten bleiben aber grün markiert.
@@ -408,3 +421,4 @@ Reiter zeigt: das ganze Diagramm oder eine Kategorie. PNG wird in doppelter Aufl
 | Esc | Werkzeug und Auswahl zurücksetzen |
 | Strg+Umschalt+E | SQL-Export |
 | Mausrad, Umschalt+Mausrad, Strg+Mausrad | verschieben, waagerecht verschieben, zoomen |
+| Strg+0, Strg+1 | alles anzeigen, Originalgröße (100 %) |

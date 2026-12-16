@@ -58,7 +58,7 @@ fun SqlExportDialog(
     onClose: () -> Unit,
 ) {
     DialogWindow(onCloseRequest = onClose, title = tr("SQL exportieren (PostgreSQL)", "Export SQL (PostgreSQL)"), icon = AppIcon.painter, state = rememberDialogState(width = 1100.dp, height = 760.dp)) {
-        MaterialTheme {
+        AppTheme {
             Surface(Modifier.fillMaxSize()) {
                 SqlExportPanel(diagram, options, onOptionsChange, { sql -> onSave(sql, window) }, onClose, issues, onShowIssue, unsaved, onSaveModel)
             }

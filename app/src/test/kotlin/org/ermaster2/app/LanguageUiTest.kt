@@ -1,6 +1,5 @@
 package org.ermaster2.app
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -47,7 +46,7 @@ class LanguageUiTest {
         val editor = EditorState(
             Diagram(tables = listOf(Table("t1", "project", Bounds(0, 0), columns = listOf(Column("c1", "id", "bigint", primaryKey = true, notNull = true))))),
         )
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
 
         onNodeWithText("Diagram").assertExists()
         onNodeWithText("Tables: 1").assertExists()
@@ -55,7 +54,7 @@ class LanguageUiTest {
         onNodeWithText("N:M relationship").performClick()
         waitForIdle()
         assertEquals(Tool.MANY_TO_MANY.hint, editor.message ?: Tool.MANY_TO_MANY.hint)
-        onNodeWithText("Drag from one table to the other; a junction table is created between them").assertExists()
+        onNodeWithText("Click one table, then the other (or drag); a junction table is created between them").assertExists()
 
         onNodeWithText("Select").performClick()
         editor.selection = setOf("t1")

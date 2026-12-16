@@ -1,6 +1,5 @@
 package org.ermaster2.app
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
@@ -67,7 +66,7 @@ class ConvenienceUiTest {
     @Test
     fun `type completion offers used and built-in types`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = editor()
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         editor.selection = setOf("t2")
         waitForIdle()
 
@@ -102,7 +101,7 @@ class ConvenienceUiTest {
     @Test
     fun `a foreign key without index is pointed out and fixed with one click`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = editor()
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         onNodeWithText("Hinweise (2)").assertExists() // FK without index, unknown type "tmp"
 
         editor.selection = setOf("t2")
@@ -127,7 +126,7 @@ class ConvenienceUiTest {
     @Test
     fun `search jumps from hit to hit and closes with Esc`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = editor()
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         editor.openSearch()
         waitForIdle()
 
@@ -175,7 +174,7 @@ class ConvenienceUiTest {
             ),
         )
         val editor = EditorState(broken)
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         assertEquals(2, editor.errors.size)
         onNodeWithText("Hinweise (3)").assertExists()
 
@@ -200,7 +199,7 @@ class ConvenienceUiTest {
         val editor = EditorState(Diagram(tables = listOf(Table("t1", "customer", Bounds(0, 0), columns = listOf(Column("c1", "id", ""))))))
         var shown: String? = null
         setContent {
-            MaterialTheme { Surface { SqlExportPanel(editor.diagram, org.ermaster2.postgres.DdlOptions(), {}, {}, {}, editor.issues, onShowIssue = { shown = it.columnId }) } }
+            AppTheme { Surface { SqlExportPanel(editor.diagram, org.ermaster2.postgres.DdlOptions(), {}, {}, {}, editor.issues, onShowIssue = { shown = it.columnId }) } }
         }
         onNodeWithText("1 Fehler – das SQL wird so nicht durchlaufen. Klick zeigt die Stelle.").assertExists()
         // the errors were confirmed when the export was started
@@ -215,7 +214,7 @@ class ConvenienceUiTest {
         var unsaved by mutableStateOf(true)
         var savedModel = 0
         setContent {
-            MaterialTheme { Surface { SqlExportPanel(editor().diagram, org.ermaster2.postgres.DdlOptions(), {}, {}, {}, unsaved = unsaved, onSaveModel = { savedModel++; unsaved = false }) } }
+            AppTheme { Surface { SqlExportPanel(editor().diagram, org.ermaster2.postgres.DdlOptions(), {}, {}, {}, unsaved = unsaved, onSaveModel = { savedModel++; unsaved = false }) } }
         }
         onNodeWithText("Das Modell hat ungespeicherte Änderungen. Vor dem Exportieren speichern.").assertExists()
         onNodeWithText("Speichern…").assertIsNotEnabled()
@@ -229,7 +228,7 @@ class ConvenienceUiTest {
     @Test
     fun `typing replaces generated names`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = EditorState(Diagram(tables = listOf(Table("t1", "table1", Bounds(0, 0), columns = listOf(Column("c1", "id", "bigint"))))))
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         editor.selection = setOf("t1")
         waitForIdle()
 

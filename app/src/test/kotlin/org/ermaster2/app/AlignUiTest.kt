@@ -1,6 +1,5 @@
 package org.ermaster2.app
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toAwtImage
@@ -45,7 +44,7 @@ class AlignUiTest {
     @Test
     fun `align to the table clicked last, then to the whole selection`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = editor()
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         val canvas = onNodeWithTag("diagram")
         canvas.performMouseInput { click(screen(20, 10)) }
         // Shift+click adds invoice, then orders: orders was clicked last and becomes the reference
@@ -89,7 +88,7 @@ class AlignUiTest {
     @Test
     fun `dragging snaps to edges of other tables, Ctrl suspends it`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = editor()
-        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         val canvas = onNodeWithTag("diagram")
         // invoice (x 140) dragged by -136: left edge at 4, snaps to customer's left edge 0
         canvas.performMouseInput { moveTo(screen(160, 310)); press(); moveTo(screen(100, 310)); moveTo(screen(24, 310)); release() }
