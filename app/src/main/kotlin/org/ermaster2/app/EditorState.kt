@@ -3,6 +3,7 @@ package org.ermaster2.app
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.ermaster2.edit.CategoryEdits
 import org.ermaster2.edit.ClipboardEdits
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.ExistingColumnsRelationship
@@ -21,6 +22,7 @@ enum class Tool(val label: String, val hint: String) {
     TABLE("Tabelle", "Auf die Zeichenfläche klicken, um eine Tabelle anzulegen"),
     NOTE("Notiz", "Auf die Zeichenfläche klicken, um eine Notiz anzulegen"),
     RELATIONSHIP("1:N-Beziehung", "Von der Eltern- zur Kindtabelle ziehen"),
+    CATEGORY("Kategorie", "Rahmen um Tabellen und Notizen ziehen; daraus wird eine Kategorie"),
     NOTE_CONNECTION("Notiz verbinden", "Von einer Notiz zu einer Tabelle oder Notiz ziehen"),
     MANY_TO_MANY("N:M-Beziehung", "Von einer Tabelle zur anderen ziehen; dazwischen entsteht eine Verbindungstabelle"),
     EXISTING_COLUMNS_RELATIONSHIP("Beziehung über Spalten", "Von der Eltern- zur Kindtabelle ziehen, dann vorhandene Spalten zuordnen"),
@@ -42,6 +44,11 @@ class EditorState(
     var history by mutableStateOf(History(diagram))
         private set
     val diagram: Diagram get() = history.present
+
+    /** Category whose tab is open; `null` = "Alle". */
+    var activeCategoryId by mutableStateOf<String?>(null)
+    /** What the canvas shows: the whole diagram or the open category. */
+    val visibleDiagram: Diagram get() = CategoryEdits.view(diagram, activeCategoryId)
 
     var path by mutableStateOf(path)
         private set
@@ -71,8 +78,16 @@ class EditorState(
      * in the same field) are merged into one undo step.
      */
     fun edit(mergeKey: Any? = null, change: (Diagram) -> Diagram) {
-        history = history.push(change(diagram), mergeKey)
+        history = history.push(intoActiveCategory(diagram, change(diagram)), mergeKey)
         cleanSelection()
+    }
+
+    /** Tables and notes created while a category tab is open become members of that category (in the same undo step). */
+    private fun intoActiveCategory(before: Diagram, after: Diagram): Diagram {
+        val category = activeCategoryId?.takeIf { id -> after.categories.any { it.id == id } } ?: return after
+        val old = (before.tables.map { it.id } + before.notes.map { it.id }).toSet()
+        val added = after.tables.map { it.id }.filter { it !in old } + after.notes.map { it.id }.filter { it !in old }
+        return if (added.isEmpty()) after else CategoryEdits.setMembership(after, category, added, member = true)
     }
 
     fun undo() {
@@ -175,13 +190,22 @@ class EditorState(
     }
 
     fun selectAll() {
-        selection = (diagram.tables.map { it.id } + diagram.notes.map { it.id }).toSet()
+        val d = visibleDiagram
+        selection = (d.tables.map { it.id } + d.notes.map { it.id }).toSet()
     }
 
     /** Restricts the selection to elements that still exist (after undo, delete etc.). */
     private fun cleanSelection() {
-        val d = diagram
-        val existing = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id } + d.noteConnections.map { it.id }
+        if (diagram.categories.none { it.id == activeCategoryId }) activeCategoryId = null
+        val d = visibleDiagram
+        val existing = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id } + d.noteConnections.map { it.id } +
+            d.categories.map { it.id }
         selection = selection.intersect(existing.toSet())
+    }
+
+    /** Opens a category tab (`null` = "Alle"); the selection is kept as far as it is visible there. */
+    fun showCategory(categoryId: String?) {
+        activeCategoryId = categoryId
+        cleanSelection()
     }
 }

@@ -134,7 +134,11 @@ internal fun MainLayout(editor: EditorState, onShowWarnings: () -> Unit) {
         Row(Modifier.weight(1f)) {
             Palette(editor, Modifier.width(170.dp).fillMaxHeight())
             VerticalDivider()
-            DiagramCanvas(editor, Modifier.weight(1f).fillMaxHeight())
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                DiagramCanvas(editor, Modifier.weight(1f).fillMaxWidth())
+                HorizontalDivider()
+                CategoryTabs(editor)
+            }
             VerticalDivider()
             PropertiesPanel(editor, Modifier.width(400.dp).fillMaxHeight())
         }
@@ -207,7 +211,8 @@ private fun Window.exportTo(editor: EditorState, extension: String, export: (Dia
     val suggested = editor.name.substringBeforeLast('.') + "." + extension
     FileChooser.save(this, "Exportieren als $extension", editor.directory, suggested, listOf(extension))?.let { target ->
         try {
-            Files.write(target, export(editor.diagram))
+            // exports what the canvas shows: the whole diagram or the open category
+            Files.write(target, export(editor.visibleDiagram))
             editor.message = "Exportiert: $target"
         } catch (e: Exception) {
             showError("Export fehlgeschlagen:\n${e.message}")

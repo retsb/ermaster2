@@ -26,7 +26,8 @@ class TableBox(val table: Table, val rect: Rect, val header: Rect, val rows: Lis
 
 class NoteBox(val note: Note, val rect: Rect, val lines: List<String>)
 
-class CategoryBox(val category: Category, val rect: Rect)
+/** Area of a category; [title] is the strip at the top used to select and drag it. */
+class CategoryBox(val category: Category, val rect: Rect, val title: Rect = Rect.makeXYWH(rect.left, rect.top, rect.width, 0f))
 
 /** Handles on selected elements. */
 sealed interface Handle {
@@ -82,14 +83,16 @@ class DiagramLayout(
     fun nodeRect(id: String): Rect? = tables[id]?.rect ?: notes.firstOrNull { it.note.id == id }?.rect
 
     /**
-     * Topmost element at the point: tables (drawn on top), then relationship lines, note connections, then notes.
+     * Topmost element at the point: tables (drawn on top), then relationship lines, note connections, notes,
+     * and finally the title strips of categories (the rest of a category area stays free for marquee selection).
      * [tolerance] is the snap radius for lines.
      */
     fun elementAt(x: Float, y: Float, tolerance: Float = 4f): String? {
         tables.values.reversed().firstOrNull { it.rect.contains(x, y) }?.let { return it.table.id }
         relationshipAt(x, y, tolerance)?.let { return it }
         noteConnections.lastOrNull { distanceToSegment(x, y, it.from, it.to) <= tolerance }?.let { return it.connection.id }
-        return notes.reversed().firstOrNull { it.rect.contains(x, y) }?.note?.id
+        notes.reversed().firstOrNull { it.rect.contains(x, y) }?.note?.id?.let { return it }
+        return categories.reversed().firstOrNull { it.title.contains(x, y) }?.category?.id
     }
 
     fun relationshipAt(x: Float, y: Float, tolerance: Float): String? = relationships.lastOrNull { line ->
@@ -186,7 +189,9 @@ class DiagramLayout(
                 RelationshipLine(r, route(r, parent, child, style))
             }
             val nodeRects = tables.mapValues { it.value.rect } + notes.associate { it.note.id to it.rect }
-            val categories = diagram.categories.mapNotNull { c -> categoryRect(c, nodeRects, style)?.let { CategoryBox(c, it) } }
+            val categories = diagram.categories.mapNotNull { c ->
+                categoryRect(c, nodeRects, style)?.let { CategoryBox(c, it, Rect.makeXYWH(it.left, it.top, it.width, style.headerHeight)) }
+            }
             val noteConnections = diagram.noteConnections.mapNotNull { c ->
                 val note = nodeRects[c.noteId] ?: return@mapNotNull null
                 val target = nodeRects[c.targetId] ?: return@mapNotNull null

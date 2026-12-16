@@ -23,7 +23,7 @@ fun Palette(editor: EditorState, modifier: Modifier) {
             "N:M-Beziehung" to Tool.MANY_TO_MANY, "Selbstbeziehung" to Tool.SELF_RELATIONSHIP,
         ),
         listOf("Notiz" to Tool.NOTE, "Notiz verbinden" to Tool.NOTE_CONNECTION),
-        listOf("Kategorie" to null),
+        listOf("Kategorie" to Tool.CATEGORY),
     )
     Column(modifier.padding(4.dp)) {
         groups.forEachIndexed { i, tools ->

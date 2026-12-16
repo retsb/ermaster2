@@ -1,8 +1,8 @@
 # Status and plan
 
-As of: 2026-12-16 (note connections). Please keep this up to date after larger steps.
+As of: 2026-12-16 (categories with tabs). Please keep this up to date after larger steps.
 
-**Next session:** continue backlog item 1 (remaining palette tools) with categories and category tabs below the canvas.
+**Next session:** the last palette tool is views (backlog item 1); it touches model, format, DDL and import.
 The Windows packages of the icon commit were checked: the launcher in the `.msi` carries the new icon (16–256 px).
 
 ## 1. Decisions
@@ -24,11 +24,11 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 |---|---|
 | `.erm` import | Tables, columns (dictionary, column groups, FK inheritance), keys, indexes, unique keys, relationships incl. bendpoints and anchors, notes, note connections, categories; warnings for ignored content (views, sequences, triggers …) |
 | Rendering | Tables like ERMaster (PK red, FK green, key symbols, `(NN)`/`(UNN)`), IE notation, self relationships, notes, category areas |
-| Editing | Selection, marquee selection, moving (mouse, arrow keys), zoom/scroll, tools table, note, 1:N, self relationship, relationship over existing columns (dialog assigns child columns to the primary key, a unique constraint, unique column or unique index of the parent; suggestions by name; such relationships keep their columns when deleted, switchable per relationship), N:M (junction table `<a>_<b>` centered between the tables, FK columns form its primary key, ON DELETE CASCADE), note connections (dashed straight line from a note to a table or note; selectable, deleted along with their ends, copied when both ends are); delete; undo/redo merging typing sequences; copy/cut/paste/duplicate via the system clipboard (`.erm2` JSON, new IDs, duplicate names get `_2` …); color for tables and notes (also several at once); table width and note size via handles; bendpoints dragged out of segment midpoints, moved, removed by double-click; orthogonal or reset routing |
+| Editing | Selection, marquee selection, moving (mouse, arrow keys), zoom/scroll, tools table, note, 1:N, self relationship, relationship over existing columns (dialog assigns child columns to the primary key, a unique constraint, unique column or unique index of the parent; suggestions by name; such relationships keep their columns when deleted, switchable per relationship), N:M (junction table `<a>_<b>` centered between the tables, FK columns form its primary key, ON DELETE CASCADE), note connections (dashed straight line from a note to a table or note; selectable, deleted along with their ends, copied when both ends are), categories (frame drawn with the tool; tabs below the canvas filter the view, new and pasted elements join the open category; dragged by their title strip together with their members; membership via check boxes in the table/note panel; category panel with name, color, members, "fit area to content" and delete keeping the members; image export exports the open tab); delete; undo/redo merging typing sequences; copy/cut/paste/duplicate via the system clipboard (`.erm2` JSON, new IDs, duplicate names get `_2` …); color for tables and notes (also several at once); table width and note size via handles; bendpoints dragged out of segment midpoints, moved, removed by double-click; orthogonal or reset routing |
 | Properties panel | Table (name, schema, comment, column grid with details: default as value/SQL, identity, comment, order), indexes (expressions, operator classes, method, INCLUDE, WHERE, NULLS NOT DISTINCT), unique/check/free-text constraints, table options, relationship (name, ON UPDATE/DELETE, cardinalities, routing), note, color |
 | Files | New, open (`.erm2`, `.erm`), save, save as, confirmation on unsaved changes; native file dialogs starting in the folder of the current file, filtered by type |
 | Export | PostgreSQL DDL with options dialog (DROP first, schemas, FKs, indexes, comments, serial → IDENTITY; options remembered per user), live preview with highlighting, copy and save (Ctrl+Shift+E); PNG, SVG |
-| Quality | 193 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
+| Quality | 200 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
 | Distribution | CI on GitHub green; `.deb`/`.rpm` (about 57 MB each) and Windows packages as artifacts; app icon (source `app/icons/ermaster2.svg`, PNG/ICO generated from it) in windows and packages, Linux menu category "Development" |
 
 ## 3. Known differences and issues
@@ -48,7 +48,10 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
   therefore passes `app/icons` as `--resource-dir`.
 - Tables cannot be dragged narrower than their content (column texts are not clipped).
 - A table copied on its own loses its foreign key status (relationships are only copied when both
-  tables are copied); pasted tables belong to no category.
+  tables are copied); pasted tables belong to no category unless a category tab is open.
+- Category areas: new categories follow their members; imported ones keep their stored area until
+  "Bereich an Inhalt anpassen". Only the title strip selects a category, so marquee selection inside the area keeps working.
+- In a category tab, relationships to tables outside the category are not drawn, but their FK columns stay marked.
 - The DDL now writes indexes before foreign keys, because a foreign key may reference a unique index.
   With the export option "Indizes" switched off, such a foreign key fails in the database.
 - Deferrable unique constraints are not offered as FK targets (PostgreSQL rejects them).
@@ -59,8 +62,8 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 
 The same items are tracked in the GitHub project (https://github.com/users/retsb/projects/2).
 
-1. **Remaining palette tools:** categories and category tabs below the canvas, views;
-   bendpoints for note connections (straight lines only so far, decision 2026-12-16).
+1. **Remaining palette tools:** views; bendpoints for note connections (straight lines only so far, decision 2026-12-16);
+   categories: option to show tables referenced from a category (ERMaster "show referred tables"), resize handle for stored areas.
 2. **Convenience:** type completion from the PostgreSQL catalog, quick add (TSV from the clipboard),
    validation hints (FK without index, duplicate names, reserved words), search; SQL export for selected tables only
    or for a category.

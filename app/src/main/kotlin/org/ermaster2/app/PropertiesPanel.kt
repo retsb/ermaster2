@@ -45,11 +45,13 @@ import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import org.ermaster2.edit.CategoryEdits
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Identity
+import org.ermaster2.model.Category
 import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.ReferentialAction
@@ -70,12 +72,16 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
         val note = single?.let { id -> diagram.notes.firstOrNull { it.id == id } }
         val relationship = single?.let { id -> diagram.relationships.firstOrNull { it.id == id } }
         val noteConnection = single?.let { id -> diagram.noteConnections.firstOrNull { it.id == id } }
+        // in a category tab, an empty selection shows the open category
+        val category = (single ?: editor.activeCategoryId.takeIf { selection.isEmpty() })
+            ?.let { id -> diagram.categories.firstOrNull { it.id == id } }
         // separate field states per element so that nothing carries over when the selection changes
-        key(single) { when {
+        key(single ?: editor.activeCategoryId) { when {
             table != null -> TableProperties(editor, table)
             note != null -> NoteProperties(editor, note)
             relationship != null -> RelationshipProperties(editor, relationship)
             noteConnection != null -> NoteConnectionProperties(editor, noteConnection)
+            category != null -> CategoryProperties(editor, category)
             selection.size > 1 -> {
                 Title("${selection.size} Elemente markiert")
                 val colorable = selection.filter { id -> diagram.table(id) != null || diagram.notes.any { it.id == id } }.toSet()
@@ -98,6 +104,7 @@ private fun Overview(editor: EditorState) {
     Text("Tabellen: ${d.tables.size}")
     Text("Beziehungen: ${d.relationships.size}")
     Text("Notizen: ${d.notes.size}")
+    if (d.categories.isNotEmpty()) Text("Kategorien: ${d.categories.size}")
     Spacer(Modifier.height(16.dp))
     Text(
         editor.tool.hint + ".\n\n" +
@@ -127,6 +134,7 @@ private fun TableProperties(editor: EditorState, table: Table) {
         CompactField(table.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
     }
     ColorRow(editor, setOf(id), table.color)
+    Memberships(editor, id)
 
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -228,10 +236,60 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
 private fun NoteProperties(editor: EditorState, note: Note) {
     Title("Notiz")
     ColorRow(editor, setOf(note.id), note.color)
+    Memberships(editor, note.id)
     CompactField(note.text, { v -> editor.edit("${note.id}.text") { DiagramEdits.updateNote(it, note.id) { n -> n.copy(text = v) } } },
         Modifier.fillMaxWidth(), singleLine = false, minLines = 6)
     Spacer(Modifier.height(16.dp))
     OutlinedButton(onClick = editor::deleteSelection) { Text("Notiz löschen") }
+}
+
+@Composable
+private fun CategoryProperties(editor: EditorState, c: Category) {
+    val d = editor.diagram
+    fun change(key: String, f: (Category) -> Category) = editor.edit("${c.id}.$key") { CategoryEdits.update(it, c.id, f) }
+    Title("Kategorie")
+    Labeled("Name") { CompactField(c.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth()) }
+    ColorRow(editor, setOf(c.id), c.color)
+    Spacer(Modifier.height(8.dp))
+    Text("Enthält ${c.nodeIds.size} Element(e)", style = MaterialTheme.typography.titleSmall)
+    c.nodeIds.forEach { id ->
+        val label = d.table(id)?.name ?: d.notes.firstOrNull { it.id == id }?.text?.lineSequence()?.first()?.take(40)?.let { "Notiz „$it“" } ?: return@forEach
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            TinyButton("✕") { editor.edit { CategoryEdits.setMembership(it, c.id, listOf(id), member = false) } }
+        }
+    }
+    Text(
+        "Tabellen und Notizen kommen über ihr Panel in die Kategorie, oder indem man sie im Reiter der Kategorie anlegt.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    if (c.bounds != null && c.nodeIds.isNotEmpty()) {
+        TinyButton("Bereich an Inhalt anpassen") { change("bounds") { it.copy(bounds = null) } }
+    }
+    Spacer(Modifier.height(16.dp))
+    OutlinedButton(onClick = { editor.edit { DiagramEdits.delete(it, setOf(c.id)) } }) { Text("Kategorie löschen") }
+    Text("Die Tabellen und Notizen bleiben erhalten.", style = MaterialTheme.typography.bodySmall)
+}
+
+/** Check boxes for the categories a table or note belongs to. */
+@Composable
+private fun Memberships(editor: EditorState, nodeId: String) {
+    val categories = editor.diagram.categories
+    if (categories.isEmpty()) return
+    Labeled("Kategorien") {
+        categories.forEach { c ->
+            val member = nodeId in c.nodeIds
+            fun toggle() = editor.edit { CategoryEdits.setMembership(it, c.id, listOf(nodeId), !member) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.clickable { toggle() }.padding(vertical = 2.dp),
+            ) {
+                SmallCheckbox(member, Modifier.width(24.dp)) { toggle() }
+                Text(c.name, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
 }
 
 @Composable

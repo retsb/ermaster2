@@ -145,6 +145,20 @@ class DiagramLayoutTest {
     }
 
     @Test
+    fun `FK columns stay marked when the parent table is not shown, without a line`() {
+        val l = DiagramLayout.compute(Diagram(listOf(child), listOf(fk)), style)
+        assertEquals(ColumnRole.FOREIGN_KEY, l.tables.getValue("t2").rows[1].role)
+        assertTrue(l.relationships.isEmpty())
+    }
+
+    @Test
+    fun `a category is hit on its title strip only`() {
+        val l = layout(categories = listOf(Category("k1", "Kern", emptyList(), Bounds(0, 300, 400, 200))))
+        assertEquals("k1", l.elementAt(200f, 310f))
+        assertEquals(null, l.elementAt(200f, 400f))
+    }
+
+    @Test
     fun `orthogonal line side by side, stacked and offset`() {
         val side = routed(Bounds(0, 0), Bounds(400, 10))
         assertEquals(2, side.size); assertOrthogonal(side)

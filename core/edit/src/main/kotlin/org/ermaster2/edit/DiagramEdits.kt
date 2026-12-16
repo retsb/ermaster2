@@ -70,10 +70,11 @@ object DiagramEdits {
         )
     }
 
-    /** Color for tables (header) and notes; `null` = default color. */
+    /** Color for tables (header), notes and categories; `null` = default color. */
     fun setColor(d: Diagram, ids: Set<String>, color: Rgb?): Diagram = d.copy(
         tables = d.tables.map { if (it.id in ids) it.copy(color = color) else it },
         notes = d.notes.map { if (it.id in ids) it.copy(color = color) else it },
+        categories = d.categories.map { if (it.id in ids) it.copy(color = color) else it },
     )
 
     /**
@@ -110,7 +111,7 @@ object DiagramEdits {
     }
 
     /**
-     * Deletes tables, notes, relationships and note connections. Relationships of deleted tables are removed as well;
+     * Deletes tables, notes, relationships, note connections and categories (a category's members stay). Relationships of deleted tables are removed as well;
      * their FK columns in remaining tables are removed as in [deleteRelationship]. Note connections go along with their ends.
      */
     fun delete(d: Diagram, ids: Set<String>): Diagram {
@@ -119,7 +120,7 @@ object DiagramEdits {
         result = result.copy(
             tables = result.tables.filter { it.id !in ids },
             notes = result.notes.filter { it.id !in ids },
-            categories = result.categories.map { c -> c.copy(nodeIds = c.nodeIds.filter { it !in ids }) },
+            categories = result.categories.filter { it.id !in ids }.map { c -> c.copy(nodeIds = c.nodeIds.filter { it !in ids }) },
             noteConnections = result.noteConnections.filter { it.id !in ids && it.noteId !in ids && it.targetId !in ids },
         )
         return result

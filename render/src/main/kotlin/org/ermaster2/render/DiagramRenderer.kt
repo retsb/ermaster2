@@ -37,7 +37,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         val referenced = selectedLines.flatMap { l -> l.relationship.columns.map { l.relationship.parentTableId to it.parentColumnId } }.toSet()
         val referencing = selectedLines.flatMap { l -> l.relationship.columns.map { l.relationship.childTableId to it.childColumnId } }.toSet()
 
-        layout.categories.forEach { drawCategory(it, canvas) }
+        layout.categories.forEach { drawCategory(it, canvas, it.category.id in selection) }
         layout.notes.forEach { drawNote(it, canvas, it.note.id in selection) }
         layout.noteConnections.forEach { drawNoteConnection(it, canvas, it.connection.id in selection) }
         layout.relationships.forEach { drawRelationship(it, canvas, it.relationship.id in selection) }
@@ -120,7 +120,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
 
     // ------------------------------------------------------------ Categories
 
-    private fun drawCategory(box: CategoryBox, canvas: Canvas) {
+    private fun drawCategory(box: CategoryBox, canvas: Canvas, selected: Boolean) {
         val base = box.category.color?.toSkia() ?: colors.defaultCategory
         val r = box.rect
         canvas.drawRect(r, fill(Color.withA(base, colors.categoryAlpha)))
@@ -129,6 +129,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         val width = style.font.measureTextWidth(title)
         val titleRow = Rect.makeXYWH(r.left, r.top + 2f, r.width, style.headerHeight)
         drawText(canvas, title, r.left + (r.width - width) / 2, titleRow, style.font, darker(base))
+        if (selected) drawSelection(canvas, r, 0f)
     }
 
     private fun darker(color: Int) =

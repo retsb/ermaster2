@@ -42,8 +42,10 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import org.ermaster2.edit.CategoryEdits
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.ExistingColumnsRelationship
+import org.ermaster2.model.Bounds
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Point
 import org.ermaster2.render.DiagramLayout
@@ -79,7 +81,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
     val clicks = remember { ClickTracker() }
     // preview while dragging; only on release does it become an undo step
     var preview by remember(editor) { mutableStateOf<Diagram?>(null) }
-    val shown = preview ?: editor.diagram
+    // a category tab shows only its members
+    val shown = CategoryEdits.view(preview ?: editor.diagram, editor.activeCategoryId)
     val layout = remember(shown) { renderer.layout(shown) }
     val currentLayout by rememberUpdatedState(layout)
     val viewport = remember(editor) {
@@ -186,6 +189,28 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                 Tool.MANY_TO_MANY -> createManyToMany(editor, l, parent, child)
                                 else -> startExistingColumnsRelationship(editor, parent, child)
                             }
+                        }
+
+                        Tool.CATEGORY -> {
+                            follow(down) { p ->
+                                val m = viewport.toModel(p)
+                                marquee = Rect.makeLTRB(minOf(start.x, m.x), minOf(start.y, m.y), maxOf(start.x, m.x), maxOf(start.y, m.y))
+                            }
+                            val area = marquee
+                            marquee = null
+                            if (area == null || area.width < 10f || area.height < 10f) {
+                                editor.message = "Einen Rahmen um die Tabellen und Notizen der neuen Kategorie ziehen."
+                                return@awaitEachGesture
+                            }
+                            val members = l.nodesIn(area)
+                            var created: String? = null
+                            editor.edit { d ->
+                                val bounds = Bounds(area.left.roundToInt(), area.top.roundToInt(), area.width.roundToInt(), area.height.roundToInt())
+                                CategoryEdits.add(d, members.toList(), bounds).also { created = it.second }.first
+                            }
+                            editor.selection = setOfNotNull(created)
+                            editor.tool = Tool.SELECT
+                            editor.message = "Kategorie mit ${members.size} Element(en) angelegt"
                         }
 
                         Tool.NOTE_CONNECTION -> {
@@ -349,6 +374,23 @@ private suspend fun AwaitPointerEventScope.select(
     }
     if (hit !in editor.selection) editor.selection = setOf(hit)
     if (hit in layout.tables) layout.columnAt(hit, start.x, start.y)?.let { editor.focusedColumnId = it.id }
+
+    // the title strip of a category drags the category with its members
+    if (layout.categories.any { it.category.id == hit }) {
+        val base = editor.diagram
+        var delta: Pair<Int, Int>? = null
+        follow(down) { p ->
+            val m = viewport.toModel(p)
+            val dx = (m.x - start.x).roundToInt()
+            val dy = (m.y - start.y).roundToInt()
+            if (delta == null && abs(dx) + abs(dy) < 3) return@follow
+            delta = dx to dy
+            setPreview(CategoryEdits.move(base, hit, dx, dy))
+        }
+        setPreview(null)
+        delta?.let { (dx, dy) -> editor.edit { CategoryEdits.move(it, hit, dx, dy) } }
+        return
+    }
 
     // move all selected tables and notes
     val movable = editor.selection.filter { layout.nodeRect(it) != null }.toSet()

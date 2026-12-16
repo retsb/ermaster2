@@ -233,6 +233,54 @@ class EditorUiTest {
     }
 
     @Test
+    fun `categories - create with a frame, open the tab, add there, drag by the title`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+        fun table(id: String, name: String, x: Int, y: Int) =
+            Table(id, name, Bounds(x, y), columns = listOf(Column("$id.c", "id", "bigint", notNull = true, primaryKey = true)))
+        val editor = EditorState(Diagram(tables = listOf(table("t1", "project", 0, 100), table("t2", "task", 300, 100), table("t3", "users", 600, 0))))
+        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        fun at(x: Int, y: Int) = screen(x, y)
+
+        onNodeWithText("Kategorie").performClick()
+        onNodeWithTag("diagram").performMouseInput { moveTo(at(-10, 80)); press(); moveTo(at(200, 150)); moveTo(at(500, 200)); release() }
+        waitForIdle()
+        val category = editor.diagram.categories.single()
+        assertEquals("Kategorie 1", category.name)
+        assertEquals(listOf("t1", "t2"), category.nodeIds)
+        assertEquals(setOf(category.id), editor.selection)
+        onNodeWithText("Enthält 2 Element(e)").assertExists()
+        val dir = Files.createDirectories(Path.of("build/test-output"))
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("category-all.png").toFile())
+
+        // dragging the title strip moves the members, not the other table
+        val title = sharedRenderer.layout(editor.diagram).categories.single().title
+        onNodeWithTag("diagram").performMouseInput {
+            moveTo(at(title.left.toInt() + 40, title.top.toInt() + 8)); press()
+            moveTo(at(title.left.toInt() + 60, title.top.toInt() + 28)); moveTo(at(title.left.toInt() + 90, title.top.toInt() + 58)); release()
+        }
+        waitForIdle()
+        assertEquals(listOf(Bounds(50, 150), Bounds(350, 150), Bounds(600, 0)), editor.diagram.tables.map { it.bounds })
+
+        // the tab shows the members only; a table created there joins the category
+        onNodeWithText("Kategorie 1 (2)").performClick()
+        waitForIdle()
+        assertEquals(listOf("project", "task"), editor.visibleDiagram.tables.map { it.name })
+        onNodeWithText("Kategorie löschen").assertExists() // properties panel shows the open category
+        onNodeWithText("Tabelle").performClick()
+        onNodeWithTag("diagram").performMouseInput { click(at(100, 500)) }
+        waitForIdle()
+        assertEquals(3, editor.diagram.categories.single().nodeIds.size)
+        assertEquals(3, editor.visibleDiagram.tables.size)
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("category-tab.png").toFile())
+
+        // undo removes the table and its membership in one step; back to "Alle"
+        editor.undo()
+        assertEquals(listOf("t1", "t2"), editor.diagram.categories.single().nodeIds)
+        onNodeWithText("Alle").performClick()
+        waitForIdle()
+        assertEquals(3, editor.visibleDiagram.tables.size)
+    }
+
+    @Test
     fun `marquee selection on empty area`() = runComposeUiTest {
         val editor = editor()
         setContent { MaterialTheme { MainLayout(editor) {} } }
