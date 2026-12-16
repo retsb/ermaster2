@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 /**
  * Spielt die erzeugte DDL in echte PostgreSQL-Server (Docker, aktuelle Hauptversionen) ein und prüft
  * anschließend den Katalog: Tabellen, Spalten, Fremdschlüssel, Indizes und Kommentare.
- * Ohne Docker oder ohne testdata/ wird der Test übersprungen.
+ * Ohne Docker wird der Test übersprungen, ohne testdata/ laufen nur die Feature-Tests.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PostgresDatabaseTest {
@@ -47,12 +47,31 @@ class PostgresDatabaseTest {
 
     @TestFactory
     fun `DDL aller Testmodelle läuft in PostgreSQL`(): List<DynamicContainer> {
-        assumeTrue(Files.isDirectory(testdata), "testdata/ nicht vorhanden")
         assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker nicht verfügbar")
-        val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        // z. B. GitHub-Windows-Runner: Docker nur mit Windows-Containern, das PostgreSQL-Image braucht Linux
+        assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker ohne Linux-Container")
+        // ohne testdata/ (z. B. in der CI) läuft nur der Feature-Test
+        val files = if (!Files.isDirectory(testdata)) emptyList()
+        else Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
         return images.map { image ->
             val db by lazy { PostgreSQLContainer(image).also { it.start(); containers += it } }
-            DynamicContainer.dynamicContainer(image, files.map { file ->
+            val features = DynamicTest.dynamicTest("Index- und Constraint-Features") {
+                val diagram = Diagram(tables = listOf(featureTable))
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(diagram)) }
+                    verifyCatalog(conn, diagram)
+                    // partieller Ausdrucks-Index mit INCLUDE und NULLS NOT DISTINCT kommt so in der Datenbank an
+                    val definition = conn.createStatement().use { st ->
+                        st.executeQuery("SELECT indexdef FROM pg_indexes WHERE indexname = 'doc_title_lower_idx'").use { it.next(); it.getString(1) }
+                    }
+                    assertEquals(
+                        "CREATE UNIQUE INDEX doc_title_lower_idx ON public.doc USING btree (lower(title), version DESC) INCLUDE (data) NULLS NOT DISTINCT WHERE (NOT deleted)",
+                        definition,
+                    )
+                }
+            }
+            DynamicContainer.dynamicContainer(image, listOf(features) + files.map { file ->
                 DynamicTest.dynamicTest(file.name) {
                     val diagram = ErmImporter.import(file).diagram
                     Files.createDirectories(outDir)

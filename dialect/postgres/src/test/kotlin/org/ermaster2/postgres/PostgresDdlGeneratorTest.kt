@@ -1,6 +1,7 @@
 package org.ermaster2.postgres
 
 import org.ermaster2.model.Bounds
+import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
@@ -138,4 +139,37 @@ class PostgresDdlGeneratorTest {
         val t = Table("t", "x", Bounds(0, 0), columns = listOf(Column("c", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.ALWAYS)))
         assertTrue("\tid bigint GENERATED ALWAYS AS IDENTITY NOT NULL," in PostgresDdlGenerator.generate(Diagram(tables = listOf(t))))
     }
+
+    @Test
+    fun `moderne Index- und Constraint-Features`() {
+        val sql = PostgresDdlGenerator.generate(Diagram(tables = listOf(featureTable)))
+        assertTrue("\tCONSTRAINT doc_title_uq UNIQUE NULLS NOT DISTINCT (title, version) DEFERRABLE INITIALLY DEFERRED," in sql, sql)
+        assertTrue("\tCONSTRAINT doc_version_positive CHECK (version > 0)" in sql, sql)
+        assertTrue("CREATE INDEX doc_data_idx ON doc USING gin (data jsonb_path_ops);" in sql, sql)
+        assertTrue(
+            "CREATE UNIQUE INDEX doc_title_lower_idx ON doc ((lower(title)), version DESC) INCLUDE (data) NULLS NOT DISTINCT WHERE NOT deleted;" in sql, sql,
+        )
+    }
 }
+
+/** Tabelle mit allen strukturierten Index- und Constraint-Features; auch für den Datenbanktest. */
+internal val featureTable = Table(
+    "t9", "doc", Bounds(0, 0),
+    columns = listOf(
+        Column("d1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT),
+        Column("d2", "title", "text", notNull = true),
+        Column("d3", "version", "int", notNull = true),
+        Column("d4", "data", "jsonb"),
+        Column("d5", "deleted", "boolean", notNull = true, default = ColumnDefault.Expression("false")),
+    ),
+    uniqueConstraints = listOf(UniqueConstraint("u9", "doc_title_uq", listOf("d2", "d3"), nullsNotDistinct = true, deferrable = true, initiallyDeferred = true)),
+    checkConstraints = listOf(CheckConstraint("k9", "doc_version_positive", "version > 0")),
+    indexes = listOf(
+        Index("i9", "doc_data_idx", method = "gin", columns = listOf(IndexColumn("d4", operatorClass = "jsonb_path_ops"))),
+        Index(
+            "i10", "doc_title_lower_idx", unique = true,
+            columns = listOf(IndexColumn(null, expression = "lower(title)"), IndexColumn("d3", descending = true)),
+            includeColumnIds = listOf("d4"), where = "NOT deleted", nullsNotDistinct = true,
+        ),
+    ),
+)

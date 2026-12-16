@@ -101,7 +101,7 @@ class ReferenceSqlTest {
         val indexes = diagram.tables.flatMap { t ->
             t.indexes.map { i ->
                 ReferenceSql.SqlIndex(i.name, t.name, i.unique, i.columns.map { c ->
-                    t.column(c.columnId)!!.name + if (c.descending) " DESC" else ""
+                    t.column(c.columnId!!)!!.name + if (c.descending) " DESC" else ""
                 }, i.method?.takeIf { it != "btree" })
             }
         }

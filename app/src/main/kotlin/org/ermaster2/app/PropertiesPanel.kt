@@ -132,21 +132,7 @@ private fun TableProperties(editor: EditorState, table: Table) {
     }
     table.columns.forEach { key(it.id) { ColumnRow(editor, table, it, it.id in fkColumns) } }
 
-    if (table.indexes.isNotEmpty()) {
-        Spacer(Modifier.height(12.dp))
-        Text("Indizes", style = MaterialTheme.typography.titleSmall)
-        table.indexes.forEach { i ->
-            val cols = i.columns.joinToString(", ") { ic -> (table.column(ic.columnId)?.name ?: "?") + if (ic.descending) " DESC" else "" }
-            val flags = listOfNotNull("UNIQUE".takeIf { i.unique }, i.method?.takeIf { it != "btree" }).joinToString(", ")
-            Text("${i.name}${if (flags.isEmpty()) "" else " ($flags)"}: $cols", style = MaterialTheme.typography.bodySmall)
-        }
-    }
-    val constraints = table.uniqueConstraints.map { u -> "UNIQUE (" + u.columnIds.joinToString(", ") { table.column(it)?.name ?: "?" } + ")" } + table.rawConstraints
-    if (constraints.isNotEmpty()) {
-        Spacer(Modifier.height(12.dp))
-        Text("Constraints", style = MaterialTheme.typography.titleSmall)
-        constraints.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-    }
+    TableItems(editor, table)
 
     Spacer(Modifier.height(16.dp))
     OutlinedButton(onClick = editor::deleteSelection) { Text("Tabelle löschen") }
@@ -264,17 +250,17 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
 // ------------------------------------------------------------ Bausteine
 
 @Composable
-private fun Title(text: String) {
+internal fun Title(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium)
     HorizontalDivider(Modifier.padding(vertical = 6.dp))
 }
 
 @Composable
-private fun HeaderCell(text: String, modifier: Modifier) =
+internal fun HeaderCell(text: String, modifier: Modifier) =
     Text(text, modifier, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun Labeled(label: String, content: @Composable () -> Unit) {
+internal fun Labeled(label: String, content: @Composable () -> Unit) {
     Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
     content()
@@ -286,7 +272,7 @@ private fun Labeled(label: String, content: @Composable () -> Unit) {
  * Eingaben gehen über [onChange] ins Modell.
  */
 @Composable
-private fun CompactField(
+internal fun CompactField(
     value: String,
     onChange: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -325,7 +311,7 @@ private fun CompactField(
 }
 
 @Composable
-private fun SmallCheckbox(checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+internal fun SmallCheckbox(checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         Box(modifier, contentAlignment = Alignment.Center) {
             Checkbox(checked, onChange, Modifier.size(20.dp))
@@ -334,7 +320,7 @@ private fun SmallCheckbox(checked: Boolean, modifier: Modifier = Modifier, onCha
 }
 
 @Composable
-private fun <T> Choice(label: String, value: T, options: List<T>, text: (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> Choice(label: String, value: T, options: List<T>, text: (T) -> String, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp))
@@ -347,4 +333,35 @@ private fun <T> Choice(label: String, value: T, options: List<T>, text: (T) -> S
             }
         }
     }
+}
+
+/** Auswahlliste ohne Beschriftung, z. B. für Spalten in einem Index. */
+@Composable
+internal fun <T> Dropdown(text: String, options: List<T>, optionText: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Text(
+            "$text ▾",
+            Modifier.fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
+                .clickable { open = true }
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { option -> DropdownMenuItem(text = { Text(optionText(option)) }, onClick = { open = false; onSelect(option) }) }
+        }
+    }
+}
+
+/** Kleiner Textknopf für Zeilenaktionen (↑, ✕ …). */
+@Composable
+internal fun TinyButton(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        Modifier.clickable(onClick = onClick).padding(horizontal = 5.dp, vertical = 2.dp),
+        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }

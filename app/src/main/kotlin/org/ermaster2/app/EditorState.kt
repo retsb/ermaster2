@@ -46,6 +46,8 @@ class EditorState(
     var selection by mutableStateOf(emptySet<String>())
     /** Im Eigenschaftenbereich aufgeklappte Spalte. */
     var focusedColumnId by mutableStateOf<String?>(null)
+    /** Im Eigenschaftenbereich aufgeklappter Index oder Constraint. */
+    var expandedItemId by mutableStateOf<String?>(null)
     var tool by mutableStateOf(Tool.SELECT)
     var message by mutableStateOf<String?>(null)
 

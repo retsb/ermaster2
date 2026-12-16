@@ -121,4 +121,32 @@ class DiagramEditsTest {
         val moved = DiagramEdits.moveColumn(d, "t1", id, 5)
         assertEquals(listOf("id", "name", "column1"), moved.table("t1")!!.columns.map { it.name })
     }
+
+    @Test
+    fun `Indizes und Constraints anlegen, ändern, löschen`() {
+        val (d1, i1) = DiagramEdits.addIndex(base, "t1", listOf("p2"))
+        val (d2, i2) = DiagramEdits.addIndex(d1, "t1")
+        assertEquals(listOf("project_idx", "project_idx1"), d2.table("t1")!!.indexes.map { it.name })
+        val d3 = DiagramEdits.updateIndex(d2, "t1", i1) { it.copy(method = "gin", includeColumnIds = listOf("p1")) }
+        assertEquals("gin", d3.table("t1")!!.indexes.first().method)
+
+        val (d4, u) = DiagramEdits.addUniqueConstraint(d3, "t1", listOf("p2"))
+        val (d5, k) = DiagramEdits.addCheckConstraint(d4, "t1", "length(name) > 0")
+        val d6 = DiagramEdits.updateCheckConstraint(d5, "t1", k) { it.copy(name = "name_nicht_leer") }
+        assertEquals("name_nicht_leer", d6.table("t1")!!.checkConstraints.single().name)
+
+        val cleaned = listOf(i2, u, k).fold(d6) { acc, id -> DiagramEdits.deleteTableItem(acc, "t1", id) }
+        assertEquals(listOf(i1), cleaned.table("t1")!!.indexes.map { it.id })
+        assertTrue(cleaned.table("t1")!!.uniqueConstraints.isEmpty() && cleaned.table("t1")!!.checkConstraints.isEmpty())
+    }
+
+    @Test
+    fun `Spalte löschen entfernt sie auch aus INCLUDE, Ausdrucks-Elemente bleiben`() {
+        val d = DiagramEdits.updateTable(base, "t1") {
+            it.copy(indexes = listOf(Index("i", "ix", columns = listOf(IndexColumn(null, expression = "lower(name)")), includeColumnIds = listOf("p2"))))
+        }
+        val index = DiagramEdits.deleteColumns(d, "t1", setOf("p2")).table("t1")!!.indexes.single()
+        assertEquals(emptyList(), index.includeColumnIds)
+        assertEquals("lower(name)", index.columns.single().expression)
+    }
 }

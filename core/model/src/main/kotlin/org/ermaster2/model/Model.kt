@@ -27,6 +27,7 @@ data class Table(
     val primaryKeyName: String? = null,
     val indexes: List<Index> = emptyList(),
     val uniqueConstraints: List<UniqueConstraint> = emptyList(),
+    val checkConstraints: List<CheckConstraint> = emptyList(),
     /** Freitext-Constraints (SQL), die das Modell (noch) nicht strukturiert abbildet. */
     val rawConstraints: List<String> = emptyList(),
     /** Freitext-Optionen hinter der schließenden Klammer von CREATE TABLE. */
@@ -77,12 +78,24 @@ data class Index(
     /** Zugriffsmethode (btree, hash, gin, gist, brin, spgist); `null` = Standard der Datenbank (btree). */
     val method: String? = null,
     val columns: List<IndexColumn> = emptyList(),
+    /** Zusätzlich im Index gespeicherte Spalten (`INCLUDE`), nur für Index-Only-Scans. */
+    val includeColumnIds: List<String> = emptyList(),
+    /** Bedingung eines partiellen Index (`WHERE …`), als SQL. */
+    val where: String? = null,
+    /** Bei UNIQUE: NULL-Werte gelten als gleich (`NULLS NOT DISTINCT`, ab PostgreSQL 15). */
+    val nullsNotDistinct: Boolean = false,
     val comment: String = "",
 )
 
+/** Element eines Index: eine Spalte oder ein Ausdruck (z. B. `lower(name)`). */
 data class IndexColumn(
-    val columnId: String,
+    /** Spalte; `null`, wenn [expression] gesetzt ist. */
+    val columnId: String?,
     val descending: Boolean = false,
+    /** SQL-Ausdruck statt einer Spalte. */
+    val expression: String? = null,
+    /** Operator-Klasse, z. B. `jsonb_path_ops` oder `gin_trgm_ops`. */
+    val operatorClass: String? = null,
 )
 
 /** Mehrspaltiger Unique-Constraint. */
@@ -90,6 +103,18 @@ data class UniqueConstraint(
     val id: String,
     val name: String? = null,
     val columnIds: List<String>,
+    /** NULL-Werte gelten als gleich (ab PostgreSQL 15). */
+    val nullsNotDistinct: Boolean = false,
+    val deferrable: Boolean = false,
+    /** Nur mit [deferrable]: Prüfung erst am Ende der Transaktion. */
+    val initiallyDeferred: Boolean = false,
+)
+
+/** Check-Constraint: Bedingung als SQL, z. B. `price >= 0`. */
+data class CheckConstraint(
+    val id: String,
+    val name: String? = null,
+    val expression: String,
 )
 
 /**

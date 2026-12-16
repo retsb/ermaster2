@@ -91,7 +91,16 @@ object PostgresDdlGenerator {
             }
             for (u in t.uniqueConstraints) {
                 val cols = u.columnIds.mapNotNull { t.column(it)?.name }
-                if (cols.isNotEmpty()) items += constraintPrefix(u.name) + "UNIQUE (${cols.joinToString(", ") { quoteIdentifier(it) }})"
+                if (cols.isEmpty()) continue
+                items += buildString {
+                    append(constraintPrefix(u.name)).append("UNIQUE ")
+                    if (u.nullsNotDistinct) append("NULLS NOT DISTINCT ")
+                    append("(").append(cols.joinToString(", ") { quoteIdentifier(it) }).append(")")
+                    if (u.deferrable) append(" DEFERRABLE").append(if (u.initiallyDeferred) " INITIALLY DEFERRED" else "")
+                }
+            }
+            for (c in t.checkConstraints) {
+                if (c.expression.isNotBlank()) items += constraintPrefix(c.name) + "CHECK (${c.expression.trim()})"
             }
             items += t.rawConstraints.map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -131,12 +140,25 @@ object PostgresDdlGenerator {
         }
 
         private fun createIndex(t: Table, i: Index): String? {
-            val cols = i.columns.mapNotNull { ic -> t.column(ic.columnId)?.let { quoteIdentifier(it.name) + if (ic.descending) " DESC" else "" } }
-            if (cols.isEmpty()) return null
-            // Der Indexname gilt im Schema der Tabelle und wird daher nicht qualifiziert.
-            val using = i.method?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "btree" }?.let { " USING $it" } ?: ""
-            val unique = if (i.unique) "UNIQUE " else ""
-            return "CREATE ${unique}INDEX ${quoteIdentifier(i.name)} ON ${t.qualifiedName()}$using (${cols.joinToString(", ")});"
+            val elements = i.columns.mapNotNull { ic ->
+                val target = ic.expression?.trim()?.takeIf { it.isNotEmpty() }?.let { "($it)" }
+                    ?: ic.columnId?.let { t.column(it) }?.let { quoteIdentifier(it.name) }
+                    ?: return@mapNotNull null
+                target + (ic.operatorClass?.trim()?.takeIf { it.isNotEmpty() }?.let { " $it" } ?: "") + if (ic.descending) " DESC" else ""
+            }
+            if (elements.isEmpty()) return null
+            val include = i.includeColumnIds.mapNotNull { t.column(it)?.name }
+            return buildString {
+                append("CREATE ").append(if (i.unique) "UNIQUE " else "").append("INDEX ")
+                // Der Indexname gilt im Schema der Tabelle und wird daher nicht qualifiziert.
+                append(quoteIdentifier(i.name)).append(" ON ").append(t.qualifiedName())
+                i.method?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "btree" }?.let { append(" USING ").append(it) }
+                append(" (").append(elements.joinToString(", ")).append(")")
+                if (include.isNotEmpty()) append(" INCLUDE (").append(include.joinToString(", ") { quoteIdentifier(it) }).append(")")
+                if (i.unique && i.nullsNotDistinct) append(" NULLS NOT DISTINCT")
+                i.where?.trim()?.takeIf { it.isNotEmpty() }?.let { append(" WHERE ").append(it) }
+                append(";")
+            }
         }
 
         private fun comments(t: Table): List<String> = buildList {

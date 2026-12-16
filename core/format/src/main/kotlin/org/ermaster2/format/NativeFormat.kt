@@ -8,6 +8,7 @@ import org.ermaster2.model.Anchor
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.Category
+import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
@@ -103,6 +104,7 @@ private data class TableDto(
     val primaryKeyName: String? = null,
     val indexes: List<IndexDto> = emptyList(),
     val uniqueConstraints: List<UniqueDto> = emptyList(),
+    val checkConstraints: List<CheckDto> = emptyList(),
     val rawConstraints: List<String> = emptyList(),
     val rawOptions: String = "",
 )
@@ -133,14 +135,32 @@ private data class IndexDto(
     val unique: Boolean = false,
     val method: String? = null,
     val columns: List<IndexColumnDto> = emptyList(),
+    val include: List<String> = emptyList(),
+    val where: String? = null,
+    val nullsNotDistinct: Boolean = false,
     val comment: String = "",
 )
 
 @Serializable
-private data class IndexColumnDto(val column: String, val descending: Boolean = false)
+private data class IndexColumnDto(
+    val column: String? = null,
+    val expression: String? = null,
+    val operatorClass: String? = null,
+    val descending: Boolean = false,
+)
 
 @Serializable
-private data class UniqueDto(val id: String, val name: String? = null, val columns: List<String>)
+private data class UniqueDto(
+    val id: String,
+    val name: String? = null,
+    val columns: List<String>,
+    val nullsNotDistinct: Boolean = false,
+    val deferrable: Boolean = false,
+    val initiallyDeferred: Boolean = false,
+)
+
+@Serializable
+private data class CheckDto(val id: String, val name: String? = null, val expression: String)
 
 @Serializable
 private data class RelationshipDto(
@@ -194,15 +214,28 @@ private fun DiagramDto.toModel() = Diagram(
 
 private fun Table.toDto() = TableDto(
     id, name, bounds.toDto(), schema, comment, color?.toHex(), columns.map { it.toDto() }, primaryKeyName,
-    indexes.map { i -> IndexDto(i.id, i.name, i.unique, i.method, i.columns.map { IndexColumnDto(it.columnId, it.descending) }, i.comment) },
-    uniqueConstraints.map { UniqueDto(it.id, it.name, it.columnIds) }, rawConstraints, rawOptions,
+    indexes.map { i ->
+        IndexDto(
+            i.id, i.name, i.unique, i.method, i.columns.map { IndexColumnDto(it.columnId, it.expression, it.operatorClass, it.descending) },
+            i.includeColumnIds, i.where, i.nullsNotDistinct, i.comment,
+        )
+    },
+    uniqueConstraints.map { UniqueDto(it.id, it.name, it.columnIds, it.nullsNotDistinct, it.deferrable, it.initiallyDeferred) },
+    checkConstraints.map { CheckDto(it.id, it.name, it.expression) },
+    rawConstraints, rawOptions,
 )
 
 private fun TableDto.toModel() = Table(
     id = id, name = name, bounds = bounds.toModel(), schema = schema, comment = comment,
     columns = columns.map { it.toModel() }, primaryKeyName = primaryKeyName,
-    indexes = indexes.map { i -> Index(i.id, i.name, i.unique, i.method, i.columns.map { IndexColumn(it.column, it.descending) }, i.comment) },
-    uniqueConstraints = uniqueConstraints.map { UniqueConstraint(it.id, it.name, it.columns) },
+    indexes = indexes.map { i ->
+        Index(
+            i.id, i.name, i.unique, i.method, i.columns.map { IndexColumn(it.column, it.descending, it.expression, it.operatorClass) },
+            i.include, i.where, i.nullsNotDistinct, i.comment,
+        )
+    },
+    uniqueConstraints = uniqueConstraints.map { UniqueConstraint(it.id, it.name, it.columns, it.nullsNotDistinct, it.deferrable, it.initiallyDeferred) },
+    checkConstraints = checkConstraints.map { CheckConstraint(it.id, it.name, it.expression) },
     rawConstraints = rawConstraints, rawOptions = rawOptions, color = color?.let(::parseHex),
 )
 

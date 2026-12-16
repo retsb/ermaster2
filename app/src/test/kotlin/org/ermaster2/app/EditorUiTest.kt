@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -136,5 +137,38 @@ class EditorUiTest {
         val image = onRoot().captureToImage().toAwtImage()
         val dir = Files.createDirectories(Path.of("build/test-output"))
         ImageIO.write(image, "png", dir.resolve("editor.png").toFile())
+    }
+
+    @Test
+    fun `Index über die Oberfläche anlegen und bearbeiten`() = runDesktopComposeUiTest(width = 1400, height = 1000) {
+        val editor = editor()
+        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        // Spalte "id" anklicken: neue Indizes beginnen mit der fokussierten Spalte
+        onNodeWithTag("diagram").performMouseInput { click(screen(20, 40)) }
+        onNodeWithText("+ Index").performClick()
+        waitForIdle()
+        val index = editor.diagram.table("t1")!!.indexes.single()
+        assertEquals("project_idx", index.name)
+        assertEquals(listOf("c1"), index.columns.map { it.columnId })
+        assertEquals(index.id, editor.expandedItemId)
+
+        onNodeWithText("btree ▾").performClick()
+        onNodeWithText("gin").performClick()
+        onNodeWithText("+ Ausdruck").performClick()
+        waitForIdle()
+        onNodeWithText("Ausdruck, z. B. lower(name)").performTextReplacement("lower(name)")
+        waitForIdle()
+        val changed = editor.diagram.table("t1")!!.indexes.single()
+        assertEquals("gin", changed.method)
+        assertEquals("lower(name)", changed.columns[1].expression)
+
+        onNodeWithText("+ Check").performScrollTo().performClick()
+        waitForIdle()
+        assertEquals(1, editor.diagram.table("t1")!!.checkConstraints.size)
+        // wieder den Index aufklappen und fotografieren
+        editor.expandedItemId = index.id
+        waitForIdle()
+        val dir = Files.createDirectories(Path.of("build/test-output"))
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("index-editor.png").toFile())
     }
 }

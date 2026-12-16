@@ -2,14 +2,18 @@ package org.ermaster2.edit
 
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
+import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
+import org.ermaster2.model.Index
+import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
 import org.ermaster2.model.Point
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
+import org.ermaster2.model.UniqueConstraint
 import java.util.UUID
 
 /**
@@ -108,8 +112,12 @@ object DiagramEdits {
             if (t.id != tableId) t
             else t.copy(
                 columns = t.columns.filter { it.id !in columnIds },
-                indexes = t.indexes.map { i -> i.copy(columns = i.columns.filter { it.columnId !in columnIds }) }
-                    .filter { it.columns.isNotEmpty() },
+                indexes = t.indexes.map { i ->
+                    i.copy(
+                        columns = i.columns.filter { it.columnId == null || it.columnId !in columnIds },
+                        includeColumnIds = i.includeColumnIds.filter { it !in columnIds },
+                    )
+                }.filter { it.columns.isNotEmpty() },
                 uniqueConstraints = t.uniqueConstraints.map { u -> u.copy(columnIds = u.columnIds.filter { it !in columnIds }) }
                     .filter { it.columnIds.isNotEmpty() },
             )
@@ -121,6 +129,51 @@ object DiagramEdits {
             })
         }.filter { it.columns.isNotEmpty() }
         return d.copy(tables = tables, relationships = relationships)
+    }
+
+    // ------------------------------------------------------------ Indizes und Constraints
+
+    /** Neuer Index über die angegebenen Spalten; Name `<tabelle>_idx…`, eindeutig im Diagramm. */
+    fun addIndex(d: Diagram, tableId: String, columnIds: List<String> = emptyList()): Pair<Diagram, String> {
+        val table = d.table(tableId) ?: return d to ""
+        val name = uniqueName("${table.name}_idx", d.tables.flatMap { t -> t.indexes.map { it.name } }, firstPlain = true)
+        val index = Index(newId("i"), name, columns = columnIds.map { IndexColumn(it) })
+        return updateTable(d, tableId) { it.copy(indexes = it.indexes + index) } to index.id
+    }
+
+    fun updateIndex(d: Diagram, tableId: String, indexId: String, change: (Index) -> Index): Diagram =
+        updateTable(d, tableId) { t -> t.copy(indexes = t.indexes.map { if (it.id == indexId) change(it) else it }) }
+
+    fun addUniqueConstraint(d: Diagram, tableId: String, columnIds: List<String> = emptyList()): Pair<Diagram, String> {
+        val u = UniqueConstraint(newId("u"), columnIds = columnIds)
+        return updateTable(d, tableId) { it.copy(uniqueConstraints = it.uniqueConstraints + u) } to u.id
+    }
+
+    fun updateUniqueConstraint(d: Diagram, tableId: String, id: String, change: (UniqueConstraint) -> UniqueConstraint): Diagram =
+        updateTable(d, tableId) { t -> t.copy(uniqueConstraints = t.uniqueConstraints.map { if (it.id == id) change(it) else it }) }
+
+    fun addCheckConstraint(d: Diagram, tableId: String, expression: String = ""): Pair<Diagram, String> {
+        val c = CheckConstraint(newId("k"), expression = expression)
+        return updateTable(d, tableId) { it.copy(checkConstraints = it.checkConstraints + c) } to c.id
+    }
+
+    fun updateCheckConstraint(d: Diagram, tableId: String, id: String, change: (CheckConstraint) -> CheckConstraint): Diagram =
+        updateTable(d, tableId) { t -> t.copy(checkConstraints = t.checkConstraints.map { if (it.id == id) change(it) else it }) }
+
+    /** Entfernt einen Index, Unique- oder Check-Constraint der Tabelle. */
+    fun deleteTableItem(d: Diagram, tableId: String, itemId: String): Diagram = updateTable(d, tableId) { t ->
+        t.copy(
+            indexes = t.indexes.filter { it.id != itemId },
+            uniqueConstraints = t.uniqueConstraints.filter { it.id != itemId },
+            checkConstraints = t.checkConstraints.filter { it.id != itemId },
+        )
+    }
+
+    /** Verschiebt ein Element einer Liste um [delta] Positionen. */
+    fun <T> List<T>.moved(index: Int, delta: Int): List<T> {
+        val to = (index + delta).coerceIn(0, lastIndex)
+        if (index !in indices || index == to) return this
+        return toMutableList().apply { add(to, removeAt(index)) }
     }
 
     // ------------------------------------------------------------ Beziehungen
