@@ -1,3 +1,5 @@
+<p align="center"><img src="app/icons/ermaster2.png" alt="ERMaster2 icon" width="128" height="128"></p>
+
 # ERMaster2
 
 Standalone ER diagram editor for Linux, Windows and macOS, inspired by
