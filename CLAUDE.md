@@ -2,6 +2,8 @@
 
 - Sprache in Doku, UI-Texten und Kommentaren: Deutsch. Code-Bezeichner: Englisch.
 - Build/Test: `./gradlew build`; einzelnes Modul z. B. `./gradlew :core:erm-import:test`.
+- `dialect/postgres` prüft die DDL per Testcontainers gegen PostgreSQL 18 und 19 (Docker nötig, sonst übersprungen);
+  die erzeugten Skripte liegen danach in `dialect/postgres/build/test-output/sql/`.
 - App: `./gradlew :app:run --args="<pfad.erm>"`.
 - Tests finden die Testdaten über die System-Property `ermaster2.testdata` (→ `testdata/`). `testdata/`, `legacy/` und das alte
   Handbuch (`ER Master.html`, `ER Master_files/`) sind nur lokal und werden nie committet; Tests ohne Testdaten werden übersprungen.

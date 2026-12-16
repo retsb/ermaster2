@@ -1,10 +1,10 @@
 package org.ermaster2.erm
 
 /**
- * Minimaler Parser für die DDL, die ERMaster für PostgreSQL erzeugt. Nur für Tests: liest die
- * Referenz-SQLs aus testdata/, um das importierte Modell dagegen zu prüfen.
+ * Minimaler Parser für PostgreSQL-DDL im Stil von ERMaster (ein Element pro Zeile). Nur für Tests:
+ * liest die Referenz-SQLs aus testdata/ und die DDL des eigenen Generators, um beide zu vergleichen.
  */
-internal object ReferenceSql {
+object ReferenceSql {
 
     data class SqlColumn(val name: String, val type: String, val default: String?, val notNull: Boolean, val unique: Boolean)
 
@@ -24,7 +24,7 @@ internal object ReferenceSql {
         val onUpdate: String?, val onDelete: String?,
     )
 
-    data class SqlIndex(val name: String, val table: String, val unique: Boolean, val columns: List<String>)
+    data class SqlIndex(val name: String, val table: String, val unique: Boolean, val columns: List<String>, val method: String? = null)
 
     data class Script(
         val tables: Map<String, SqlTable>,
@@ -109,7 +109,7 @@ internal object ReferenceSql {
             }
             val item = line.removeSuffix(",").trim()
             when {
-                item.startsWith("PRIMARY KEY") -> primaryKey += columnList(item)
+                item.startsWith("PRIMARY KEY") || item.matches(Regex("""CONSTRAINT \S+ PRIMARY KEY.*""")) -> primaryKey += columnList(item)
                 item.startsWith("UNIQUE") || item.startsWith("CONSTRAINT") -> constraints += item
                 else -> {
                     val col = parseColumn(item)
@@ -147,8 +147,11 @@ internal object ReferenceSql {
 
     private fun parseIndex(body: String): SqlIndex {
         val flat = body.replace(Regex("""\s+"""), " ")
-        val m = Regex("""CREATE (UNIQUE )?INDEX (\S+) ON (\S+) \((.*)\)""").find(flat)!!
-        return SqlIndex(m.groupValues[2], m.groupValues[3], m.groupValues[1].isNotEmpty(), split(m.groupValues[4]))
+        val m = Regex("""CREATE (UNIQUE )?INDEX (\S+) ON (\S+)(?: USING (\w+))? \((.*)\)""").find(flat)!!
+        return SqlIndex(
+            m.groupValues[2], m.groupValues[3], m.groupValues[1].isNotEmpty(), split(m.groupValues[5]),
+            m.groupValues[4].ifEmpty { null }?.lowercase(),
+        )
     }
 
     private fun columnList(item: String) = split(item.substringAfter('(').substringBeforeLast(')'))

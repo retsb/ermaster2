@@ -26,9 +26,9 @@ class ReferenceSqlTest {
     private val knownDifferences = mapOf(
         // dim.erm enthält nur noch den neuen Index; dim.sql stammt von vorher
         "dim.sql" to setOf(
-            "Index fehlt: SqlIndex(name=ix_test_1, table=test, unique=false, columns=[dim_container_id])",
+            "Index fehlt: SqlIndex(name=ix_test_1, table=test, unique=false, columns=[dim_container_id], method=null)",
             "Index zusätzlich: SqlIndex(name=test_dim_container_id_external_reference_idx, table=test, unique=true, " +
-                "columns=[dim_container_id, external_reference])",
+                "columns=[dim_container_id, external_reference], method=null)",
         ),
     )
 
@@ -102,7 +102,7 @@ class ReferenceSqlTest {
             t.indexes.map { i ->
                 ReferenceSql.SqlIndex(i.name, t.name, i.unique, i.columns.map { c ->
                     t.column(c.columnId)!!.name + if (c.descending) " DESC" else ""
-                })
+                }, i.method?.takeIf { it != "btree" })
             }
         }
         checkSet("Index", ref.indexes, indexes)
