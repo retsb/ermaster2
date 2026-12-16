@@ -3,6 +3,7 @@ package org.ermaster2.erm
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.ReferentialAction
@@ -51,10 +52,10 @@ class ErmImporterUnitTest {
         <columns>$columns</columns><indexes></indexes><complex_unique_key_list></complex_unique_key_list>
         <table_properties><schema></schema></table_properties></table>"""
 
-    private fun erm(words: String = "", tables: String = "", extraContents: String = "", groups: String = "", extra: String = "") =
+    private fun erm(words: String = "", tables: String = "", extraContents: String = "", groups: String = "", extra: String = "", database: String = "PostgreSQL") =
         """<?xml version="1.0" encoding="UTF-8"?>
         <diagram><zoom>1.0</zoom><x>0</x><y>0</y>
-        <settings><database>PostgreSQL</database><category_settings><categories></categories></category_settings></settings>
+        <settings><database>$database</database><category_settings><categories></categories></category_settings></settings>
         <dictionary>$words</dictionary><contents>$tables$extraContents</contents>
         <column_groups>$groups</column_groups>$extra</diagram>"""
 
@@ -63,6 +64,15 @@ class ErmImporterUnitTest {
     private fun Diagram.t(name: String): Table = tables.single { it.name == name }
 
     // ------------------------------------------------------------ Tests
+
+    @Test
+    fun `the database of the ERMaster file is taken over, unsupported ones become PostgreSQL with a warning`() {
+        assertEquals(Database.POSTGRESQL, import(erm()).diagram.database)
+        assertEquals(Database.SQLITE, import(erm(database = "SQLite")).diagram.database)
+        val mysql = import(erm(database = "MySQL"))
+        assertEquals(Database.POSTGRESQL, mysql.diagram.database)
+        assertEquals(listOf("Datenbank „MySQL“ wird noch nicht unterstützt; das Modell wird als PostgreSQL importiert."), mysql.warnings)
+    }
 
     @Test
     fun `FK column inherits name, type and comment, serial becomes integer`() {

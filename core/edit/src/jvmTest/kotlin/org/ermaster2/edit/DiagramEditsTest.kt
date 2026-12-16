@@ -4,7 +4,9 @@ import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.Category
 import org.ermaster2.model.Column
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
@@ -42,6 +44,17 @@ class DiagramEditsTest {
         assertEquals("table2", d2.table(id2)!!.name)
         assertEquals(Bounds(10, 20), d2.table(id1)!!.bounds)
         assertTrue(d2.table(id1)!!.columns.single().let { it.primaryKey && it.identity != null })
+    }
+
+    @Test
+    fun `new tables and foreign keys follow the database of the model`() {
+        val (pg, pgId) = DiagramEdits.addTable(Diagram(), 0, 0)
+        assertEquals(Column("x", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT), pg.table(pgId)!!.columns.single().copy(id = "x"))
+        val (lite, liteId) = DiagramEdits.addTable(Diagram(database = Database.SQLITE), 0, 0)
+        // INTEGER PRIMARY KEY generates keys in SQLite by itself
+        assertEquals(Column("x", "id", "INTEGER", notNull = true, primaryKey = true), lite.table(liteId)!!.columns.single().copy(id = "x"))
+        assertEquals("integer", DiagramEdits.foreignKeyType(pg, "serial"))
+        assertEquals("serial", DiagramEdits.foreignKeyType(lite, "serial"))
     }
 
     @Test

@@ -13,8 +13,6 @@ dependencies {
     implementation(project(":core:erm-import"))
     implementation(project(":core:format"))
     implementation(project(":dialect:all"))
-    // view columns from the query (JSqlParser, JVM only)
-    implementation(project(":dialect:postgres"))
     implementation(project(":render"))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

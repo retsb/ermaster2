@@ -42,7 +42,8 @@ import org.ermaster2.erm.ErmImporter
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.read
 import org.ermaster2.format.write
-import org.ermaster2.postgres.ViewColumns
+import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
@@ -71,14 +72,17 @@ private fun app(args: Array<String>) = application {
         mutableStateOf(
             args.firstOrNull()?.let { arg ->
                 runCatching { open(Path.of(arg)) }.getOrElse { EditorState().apply { message = tr("Öffnen fehlgeschlagen: ${it.message}", "Opening failed: ${it.message}") } }
-            } ?: EditorState()
+            } ?: newEditor(AppSettings.loadDatabase())
         )
     }
+    var showNewModel by remember { mutableStateOf(false) }
 
     var showSqlExport by remember { mutableStateOf(false) }
     var snapping by remember { mutableStateOf(AppSettings.loadSnapping()) }
     editor.snapping = snapping
-    var sqlOptions by remember { mutableStateOf(AppSettings.loadDdlOptions()) }
+    // export options are remembered per database
+    val database = editor.diagram.database
+    var sqlOptions by remember(database) { mutableStateOf(AppSettings.loadDdlOptions(database)) }
 
     // The window is only known inside the content, but the close confirmation needs it here already
     val windowRef = remember { arrayOfNulls<FrameWindowScope>(1) }
@@ -119,7 +123,7 @@ private fun app(args: Array<String>) = application {
             }
             MenuBar {
                 Menu(tr("Datei", "File")) {
-                    Item(tr("Neu", "New"), shortcut = KeyShortcut(Key.N, ctrl = true)) { replace { EditorState() } }
+                    Item(tr("Neu…", "New…"), shortcut = KeyShortcut(Key.N, ctrl = true)) { if (window.confirmDiscard(editor)) showNewModel = true }
                     Item(tr("Öffnen…", "Open…"), shortcut = KeyShortcut(Key.O, ctrl = true)) { replace { window.window.chooseOpen(editor)?.let(::open) } }
                     Separator()
                     Item(tr("Speichern", "Save"), shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
@@ -193,9 +197,20 @@ private fun app(args: Array<String>) = application {
                     unsaved = editor.dirty,
                     onSaveModel = { window.save(editor) },
                     options = sqlOptions,
-                    onOptionsChange = { sqlOptions = it; AppSettings.saveDdlOptions(it) },
+                    onOptionsChange = { sqlOptions = it; AppSettings.saveDdlOptions(database, it) },
                     onSave = { sql, owner -> owner.exportTo(editor, "sql") { sql.encodeToByteArray() } },
                     onClose = { showSqlExport = false },
+                )
+            }
+            if (showNewModel) {
+                NewModelDialog(
+                    AppSettings.loadDatabase(),
+                    onCreate = { db ->
+                        AppSettings.saveDatabase(db)
+                        editor = newEditor(db)
+                        showNewModel = false
+                    },
+                    onClose = { showNewModel = false },
                 )
             }
             AppTheme {
@@ -206,6 +221,9 @@ private fun app(args: Array<String>) = application {
         }
     }
 }
+
+/** Empty model for [database]. */
+private fun newEditor(database: Database) = EditorState(Diagram(database = database))
 
 /** Opens a file in the native format or imports an ERMaster file (.erm, read-only). */
 private fun open(path: Path): EditorState =
@@ -260,6 +278,9 @@ private fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
             ) }
         }
         Spacer(Modifier.width(8.dp))
+        Text(DialectConfig.of(editor.diagram.database).name, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("status-database"))
+        Spacer(Modifier.width(8.dp))
     }
 }
 
@@ -267,7 +288,7 @@ private fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
 
 /** Asks about unsaved changes; `true` = continue. */
 private fun FrameWindowScope.confirmDiscard(editor: EditorState): Boolean {
-    if (!editor.dirty || editor.diagram == Diagram()) return true
+    if (!editor.dirty || editor.diagram == Diagram(database = editor.diagram.database)) return true
     val options = arrayOf(tr("Speichern", "Save"), tr("Verwerfen", "Discard"), tr("Abbrechen", "Cancel"))
     val choice = JOptionPane.showOptionDialog(
         window, tr("Änderungen an „${editor.name}“ speichern?", "Save changes to “${editor.name}”?"), tr("Ungespeicherte Änderungen", "Unsaved changes"),

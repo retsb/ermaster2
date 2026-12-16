@@ -2,11 +2,12 @@
 
 ERMaster2 ist ein eigenständiger Editor für ER-Diagramme, angelehnt an das Eclipse-Plugin ERMaster.
 Er öffnet bestehende ERMaster-Modelle (`.erm`), speichert im eigenen Format `.erm2` und erzeugt
-DDL für PostgreSQL sowie Bilder (PNG, SVG).
+DDL für PostgreSQL oder SQLite sowie Bilder (PNG, SVG).
 
 Inhalt:
 [Oberfläche](#oberfläche) ·
 [Dateien](#dateien) ·
+[Datenbank](#datenbank) ·
 [Auswählen und Bearbeiten](#auswählen-und-bearbeiten) ·
 [Tabellen und Spalten](#tabellen-und-spalten) ·
 [Views](#views) ·
@@ -30,7 +31,7 @@ Inhalt:
 - **Eigenschaften (rechts):** zeigt und bearbeitet das ausgewählte Element. Es gibt keine modalen Dialoge;
   Änderungen wirken sofort und lassen sich mit **Strg+Z** zurücknehmen. Ist nichts ausgewählt, zeigt das Panel
   eine Übersicht des Diagramms und die wichtigsten Bedienhinweise.
-- **Statusleiste (unten):** Hinweis zum aktiven Werkzeug oder Meldung zur letzten Aktion.
+- **Statusleiste (unten):** Hinweis zum aktiven Werkzeug oder Meldung zur letzten Aktion; rechts die Datenbank des Modells.
 - **Sprache:** Die Oberfläche gibt es auf Deutsch und Englisch. Umstellen unter **Einstellungen → Sprache**:
   „Systemsprache“ (Standard: Deutsch bei deutschem Betriebssystem, sonst Englisch), „Deutsch“ oder „English“. Die
   Umstellung wirkt sofort und bleibt gespeichert. Sie gilt auch für Import-Hinweise, die Überschriften im erzeugten SQL
@@ -40,7 +41,7 @@ Inhalt:
 
 | Menü **Datei** | Wirkung |
 |---|---|
-| **Neu** (Strg+N) | leeres Diagramm |
+| **Neu…** (Strg+N) | leeres Modell; fragt nach der [Datenbank](#datenbank) |
 | **Öffnen…** (Strg+O) | `.erm2`-Datei öffnen oder ERMaster-Datei (`.erm`) importieren |
 | **Speichern** (Strg+S) | speichert als `.erm2` |
 | **Speichern unter…** (Strg+Umschalt+S) | neuer Dateiname |
@@ -53,9 +54,41 @@ Inhalt:
   nach: **Trotzdem speichern**, **Zum ersten Fehler** (zeigt die Stelle, speichert nicht) oder **Abbrechen**. Warnungen
   lösen keine Nachfrage aus; die Statusleiste nennt nach dem Speichern ihre Anzahl.
 - Die Dateidialoge starten im Ordner der aktuellen Datei und zeigen nur passende Dateitypen.
-- Jede `.erm2`-Datei gehört zu einer Datenbank (bisher immer PostgreSQL); sie bestimmt, welche Typen, Namen und
-  SQL-Funktionen ERMaster2 anbietet und prüft. `.erm2`-Dateien aus Vorversionen ohne diese Angabe öffnet ERMaster2
-  nicht mehr: bitte die ursprüngliche `.erm` neu importieren und speichern.
+- `.erm2`-Dateien aus Vorversionen ohne Angabe der [Datenbank](#datenbank) öffnet ERMaster2 nicht mehr: bitte die
+  ursprüngliche `.erm` neu importieren und speichern.
+
+### Datenbank
+
+Jedes Modell gehört zu genau einer Datenbank: **PostgreSQL** oder **SQLite**. Sie bestimmt, welche Typen vorgeschlagen
+und geprüft werden, welche Felder das Panel zeigt, wie Namen in Anführungszeichen gesetzt werden und welches SQL der
+Export erzeugt. Die Statusleiste zeigt sie rechts unten an, die Übersicht (nichts ausgewählt) unter **Datenbank**.
+
+![Neues Modell: Datenbank wählen](images/new-model.png)
+
+- **Datei → Neu…** fragt nach der Datenbank; vorausgewählt ist die zuletzt gewählte. Auch beim Programmstart ohne Datei
+  beginnt ein leeres Modell mit dieser Datenbank.
+- Solange das Modell **keine Tabellen und Views** hat, lässt sich die Datenbank in der Übersicht noch umstellen (z. B.
+  nach einem Verklicken); mit Tabellen wird sie nur angezeigt. Ein Modell mit Inhalt auf eine andere Datenbank
+  umzustellen (als zweite `.erm2`) ist geplant.
+- Beim **Import** einer `.erm` übernimmt ERMaster2 die dort eingestellte Datenbank. Andere Datenbanken als PostgreSQL
+  und SQLite werden als PostgreSQL importiert; das steht in den Import-Hinweisen.
+
+Unterschiede bei **SQLite**:
+
+![SQLite-Tabelle im Panel](images/sqlite-table.png)
+
+- **Neue Tabellen** bekommen `id INTEGER` als Primärschlüssel; SQLite vergibt dafür selbst Schlüssel. **Autoincrement**
+  (Spaltendetails) verhindert zusätzlich, dass Schlüssel gelöschter Zeilen wieder vergeben werden; es geht nur beim
+  einzigen Primärschlüssel vom Typ `INTEGER`.
+- **Typen:** Jeder Typname ist erlaubt; vorgeschlagen werden `INTEGER`, `TEXT`, `REAL`, `BLOB`, `NUMERIC` und einige
+  übliche Namen. Für Fremdschlüssel zählt die Typ-Affinität (`BIGINT` passt zu `INTEGER`). Array-Typen gibt es nicht.
+- **STRICT** (Häkchen im Tabellenpanel): SQLite erzwingt die Typen; erlaubt sind dann nur `INT`, `INTEGER`, `REAL`,
+  `TEXT`, `BLOB` und `ANY`. **WITHOUT ROWID** speichert die Tabelle nach ihrem Primärschlüssel, der dann Pflicht ist.
+- **Nicht vorhanden** und daher im Panel ausgeblendet: Schemas, Index-Methoden, Operator-Klassen, INCLUDE,
+  NULLS NOT DISTINCT, DEFERRABLE bei Unique-Constraints, materialisierte Views, Tabellenoptionen als Freitext. Enthält ein
+  Modell so etwas doch (etwa nach einem Import), bleibt das Feld sichtbar und die Prüfung warnt, dass der Export es
+  ignoriert.
+- **Namen** unterscheiden nicht zwischen Groß- und Kleinschreibung: `Item` und `item` sind derselbe Name.
 
 ### Änderungen von außen, z. B. durch eine KI
 
@@ -161,7 +194,7 @@ geholt; bei einem Spaltentreffer klappt das Panel die Spalte auf. Die Leiste zei
 
 ![Fehler und Warnungen im Panel einer Tabelle](images/model-check.png)
 
-ERMaster2 prüft das Modell laufend gegen PostgreSQL. **Fehler** (✖, rot) würden das SQL scheitern lassen; Speichern
+ERMaster2 prüft das Modell laufend gegen seine [Datenbank](#datenbank). **Fehler** (✖, rot) würden das SQL scheitern lassen; Speichern
 und Export fragen dann nach, ob trotzdem gespeichert bzw. exportiert werden soll. **Warnungen** (⚠, orange) lösen
 keine Nachfrage aus, deuten aber auf ein Versehen hin.
 
@@ -174,6 +207,8 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | Typ fehlt | leeres Feld **Typ** |
 | Typ ungültig | `varchar(x)`, `big int`, `numeric(1)(2)`, `text[` |
 | Identity bei einem anderen Typ als smallint, integer, bigint | `text` mit Identity |
+| SQLite: Autoincrement nicht beim einzigen `INTEGER`-Primärschlüssel | Autoincrement bei `BIGINT` |
+| SQLite: Typ in einer STRICT-Tabelle nicht erlaubt, Array-Typ, WITHOUT ROWID ohne Primärschlüssel | `DATETIME` in STRICT |
 
 | Warnung | Beispiel |
 |---|---|
@@ -182,8 +217,9 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | Name länger als 63 Byte (PostgreSQL kürzt ihn) | |
 | Element wird beim Export übersprungen | Index ohne Spalten, View ohne Abfrage, leerer Check-Constraint |
 | Fremdschlüsselspalte passt im Typ nicht zur referenzierten Spalte | `text` → `bigint` |
+| Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin` oder DEFERRABLE in einem SQLite-Modell |
 
-Bekannte Typen schließen die gängigen Schreibweisen ein: `int`, `int8`, `character varying(20)`,
+Bekannte Typen (PostgreSQL) schließen die gängigen Schreibweisen ein: `int`, `int8`, `character varying(20)`,
 `timestamp(3) with time zone`, `double precision`, `interval day to second`, Arrays wie `text[]` oder `bigint ARRAY`.
 Views prüft ERMaster2 nur auf Namen; ihre Spalten werden aus der Abfrage ermittelt.
 
@@ -197,19 +233,20 @@ Wo die Funde erscheinen:
 ## Tabellen und Spalten
 
 Das Werkzeug **Tabelle** legt per Klick auf die Zeichenfläche eine Tabelle `table1`, `table2` … mit einem
-Primärschlüssel `id` (`bigint`, Identity) an.
+Primärschlüssel `id` an (PostgreSQL: `bigint`, Identity; SQLite: `INTEGER`).
 
 Im Panel einer Tabelle:
 
-- **Name, Schema, Kommentar, Farbe.** Ein leeres Schema bedeutet `public`.
+- **Name, Schema, Kommentar, Farbe.** Ein leeres Schema bedeutet `public`. SQLite hat kein Schema, dafür die Häkchen
+  **STRICT** und **WITHOUT ROWID** (siehe [Datenbank](#datenbank)).
 - **Kategorien:** Häkchen für jede Kategorie, zu der die Tabelle gehört (nur sichtbar, wenn es Kategorien gibt).
-- **Spalten:** je Zeile **PK**, **Name**, **Typ** (wie in PostgreSQL geschrieben, z. B. `varchar(128)`, `bigint[]`, `jsonb`),
+- **Spalten:** je Zeile **PK**, **Name**, **Typ** (wie in der Datenbank geschrieben, z. B. `varchar(128)`, `bigint[]`, `jsonb`),
   **NN** (NOT NULL) und **U** (UNIQUE). Primärschlüsselspalten erscheinen rot, Fremdschlüsselspalten grün.
   **+ Spalte** fügt nach der aufgeklappten Spalte eine neue ein und setzt den Cursor in ihr Namensfeld.
 - **Vorgegebene Namen** wie `table1`, `view2`, `column3` oder `Kategorie 1` sind beim Hineinklicken (und nach **+ Spalte**)
   ganz markiert: Tippen ersetzt sie. Bei eigenen Namen setzt ein Klick wie gewohnt nur den Cursor.
 - **Typvervollständigung:** Beim Tippen im Feld **Typ** erscheint eine Liste passender Typen: zuerst die im Diagramm
-  schon verwendeten (die häufigsten oben, samt Länge wie `varchar(128)`), dann die eingebauten Typen von PostgreSQL.
+  schon verwendeten (die häufigsten oben, samt Länge wie `varchar(128)`), dann die eingebauten Typen der Datenbank.
   Vorne passende Namen stehen vor Namen, die den Text nur enthalten (`tz` findet `timestamptz`). **↑/↓** wählen,
   **Enter** oder **Tab** übernehmen, ein **Klick** übernimmt ebenfalls, **Esc** schließt die Liste. Eigene Typen lassen
   sich weiterhin frei eintippen.
@@ -218,26 +255,28 @@ Im Panel einer Tabelle:
 - **Spaltendetails:** Ein Klick auf eine Zeile klappt sie auf:
   - **Default** als Wert (wird als Literal geschrieben, z. B. `medium` → `'medium'`) oder mit Häkchen **SQL** als
     Ausdruck (z. B. `now()`, `'{}'::jsonb`).
-  - **Identity:** `ALWAYS` oder `BY DEFAULT`. Nur bei `smallint`, `integer` und `bigint` (auch `int`, `int8` …) wählbar,
+  - **Identity** (PostgreSQL): `ALWAYS` oder `BY DEFAULT`. Nur bei `smallint`, `integer` und `bigint` (auch `int`, `int8` …) wählbar,
     nicht bei Arrays und nicht bei `serial`-Typen, die schon selbst zählen. Wird der Typ einer Identity-Spalte später
     geändert, bleibt die Identity stehen und die Prüfung meldet einen Fehler; die Auswahl lässt sich dann auf **keine** setzen.
+  - **Autoincrement** (SQLite): `AUTOINCREMENT` beim einzigen `INTEGER`-Primärschlüssel.
   - **Kommentar**, **↑ nach oben**, **↓ nach unten**, **Löschen**.
 
 ![Index im Panel bearbeiten](images/index-editor.png)
 
 - **Indizes (+ Index):** Name, UNIQUE, Methode (btree, hash, gin, gist, brin, spgist), Elemente als Spalte oder
   Ausdruck (z. B. `lower(name)`) mit Operator-Klasse und DESC, **INCLUDE**-Spalten, **WHERE** für partielle Indizes,
-  **NULLS NOT DISTINCT** und Kommentar.
-- **Unique-Constraints (+ Unique):** über mehrere Spalten, optional benannt.
+  **NULLS NOT DISTINCT** und Kommentar. Bei SQLite: Name, UNIQUE, Elemente mit DESC, WHERE und Kommentar.
+- **Unique-Constraints (+ Unique):** über mehrere Spalten, optional benannt; bei PostgreSQL auch NULLS NOT DISTINCT
+  und DEFERRABLE.
 - **Check-Constraints (+ Check):** Bedingung als SQL, z. B. `price >= 0`.
 - **Freitext-Constraints (+ Freitext):** beliebiger Constraint-Text, z. B. `EXCLUDE USING gist (…)`.
-- **Tabellenoptionen:** Text nach der schließenden Klammer von `CREATE TABLE`, z. B. `WITH (fillfactor = 90)`.
+- **Tabellenoptionen** (PostgreSQL): Text nach der schließenden Klammer von `CREATE TABLE`, z. B. `WITH (fillfactor = 90)`.
 
 ### Hinweis: Fremdschlüssel ohne Index
 
 ![Hinweis auf einen Fremdschlüssel ohne Index](images/fk-index-hint.png)
 
-PostgreSQL legt für Fremdschlüsselspalten keinen Index an. Ohne Index durchsucht jedes Löschen oder Ändern eines
+PostgreSQL und SQLite legen für Fremdschlüsselspalten keinen Index an. Ohne Index durchsucht jedes Löschen oder Ändern eines
 Schlüssels in der Elterntabelle die ganze Kindtabelle, und Joins über den Fremdschlüssel werden langsam. ERMaster2
 weist darauf hin:
 
@@ -389,13 +428,14 @@ Vor jedem Export muss das Modell **gespeichert** sein: Bei ungespeicherten Ände
 (**Trotzdem speichern**) oder, wenn das Modell schon gespeichert ist (z. B. eine gerade geöffnete Datei),
 mit **Trotzdem exportieren**.
 
-### SQL (PostgreSQL)
+### SQL
 
-**Export → SQL (PostgreSQL)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und einer Live-Vorschau rechts.
+**Export → SQL (PostgreSQL)…** bzw. **SQL (SQLite)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und
+einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und werden je Datenbank gemerkt.
 
 ![SQL-Export mit Vorschau](images/sql-export.png)
 
-| Option | Wirkung |
+| Option (PostgreSQL) | Wirkung |
 |---|---|
 | Tabellen vorher löschen | `DROP VIEW` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` vor dem Anlegen |
 | Schemas anlegen | `CREATE SCHEMA IF NOT EXISTS` für alle verwendeten Schemas |
@@ -415,7 +455,23 @@ mit **Trotzdem exportieren**.
   **In die Zwischenablage kopieren** gesperrt; **Modell speichern** holt das Speichern nach (mit Nachfrage bei Fehlern).
 
 ![SQL-Export mit Fehler](images/sql-export-errors.png)
-- Die gewählten Optionen merkt sich ERMaster2 für das nächste Mal.
+- Die gewählten Optionen merkt sich ERMaster2 für das nächste Mal, getrennt nach Datenbank.
+
+**SQLite:**
+
+![SQL-Export für SQLite](images/sql-export-sqlite.png)
+
+| Option (SQLite) | Wirkung |
+|---|---|
+| Tabellen vorher löschen | `DROP VIEW` / `DROP TABLE IF EXISTS` vor dem Anlegen, Kindtabellen vor ihren Elterntabellen |
+| Fremdschlüssel | `FOREIGN KEY … REFERENCES …` innerhalb von `CREATE TABLE` (SQLite kann sie nicht nachträglich anlegen) |
+| Indizes | `CREATE INDEX` |
+| Kommentare | `--`-Kommentare: in `CREATE TABLE` hinter der Spalte (SQLite speichert sie mit), vor Views und Indizes |
+
+- Mit Fremdschlüsseln beginnt das Skript mit `PRAGMA foreign_keys = ON;`: SQLite prüft Fremdschlüssel nur, wenn das
+  für die jeweilige Verbindung eingeschaltet ist.
+- Die Tabellen dürfen in beliebiger Reihenfolge stehen, weil SQLite Verweise erst beim Schreiben von Daten prüft.
+- Ausdrücke als Default stehen in Klammern (`DEFAULT (CURRENT_TIMESTAMP)`), wie SQLite es verlangt.
 
 ### Bilder
 
@@ -439,7 +495,7 @@ speichern.
   rechts deren Eigenschaften: bei Tabellen alle Spalten mit Typ, NOT NULL, UNIQUE, Identity, Default und Kommentar
   sowie die Indizes, bei Views die Abfrage, bei Beziehungen die Spalten und ON DELETE/ON UPDATE.
 - **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**
-  das DDL des ganzen Modells mit den Standardoptionen.
+  bzw. **SQL (SQLite)** das DDL des ganzen Modells mit den Standardoptionen. Die Übersicht nennt die Datenbank.
 - **Sprache:** wie die Sprache des Browsers (Deutsch, sonst Englisch).
 - **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; getestet mit Chromium. Die Seite besteht nur aus
   statischen Dateien und lässt sich von jedem Webserver ausliefern; sie entsteht mit

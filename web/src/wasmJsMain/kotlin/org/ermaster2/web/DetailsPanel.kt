@@ -79,6 +79,8 @@ private fun Overview(state: ViewerState) {
     val d = state.diagram
     Heading(tr("Diagramm", "Diagram"))
     if (state.fileName != null) {
+        val database = org.ermaster2.dialect.DialectConfig.of(d.database).name
+        Text(tr("Datenbank: $database", "Database: $database"))
         Text(tr("Tabellen: ${d.tables.count { !it.isView }}", "Tables: ${d.tables.count { !it.isView }}"))
         Text(tr("Views: ${d.tables.count { it.isView }}", "Views: ${d.tables.count { it.isView }}"))
         Text(tr("Beziehungen: ${d.relationships.size}", "Relationships: ${d.relationships.size}"))
@@ -101,6 +103,7 @@ private fun TableDetails(d: Diagram, table: Table) {
     Heading(if (table.isView) tr("View", "View") else tr("Tabelle", "Table"))
     Text(listOfNotNull(table.schema, table.name).joinToString("."), style = MaterialTheme.typography.titleMedium)
     if (table.comment.isNotBlank()) Small(table.comment)
+    listOfNotNull("STRICT".takeIf { table.strict }, "WITHOUT ROWID".takeIf { table.withoutRowid }).takeIf { it.isNotEmpty() }?.let { Small(it.joinToString(" · ")) }
     Spacer(Modifier.height(10.dp))
 
     val foreignKeys = d.relationships.filter { it.childTableId == table.id }.flatMap { r -> r.columns.map { it.childColumnId } }.toSet()

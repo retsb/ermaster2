@@ -9,7 +9,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":core:dialect"))
-            implementation(project(":dialect:postgres"))
+            api(project(":dialect:postgres"))
+            api(project(":dialect:sqlite"))
         }
     }
 }

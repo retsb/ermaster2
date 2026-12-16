@@ -6,6 +6,7 @@ import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Note
@@ -94,6 +95,23 @@ class NativeFormatTest {
         assertEquals("Unbekannte Datenbank „oracle“", message(text.replace("\"database\": \"postgresql\"", "\"database\": \"oracle\"")))
         assertEquals("Die Datei hat ein veraltetes Format (Version 1); bitte aus der .erm-Quelle neu importieren.",
             message("""{"format": "ermaster2", "version": 1, "diagram": {}}"""))
+    }
+
+    @Test
+    fun `an SQLite model keeps its database, table options and AUTOINCREMENT`() {
+        val lite = Diagram(
+            tables = listOf(
+                Table(
+                    "t1", "tag", Bounds(0, 0), strict = true, withoutRowid = true,
+                    columns = listOf(Column("c1", "id", "INTEGER", primaryKey = true, notNull = true, identity = Identity.AUTOINCREMENT)),
+                ),
+            ),
+            database = Database.SQLITE,
+        )
+        val text = NativeFormat.write(lite)
+        assertTrue("\"database\": \"sqlite\"" in text && "\"strict\": true" in text && "\"withoutRowid\": true" in text && "\"AUTOINCREMENT\"" in text, text)
+        assertEquals(lite, NativeFormat.read(text))
+        assertEquals(emptyList(), schemaErrors(text))
     }
 
     @Test

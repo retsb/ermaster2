@@ -23,6 +23,7 @@ data class DialectConfig(
     val indexMethods: IndexMethods,
     val newTable: NewTable,
     val export: Export,
+    val examples: Examples = Examples(),
     /** Words highlighted in the DDL preview. */
     val keywords: Set<String> = emptySet(),
 ) {
@@ -40,6 +41,8 @@ data class DialectConfig(
         val quote: String,
         /** Schema of tables without one; `null` = no schemas. */
         val defaultSchema: String? = null,
+        /** `a` and `A` are the same name, even quoted (SQLite). */
+        val caseInsensitive: Boolean = false,
         val reserved: Set<String> = emptySet(),
     )
 
@@ -56,7 +59,18 @@ data class DialectConfig(
         val autoIncrement: Map<String, String> = emptyMap(),
         val identityTypes: List<String> = emptyList(),
         val compatible: List<Set<String>> = emptyList(),
+        /**
+         * Type affinity (SQLite): the first rule whose text occurs in the type name gives the affinity, otherwise
+         * [defaultAffinity]. With rules, foreign key columns are compatible when their affinities are equal.
+         */
+        val affinity: List<AffinityRule> = emptyList(),
+        val defaultAffinity: String? = null,
+        /** Types allowed in STRICT tables. */
+        val strictTypes: List<String> = emptyList(),
     )
+
+    @Serializable
+    data class AffinityRule(val contains: String, val affinity: String)
 
     @Serializable
     data class Features(
@@ -69,6 +83,12 @@ data class DialectConfig(
         val partialIndexes: Boolean = false,
         val nullsNotDistinct: Boolean = false,
         val deferrableUnique: Boolean = false,
+        /** STRICT tables (SQLite). */
+        val strictTables: Boolean = false,
+        /** WITHOUT ROWID tables (SQLite). */
+        val withoutRowid: Boolean = false,
+        /** Key generation only on the single primary key column (SQLite AUTOINCREMENT). */
+        val keyGenerationOnPrimaryKeyOnly: Boolean = false,
         val referentialActions: List<ReferentialAction>,
     )
 
@@ -87,7 +107,15 @@ data class DialectConfig(
     }
 
     @Serializable
-    data class Export(val options: Set<String>)
+    data class Export(
+        val options: Set<String>,
+        /** Option → short SQL hint in the export dialog. */
+        val hints: Map<String, String> = emptyMap(),
+    )
+
+    /** SQL examples for placeholders; [tableOptions] `null` = free-text table options are unusual (field hidden when empty). */
+    @Serializable
+    data class Examples(val tableOptions: String? = null, val freeConstraint: String? = null)
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

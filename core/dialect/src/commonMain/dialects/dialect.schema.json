@@ -5,7 +5,7 @@
   "description": "What ERMaster2 knows about one database: types, names, features, templates. One file per database; the file name is the database id. DDL syntax that cannot be described as data lives in the dialect module's code.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "name", "identifiers", "types", "keyGeneration", "features", "indexMethods", "newTable", "export", "keywords"],
+  "required": ["id", "name", "identifiers", "types", "keyGeneration", "features", "indexMethods", "newTable", "export", "examples", "keywords"],
   "properties": {
     "$schema": { "type": "string" },
     "id": { "description": "Id as written in .erm2 files (\"database\"); equals the file name.", "type": "string", "pattern": "^[a-z0-9]+$" },
@@ -19,6 +19,7 @@
         "plain": { "description": "Regular expression for names that need no quotes (reserved words aside).", "type": "string" },
         "quote": { "description": "Quote character for identifiers; doubled inside a name.", "type": "string", "minLength": 1, "maxLength": 1 },
         "defaultSchema": { "description": "Schema of tables without a schema. Missing = the database has no schemas.", "type": "string" },
+        "caseInsensitive": { "description": "Names differing only in case are the same name, even quoted (SQLite).", "type": "boolean" },
         "reserved": { "description": "Reserved words (upper case); such names are quoted.", "$ref": "#/$defs/words" }
       }
     },
@@ -34,13 +35,23 @@
         "freeNames": { "description": "Any type name is accepted without a warning (e.g. SQLite).", "type": "boolean" },
         "autoIncrement": { "description": "Types that generate keys → their base type (used for foreign key columns).", "$ref": "#/$defs/names" },
         "identityTypes": { "description": "Base types that allow key generation (keyGeneration).", "$ref": "#/$defs/words" },
-        "compatible": { "description": "Groups of base types that may be compared in a foreign key.", "type": "array", "items": { "$ref": "#/$defs/words" } }
+        "compatible": { "description": "Groups of base types that may be compared in a foreign key.", "type": "array", "items": { "$ref": "#/$defs/words" } },
+        "affinity": {
+          "description": "Type affinity (SQLite): the first rule whose text occurs in the type name decides; empty text = no type. With rules, foreign key columns are compatible when their affinities are equal.",
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["contains", "affinity"],
+            "properties": { "contains": { "type": "string" }, "affinity": { "type": "string" } }
+          }
+        },
+        "defaultAffinity": { "description": "Affinity when no rule matches.", "type": "string" },
+        "strictTypes": { "description": "Types allowed in STRICT tables (SQLite).", "$ref": "#/$defs/words" }
       }
     },
     "keyGeneration": {
       "description": "Kinds of generated keys of a column (model enum Identity).",
       "type": "array", "uniqueItems": true,
-      "items": { "enum": ["ALWAYS", "BY_DEFAULT"] }
+      "items": { "enum": ["ALWAYS", "BY_DEFAULT", "AUTOINCREMENT"] }
     },
     "features": {
       "type": "object",
@@ -56,6 +67,9 @@
         "partialIndexes": { "description": "Indexes with WHERE.", "type": "boolean" },
         "nullsNotDistinct": { "type": "boolean" },
         "deferrableUnique": { "description": "Unique constraints may be DEFERRABLE (they cannot be foreign key targets then).", "type": "boolean" },
+        "strictTables": { "description": "STRICT tables (SQLite).", "type": "boolean" },
+        "withoutRowid": { "description": "WITHOUT ROWID tables (SQLite).", "type": "boolean" },
+        "keyGenerationOnPrimaryKeyOnly": { "description": "Key generation only on the single primary key column (SQLite AUTOINCREMENT).", "type": "boolean" },
         "referentialActions": {
           "description": "Actions for ON DELETE / ON UPDATE.",
           "type": "array", "uniqueItems": true,
@@ -89,7 +103,7 @@
           "properties": {
             "name": { "type": "string" },
             "type": { "type": "string" },
-            "keyGeneration": { "enum": ["ALWAYS", "BY_DEFAULT"] }
+            "keyGeneration": { "enum": ["ALWAYS", "BY_DEFAULT", "AUTOINCREMENT"] }
           }
         }
       }
@@ -103,7 +117,22 @@
           "description": "Options shown in the SQL export dialog.",
           "type": "array", "uniqueItems": true,
           "items": { "enum": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"] }
+        },
+        "hints": {
+          "description": "Short SQL hint shown under each option (option → text).",
+          "type": "object",
+          "propertyNames": { "enum": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"] },
+          "additionalProperties": { "type": "string" }
         }
+      }
+    },
+    "examples": {
+      "description": "SQL examples shown as placeholders in the properties panel.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tableOptions": { "description": "Free-text table options; missing = the field is only shown when a table has some.", "type": "string" },
+        "freeConstraint": { "description": "Free-text constraint.", "type": "string" }
       }
     },
     "keywords": { "description": "Words highlighted in the DDL preview (upper case).", "$ref": "#/$defs/words" }

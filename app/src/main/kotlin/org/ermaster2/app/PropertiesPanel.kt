@@ -79,10 +79,11 @@ import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.Database
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Category
-import org.ermaster2.postgres.ViewAnalysis
-import org.ermaster2.postgres.ViewColumns
+import org.ermaster2.dialect.ViewAnalysis
+import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.ReferentialAction
@@ -136,6 +137,7 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
 private fun Overview(editor: EditorState) {
     val d = editor.diagram
     Title(tr("Diagramm", "Diagram"))
+    DatabaseRow(editor)
     Text(tr("Tabellen: ${d.tables.count { !it.isView }}", "Tables: ${d.tables.count { !it.isView }}"))
     if (d.tables.any { it.isView }) Text("Views: ${d.tables.count { it.isView }}")
     Text(tr("Beziehungen: ${d.relationships.size}", "Relationships: ${d.relationships.size}"))
@@ -175,6 +177,25 @@ private fun Overview(editor: EditorState) {
     )
 }
 
+/** The model's database; it can be switched only while the model has no tables or views (nothing to convert). */
+@Composable
+private fun DatabaseRow(editor: EditorState) {
+    val d = editor.diagram
+    val name = DialectConfig.of(d.database).name
+    if (d.tables.isEmpty()) {
+        Labeled(tr("Datenbank", "Database")) {
+            Dropdown(name, Database.entries, { DialectConfig.of(it).name }, Modifier.width(160.dp).testTag("database-choice")) { db ->
+                if (db != d.database) {
+                    editor.edit { it.copy(database = db) }
+                    editor.message = tr("Datenbank auf ${DialectConfig.of(db).name} umgestellt", "Database switched to ${DialectConfig.of(db).name}")
+                }
+            }
+        }
+    } else {
+        Text(tr("Datenbank: $name", "Database: $name"))
+    }
+}
+
 // ------------------------------------------------------------ Table
 
 @Composable
@@ -187,11 +208,19 @@ private fun TableProperties(editor: EditorState, table: Table) {
     Labeled("Name") {
         CompactField(table.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth(), selectAllOnFocus = DiagramEdits.isGeneratedName(table.name))
     }
-    Labeled(tr("Schema", "Schema")) {
-        CompactField(table.schema.orEmpty(), { v -> change("schema") { it.copy(schema = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = tr("Standard (public)", "Default (public)"))
+    val config = DialectConfig.of(editor.diagram.database)
+    // fields of features the database lacks stay visible only while they hold something (e.g. after an import)
+    if (config.features.schemas || !table.schema.isNullOrBlank()) Labeled(tr("Schema", "Schema")) {
+        CompactField(table.schema.orEmpty(), { v -> change("schema") { it.copy(schema = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = schemaPlaceholder(config))
     }
     Labeled(tr("Kommentar", "Comment")) {
         CompactField(table.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
+    }
+    if (config.features.strictTables || table.strict) {
+        CheckLine(tr("STRICT (Typen werden erzwungen)", "STRICT (types are enforced)"), table.strict, "strict") { v -> change("strict") { it.copy(strict = v) } }
+    }
+    if (config.features.withoutRowid || table.withoutRowid) {
+        CheckLine(tr("WITHOUT ROWID (nach Primärschlüssel gespeichert)", "WITHOUT ROWID (stored by primary key)"), table.withoutRowid, "without-rowid") { v -> change("rowid") { it.copy(withoutRowid = v) } }
     }
     ColorRow(editor, setOf(id), table.color)
     Memberships(editor, id)
@@ -290,16 +319,19 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
         // only integer types can be identity columns; a column that has one keeps the choice open to remove it
         val config = DialectConfig.of(editor.diagram.database)
         val identityPossible = config.typeSystem.identityAllowed(c.type)
-        Choice(
-            "Identity", c.identity, listOf(null) + config.keyGeneration,
+        val kinds = (config.keyGeneration + listOfNotNull(c.identity)).distinct()
+        if (kinds.isNotEmpty()) Choice(
+            if (Identity.AUTOINCREMENT in kinds) "Autoincrement" else "Identity", c.identity, listOf(null) + kinds,
             { it?.sql?.removePrefix("GENERATED ")?.removeSuffix(" AS IDENTITY") ?: tr("keine", "none") },
             enabled = identityPossible || c.identity != null,
         ) { v ->
             change("identity") { it.copy(identity = v, notNull = v != null || it.notNull) }
         }
-        if (!identityPossible && c.identity == null) {
+        if (kinds.isNotEmpty() && !identityPossible && c.identity == null) {
             Text(
-                tr("Identity nur bei ${config.types.identityTypes.joinToString()}", "Identity only with ${config.types.identityTypes.joinToString()}"),
+                if (Identity.AUTOINCREMENT in kinds) tr("AUTOINCREMENT nur beim INTEGER-Primärschlüssel; INTEGER PRIMARY KEY vergibt Schlüssel auch ohne",
+                    "AUTOINCREMENT only on the INTEGER primary key; INTEGER PRIMARY KEY generates keys without it too")
+                else tr("Identity nur bei ${config.types.identityTypes.joinToString()}", "Identity only with ${config.types.identityTypes.joinToString()}"),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 96.dp),
             )
@@ -343,20 +375,19 @@ private fun ViewProperties(editor: EditorState, v: Table) {
     Labeled("Name") {
         CompactField(v.name, { s -> change("name") { it.copy(name = s) } }, Modifier.fillMaxWidth(), selectAllOnFocus = DiagramEdits.isGeneratedName(v.name))
     }
-    Labeled(tr("Schema", "Schema")) {
-        CompactField(v.schema.orEmpty(), { s -> change("schema") { it.copy(schema = s.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = tr("Standard (public)", "Default (public)"))
+    val config = DialectConfig.of(editor.diagram.database)
+    if (config.features.schemas || !v.schema.isNullOrBlank()) Labeled(tr("Schema", "Schema")) {
+        CompactField(v.schema.orEmpty(), { s -> change("schema") { it.copy(schema = s.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = schemaPlaceholder(config))
     }
     Labeled(tr("Kommentar", "Comment")) {
         CompactField(v.comment, { s -> change("comment") { it.copy(comment = s) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
     }
     ColorRow(editor, setOf(id), v.color)
     Memberships(editor, id)
-    Row(
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.padding(top = 6.dp).clickable { change("mat") { it.copy(view = definition.copy(materialized = !definition.materialized)) } },
-    ) {
-        SmallCheckbox(definition.materialized, Modifier.width(24.dp)) { m -> change("mat") { it.copy(view = definition.copy(materialized = m)) } }
-        Text(tr("Materialisiert (Ergebnis wird gespeichert)", "Materialized (result is stored)"), style = MaterialTheme.typography.bodyMedium)
+    if (config.features.materializedViews || definition.materialized) {
+        CheckLine(tr("Materialisiert (Ergebnis wird gespeichert)", "Materialized (result is stored)"), definition.materialized, "materialized") { m ->
+            change("mat") { it.copy(view = definition.copy(materialized = m)) }
+        }
     }
     Labeled(tr("Abfrage (SQL nach AS)", "Query (SQL after AS)")) {
         CompactField(
@@ -495,7 +526,8 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
         CompactField(r.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(),
             placeholder = tr("von der Datenbank vergeben", "assigned by the database"))
     }
-    val actions = listOf(null) + ReferentialAction.entries
+    val supported = DialectConfig.of(d.database).features.referentialActions
+    val actions = listOf(null) + ReferentialAction.entries.filter { it in supported || it == r.onUpdate || it == r.onDelete }
     Choice("ON UPDATE", r.onUpdate, actions, { it?.sql ?: tr("Standard (NO ACTION)", "Default (NO ACTION)") }) { v -> change("onUpdate") { it.copy(onUpdate = v) } }
     Choice("ON DELETE", r.onDelete, actions, { it?.sql ?: tr("Standard (NO ACTION)", "Default (NO ACTION)") }) { v -> change("onDelete") { it.copy(onDelete = v) } }
     Choice(tr("Eltern", "Parent"), r.parentCardinality, Cardinality.entries, { it.notation }) { v -> change("pc") { it.copy(parentCardinality = v) } }
@@ -522,6 +554,22 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
 }
 
 // ------------------------------------------------------------ Building blocks
+
+/** Placeholder of the schema field: the database's default schema. */
+private fun schemaPlaceholder(config: DialectConfig): String =
+    config.identifiers.defaultSchema?.let { tr("Standard ($it)", "Default ($it)") } ?: tr("Standard", "Default")
+
+/** Check box with a label; the whole row toggles. */
+@Composable
+internal fun CheckLine(label: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(top = 6.dp).clickable { onChange(!checked) }.testTag(tag),
+    ) {
+        SmallCheckbox(checked, Modifier.width(24.dp), onChange)
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
 
 @Composable
 internal fun Title(text: String) {

@@ -116,6 +116,10 @@ private data class TableDto(
     val checkConstraints: List<CheckDto> = emptyList(),
     val rawConstraints: List<String> = emptyList(),
     val rawOptions: String = "",
+    /** SQLite: STRICT. */
+    val strict: Boolean = false,
+    /** SQLite: WITHOUT ROWID. */
+    val withoutRowid: Boolean = false,
     /** Only for views. */
     val view: ViewDto? = null,
 )
@@ -239,7 +243,7 @@ private fun Table.toDto() = TableDto(
     },
     uniqueConstraints.map { UniqueDto(it.id, it.name, it.columnIds, it.nullsNotDistinct, it.deferrable, it.initiallyDeferred) },
     checkConstraints.map { CheckDto(it.id, it.name, it.expression) },
-    rawConstraints, rawOptions, view?.let { ViewDto(it.sql, it.materialized) },
+    rawConstraints, rawOptions, strict, withoutRowid, view?.let { ViewDto(it.sql, it.materialized) },
 )
 
 private fun TableDto.toModel() = Table(
@@ -253,7 +257,7 @@ private fun TableDto.toModel() = Table(
     },
     uniqueConstraints = uniqueConstraints.map { UniqueConstraint(it.id, it.name, it.columns, it.nullsNotDistinct, it.deferrable, it.initiallyDeferred) },
     checkConstraints = checkConstraints.map { CheckConstraint(it.id, it.name, it.expression) },
-    rawConstraints = rawConstraints, rawOptions = rawOptions, color = color?.let(::parseHex),
+    rawConstraints = rawConstraints, rawOptions = rawOptions, strict = strict, withoutRowid = withoutRowid, color = color?.let(::parseHex),
     view = view?.let { ViewDefinition(it.sql, it.materialized) },
 )
 

@@ -7,6 +7,7 @@ import org.ermaster2.model.Cardinality
 import org.ermaster2.model.Category
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
@@ -120,11 +121,25 @@ private class ErmReader(private val root: Element) {
             notes = notes,
             categories = readCategories(),
             noteConnections = readNoteConnections(),
+            database = readDatabase(),
         )
         return ErmImportResult(diagram, warnings.distinct())
     }
 
     // ---------------------------------------------------------------- Reading
+
+    /** `<settings><database>`: PostgreSQL and SQLite are taken over, other databases become PostgreSQL with a warning. */
+    private fun readDatabase(): Database {
+        val name = root.child("settings")?.text("database")?.trim().orEmpty()
+        return when (name.lowercase()) {
+            "postgresql", "" -> Database.POSTGRESQL
+            "sqlite" -> Database.SQLITE
+            else -> Database.POSTGRESQL.also {
+                warn(tr("Datenbank „$name“ wird noch nicht unterstützt; das Modell wird als PostgreSQL importiert.",
+                    "Database “$name” is not supported yet; the model is imported as PostgreSQL."))
+            }
+        }
+    }
 
     private fun reportIgnored() {
         val contents = root.child("contents")

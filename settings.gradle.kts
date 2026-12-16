@@ -27,6 +27,7 @@ include(
     ":core:dialect",
     ":core:format",
     ":dialect:postgres",
+    ":dialect:sqlite",
     ":dialect:all",
     ":render",
     ":app",

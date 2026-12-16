@@ -68,7 +68,7 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
   icons are not taken over (rule: reference only; some come from third-party icon sets).
 - Views are tables with a `ViewDefinition` in the model (shared namespace, same handling on the canvas). Their columns do
   not go into the DDL (only their comments); the DDL keeps the diagram order of views (no dependency analysis).
-- View columns are derived offline from the query (`ViewColumns` in `dialect/postgres`, JSqlParser 5.4, Apache-2.0/LGPL):
+- View columns are derived offline from the query (`ViewColumns` in `core/dialect` (JVM), JSqlParser 5.4, Apache-2.0/LGPL):
   `EditorState.edit` refreshes them after every change; IDs, comments and hand-entered types stay by name, and the state
   before the current editing step is a fallback so that a comment survives typing. The database test compares derived
   names and types with the PostgreSQL catalog. If the query cannot be analyzed, the columns stay manual.
@@ -107,7 +107,7 @@ The same items are tracked in the GitHub project (https://github.com/users/retsb
    stage 2 with its local MCP server stays desktop only).
 5. **Distribution:** `.erm2` file association, macOS icon (`.icns`), versioning (1.0.0, also for macOS), test results in CI,
    possibly releases with packages.
-6. **Database per model, SQLite** (decision 2026-12-16, in progress): every model is bound to one database
+6. **Database per model, SQLite** (decision 2026-12-16; phases 1–3 done, phase 4 open): every model is bound to one database
    (`Diagram.database`, required in `.erm2`, format version 2, no migration of version 1 files). Everything that can be
    described as data goes into one configuration file per database (`core/dialect`, JSON with a shared schema): types,
    aliases, type classes, identifier rules, reserved words, feature switches, key generation, new-table template, export
@@ -121,5 +121,22 @@ The same items are tracked in the GitHub project (https://github.com/users/retsb
    Phase 1 done 2026-12-16: `core/dialect` with `postgresql.json` (+ schema, test), `TypeSystem`/`Naming`/`ModelCheck`
    driven by it, `Dialect` interface, `dialect/all` (`Dialects.of`); `core/edit`, export dialog, highlighter, index
    methods, menu and web viewer ask the model's database; `.erm2` format version 2 with required `database`.
-   Still PostgreSQL-specific: `ViewColumns` (type derivation) and the hint texts of the export options.
+   Phase 2 done 2026-12-16: `sqlite.json` (affinity rules, STRICT types, reserved words checked against SQLite 3.55),
+   `dialect/sqlite` (`SqliteDdlGenerator`: `PRAGMA foreign_keys = ON`, foreign keys inside `CREATE TABLE`, comments as
+   `--` kept in `sqlite_schema`, `INTEGER PRIMARY KEY AUTOINCREMENT`, `STRICT`, `WITHOUT ROWID`, drop order children
+   first); model: `Database.SQLITE`, `Identity.AUTOINCREMENT`, `Table.strict`/`withoutRowid` (also in `.erm2`); model check
+   reports what a database cannot do (schemas, index methods, operator classes, INCLUDE, DEFERRABLE, materialized views,
+   arrays in SQLite …) and SQLite rules (AUTOINCREMENT only on the single INTEGER primary key, STRICT types, WITHOUT
+   ROWID needs a primary key, names case-insensitive); `ViewColumns` moved to `core/dialect` with SQLite naming and types.
+   Tests with `sqlite-jdbc` 3.55.0.0 in-process: sample model read back via PRAGMA, behavior (AUTOINCREMENT, STRICT,
+   FKs, NOCASE), all 20 corpus models switched to SQLite (views, defaults and free-text SQL left out, arrays as TEXT).
+   Phase 3 done 2026-12-16: "Datei → Neu…" asks for the database (`NewModelDialog`, last choice in Java Preferences
+   `org/ermaster2/ui/database`, also used for the empty model at start); the overview switches the database while the
+   model has no tables/views (undoable) and shows it otherwise; status bar shows it; panels hide what the database lacks
+   unless the element holds it (schema, identity kinds, materialized, index method, operator class, INCLUDE, NULLS NOT
+   DISTINCT, DEFERRABLE, table options, referential actions) and offer STRICT/WITHOUT ROWID for SQLite; export dialog
+   options, hints and placeholders come from the configuration (`export.hints`, `examples`), options are stored per
+   database (PostgreSQL keeps `org/ermaster2/sql-export`, SQLite `…/sql-export/sqlite`); `.erm` import reads
+   `<database>` (other databases → PostgreSQL with a warning); web viewer names the database and STRICT/WITHOUT ROWID.
+   Phase 4 (save for another database) is open.
 7. **More databases:** MySQL, then Oracle, SQL Server, H2 (one `dialect` module per database, one configuration file each).

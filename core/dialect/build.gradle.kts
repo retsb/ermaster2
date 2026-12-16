@@ -41,6 +41,10 @@ kotlin {
                 implementation(libs.kotlinx.serialization.json)
             }
         }
+        jvmMain.dependencies {
+            // SQL parser for deriving view columns from their query (desktop only so far)
+            implementation(libs.jsqlparser)
+        }
         jvmTest.dependencies {
             // checks the configuration files against dialect.schema.json
             implementation(libs.json.schema.validator)

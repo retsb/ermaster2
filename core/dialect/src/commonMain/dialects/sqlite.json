@@ -1,0 +1,70 @@
+{
+  "$schema": "./dialect.schema.json",
+  "id": "sqlite",
+  "name": "SQLite",
+  "identifiers": {
+    "plain": "[A-Za-z_][A-Za-z0-9_]*",
+    "quote": "\"",
+    "caseInsensitive": true,
+    "reserved": [
+      "ADD", "ALL", "ALTER", "AND", "AS", "AUTOINCREMENT", "BETWEEN", "CASE", "CHECK", "COLLATE", "COMMIT",
+      "CONSTRAINT", "CREATE", "DEFAULT", "DEFERRABLE", "DELETE", "DISTINCT", "DROP", "ELSE", "ESCAPE", "EXCEPT",
+      "EXISTS", "FOREIGN", "FROM", "GROUP", "HAVING", "IF", "IN", "INDEX", "INSERT", "INTERSECT", "INTO", "IS",
+      "ISNULL", "JOIN", "LIMIT", "NOT", "NOTHING", "NOTNULL", "NULL", "ON", "OR", "ORDER", "PRIMARY", "REFERENCES",
+      "RETURNING", "SELECT", "SET", "TABLE", "THEN", "TO", "TRANSACTION", "UNION", "UNIQUE", "UPDATE", "USING",
+      "VALUES", "WHEN", "WHERE"
+    ]
+  },
+  "types": {
+    "builtIn": ["INTEGER", "TEXT", "REAL", "BLOB", "NUMERIC", "ANY", "INT", "BOOLEAN", "DATE", "DATETIME", "VARCHAR", "DECIMAL"],
+    "arrays": false,
+    "freeNames": true,
+    "identityTypes": ["INTEGER"],
+    "affinity": [
+      { "contains": "int", "affinity": "INTEGER" },
+      { "contains": "char", "affinity": "TEXT" },
+      { "contains": "clob", "affinity": "TEXT" },
+      { "contains": "text", "affinity": "TEXT" },
+      { "contains": "blob", "affinity": "BLOB" },
+      { "contains": "", "affinity": "BLOB" },
+      { "contains": "real", "affinity": "REAL" },
+      { "contains": "floa", "affinity": "REAL" },
+      { "contains": "doub", "affinity": "REAL" }
+    ],
+    "defaultAffinity": "NUMERIC",
+    "strictTypes": ["INT", "INTEGER", "REAL", "TEXT", "BLOB", "ANY"]
+  },
+  "keyGeneration": ["AUTOINCREMENT"],
+  "features": {
+    "collation": true,
+    "partialIndexes": true,
+    "strictTables": true,
+    "withoutRowid": true,
+    "keyGenerationOnPrimaryKeyOnly": true,
+    "referentialActions": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL", "SET_DEFAULT"]
+  },
+  "indexMethods": {
+    "all": []
+  },
+  "newTable": {
+    "primaryKey": { "name": "id", "type": "INTEGER" }
+  },
+  "export": {
+    "options": ["dropTables", "foreignKeys", "indexes", "comments"],
+    "hints": {
+      "dropTables": "DROP TABLE IF EXISTS",
+      "foreignKeys": "FOREIGN KEY in CREATE TABLE",
+      "indexes": "CREATE INDEX",
+      "comments": "-- in CREATE TABLE"
+    }
+  },
+  "examples": {
+    "freeConstraint": "FOREIGN KEY (…) REFERENCES … DEFERRABLE INITIALLY DEFERRED"
+  },
+  "keywords": [
+    "ACTION", "ALWAYS", "AS", "ASC", "AUTOINCREMENT", "BY", "CASCADE", "CHECK", "COLLATE", "CONSTRAINT", "CREATE",
+    "DEFAULT", "DEFERRABLE", "DEFERRED", "DELETE", "DESC", "DROP", "EXISTS", "FOREIGN", "GENERATED", "IF", "IMMEDIATE",
+    "INDEX", "INITIALLY", "KEY", "NO", "NOT", "NULL", "ON", "PRAGMA", "PRIMARY", "REFERENCES", "RESTRICT", "ROWID",
+    "SET", "STRICT", "TABLE", "UNIQUE", "UPDATE", "VIEW", "WHERE", "WITHOUT"
+  ]
+}

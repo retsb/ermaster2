@@ -1,4 +1,4 @@
-package org.ermaster2.postgres
+package org.ermaster2.dialect
 
 import org.ermaster2.model.tr
 import net.sf.jsqlparser.JSQLParserException
@@ -20,6 +20,7 @@ import net.sf.jsqlparser.statement.select.PlainSelect
 import net.sf.jsqlparser.statement.select.Select
 import net.sf.jsqlparser.statement.select.SetOperationList
 import org.ermaster2.model.Column
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
 import java.util.UUID
@@ -37,10 +38,12 @@ sealed interface ViewAnalysis {
 }
 
 /**
- * Derives the columns of a view from its query, without a database: the parser splits the SELECT list,
- * names follow PostgreSQL's rules (alias, column name, function name, otherwise `?column?`), and types come
- * from the tables and views of the diagram the query reads from (FROM, JOIN, subqueries, WITH).
- * Computed expressions get a type only in obvious cases (casts, `count`, literals, `coalesce` …).
+ * Derives the columns of a view from its query, without a database: the parser splits the SELECT list, and types
+ * come from the tables and views of the diagram the query reads from (FROM, JOIN, subqueries, WITH).
+ * Names follow the rules of the model's database: PostgreSQL uses alias, column name, function name, otherwise
+ * `?column?`, and folds unquoted names to lower case; SQLite uses alias, column name, otherwise the expression text,
+ * and compares names case-insensitively. Computed expressions get a type only in obvious cases: in PostgreSQL casts,
+ * `count`, literals, `coalesce` …; in SQLite only casts (other expressions have no declared type there).
  */
 object ViewColumns {
 
@@ -87,7 +90,10 @@ object ViewColumns {
         return try {
             val columns = Analyzer(d, visiting, hints).select(select, emptyMap())
             val duplicates = columns.groupBy { it.name.lowercase() }.filter { it.value.size > 1 }.keys
-            duplicates.forEach { hints += tr("Spalte $it kommt mehrfach vor; PostgreSQL lehnt die View so ab.", "Column $it occurs more than once; PostgreSQL rejects the view like this.") }
+            // SQLite renames duplicates itself (x, x:1); PostgreSQL rejects the view
+            if (d.database == Database.POSTGRESQL) {
+                duplicates.forEach { hints += tr("Spalte $it kommt mehrfach vor; PostgreSQL lehnt die View so ab.", "Column $it occurs more than once; PostgreSQL rejects the view like this.") }
+            }
             ViewAnalysis.Columns(columns, hints.distinct())
         } catch (e: Unresolvable) {
             ViewAnalysis.Failed(e.message!!)
@@ -99,6 +105,14 @@ object ViewColumns {
     private class Source(val alias: String, val columns: List<DerivedColumn>?)
 
     private class Analyzer(val d: Diagram, val visiting: Set<String>, val hints: MutableList<String>) {
+        private val sqlite = d.database == Database.SQLITE
+
+        /** Unquoted identifiers fold to lower case in PostgreSQL; quoted ones keep their spelling. SQLite keeps both. */
+        fun identifier(name: String): String =
+            if (name.length >= 2 && name.startsWith('"') && name.endsWith('"')) name.substring(1, name.length - 1).replace("\"\"", "\"")
+            else if (sqlite) name else name.lowercase()
+
+        fun same(a: String, b: String) = if (sqlite) a.equals(b, ignoreCase = true) else a == b
 
         fun select(s: Select, outerCtes: Map<String, List<DerivedColumn>>): List<DerivedColumn> {
             val ctes = outerCtes.toMutableMap()
@@ -128,7 +142,7 @@ object ViewColumns {
                 when (val e = item.expression) {
                     is AllTableColumns -> {
                         val name = identifier(e.table.name)
-                        val source = sources.firstOrNull { it.alias == name } ?: throw Unresolvable(tr("$name.* bezieht sich auf keine Quelle der Abfrage.", "$name.* refers to no source of the query."))
+                        val source = sources.firstOrNull { same(it.alias, name) } ?: throw Unresolvable(tr("$name.* bezieht sich auf keine Quelle der Abfrage.", "$name.* refers to no source of the query."))
                         source.columns ?: throw Unresolvable(tr("$name.*: Tabelle nicht im Diagramm, Spalten unbekannt.", "$name.*: table not in the diagram, columns unknown."))
                     }
                     is AllColumns -> sources.flatMap { it.columns ?: throw Unresolvable(tr("*: Tabelle ${it.alias} nicht im Diagramm, Spalten unbekannt.", "*: table ${it.alias} not in the diagram, columns unknown.")) }
@@ -152,7 +166,7 @@ object ViewColumns {
         private fun table(t: SqlTable): List<DerivedColumn>? {
             val name = identifier(t.name)
             val schema = t.schemaName?.let(::identifier)
-            val match = d.tables.firstOrNull { it.name == name && (schema == null || (it.schema ?: "public") == schema) }
+            val match = d.tables.firstOrNull { same(it.name, name) && (sqlite || schema == null || (it.schema ?: "public") == schema) }
             if (match == null) {
                 hints += tr("Tabelle ${listOfNotNull(schema, name).joinToString(".")} ist nicht im Diagramm; Typen unbekannt.", "Table ${listOfNotNull(schema, name).joinToString(".")} is not in the diagram; types unknown.")
                 return null
@@ -160,10 +174,12 @@ object ViewColumns {
             if (match.isView && match.id !in visiting) {
                 (analyze(d, match.view!!.sql, visiting + match.id) as? ViewAnalysis.Columns)?.let { return it.columns }
             }
-            return match.columns.map { DerivedColumn(it.name, baseType(it.type)) }
+            return match.columns.map { DerivedColumn(it.name, if (sqlite) it.type else baseType(it.type)) }
         }
 
-        private fun defaultName(e: Expression): String = when (e) {
+        private fun defaultName(e: Expression): String = if (sqlite) {
+            if (e is SqlColumn) identifier(e.columnName) else e.toString()
+        } else when (e) {
             is SqlColumn -> identifier(e.columnName)
             is Function -> identifier(e.name.substringAfterLast('.'))
             is CastExpression -> (e.leftExpression as? SqlColumn)?.let { identifier(it.columnName) }
@@ -171,7 +187,13 @@ object ViewColumns {
             else -> "?column?"
         }
 
-        private fun type(e: Expression, sources: List<Source>): String? = when (e) {
+        private fun type(e: Expression, sources: List<Source>): String? = if (sqlite) {
+            when (e) {
+                is SqlColumn -> column(e, sources)
+                is CastExpression -> e.colDataType.toString()
+                else -> null
+            }
+        } else when (e) {
             is SqlColumn -> column(e, sources)
             is CastExpression -> e.colDataType.toString().lowercase()
             is StringValue -> "text"
@@ -195,15 +217,10 @@ object ViewColumns {
         private fun column(c: SqlColumn, sources: List<Source>): String? {
             val name = identifier(c.columnName)
             val qualifier = c.table?.name?.let(::identifier)
-            val candidates = if (qualifier != null) sources.filter { it.alias == qualifier } else sources
-            return candidates.firstNotNullOfOrNull { s -> s.columns?.firstOrNull { it.name == name } }?.type
+            val candidates = if (qualifier != null) sources.filter { same(it.alias, qualifier) } else sources
+            return candidates.firstNotNullOfOrNull { s -> s.columns?.firstOrNull { same(it.name, name) } }?.type
         }
     }
-
-    /** Unquoted identifiers fold to lower case in PostgreSQL; quoted ones keep their spelling. */
-    private fun identifier(name: String): String =
-        if (name.length >= 2 && name.startsWith('"') && name.endsWith('"')) name.substring(1, name.length - 1).replace("\"\"", "\"")
-        else name.lowercase()
 
     private val VARCHAR = setOf("varchar", "character varying")
 

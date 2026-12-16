@@ -49,6 +49,7 @@ static files can be served by any web server; `?file=<address>` opens a file rig
 | `core/format` | native file format `.erm2` (JSON, versioned) |
 | `core/dialect` | one configuration file per database (types, names, features; `src/commonMain/dialects/*.json`), model check |
 | `dialect/postgres` | PostgreSQL DDL generation, tested against real PostgreSQL 18 and 19 |
+| `dialect/sqlite` | SQLite DDL generation, tested against real SQLite (in-process) |
 | `dialect/all` | lookup of the dialect of a model's database |
 | `render` | diagram layout and drawing (Skia): screen and export |
 | `app` | desktop UI (Compose) |

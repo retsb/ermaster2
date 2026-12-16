@@ -10,10 +10,6 @@ kotlin {
         commonMain.dependencies {
             api(project(":core:dialect"))
         }
-        jvmMain.dependencies {
-            // SQL parser for deriving view columns from their query (desktop only so far)
-            implementation(libs.jsqlparser)
-        }
         jvmTest.dependencies {
             implementation(project(":core:erm-import"))
             implementation(project.dependencies.testFixtures(project(":core:erm-import")))

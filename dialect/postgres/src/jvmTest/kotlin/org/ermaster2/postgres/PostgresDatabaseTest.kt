@@ -2,6 +2,8 @@ package org.ermaster2.postgres
 
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.dialect.DdlOptions
+import org.ermaster2.dialect.ViewAnalysis
+import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column

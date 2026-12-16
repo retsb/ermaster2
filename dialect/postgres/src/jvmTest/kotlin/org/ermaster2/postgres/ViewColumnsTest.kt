@@ -1,5 +1,8 @@
 package org.ermaster2.postgres
 
+import org.ermaster2.dialect.ViewAnalysis
+import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.dialect.DerivedColumn
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.Diagram

@@ -1,0 +1,19 @@
+plugins {
+    alias(libs.plugins.kotlin.multiplatform)
+}
+
+kotlin {
+    jvm()
+    wasmJs { browser() }
+
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":core:dialect"))
+        }
+        jvmTest.dependencies {
+            implementation(project(":core:erm-import"))
+            // SQLite runs inside the test process: no Docker needed
+            implementation(libs.sqlite.jdbc)
+        }
+    }
+}

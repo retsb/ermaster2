@@ -1,6 +1,7 @@
 package org.ermaster2.dialect
 
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
 import org.ermaster2.model.Table
 import org.ermaster2.model.tr
 
@@ -52,33 +53,69 @@ object ModelCheck {
         }
 
         fun Table.label() = (if (isView) "View " else tr("Tabelle ", "Table ")) + name.ifBlank { "?" }
+        val features = config.features
+        /** Something the model holds but the database cannot do; the export leaves it out. */
+        fun unsupported(id: String, what: String, feature: String, column: String? = null) =
+            warning(id, tr("$what: $feature gibt es in ${config.name} nicht, wird beim Export ignoriert", "$what: ${config.name} has no $feature, ignored on export"), column)
+        fun key(name: String) = if (config.identifiers.caseInsensitive) name.lowercase() else name
+        fun Table.namespace() = if (features.schemas) schema?.ifBlank { null } ?: defaultSchema else ""
 
         // tables and views share the namespace of their schema; indexes too
-        val relations = d.tables.groupBy { (it.schema?.ifBlank { null } ?: defaultSchema) to it.name }
+        val relations = d.tables.groupBy { it.namespace() to key(it.name) }
         relations.values.filter { it.size > 1 && it.first().name.isNotBlank() }.forEach { same ->
             same.forEach { t -> error(t.id, tr("${t.label()}: Name kommt ${same.size}-mal vor", "${t.label()}: name occurs ${same.size} times")) }
         }
-        val indexNames = d.tables.flatMap { t -> t.indexes.map { (t.schema?.ifBlank { null } ?: defaultSchema) to it.name } }
+        val indexNames = d.tables.flatMap { t -> t.indexes.map { t.namespace() to key(it.name) } }
         val takenNames = indexNames + relations.keys
 
         for (t in d.tables) {
             name(t.id, t.name, t.label())
-            t.schema?.takeIf { it.isNotBlank() }?.let { name(t.id, it, tr("Schema von ${t.label()}", "Schema of ${t.label()}")) }
-            t.columns.groupBy { it.name }.filter { it.value.size > 1 && it.key.isNotBlank() }.forEach { (n, same) ->
-                same.forEach { c -> error(t.id, tr("Spalte ${t.name}.$n kommt ${same.size}-mal vor", "Column ${t.name}.$n occurs ${same.size} times"), c.id, Field.NAME) }
+            t.schema?.takeIf { it.isNotBlank() }?.let {
+                if (features.schemas) name(t.id, it, tr("Schema von ${t.label()}", "Schema of ${t.label()}")) else unsupported(t.id, t.label(), tr("Schemas", "schemas"))
+            }
+            t.columns.groupBy { key(it.name) }.filter { it.value.size > 1 && it.key.isNotBlank() }.forEach { (_, same) ->
+                same.forEach { c -> error(t.id, tr("Spalte ${t.name}.${c.name} kommt ${same.size}-mal vor", "Column ${t.name}.${c.name} occurs ${same.size} times"), c.id, Field.NAME) }
             }
             for (c in t.columns) {
                 val what = tr("Spalte ${t.name}.${c.name.ifBlank { "?" }}", "Column ${t.name}.${c.name.ifBlank { "?" }}")
                 name(t.id, c.name, what, c.id)
                 if (t.isView) continue // view columns are documentation only, not part of the DDL
-                when (types.classify(c.type)) {
+                // SQLite takes `[…]` as a quoted name: `bigint[]` passes there by chance, `varchar(32)[]` fails
+                if (!config.types.arrays && types.isArray(c.type)) {
+                    error(t.id, tr("$what: Array-Typen gibt es in ${config.name} nicht", "$what: ${config.name} has no array types"), c.id, Field.TYPE)
+                }
+                else when (types.classify(c.type)) {
                     TypeCheck.Missing -> error(t.id, tr("$what: Typ fehlt", "$what: type missing"), c.id, Field.TYPE)
                     TypeCheck.Invalid -> error(t.id, tr("$what: ungültiger Typ „${c.type}“", "$what: invalid type “${c.type}”"), c.id, Field.TYPE)
                     TypeCheck.Unknown -> if (!config.types.freeNames) warning(t.id, tr("$what: unbekannter Typ „${c.type.trim()}“ (eigener Typ oder Erweiterung?)",
                         "$what: unknown type “${c.type.trim()}” (own type or extension?)"), c.id, Field.TYPE)
-                    is TypeCheck.Known -> if (c.identity != null && !types.identityAllowed(c.type)) {
-                        error(t.id, tr("$what: Identity nur bei ${identityTypes(config, "oder")}", "$what: identity only with ${identityTypes(config, "or")}"), c.id, Field.TYPE)
+                    is TypeCheck.Known -> if (c.identity != null && c.identity in config.keyGeneration && !types.identityAllowed(c.type)) {
+                        error(t.id, tr("$what: ${keyLabel(c.identity!!)} nur bei ${identityTypes(config, "oder")}", "$what: ${keyLabel(c.identity!!)} only with ${identityTypes(config, "or")}"), c.id, Field.TYPE)
                     }
+                }
+                c.identity?.let { kind ->
+                    when {
+                        kind !in config.keyGeneration -> unsupported(t.id, what, keyLabel(kind), c.id)
+                        features.keyGenerationOnPrimaryKeyOnly && !(c.primaryKey && t.primaryKey.size == 1) -> error(t.id,
+                            tr("$what: ${keyLabel(kind)} nur beim einzigen Primärschlüssel", "$what: ${keyLabel(kind)} only on the single primary key"), c.id)
+                        features.withoutRowid && t.withoutRowid -> error(t.id,
+                            tr("$what: ${keyLabel(kind)} nicht in WITHOUT-ROWID-Tabellen", "$what: ${keyLabel(kind)} not in WITHOUT ROWID tables"), c.id)
+                    }
+                }
+                if (!c.collation.isNullOrBlank() && !features.collation) unsupported(t.id, what, "COLLATE", c.id)
+                if (t.strict && features.strictTables && types.classify(c.type) != TypeCheck.Missing && !types.allowedInStrictTable(c.type)) {
+                    error(t.id, tr("$what: in STRICT-Tabellen nur ${config.types.strictTypes.joinToString()}", "$what: STRICT tables allow only ${config.types.strictTypes.joinToString()}"), c.id, Field.TYPE)
+                }
+            }
+            if (t.isView && t.view!!.materialized && !features.materializedViews) {
+                warning(t.id, tr("${t.label()}: materialisierte Views gibt es in ${config.name} nicht, wird als normale View exportiert",
+                    "${t.label()}: ${config.name} has no materialized views, exported as a normal view"))
+            }
+            if (!t.isView) {
+                if (t.strict && !features.strictTables) unsupported(t.id, t.label(), "STRICT")
+                if (t.withoutRowid && !features.withoutRowid) unsupported(t.id, t.label(), "WITHOUT ROWID")
+                if (t.withoutRowid && features.withoutRowid && t.primaryKey.isEmpty()) {
+                    error(t.id, tr("${t.label()}: WITHOUT ROWID braucht einen Primärschlüssel", "${t.label()}: WITHOUT ROWID needs a primary key"))
                 }
             }
             if (t.isView) {
@@ -94,6 +131,17 @@ object ModelCheck {
                 }
                 val empty = i.columns.none { ic -> !ic.expression.isNullOrBlank() || ic.columnId?.let { t.column(it) } != null }
                 if (empty) warning(t.id, tr("$what: keine Spalten, wird beim Export übersprungen", "$what: no columns, skipped on export"))
+                val method = i.method?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != config.indexMethods.default }
+                if (method != null && method !in config.indexMethods.all) unsupported(t.id, what, tr("die Methode $method", "the method $method"))
+                if (i.columns.any { !it.operatorClass.isNullOrBlank() } && !features.operatorClasses) unsupported(t.id, what, tr("Operator-Klassen", "operator classes"))
+                if (i.includeColumnIds.isNotEmpty() && !features.indexInclude) unsupported(t.id, what, "INCLUDE")
+                if (!i.where.isNullOrBlank() && !features.partialIndexes) unsupported(t.id, what, "WHERE")
+                if (i.unique && i.nullsNotDistinct && !features.nullsNotDistinct) unsupported(t.id, what, "NULLS NOT DISTINCT")
+            }
+            t.uniqueConstraints.forEach { u ->
+                val what = tr("Unique-Constraint ${u.name ?: ""} in ${t.name}", "Unique constraint ${u.name ?: ""} in ${t.name}").replace("  ", " ")
+                if (u.nullsNotDistinct && !features.nullsNotDistinct) unsupported(t.id, what, "NULLS NOT DISTINCT")
+                if (u.deferrable && !features.deferrableUnique) unsupported(t.id, what, "DEFERRABLE")
             }
             t.uniqueConstraints.filter { u -> u.columnIds.none { t.column(it) != null } }.forEach {
                 warning(t.id, tr("Unique-Constraint in ${t.name} ohne Spalten, wird beim Export übersprungen", "Unique constraint in ${t.name} without columns, skipped on export"))
@@ -111,6 +159,8 @@ object ModelCheck {
                 warning(r.id, tr("$what: keine Spalten, wird beim Export übersprungen", "$what: no columns, skipped on export"))
                 continue
             }
+            listOfNotNull(r.onDelete?.let { "ON DELETE ${it.sql}" to it }, r.onUpdate?.let { "ON UPDATE ${it.sql}" to it })
+                .filter { it.second !in features.referentialActions }.forEach { unsupported(r.id, what, it.first) }
             for (p in r.columns) {
                 val c = child.column(p.childColumnId) ?: continue
                 val pc = parent.column(p.parentColumnId) ?: continue
@@ -122,6 +172,9 @@ object ModelCheck {
         }
         return issues
     }
+
+    /** Name of a kind of generated key in messages: "Identity" or "AUTOINCREMENT". */
+    fun keyLabel(kind: Identity): String = if (kind == Identity.AUTOINCREMENT) "AUTOINCREMENT" else "Identity"
 
     /** Base types that allow identity, e.g. "smallint, integer oder bigint" with [and] = "oder". */
     fun identityTypes(config: DialectConfig, and: String): String {

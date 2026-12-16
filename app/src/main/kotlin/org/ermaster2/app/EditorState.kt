@@ -19,7 +19,7 @@ import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Point
 import org.ermaster2.dialect.ModelCheck
-import org.ermaster2.postgres.ViewColumns
+import org.ermaster2.dialect.ViewColumns
 import java.nio.file.Path
 import kotlin.math.roundToInt
 

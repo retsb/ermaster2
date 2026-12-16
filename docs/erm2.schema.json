@@ -9,7 +9,7 @@
   "properties": {
     "format": { "const": "ermaster2" },
     "version": { "const": 2 },
-    "database": { "enum": ["postgresql"], "description": "Database the model is built for; fixed when the model is created." },
+    "database": { "enum": ["postgresql", "sqlite"], "description": "Database the model is built for; fixed when the model is created." },
     "diagram": { "$ref": "#/$defs/diagram" }
   },
   "$defs": {
@@ -72,6 +72,8 @@
         "checkConstraints": { "type": "array", "items": { "$ref": "#/$defs/checkConstraint" } },
         "rawConstraints": { "type": "array", "items": { "type": "string" }, "description": "Constraints as free SQL text, e.g. EXCLUDE USING gist (...)." },
         "rawOptions": { "type": "string", "description": "Table options as SQL text, e.g. WITH (fillfactor = 90)." },
+        "strict": { "type": "boolean", "description": "SQLite: STRICT table (types enforced: INT, INTEGER, REAL, TEXT, BLOB, ANY)." },
+        "withoutRowid": { "type": "boolean", "description": "SQLite: WITHOUT ROWID table (primary key required)." },
         "view": {
           "type": "object",
           "description": "Makes the table a view. Its columns are derived from the query by the app; keys and constraints are not allowed.",
@@ -95,7 +97,7 @@
         "primaryKey": { "type": "boolean", "description": "Part of the primary key (composite keys: several columns)." },
         "unique": { "type": "boolean" },
         "uniqueName": { "type": "string" },
-        "identity": { "enum": ["ALWAYS", "BY_DEFAULT"] },
+        "identity": { "enum": ["ALWAYS", "BY_DEFAULT", "AUTOINCREMENT"], "description": "Generated key. PostgreSQL: ALWAYS, BY_DEFAULT (identity); SQLite: AUTOINCREMENT (only on the single INTEGER primary key column)." },
         "defaultValue": { "type": "string", "description": "Default as a value; written as an SQL literal." },
         "defaultSql": { "type": "string", "description": "Default as an SQL expression, e.g. now()." },
         "rawConstraint": { "type": "string" },
