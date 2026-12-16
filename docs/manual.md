@@ -92,6 +92,29 @@ als Anleitung für die KI gedacht).
 - **Größe:** Ausgewählte Tabellen haben rechts einen Anfasser für die Breite, Notizen unten rechts einen für Breite und Höhe.
   Tabellen lassen sich nicht schmaler ziehen als ihr Inhalt.
 
+### Ausrichten
+
+![Ausrichten im Panel einer Mehrfachauswahl](images/align.png)
+
+**Einrasten beim Ziehen:** Beim Verschieben rasten die linke Kante, die Mitte und die rechte Kante (ebenso oben, Mitte,
+unten) an den entsprechenden Stellen anderer Tabellen und Views ein, sobald sie bis auf 6 Bildschirmpunkte heran sind
+(Notizen sind keine Fangpunkte, lassen sich aber selbst an Tabellen einrasten).
+Gestrichelte Hilfslinien zeigen, woran. **Strg während des Ziehens** (erst nach dem Losziehen drücken) setzt das Einrasten
+aus; dauerhaft ab- und einschalten lässt es sich unter **Einstellungen → Beim Ziehen einrasten**.
+
+**Ausrichten-Knöpfe:** Sind mindestens zwei Tabellen oder Notizen ausgewählt, zeigt das Panel den Bereich **Ausrichten**
+(dieselben Befehle stehen unter **Bearbeiten → Ausrichten**):
+
+- **Links, Zentriert, Rechts, Oben, Mittig, Unten** richten alle ausgewählten Elemente an einer Kante oder Mitte aus.
+- **Gleiche Breite** gibt allen die Breite des Bezugs. Tabellen werden dabei nicht schmaler als ihr Inhalt.
+- **Verteilen ↔ / ↕** (ab drei Elementen): Die beiden äußeren Elemente bleiben stehen, die übrigen werden in ihrer
+  Reihenfolge so dazwischen gesetzt, dass alle Abstände gleich sind.
+
+**Bezug** ist das zuletzt angeklickte Element (auch mit Umschalt- oder Strg-Klick); es hat auf der Zeichenfläche einen
+doppelten Auswahlrahmen, und das Panel nennt es. Nach einer Auswahl per Rahmen gibt es kein angeklicktes Element; dann
+gilt die gesamte Auswahl als Bezug: **Links** richtet an der am weitesten links liegenden Kante aus, **Zentriert** an der
+Mitte der Auswahl, **Gleiche Breite** nimmt die breiteste. Jeder Befehl ist ein Rückgängig-Schritt.
+
 ### Suchen
 
 ![Suchleiste mit Treffer außerhalb des sichtbaren Bereichs](images/search.png)

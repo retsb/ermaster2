@@ -58,10 +58,14 @@ import org.ermaster2.render.DiagramRenderer
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.Rect
+import org.jetbrains.skia.PathEffect
+import org.ermaster2.render.Snapping
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val MARGIN = 20f
+/** Snapping distance in screen pixels. */
+private const val SNAP_DISTANCE = 6f
 
 /** Visible area: offset (screen pixels) and zoom. */
 @Stable
@@ -93,6 +97,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
         Viewport(layout.bounds?.let { Offset(MARGIN - it.left, MARGIN - it.top) } ?: Offset(MARGIN, MARGIN))
     }
     var marquee by remember { mutableStateOf<Rect?>(null) }
+    var guides by remember { mutableStateOf(emptyList<Snapping.Guide>()) }
     var connector by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
     val focus = remember { FocusRequester() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -253,7 +258,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                             else connectNote(editor, from, to)
                         }
 
-                        Tool.SELECT -> select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it })
+                        Tool.SELECT -> select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it }, setGuides = { guides = it })
                     }
                 }
             }
@@ -264,10 +269,18 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
             skia.translate(viewport.offset.x, viewport.offset.y)
             skia.scale(viewport.zoom, viewport.zoom)
             renderer.render(layout, skia, editor.selection, handleSize = 8f / viewport.zoom, highlight = editor.externalChange?.diff?.highlighted.orEmpty(),
-                searchHits = editor.searchMatches.map { it.elementId }.toSet())
+                searchHits = editor.searchMatches.map { it.elementId }.toSet(),
+                reference = editor.alignReference.takeIf { editor.alignableCount >= 2 })
             marquee?.let { r ->
                 skia.drawRect(r, Paint().apply { color = 0x221E88E5 })
                 skia.drawRect(r, Paint().apply { color = 0xFF1E88E5.toInt(); mode = PaintMode.STROKE; strokeWidth = 1f / viewport.zoom })
+            }
+            if (guides.isNotEmpty()) {
+                val paint = Paint().apply {
+                    color = 0xFFE91E63.toInt(); strokeWidth = 1f / viewport.zoom; isAntiAlias = true
+                    pathEffect = PathEffect.makeDash(floatArrayOf(4f / viewport.zoom, 3f / viewport.zoom), 0f)
+                }
+                guides.forEach { g -> skia.drawLine(g.x1, g.y1, g.x2, g.y2, paint) }
             }
             connector?.let { (a, b) ->
                 skia.drawLine(a.x, a.y, b.x, b.y, Paint().apply { color = 0xFF1E88E5.toInt(); strokeWidth = 2f / viewport.zoom; isAntiAlias = true })
@@ -377,6 +390,7 @@ private suspend fun AwaitPointerEventScope.select(
     viewport: Viewport,
     setPreview: (Diagram?) -> Unit,
     setMarquee: (Rect?) -> Unit,
+    setGuides: (List<Snapping.Guide>) -> Unit,
 ) {
     // handles of selected elements take precedence
     val handle = if (additive) null else layout.handleAt(start.x, start.y, editor.selection, tolerance = 6f / viewport.zoom)
@@ -390,6 +404,7 @@ private suspend fun AwaitPointerEventScope.select(
     if (hit == null) {
         val before = if (additive) editor.selection else emptySet()
         editor.selection = before
+        if (!additive) editor.anchorId = null
         follow(down) { p ->
             val m = viewport.toModel(p)
             val r = Rect.makeLTRB(minOf(start.x, m.x), minOf(start.y, m.y), maxOf(start.x, m.x), maxOf(start.y, m.y))
@@ -401,11 +416,14 @@ private suspend fun AwaitPointerEventScope.select(
     }
 
     if (additive) {
-        editor.selection = if (hit in editor.selection) editor.selection - hit else editor.selection + hit
+        val removed = hit in editor.selection
+        editor.selection = if (removed) editor.selection - hit else editor.selection + hit
+        editor.anchorId = if (removed) editor.anchorId.takeIf { it != hit } else hit
         follow(down) { }
         return
     }
     if (hit !in editor.selection) editor.selection = setOf(hit)
+    editor.anchorId = hit
     if (hit in layout.tables) layout.columnAt(hit, start.x, start.y)?.let { editor.focusedColumnId = it.id }
 
     // the title strip of a category drags the category with its members
@@ -428,6 +446,12 @@ private suspend fun AwaitPointerEventScope.select(
     // move all selected tables and notes
     val movable = editor.selection.filter { layout.nodeRect(it) != null }.toSet()
     val base = editor.diagram
+    // snapping: bounding box of the moved elements against the other tables and views (not notes: decision 2026-12-16,
+    // small notes next to tables made it snap too often)
+    val movingBox = movable.mapNotNull { layout.nodeRect(it) }.reduceOrNull { a, b ->
+        Rect.makeLTRB(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
+    }
+    val others = layout.tables.values.filter { it.table.id !in movable }.map { it.rect }
     var dx = 0
     var dy = 0
     var dragging = false
@@ -438,8 +462,20 @@ private suspend fun AwaitPointerEventScope.select(
         // small jitter while clicking is not a move
         if (!dragging && abs(dx) + abs(dy) < 3) return@follow
         dragging = true
+        // Ctrl while dragging suspends snapping (Alt is often taken by the window manager on Linux)
+        val suspended = currentEvent.keyboardModifiers.let { it.isCtrlPressed || it.isMetaPressed }
+        if (editor.snapping && !suspended && movingBox != null) {
+            val moved = Rect.makeLTRB(movingBox.left + dx, movingBox.top + dy, movingBox.right + dx, movingBox.bottom + dy)
+            val snap = Snapping.snap(moved, others, tolerance = SNAP_DISTANCE / viewport.zoom)
+            dx += snap.dx.roundToInt()
+            dy += snap.dy.roundToInt()
+            setGuides(snap.guides)
+        } else {
+            setGuides(emptyList())
+        }
         setPreview(DiagramEdits.moveNodes(base, movable, dx, dy))
     }
+    setGuides(emptyList())
     setPreview(null)
     if (dragging && movable.isNotEmpty()) editor.edit { DiagramEdits.moveNodes(it, movable, dx, dy) }
 }

@@ -4,6 +4,7 @@ import org.ermaster2.model.tr
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.ermaster2.edit.AlignEdits
 import org.ermaster2.edit.CategoryEdits
 import org.ermaster2.edit.DiagramDiff
 import org.ermaster2.edit.DiagramSearch
@@ -19,6 +20,7 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.postgres.ModelCheck
 import org.ermaster2.postgres.ViewColumns
 import java.nio.file.Path
+import kotlin.math.roundToInt
 
 private const val PASTE_OFFSET = 30
 
@@ -344,5 +346,42 @@ class EditorState(
     fun showIssue(issue: ModelCheck.Issue) {
         reveal(issue.elementId)
         if (issue.columnId != null) focusedColumnId = issue.columnId
+    }
+
+    // ------------------------------------------------------------ Aligning
+
+    /** Snap to other tables and notes while dragging (setting of the app, Ctrl while dragging suspends it). */
+    var snapping = true
+
+    /** Element clicked last (also with Shift/Ctrl); reference for aligning. Marquee selection clears it. */
+    var anchorId by mutableStateOf<String?>(null)
+
+    /** Selected tables and notes with their drawn boxes (sizes from the layout). */
+    private fun selectedBoxes(): Map<String, AlignEdits.Box> {
+        val layout = sharedRenderer.layout(visibleDiagram)
+        return selection.mapNotNull { id ->
+            layout.nodeRect(id)?.let { r -> id to AlignEdits.Box(r.left.roundToInt(), r.top.roundToInt(), r.width.roundToInt(), r.height.roundToInt()) }
+        }.toMap()
+    }
+
+    /** Selected tables and notes; aligning needs at least two. */
+    val alignableCount: Int get() = selection.count { id -> diagram.table(id) != null || diagram.notes.any { it.id == id } }
+
+    /** Reference for aligning: the element clicked last if it is part of the selection, else `null` (= whole selection). */
+    val alignReference: String? get() = anchorId?.takeIf { it in selection && (diagram.table(it) != null || diagram.notes.any { n -> n.id == it }) }
+
+    fun align(alignment: AlignEdits.Alignment) {
+        val boxes = selectedBoxes()
+        edit { AlignEdits.align(it, boxes, alignReference, alignment) }
+    }
+
+    fun sameWidth() {
+        val boxes = selectedBoxes()
+        edit { AlignEdits.sameWidth(it, boxes, alignReference) }
+    }
+
+    fun distribute(horizontal: Boolean) {
+        val boxes = selectedBoxes()
+        edit { AlignEdits.distribute(it, boxes, horizontal) }
     }
 }

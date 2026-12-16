@@ -108,6 +108,7 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
             category != null -> CategoryProperties(editor, category)
             selection.size > 1 -> {
                 Title(tr("${selection.size} Elemente markiert", "${selection.size} elements selected"))
+                AlignSection(editor)
                 val colorable = selection.filter { id -> diagram.table(id) != null || diagram.notes.any { it.id == id } }.toSet()
                 if (colorable.isNotEmpty()) {
                     val colors = colorable.map { id -> diagram.table(id)?.let { it.color } ?: diagram.notes.firstOrNull { it.id == id }?.color }.toSet()

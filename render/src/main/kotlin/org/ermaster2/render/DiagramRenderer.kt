@@ -38,6 +38,8 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         highlight: Set<String> = emptySet(),
         /** Hits of the search: drawn with an amber halo. */
         searchHits: Set<String> = emptySet(),
+        /** Reference element for aligning a multiple selection: gets a second selection frame. */
+        reference: String? = null,
     ) {
         val selectedLines = layout.relationships.filter { it.relationship.id in selection }
         val referenced = selectedLines.flatMap { l -> l.relationship.columns.map { l.relationship.parentTableId to it.parentColumnId } }.toSet()
@@ -57,6 +59,10 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
                     else -> null
                 }
             }
+        }
+        if (reference != null && reference in selection) layout.nodeRect(reference)?.let { r ->
+            val o = 7f
+            canvas.drawRRect(RRect.makeLTRB(r.left - o, r.top - o, r.right + o, r.bottom + o, style.cornerRadius + o), stroke(colors.selection, 1.5f))
         }
         if (handleSize > 0f) layout.handles(selection).forEach { drawHandle(canvas, it, handleSize) }
     }

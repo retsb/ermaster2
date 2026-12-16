@@ -80,7 +80,7 @@ class EditorUiTest {
 
     @Test
     fun `moving with the mouse is one undo step`() = runComposeUiTest {
-        val editor = editor()
+        val editor = editor().apply { snapping = false } // exact positions; snapping has its own test
         setContent { MaterialTheme { MainLayout(editor) {} } }
 
         onNodeWithTag("diagram").performMouseInput {

@@ -1,9 +1,9 @@
 # Status and plan
 
-As of: 2026-12-16 (AI integration stage 1: file round trip). Please keep this up to date after larger steps.
+As of: 2026-12-16 (convenience features, model check, alignment). Please keep this up to date after larger steps.
 
-**Next session:** rest of backlog item 2 (convenience: quick add from TSV, more validation hints, SQL export for a
-selection/category), AI integration stage 2 (backlog item 0) or alignment (item 3); ask the user first.
+**Next session:** import of DDL or an existing database (with quick add from TSV), SQL export for a selection/category,
+AI integration stage 2 (backlog item 0) or the rest of display options (item 3); ask the user first.
 The Windows packages of the icon commit were checked: the launcher in the `.msi` carries the new icon (16–256 px).
 
 ## 1. Decisions
@@ -30,9 +30,10 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 | Properties panel | Table (name, schema, comment, column grid with details: default as value/SQL, identity, comment, order), indexes (expressions, operator classes, method, INCLUDE, WHERE, NULLS NOT DISTINCT), unique/check/free-text constraints, table options, relationship (name, ON UPDATE/DELETE, cardinalities, routing), note, color |
 | Files | New, open (`.erm2`, `.erm`), save, save as, confirmation on unsaved changes; native file dialogs starting in the folder of the current file, filtered by type. `.erm2` is checked on loading (`DiagramValidator`: dangling references repaired, duplicates reported) and tables/notes without `bounds` are placed automatically (`AutoPlacement`); format documented in `docs/format.md` and `docs/erm2.schema.json` (tested against all test models and the doc example) |
 | Convenience | Type completion in the column type field (types used in the diagram, then PostgreSQL built-in types; all of them checked in PostgreSQL 18/19), hints on foreign keys without a supporting index (table, relationship and overview panel; "create index" / "create all indexes"), model check against PostgreSQL (`ModelCheck`: errors such as missing/malformed types, blank/duplicate/padded names, identity on non-integer types make saving and exporting ask for confirmation; warnings such as unknown types, names needing quotes, skipped elements, mismatching FK types; type classification verified in PostgreSQL 18/19), exports require a saved model, search (Ctrl+F; tables, columns, comments, notes, relationships, indexes, constraints; hits highlighted, current hit selected and scrolled into view) |
+| Alignment | Align buttons in the panel of a multiple selection and under Bearbeiten → Ausrichten (left/center/right/top/middle/bottom, same width, distribute horizontally/vertically); reference = element clicked last (double selection frame), after marquee selection the whole selection; snapping of edges and centers to other tables and views (not notes) while dragging with dashed guides (6 screen px, Ctrl while dragging suspends it, setting under Einstellungen) |
 | AI integration, stage 1 | The open `.erm2` is watched (`FileWatcher`); a change from outside (AI, editor, git) is checked, repaired and adopted as one undo step, new/changed elements get a green halo, a bar offers keep/discard, saving confirms; own saving is ignored |
 | Export | PostgreSQL DDL (tables, indexes, foreign keys, views and materialized views, comments) with options dialog (DROP first, schemas, FKs, indexes, comments, serial → IDENTITY; options remembered per user), live preview with highlighting, copy and save (Ctrl+Shift+E); PNG, SVG |
-| Quality | 249 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
+| Quality | 259 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
 | Documentation | German user manual `docs/manual.md` with screenshots from the UI tests (`docs/images/`); updated with every feature |
 | Distribution | CI on GitHub green; `.deb`/`.rpm` (about 57 MB each) and Windows packages as artifacts; app icon (source `app/icons/ermaster2.svg`, PNG/ICO generated from it) in windows and packages, Linux menu category "Development" |
 
@@ -85,11 +86,10 @@ The same items are tracked in the GitHub project (https://github.com/users/retsb
    Not planned for now: chat panel with direct API calls.
 1. ~~Remaining palette tools~~ (done 2026-12-16).
 2. **Convenience:** ~~type completion, FK-without-index hints, search~~ (done 2026-12-16). Model check on save/export done
-   2026-12-16. Open: quick add (TSV from the clipboard), SQL export for selected tables only or for a
-   category.
-3. **Display:** detail levels, IDEF1X, grid and alignment (user request 2026-12-16: align tables to each other, either like
-   ERMaster's align commands (left/center/right/top/middle/bottom, same width/height) or with snapping to other tables
-   while dragging), light/dark; follow-ups from the palette tools: bendpoints for
+   2026-12-16. Open: SQL export for selected tables only or for a category. Quick add from TSV moved to the import
+   topic (decision 2026-12-16: together with importing DDL or an existing database).
+3. **Display:** ~~alignment (buttons and snapping)~~ (done 2026-12-16; no grid, decision 2026-12-16), detail levels,
+   IDEF1X, light/dark; follow-ups from the palette tools: bendpoints for
    note connections (straight lines only so far, decision 2026-12-16), option to show tables referenced from a category
    (ERMaster "show referred tables"), resize handle for stored category areas.
 4. **Distribution:** `.erm2` file association, macOS icon (`.icns`), versioning (1.0.0, also for macOS), test results in CI,

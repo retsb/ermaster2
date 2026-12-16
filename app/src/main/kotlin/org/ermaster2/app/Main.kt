@@ -35,6 +35,7 @@ import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import org.ermaster2.edit.AlignEdits
 import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.format.NativeFormat
@@ -71,6 +72,8 @@ private fun app(args: Array<String>) = application {
     }
 
     var showSqlExport by remember { mutableStateOf(false) }
+    var snapping by remember { mutableStateOf(AppSettings.loadSnapping()) }
+    editor.snapping = snapping
     var sqlOptions by remember { mutableStateOf(AppSettings.loadDdlOptions()) }
 
     // The window is only known inside the content, but the close confirmation needs it here already
@@ -132,6 +135,19 @@ private fun app(args: Array<String>) = application {
                     Separator()
                     Item(tr("Löschen (Entf)", "Delete (Del)"), enabled = editor.selection.isNotEmpty()) { editor.deleteSelection() }
                     Item(tr("Alles auswählen (Strg+A)", "Select All (Ctrl+A)")) { editor.selectAll() }
+                    Menu(tr("Ausrichten", "Align"), enabled = editor.alignableCount >= 2) {
+                        Item(tr("Links", "Left")) { editor.align(AlignEdits.Alignment.LEFT) }
+                        Item(tr("Zentriert", "Center")) { editor.align(AlignEdits.Alignment.CENTER) }
+                        Item(tr("Rechts", "Right")) { editor.align(AlignEdits.Alignment.RIGHT) }
+                        Separator()
+                        Item(tr("Oben", "Top")) { editor.align(AlignEdits.Alignment.TOP) }
+                        Item(tr("Mittig", "Middle")) { editor.align(AlignEdits.Alignment.MIDDLE) }
+                        Item(tr("Unten", "Bottom")) { editor.align(AlignEdits.Alignment.BOTTOM) }
+                        Separator()
+                        Item(tr("Gleiche Breite", "Same width")) { editor.sameWidth() }
+                        Item(tr("Waagerecht verteilen", "Distribute horizontally"), enabled = editor.alignableCount >= 3) { editor.distribute(horizontal = true) }
+                        Item(tr("Senkrecht verteilen", "Distribute vertically"), enabled = editor.alignableCount >= 3) { editor.distribute(horizontal = false) }
+                    }
                     Separator()
                     Item(tr("Suchen…", "Find…"), shortcut = KeyShortcut(Key.F, ctrl = true)) { editor.openSearch() }
                 }
@@ -142,6 +158,10 @@ private fun app(args: Array<String>) = application {
                     Item("SQL (PostgreSQL)…", shortcut = KeyShortcut(Key.E, ctrl = true, shift = true)) { if (window.saveBeforeExport(editor)) showSqlExport = true }
                 }
                 Menu(tr("Einstellungen", "Settings")) {
+                    CheckboxItem(tr("Beim Ziehen einrasten", "Snap while dragging"), checked = snapping) {
+                        snapping = it
+                        AppSettings.saveSnapping(it)
+                    }
                     Menu(tr("Sprache", "Language")) {
                         fun choose(setting: LanguageSetting) {
                             languageSetting = setting

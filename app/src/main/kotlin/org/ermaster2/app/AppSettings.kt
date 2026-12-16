@@ -37,6 +37,13 @@ object AppSettings {
         }
     }
 
+    /** Snapping to other tables and notes while dragging (default: on). */
+    fun loadSnapping(): Boolean = runCatching { ui.getBoolean("snapping", true) }.getOrDefault(true)
+
+    fun saveSnapping(on: Boolean) {
+        runCatching { ui.putBoolean("snapping", on); ui.flush() }
+    }
+
     fun loadDdlOptions(): DdlOptions {
         val d = DdlOptions()
         return runCatching {
