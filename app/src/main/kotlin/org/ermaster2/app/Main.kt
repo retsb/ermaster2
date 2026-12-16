@@ -38,6 +38,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import org.ermaster2.edit.AlignEdits
 import org.ermaster2.edit.DiagramValidator
+import org.ermaster2.dbimport.DbImportResult
 import org.ermaster2.dbimport.SqliteImporter
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.render.AutoArrange
@@ -78,6 +79,7 @@ private fun app(args: Array<String>) = application {
         )
     }
     var showNewModel by remember { mutableStateOf(false) }
+    var showPostgresImport by remember { mutableStateOf(false) }
 
     var showSqlExport by remember { mutableStateOf(false) }
     var snapping by remember { mutableStateOf(AppSettings.loadSnapping()) }
@@ -129,6 +131,7 @@ private fun app(args: Array<String>) = application {
                     Item(tr("Öffnen…", "Open…"), shortcut = KeyShortcut(Key.O, ctrl = true)) { replace { window.window.chooseOpen(editor)?.let(::open) } }
                     Menu(tr("Importieren", "Import")) {
                         Item(tr("SQLite-Datenbank…", "SQLite database…")) { replace { window.window.chooseSqlite(editor)?.let(::importSqlite) } }
+                        Item(tr("PostgreSQL-Datenbank…", "PostgreSQL database…")) { if (window.confirmDiscard(editor)) showPostgresImport = true }
                     }
                     Separator()
                     Item(tr("Speichern", "Save"), shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
@@ -212,6 +215,15 @@ private fun app(args: Array<String>) = application {
                     onClose = { showSqlExport = false },
                 )
             }
+            if (showPostgresImport) {
+                PostgresImportDialog(
+                    onImported = { connection, result ->
+                        editor = importedEditor(result, connection.database, "${connection.database}@${connection.host}")
+                        showPostgresImport = false
+                    },
+                    onClose = { showPostgresImport = false },
+                )
+            }
             if (showNewModel) {
                 NewModelDialog(
                     AppSettings.loadDatabase(),
@@ -256,15 +268,17 @@ private fun open(path: Path): EditorState =
     }
 
 /** Reads the schema of a SQLite database file into a new SQLite model and arranges its tables. */
-internal fun importSqlite(path: Path): EditorState {
-    val result = SqliteImporter.import(path)
+internal fun importSqlite(path: Path): EditorState = importedEditor(SqliteImporter.import(path), path.fileName.toString(), path.fileName.toString(), path)
+
+/** Editor for a model read from a database: tables arranged, whole diagram in view, counted in the status bar. */
+internal fun importedEditor(result: DbImportResult, name: String, source: String, file: Path? = null): EditorState {
     val diagram = AutoArrange.arrange(ViewColumns.refresh(result.diagram), sharedRenderer.style)
     val tables = diagram.tables.count { !it.isView }
-    return EditorState(diagram, importedFrom = path, importWarnings = result.warnings).apply {
+    return EditorState(diagram, importedFrom = file, importedName = name.takeIf { file == null }, importWarnings = result.warnings).apply {
         view(ViewCommand.FIT_ALL)
         message = tr(
-            "„${path.fileName}“ importiert: $tables Tabellen, ${diagram.relationships.size} Beziehungen. Speichern legt eine .${NativeFormat.EXTENSION}-Datei an, die Datenbank bleibt unverändert.",
-            "“${path.fileName}” imported: $tables tables, ${diagram.relationships.size} relationships. Saving creates a .${NativeFormat.EXTENSION} file; the database stays unchanged.",
+            "„$source“ importiert: $tables Tabellen, ${diagram.relationships.size} Beziehungen. Speichern legt eine .${NativeFormat.EXTENSION}-Datei an, die Datenbank bleibt unverändert.",
+            "“$source” imported: $tables tables, ${diagram.relationships.size} relationships. Saving creates a .${NativeFormat.EXTENSION} file; the database stays unchanged.",
         )
     }
 }
@@ -297,7 +311,7 @@ private fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
         Text(editor.message ?: editor.tool.hint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         if (editor.importWarnings.isNotEmpty()) {
             TextButton(onClick = onShowWarnings) { Text(
-                if (editor.importedFrom != null) tr("${editor.importWarnings.size} Import-Hinweise", "${editor.importWarnings.size} import notes")
+                if (editor.imported) tr("${editor.importWarnings.size} Import-Hinweise", "${editor.importWarnings.size} import notes")
                 else tr("${editor.importWarnings.size} Hinweise", "${editor.importWarnings.size} notes"),
             ) }
         }
@@ -423,7 +437,7 @@ private fun Window.showError(message: String) =
 
 private fun FrameWindowScope.showWarnings(editor: EditorState) {
     val text = JTextArea(editor.importWarnings.joinToString("\n"), 20, 80).apply { isEditable = false; lineWrap = true; wrapStyleWord = true }
-    val title = if (editor.importedFrom != null) tr("Hinweise beim Import von „${editor.importedFrom.fileName}“", "Notes from importing “${editor.importedFrom.fileName}”")
+    val title = if (editor.imported) tr("Hinweise beim Import von „${editor.name}“", "Notes from importing “${editor.name}”")
     else tr("Hinweise zu „${editor.name}“", "Notes on “${editor.name}”")
     JOptionPane.showMessageDialog(window, JScrollPane(text), title, JOptionPane.INFORMATION_MESSAGE)
 }

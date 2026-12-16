@@ -1,7 +1,7 @@
 # ERMaster2 – Handbuch
 
 ERMaster2 ist ein eigenständiger Editor für ER-Diagramme, angelehnt an das Eclipse-Plugin ERMaster.
-Er öffnet bestehende ERMaster-Modelle (`.erm`), liest das Schema von SQLite-Datenbanken ein, speichert im eigenen Format `.erm2` und erzeugt
+Er öffnet bestehende ERMaster-Modelle (`.erm`), liest das Schema von PostgreSQL- und SQLite-Datenbanken ein, speichert im eigenen Format `.erm2` und erzeugt
 DDL für PostgreSQL oder SQLite sowie Bilder (PNG, SVG).
 
 Inhalt:
@@ -43,7 +43,8 @@ Inhalt:
 |---|---|
 | **Neu…** (Strg+N) | leeres Modell; fragt nach der [Datenbank](#datenbank) |
 | **Öffnen…** (Strg+O) | `.erm2`-Datei öffnen oder ERMaster-Datei (`.erm`) importieren |
-| **Importieren → SQLite-Datenbank…** | Schema einer SQLite-Datenbankdatei als neues Modell einlesen, siehe [Import aus einer Datenbank](#import-aus-einer-datenbank) |
+| **Importieren → PostgreSQL-Datenbank…** | Schema einer PostgreSQL-Datenbank als neues Modell einlesen, siehe [Import aus einer Datenbank](#import-aus-einer-datenbank) |
+| **Importieren → SQLite-Datenbank…** | Schema einer SQLite-Datenbankdatei als neues Modell einlesen |
 | **Speichern** (Strg+S) | speichert als `.erm2` |
 | **Speichern unter…** (Strg+Umschalt+S) | neuer Dateiname |
 
@@ -61,6 +62,39 @@ Inhalt:
 
 ### Import aus einer Datenbank
 
+Beide Importe legen ein neues Modell für die jeweilige Datenbank an. Gelesen werden nur Tabellen, Views, Schlüssel und
+Indizes, keine Daten; die Datenbank wird nie verändert. Die Tabellen werden automatisch angeordnet (siehe unten), und
+**Speichern** fragt nach einer neuen `.erm2`-Datei.
+
+#### PostgreSQL
+
+**Datei → Importieren → PostgreSQL-Datenbank…** fragt nach der Verbindung.
+
+![PostgreSQL-Import: Verbindung](images/postgres-import.png)
+
+- **Host, Port, Datenbank, Benutzer, Passwort** wie bei jedem anderen Werkzeug. Das Passwort wird nicht gespeichert, die
+  übrigen Angaben merkt sich ERMaster2 für das nächste Mal. Die Verbindung ist schreibgeschützt; ERMaster2 braucht nur
+  Leserechte auf den Systemkatalog (die hat jeder Benutzer, der sich anmelden kann).
+- **Schemas:** durch Kommas getrennt, z. B. `public, sales`; leer bedeutet alle außer den Systemschemas.
+- Klappt die Verbindung nicht (falsches Passwort, Server nicht erreichbar …), steht die Meldung im Fenster; nach
+  10 Sekunden ohne Antwort gibt ERMaster2 auf. Unterstützt wird PostgreSQL ab Version 12.
+- **Übernommen** werden Tabellen, Views und materialisierte Views mit Kommentaren; Spalten mit Typ (in der üblichen
+  Kurzform, z. B. `varchar(32)` statt `character varying(32)`), NOT NULL, Default, Identity, `serial`/`bigserial`
+  (Spalten mit eigener Sequenz), generierten Spalten und Collation; Primärschlüssel, Unique-, Check- und
+  Exclusion-Constraints (letztere als Freitext); Fremdschlüssel mit ON DELETE/ON UPDATE; Indizes mit Methode, Ausdrücken,
+  Operator-Klassen, DESC, INCLUDE, WHERE, NULLS NOT DISTINCT und Kommentar; `WITH (…)` und `PARTITION BY` als
+  Tabellenoptionen. Tabellen außerhalb von `public` behalten ihr Schema.
+- **Constraint-Namen**, die PostgreSQL selbst vergeben hat (`orders_pkey`, `orders_customer_id_fkey` …), bleiben im
+  Modell leer; beim Export vergibt PostgreSQL sie dann wieder genauso. Selbst gewählte Namen werden übernommen.
+- **Nicht übernommen** (steht in den Import-Hinweisen): Trigger, Funktionen, eigene Typen (Spalten behalten den
+  Typnamen, z. B. `shop.mood`), eigenständige Sequenzen, Partitionen (nur die partitionierte Tabelle), Vererbung
+  (INHERITS), UNLOGGED, Fremdschlüssel auf Tabellen in nicht gewählten Schemas. Objekte von Erweiterungen (z. B.
+  PostGIS) werden still übergangen.
+- PostgreSQL schreibt Ausdrücke in seiner eigenen Form zurück, z. B. `CHECK (price >= 0::numeric)` oder View-Abfragen
+  mit voll ausgeschriebenen Joins. Das ist gleichbedeutend mit dem ursprünglichen Text.
+
+#### SQLite
+
 **Datei → Importieren → SQLite-Datenbank…** liest das Schema einer SQLite-Datei (`.db`, `.sqlite` …) als neues
 SQLite-Modell ein. Die Datei wird nur gelesen, nie verändert; Daten (Zeilen) werden nicht übernommen.
 
@@ -75,9 +109,11 @@ SQLite-Modell ein. Die Datei wird nur gelesen, nie verändert; Daten (Zeilen) we
   ersten Spalte zum Tabellenkommentar. So kommen auch die Kommentare zurück, die ERMaster2 beim SQL-Export schreibt.
 - **Nicht übernommen** (steht in den Import-Hinweisen): Trigger, virtuelle Tabellen (z. B. FTS), Fremdschlüssel auf
   Tabellen, die es nicht gibt, die Spaltenliste hinter einem View-Namen.
-- Die Tabellen werden **automatisch angeordnet**: Elterntabellen links, ihre Kindtabellen rechts daneben, Tabellen ohne
-  Beziehung und Views ganz rechts. Danach zeigt die Ansicht das ganze Diagramm.
-- **Speichern** fragt nach einer neuen `.erm2`-Datei.
+
+#### Automatisch anordnen
+
+Nach einem Import werden die Tabellen **automatisch angeordnet**: Elterntabellen links, ihre Kindtabellen rechts
+daneben, Tabellen ohne Beziehung und Views ganz rechts. Danach zeigt die Ansicht das ganze Diagramm.
 
 **Bearbeiten → Alles automatisch anordnen** ordnet die Tabellen jedes Modells auf dieselbe Weise neu an, z. B. nach einem
 Import oder wenn ein Diagramm unübersichtlich geworden ist. Knickpunkte und feste Ansatzpunkte von Linien werden dabei

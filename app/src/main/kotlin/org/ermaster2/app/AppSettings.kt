@@ -3,6 +3,7 @@ package org.ermaster2.app
 import org.ermaster2.model.Language
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.model.Database
+import org.ermaster2.dbimport.PostgresConnection
 import java.util.Locale
 import java.util.prefs.Preferences
 
@@ -52,6 +53,27 @@ object AppSettings {
 
     fun saveDatabase(database: Database) {
         runCatching { ui.put("database", database.id); ui.flush() }
+    }
+
+    private val pgImport: Preferences by lazy { Preferences.userRoot().node("org/ermaster2/postgres-import") }
+
+    /** Last PostgreSQL connection of the import, without password, and the schemas (comma-separated). */
+    fun loadPostgresImport(): Pair<PostgresConnection, String> = runCatching {
+        PostgresConnection(
+            host = pgImport.get("host", "localhost"), port = pgImport.getInt("port", 5432),
+            database = pgImport.get("database", ""), user = pgImport.get("user", System.getProperty("user.name").orEmpty()),
+        ) to pgImport.get("schemas", "")
+    }.getOrDefault(PostgresConnection() to "")
+
+    fun savePostgresImport(connection: PostgresConnection, schemas: String) {
+        runCatching {
+            pgImport.put("host", connection.host)
+            pgImport.putInt("port", connection.port)
+            pgImport.put("database", connection.database)
+            pgImport.put("user", connection.user)
+            pgImport.put("schemas", schemas)
+            pgImport.flush()
+        }
     }
 
     fun loadDdlOptions(database: Database): DdlOptions {

@@ -6,7 +6,7 @@ Standalone ER diagram editor for Linux, Windows and macOS, inspired by
 [ERMaster](https://ermaster.sourceforge.net/) (Eclipse plugin, Apache 2.0).
 Rewritten from scratch in Kotlin with Compose Multiplatform Desktop. The user interface is in German.
 
-**Status:** The version 1 scope is largely in place: import ERMaster `.erm` files and the schema of SQLite databases, edit the model
+**Status:** The version 1 scope is largely in place: import ERMaster `.erm` files and the schema of PostgreSQL and SQLite databases, edit the model
 (tables, columns, indexes, constraints, relationships, notes; undo/redo, copy/paste, colors, bendpoints),
 save in the native `.erm2` format, and export PostgreSQL or SQLite DDL (options dialog with live preview) as well as PNG and SVG.
 Details and backlog: [docs/status.md](docs/status.md). User manual (German): [docs/manual.md](docs/manual.md). File format, also as a guide for editing models with an AI: [docs/format.md](docs/format.md) and [docs/erm2.schema.json](docs/erm2.schema.json).
@@ -46,7 +46,7 @@ static files can be served by any web server; `?file=<address>` opens a file rig
 | `core/model` | domain model (immutable, no UI) |
 | `core/edit` | editing steps, undo/redo history, copy/paste (no UI) |
 | `core/erm-import` | importer for ERMaster files |
-| `core/db-import` | reads the schema of a database (SQLite file) into a model |
+| `core/db-import` | reads the schema of a database (PostgreSQL, SQLite file) into a model |
 | `core/format` | native file format `.erm2` (JSON, versioned) |
 | `core/dialect` | one configuration file per database (types, names, features; `src/commonMain/dialects/*.json`), model check |
 | `dialect/postgres` | PostgreSQL DDL generation, tested against real PostgreSQL 18 and 19 |

@@ -11,6 +11,13 @@ import org.ermaster2.model.Table
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicContainer
+import org.ermaster2.dbimport.PostgresImporter
+import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Identity
+import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.CheckConstraint
+import org.ermaster2.model.ReferentialAction
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
@@ -68,6 +75,7 @@ class PostgresDatabaseTest {
                     reset(conn)
                     conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(diagram)) }
                     verifyCatalog(conn, diagram)
+                    verifyImport(conn, diagram)
                     // partial expression index with INCLUDE and NULLS NOT DISTINCT arrives in the database like this
                     val definition = conn.createStatement().use { st ->
                         st.executeQuery("SELECT indexdef FROM pg_indexes WHERE indexname = 'doc_title_lower_idx'").use { it.next(); it.getString(1) }
@@ -83,6 +91,7 @@ class PostgresDatabaseTest {
                     reset(conn)
                     conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(uniqueTargetDiagram)) }
                     verifyCatalog(conn, uniqueTargetDiagram)
+                    verifyImport(conn, uniqueTargetDiagram)
                 }
             }
             val views = DynamicTest.dynamicTest("views and materialized views") {
@@ -95,6 +104,7 @@ class PostgresDatabaseTest {
                     // dropping and recreating over an existing schema works too
                     conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(viewDiagram, DdlOptions(dropTables = true))) }
                     verifyCatalog(conn, viewDiagram)
+                    verifyImport(conn, viewDiagram)
                 }
             }
             val derived = DynamicTest.dynamicTest("view columns derived from the query match the catalog") {
@@ -147,7 +157,66 @@ class PostgresDatabaseTest {
                     }
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets, views, derived, types, checkedTypes) + files.map { file ->
+            val handWritten = DynamicTest.dynamicTest("import of a hand-written schema") {
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { it.execute("DROP SCHEMA IF EXISTS shop CASCADE; DROP SCHEMA IF EXISTS other CASCADE;") }
+                    conn.createStatement().use { it.execute(handWrittenSchema) }
+                    val result = try {
+                        PostgresImporter.import(conn, listOf("shop", "missing"))
+                    } finally {
+                        conn.createStatement().use { it.execute("DROP SCHEMA shop CASCADE; DROP SCHEMA other CASCADE;") }
+                    }
+                    val d = result.diagram
+                    assertEquals(
+                        listOf(
+                            "Schema nicht gefunden: missing",
+                            "2 Partition(en) nicht übernommen (nur die partitionierte Tabelle): shop.event_2025, shop.event_2026",
+                            "Fremdschlüssel „item_owner_fkey“ von „shop.item“ nicht übernommen: Die referenzierte Tabelle wird nicht importiert (anderes Schema?).",
+                            "1 Trigger nicht übernommen: shop.item_touch (item)",
+                            "1 Funktion(en)/Prozedur(en) nicht übernommen: shop.touch",
+                            "1 eigene(r) Typ(en) (Spalten behalten den Typnamen) nicht übernommen: shop.mood",
+                            "1 eigenständige Sequenz(en) nicht übernommen: shop.ticket_numbers",
+                        ),
+                        result.warnings,
+                    )
+                    assertEquals(listOf("event", "item", "room", "cheap_items", "item_rooms"), d.tables.map { it.name }.sortedBy { it.endsWith("s") && it != "items" })
+                    val item = d.tables.single { it.name == "item" }
+                    assertEquals("shop", item.schema)
+                    assertEquals("Things we sell", item.comment)
+                    assertEquals(
+                        listOf(
+                            Column("", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.ALWAYS),
+                            Column("", "code", "varchar(16)", notNull = true, unique = true, uniqueName = "item_code_unique", collation = "C"),
+                            Column("", "price", "numeric(10,2)", default = ColumnDefault.Expression("0")),
+                            Column("", "status", "shop.mood", default = ColumnDefault.Literal("ok"), comment = "how it feels"),
+                            Column("", "tags", "text[]", default = ColumnDefault.Literal("{}")),
+                            Column("", "gross", "numeric", rawConstraint = "GENERATED ALWAYS AS (price * 1.19) STORED"),
+                            Column("", "created", "timestamp", notNull = true, default = ColumnDefault.Expression("now()")),
+                            Column("", "owner", "bigint"),
+                        ),
+                        item.columns.map { it.copy(id = "") },
+                    )
+                    assertEquals(listOf(CheckConstraint("", null, "price >= 0::numeric")), item.checkConstraints.map { it.copy(id = "") })
+                    val index = item.indexes.single()
+                    assertEquals("gin", index.method)
+                    assertEquals(listOf(IndexColumn(item.columns[4].id, operatorClass = "array_ops")).map { it.copy(operatorClass = null) }, index.columns.map { it.copy(operatorClass = null) })
+                    assertEquals("tags of items", index.comment)
+                    val room = d.tables.single { it.name == "room" }
+                    assertEquals(listOf("CONSTRAINT no_overlap EXCLUDE USING gist (during WITH &&)"), room.rawConstraints)
+                    assertEquals("WITH (fillfactor=70)", room.rawOptions)
+                    assertEquals("PARTITION BY RANGE (at)", d.tables.single { it.name == "event" }.rawOptions)
+                    val view = d.tables.single { it.name == "cheap_items" }.view!!
+                    assertTrue(view.materialized && "WHERE price < 10" in view.sql, view.sql)
+                    assertEquals("Below 10", d.tables.single { it.name == "cheap_items" }.comment)
+                    val itemRooms = d.tables.single { it.name == "item_rooms" }
+                    assertEquals("Rooms per item", itemRooms.comment)
+                    assertEquals(listOf("code" to "", "rooms" to "number of rooms"), itemRooms.columns.map { it.name to it.comment })
+                    assertEquals(listOf("varchar(16)", "bigint"), itemRooms.columns.map { it.type })
+                    assertTrue(!itemRooms.view!!.materialized && "LEFT JOIN shop.room r ON r.id = i.id" in itemRooms.view!!.sql, itemRooms.view!!.sql)
+                }
+            }
+            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets, views, derived, types, checkedTypes, handWritten) + files.map { file ->
                 DynamicTest.dynamicTest(file.name) {
                     val diagram = ErmImporter.import(file).diagram
                     Files.createDirectories(outDir)
@@ -159,11 +228,12 @@ class PostgresDatabaseTest {
                             assertTrue(error in e.message.orEmpty(), e.message)
                             return@dynamicTest
                         }
-                        for (options in listOf(DdlOptions(), DdlOptions(dropTables = true, serialAsIdentity = true))) {
+                        for (options in listOf(DdlOptions(dropTables = true, serialAsIdentity = true), DdlOptions())) {
                             reset(conn)
                             conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(diagram, options)) }
                             verifyCatalog(conn, diagram)
                         }
+                        verifyImport(conn, diagram)
                     }
                 }
             })
@@ -179,6 +249,116 @@ class PostgresDatabaseTest {
             ps.setString(1, relation)
             ps.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getString(1) to rs.getString(2) else null }.toList() }
         }
+
+    /**
+     * The database holds the DDL of [diagram]: the PostgreSQL import reads back what PostgreSQL keeps of it, and its
+     * result, exported and run again, is imported unchanged (PostgreSQL rewrites expressions, so these are compared there).
+     */
+    private fun verifyImport(conn: Connection, diagram: Diagram) {
+        val first = PostgresImporter.import(conn)
+        assertEquals(emptyList(), first.warnings)
+        assertEquals(stored(diagram), stored(first.diagram))
+        reset(conn)
+        conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(first.diagram)) }
+        val second = PostgresImporter.import(conn)
+        assertEquals(canonical(first.diagram), canonical(second.diagram))
+    }
+
+    /** What PostgreSQL keeps of a model apart from expressions, one line per element, independent of ids and order. */
+    private fun stored(d: Diagram): List<String> {
+        val types = PostgresDialect.config.typeSystem
+        val tables = d.tables.associateBy { it.id }
+        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
+        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION }
+        fun flat(text: String) = text.trim()
+        // free-text UNIQUE constraints are read back as structured ones
+        val rawUnique = Regex("""^(CONSTRAINT \S+ )?UNIQUE( NULLS NOT DISTINCT)? \(([^)]*)\)""", RegexOption.IGNORE_CASE)
+        // views without a query are skipped by the export
+        return (d.tables.filter { !it.isView || it.view!!.sql.isNotBlank() }.flatMap { t ->
+            val name = "${t.schema ?: "public"}.${t.name}"
+            listOf("relation $name view=${t.view?.materialized} -- ${flat(t.comment)}") + if (t.isView) {
+                // a view keeps its query and the comments of its columns
+                listOf("query $name ${t.view!!.sql.isNotBlank()}") +
+                    t.columns.filter { it.comment.isNotBlank() }.map { "view column $name.${it.name} -- ${flat(it.comment)}" }
+            } else
+                t.columns.map { c ->
+                    val notNull = c.notNull || c.primaryKey || c.identity != null || types.normalize(c.type).endsWith("serial")
+                    "column $name.${c.name} ${types.normalize(c.type)} nn=$notNull pk=${c.primaryKey} ${c.identity} -- ${flat(c.comment)}"
+                } +
+                    (t.columns.filter { it.unique }.map { setOf(it.name) } + t.uniqueConstraints.map { u -> u.columnIds.map(columns::getValue).toSet() } +
+                        t.rawConstraints.mapNotNull { rawUnique.find(it.trim())?.groupValues?.get(3)?.split(",")?.map { c -> c.trim() }?.toSet() })
+                        // UNIQUE on exactly the primary key is redundant and not written
+                        .filter { it != t.primaryKey.map { c -> c.name }.toSet() }
+                        .map { "unique $name ${it.sorted()}" } +
+                    "checks $name ${t.checkConstraints.count { it.expression.isNotBlank() }}" +
+                    t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
+                        "index $name.${i.name} unique=${i.unique} ${i.method ?: "btree"} " +
+                            i.columns.map { (it.columnId?.let(columns::getValue) ?: "(expression)") + (if (it.descending) " DESC" else "") + (it.operatorClass?.let { o -> " $o" } ?: "") } +
+                            " include=${i.includeColumnIds.map(columns::getValue)} where=${i.where != null} nnd=${i.nullsNotDistinct} -- ${flat(i.comment)}"
+                    }
+        } + d.relationships.map { r ->
+            "fk ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
+                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
+        }).sorted()
+    }
+
+    /** The model with ids replaced by names, sorted, for comparing two imports. */
+    private fun canonical(d: Diagram): Diagram {
+        val tableName = d.tables.associate { it.id to "${it.schema}.${it.name}" }
+        val columnName = d.tables.flatMap { t -> t.columns.map { it.id to "${t.schema}.${t.name}.${it.name}" } }.toMap()
+        return d.copy(
+            tables = d.tables.map { t ->
+                t.copy(
+                    id = "", columns = t.columns.map { it.copy(id = columnName.getValue(it.id)) },
+                    indexes = t.indexes.map { i ->
+                        i.copy(id = "", columns = i.columns.map { it.copy(columnId = it.columnId?.let(columnName::getValue) ) }, includeColumnIds = i.includeColumnIds.map(columnName::getValue))
+                    },
+                    uniqueConstraints = t.uniqueConstraints.map { u -> u.copy(id = "", columnIds = u.columnIds.map(columnName::getValue)) },
+                    checkConstraints = t.checkConstraints.map { it.copy(id = "") },
+                )
+            }.sortedBy { "${it.schema}.${it.name}" },
+            relationships = d.relationships.map { r ->
+                r.copy(
+                    id = "", parentTableId = tableName.getValue(r.parentTableId), childTableId = tableName.getValue(r.childTableId),
+                    columns = r.columns.map { ColumnPair(columnName.getValue(it.childColumnId), columnName.getValue(it.parentColumnId)) },
+                )
+            }.sortedBy { it.childTableId + it.columns + it.name },
+        )
+    }
+
+    private val handWrittenSchema = """
+        CREATE EXTENSION IF NOT EXISTS btree_gist;
+        CREATE SCHEMA other;
+        CREATE TABLE other.person (id bigint PRIMARY KEY);
+        CREATE SCHEMA shop;
+        CREATE TYPE shop.mood AS ENUM ('ok', 'bad');
+        CREATE SEQUENCE shop.ticket_numbers;
+        CREATE TABLE shop.item (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            code varchar(16) COLLATE "C" NOT NULL CONSTRAINT item_code_unique UNIQUE,
+            price numeric(10, 2) DEFAULT 0 CHECK (price >= 0),
+            status shop.mood DEFAULT 'ok',
+            tags text[] DEFAULT '{}',
+            gross numeric GENERATED ALWAYS AS (price * 1.19) STORED,
+            created timestamp NOT NULL DEFAULT now(),
+            owner bigint REFERENCES other.person
+        );
+        COMMENT ON TABLE shop.item IS 'Things we sell';
+        COMMENT ON COLUMN shop.item.status IS 'how it feels';
+        CREATE INDEX item_tags ON shop.item USING gin (tags);
+        COMMENT ON INDEX shop.item_tags IS 'tags of items';
+        CREATE TABLE shop.room (id int PRIMARY KEY, during tstzrange, CONSTRAINT no_overlap EXCLUDE USING gist (during WITH &&)) WITH (fillfactor = 70);
+        CREATE TABLE shop.event (at date NOT NULL, what text) PARTITION BY RANGE (at);
+        CREATE TABLE shop.event_2025 PARTITION OF shop.event FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
+        CREATE TABLE shop.event_2026 PARTITION OF shop.event FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+        CREATE MATERIALIZED VIEW shop.cheap_items AS SELECT id, code FROM shop.item WHERE price < 10;
+        CREATE VIEW shop.item_rooms AS SELECT i.code, count(r.id) AS rooms FROM shop.item i LEFT JOIN shop.room r ON r.id = i.id GROUP BY i.code;
+        COMMENT ON VIEW shop.item_rooms IS 'Rooms per item';
+        COMMENT ON COLUMN shop.item_rooms.rooms IS 'number of rooms';
+        COMMENT ON MATERIALIZED VIEW shop.cheap_items IS 'Below 10';
+        CREATE FUNCTION shop.touch() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN NEW.created := now(); RETURN NEW; END';
+        CREATE TRIGGER item_touch BEFORE UPDATE ON shop.item FOR EACH ROW EXECUTE FUNCTION shop.touch();
+    """.trimIndent()
 
     private fun reset(conn: Connection) = conn.createStatement().use {
         it.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")

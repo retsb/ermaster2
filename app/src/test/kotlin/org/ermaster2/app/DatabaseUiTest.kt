@@ -3,6 +3,12 @@ package org.ermaster2.app
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
+import org.ermaster2.dbimport.PostgresConnection
+import org.ermaster2.dbimport.DbImportResult
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
@@ -180,5 +186,52 @@ class DatabaseUiTest {
         onNodeWithTag("status-database").assertTextEquals("SQLite")
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("sqlite-import.png").toFile())
         file.parent.toFile().deleteRecursively()
+    }
+
+    @Test
+    fun `the PostgreSQL import asks for the connection and reports failures in place`() = runDesktopComposeUiTest(width = 480, height = 640) {
+        var asked: Pair<PostgresConnection, List<String>>? = null
+        var imported: Triple<PostgresConnection, String, DbImportResult>? = null
+        val result = DbImportResult(Diagram(tables = listOf(liteTable)), emptyList())
+        var fail = true
+        setContent {
+            AppTheme {
+                Surface {
+                    PostgresImportPanel(
+                        PostgresConnection(database = "", user = "shop_reader"), "",
+                        read = { c, s -> asked = c to s; if (fail) error("FATAL: password authentication failed for user \"shop_reader\"") else result },
+                        onImported = { c, s, r -> imported = Triple(c, s, r) },
+                        onCancel = {},
+                    )
+                }
+            }
+        }
+        // a database is needed
+        onNodeWithText("Importieren").assertIsNotEnabled()
+        onNodeWithTag("pg-database").performTextInput("shop")
+        onNodeWithTag("pg-password").performTextInput("secret")
+        onNodeWithTag("pg-schemas").performTextInput("public, sales ,")
+        onNodeWithText("Importieren").assertIsEnabled().performClick()
+        waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("pg-error")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("pg-error").assertTextEquals("Import fehlgeschlagen: FATAL: password authentication failed for user \"shop_reader\"")
+        assertEquals(PostgresConnection("localhost", 5432, "shop", "shop_reader", "secret") to listOf("public", "sales"), asked)
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("postgres-import.png").toFile())
+        fail = false
+        onNodeWithText("Importieren").performClick()
+        waitUntil(timeoutMillis = 5000) { imported != null }
+        // the password is not passed on (and so never stored)
+        assertEquals(PostgresConnection("localhost", 5432, "shop", "shop_reader", ""), imported!!.first)
+        assertEquals("public, sales ,", imported!!.second)
+        onNodeWithTag("pg-port").performTextReplacement("x")
+        onNodeWithText("Importieren").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a model read from a database counts as unsaved and is named after the database`() {
+        val editor = importedEditor(DbImportResult(Diagram(tables = listOf(liteTable)), listOf("1 Trigger nicht übernommen: t")), "shop", "shop@localhost")
+        assertTrue(editor.dirty)
+        assertEquals("shop", editor.name)
+        assertEquals("„shop@localhost“ importiert: 1 Tabellen, 0 Beziehungen. Speichern legt eine .erm2-Datei an, die Datenbank bleibt unverändert.", editor.message)
+        assertEquals(listOf("1 Trigger nicht übernommen: t"), editor.importWarnings)
     }
 }

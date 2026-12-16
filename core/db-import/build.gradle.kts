@@ -5,5 +5,6 @@ plugins {
 dependencies {
     api(project(":core:model"))
     implementation(libs.sqlite.jdbc)
+    implementation(libs.postgresql.jdbc)
     testImplementation(project(":dialect:sqlite"))
 }

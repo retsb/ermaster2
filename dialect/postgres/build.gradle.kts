@@ -12,6 +12,7 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(project(":core:erm-import"))
+            implementation(project(":core:db-import"))
             implementation(project.dependencies.testFixtures(project(":core:erm-import")))
             implementation(libs.testcontainers.postgresql)
             runtimeOnly(libs.postgresql.jdbc)

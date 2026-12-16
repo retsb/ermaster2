@@ -63,6 +63,8 @@ class EditorState(
     /** Origin of an import, e.g. the .erm file. */
     val importedFrom: Path? = null,
     val importWarnings: List<String> = emptyList(),
+    /** Name of an import source without a file, e.g. the database of a PostgreSQL import. */
+    val importedName: String? = null,
     /** Content of the file when it differs from [diagram] (repaired on loading): then the document counts as changed. */
     fileDiagram: Diagram? = null,
 ) {
@@ -83,10 +85,13 @@ class EditorState(
     val directory: java.nio.file.Path? get() = (path ?: importedFrom)?.toAbsolutePath()?.parent
 
     /** Unsaved changes; an imported diagram counts as unsaved. */
-    val dirty: Boolean get() = path == null && importedFrom != null || diagram != saved
+    val dirty: Boolean get() = path == null && imported || diagram != saved
+
+    /** The diagram comes from an import (file or database). */
+    val imported: Boolean get() = importedFrom != null || importedName != null
 
     val name: String
-        get() = path?.fileName?.toString() ?: importedFrom?.fileName?.toString() ?: tr("Unbenannt", "Untitled")
+        get() = path?.fileName?.toString() ?: importedFrom?.fileName?.toString() ?: importedName ?: tr("Unbenannt", "Untitled")
 
     var selection by mutableStateOf(emptySet<String>())
     /** New column whose name field should get the keyboard focus (set by "+ Spalte", cleared by the field). */

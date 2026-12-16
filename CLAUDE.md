@@ -33,7 +33,7 @@ and update it after larger steps.
 | `core/model` | immutable domain model, references by ID only | free of UI and serialization |
 | `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`) | no UI; deleting cleans up dependents |
 | `core/erm-import` | `.erm` importer; `testFixtures`: parser for reference DDL | reads direct child elements only |
-| `core/db-import` | schema import from a database (`SqliteImporter`: pragmas plus the stored `CREATE` text via `SqlTokens`) | JVM only; never writes to the database; round trip tests against the dialect's export |
+| `core/db-import` | schema import from a database (`PostgresImporter`: system catalog; `SqliteImporter`: pragmas plus the stored `CREATE` text via `SqlTokens`) | JVM only; never writes to the database; round trip tests against the dialect's export |
 | `core/format` | `.erm2` (JSON with `format`/`version`/`database`), own transfer classes | reflect every model change here; incompatible → raise `FORMAT_VERSION` (migration only if the user asks; version 1 was dropped without one) |
 | `core/dialect` | one configuration file per database (`src/commonMain/dialects/<id>.json`, schema `dialect.schema.json`; embedded as `DialectSources` at build time), `TypeSystem`, `Naming`, `ModelCheck`, `Dialect` interface, `DdlOptions`; JVM: `ViewColumns` (view columns from the query, JSqlParser) | database knowledge that is data goes into the JSON, not into code; never hard-code PostgreSQL elsewhere, ask `DialectConfig.of(diagram.database)` |
 | `dialect/postgres` | DDL generator (`PostgresDialect`) | add every new SQL feature to the database test |
@@ -64,7 +64,7 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 - App: `./gradlew :app:run --args="<path.erm or .erm2>"`.
 - Test data via the system property `ermaster2.testdata` (→ `testdata/`); without it the corpus tests are skipped.
 - `dialect/postgres` runs the DDL in PostgreSQL 18 and 19 via Testcontainers (requires Docker with Linux containers,
-  otherwise skipped). Generated scripts: `dialect/postgres/build/test-output/sql/`.
+  otherwise skipped) and reads it back with the PostgreSQL import. Generated scripts: `dialect/postgres/build/test-output/sql/`.
 - `dialect/sqlite` runs the DDL in SQLite in-process (`sqlite-jdbc`, no Docker), also the whole test corpus switched to
   SQLite and read back with the SQLite import; the reserved words of `sqlite.json` are checked against SQLite itself. Scripts: `dialect/sqlite/build/test-output/sql/`.
 - Images to look at: `render/build/test-output/` (exports), `app/build/test-output/` (screenshots from UI tests).
