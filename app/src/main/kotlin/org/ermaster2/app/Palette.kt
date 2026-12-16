@@ -1,6 +1,8 @@
 package org.ermaster2.app
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
@@ -9,10 +11,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** Tool palette modeled on ERMaster. Tools not implemented yet are greyed out. */
+/** Tool palette modeled on ERMaster, with its own icons ([ToolIcon]). Tools not implemented yet are greyed out. */
 @Composable
 fun Palette(editor: EditorState, modifier: Modifier) {
     val groups: List<List<Pair<String, Tool?>>> = listOf(
@@ -36,7 +39,12 @@ fun Palette(editor: EditorState, modifier: Modifier) {
                     modifier = Modifier.fillMaxWidth(),
                     colors = if (active) ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                     else ButtonDefaults.textButtonColors(),
-                ) { Text(label, Modifier.fillMaxWidth()) }
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (tool != null) ToolIcon(tool, enabled = tool != null)
+                        Text(label)
+                    }
+                }
             }
         }
     }

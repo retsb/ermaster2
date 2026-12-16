@@ -20,7 +20,8 @@ Inhalt:
 
 ![Editor mit ausgewählter Tabelle](images/editor.png)
 
-- **Palette (links):** Werkzeuge zum Anlegen von Tabellen, Views, Beziehungen, Notizen und Kategorien.
+- **Palette (links):** Werkzeuge zum Anlegen von Tabellen, Views, Beziehungen, Notizen und Kategorien, jeweils mit
+  einem Symbol im Stil des alten ERMaster.
   Nach dem Anlegen springt die Palette zurück auf **Auswahl**; **Esc** bricht ein Werkzeug ab.
 - **Zeichenfläche (Mitte):** das Diagramm. Darunter liegen die **Reiter** „Alle“ und je einer pro Kategorie.
 - **Eigenschaften (rechts):** zeigt und bearbeitet das ausgewählte Element. Es gibt keine modalen Dialoge;

@@ -133,7 +133,7 @@ private fun open(path: Path): EditorState =
 internal fun MainLayout(editor: EditorState, onShowWarnings: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.weight(1f)) {
-            Palette(editor, Modifier.width(170.dp).fillMaxHeight())
+            Palette(editor, Modifier.width(196.dp).fillMaxHeight())
             VerticalDivider()
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 DiagramCanvas(editor, Modifier.weight(1f).fillMaxWidth())

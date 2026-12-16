@@ -29,7 +29,7 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 | Properties panel | Table (name, schema, comment, column grid with details: default as value/SQL, identity, comment, order), indexes (expressions, operator classes, method, INCLUDE, WHERE, NULLS NOT DISTINCT), unique/check/free-text constraints, table options, relationship (name, ON UPDATE/DELETE, cardinalities, routing), note, color |
 | Files | New, open (`.erm2`, `.erm`), save, save as, confirmation on unsaved changes; native file dialogs starting in the folder of the current file, filtered by type |
 | Export | PostgreSQL DDL (tables, indexes, foreign keys, views and materialized views, comments) with options dialog (DROP first, schemas, FKs, indexes, comments, serial → IDENTITY; options remembered per user), live preview with highlighting, copy and save (Ctrl+Shift+E); PNG, SVG |
-| Quality | 213 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
+| Quality | 214 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
 | Documentation | German user manual `docs/manual.md` with screenshots from the UI tests (`docs/images/`); updated with every feature |
 | Distribution | CI on GitHub green; `.deb`/`.rpm` (about 57 MB each) and Windows packages as artifacts; app icon (source `app/icons/ermaster2.svg`, PNG/ICO generated from it) in windows and packages, Linux menu category "Development" |
 
@@ -54,6 +54,8 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 - Category areas: new categories follow their members; imported ones keep their stored area until
   "Bereich an Inhalt anpassen". Only the title strip selects a category, so marquee selection inside the area keeps working.
 - In a category tab, relationships to tables outside the category are not drawn, but their FK columns stay marked.
+- Palette icons are own vector drawings in the spirit of ERMaster's (`ToolIcons.kt`, diagram colors); the original
+  icons are not taken over (rule: reference only; some come from third-party icon sets).
 - Views are tables with a `ViewDefinition` in the model (shared namespace, same handling on the canvas). Their columns do
   not go into the DDL (only their comments); the DDL keeps the diagram order of views (no dependency analysis).
 - View columns are derived offline from the query (`ViewColumns` in `dialect/postgres`, JSqlParser 5.4, Apache-2.0/LGPL):
