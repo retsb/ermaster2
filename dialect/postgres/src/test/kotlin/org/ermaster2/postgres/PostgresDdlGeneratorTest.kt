@@ -92,6 +92,11 @@ class PostgresDdlGeneratorTest {
             ) WITH (fillfactor = 90);
 
 
+            /* Indizes */
+
+            CREATE INDEX project_tags_idx ON project USING gin (tags);
+            CREATE UNIQUE INDEX project_order_idx ON project ("order" DESC, name);
+
             /* Fremdschlüssel */
 
             ALTER TABLE "Work".task
@@ -101,11 +106,6 @@ class PostgresDdlGeneratorTest {
             	ON DELETE SET NULL
             ;
 
-
-            /* Indizes */
-
-            CREATE INDEX project_tags_idx ON project USING gin (tags);
-            CREATE UNIQUE INDEX project_order_idx ON project ("order" DESC, name);
 
             /* Kommentare */
 
@@ -150,6 +150,13 @@ class PostgresDdlGeneratorTest {
             "CREATE UNIQUE INDEX doc_title_lower_idx ON doc ((lower(title)), version DESC) INCLUDE (data) NULLS NOT DISTINCT WHERE NOT deleted;" in sql, sql,
         )
     }
+
+    @Test
+    fun `foreign keys may reference unique columns, constraints and indexes`() {
+        val sql = PostgresDdlGenerator.generate(uniqueTargetDiagram)
+        assertTrue("\tADD FOREIGN KEY (tenant, account_number)\n\tREFERENCES account (tenant, number)\n;" in sql, sql)
+        assertTrue("\tADD FOREIGN KEY (account_code)\n\tREFERENCES account (code)\n;" in sql, sql)
+    }
 }
 
 /** Table with all structured index and constraint features; also used by the database test. */
@@ -171,5 +178,41 @@ internal val featureTable = Table(
             columns = listOf(IndexColumn(null, expression = "lower(title)"), IndexColumn("d3", descending = true)),
             includeColumnIds = listOf("d4"), where = "NOT deleted", nullsNotDistinct = true,
         ),
+    ),
+)
+
+/**
+ * Foreign keys whose target is not the primary key: a unique column, a multi-column unique constraint
+ * and a unique index (relationships over existing columns); also used by the database test.
+ */
+internal val uniqueTargetDiagram = Diagram(
+    tables = listOf(
+        Table(
+            "a", "account", Bounds(0, 0),
+            columns = listOf(
+                Column("a1", "id", "bigint", notNull = true, primaryKey = true),
+                Column("a2", "email", "text", notNull = true, unique = true),
+                Column("a3", "tenant", "integer", notNull = true),
+                Column("a4", "number", "varchar(20)", notNull = true),
+                Column("a5", "code", "text"),
+            ),
+            uniqueConstraints = listOf(UniqueConstraint("u1", "account_tenant_number_uq", listOf("a3", "a4"))),
+            indexes = listOf(Index("i1", "account_code_idx", unique = true, columns = listOf(IndexColumn("a5")))),
+        ),
+        Table(
+            "b", "invoice", Bounds(300, 0),
+            columns = listOf(
+                Column("b1", "id", "bigint", notNull = true, primaryKey = true),
+                Column("b2", "account_email", "text"),
+                Column("b3", "tenant", "integer", notNull = true),
+                Column("b4", "account_number", "varchar(20)"),
+                Column("b5", "account_code", "text"),
+            ),
+        ),
+    ),
+    relationships = listOf(
+        Relationship("r1", parentTableId = "a", childTableId = "b", columns = listOf(ColumnPair("b2", "a2")), ownsColumns = false),
+        Relationship("r2", parentTableId = "a", childTableId = "b", columns = listOf(ColumnPair("b3", "a3"), ColumnPair("b4", "a4")), ownsColumns = false),
+        Relationship("r3", parentTableId = "a", childTableId = "b", columns = listOf(ColumnPair("b5", "a5")), ownsColumns = false),
     ),
 )

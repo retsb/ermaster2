@@ -3,10 +3,12 @@ package org.ermaster2.format
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Note
+import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
 import org.ermaster2.model.Table
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -42,6 +44,19 @@ class NativeFormatTest {
     @Test
     fun `writing and reading yields the same model`() {
         assertEquals(sample, NativeFormat.read(NativeFormat.write(sample)))
+    }
+
+    @Test
+    fun `relationship over existing columns keeps its flag, older files default to owned columns`() {
+        val child = Table("t2", "task", Bounds(300, 0), columns = listOf(Column("k1", "project_id", "bigint")))
+        val diagram = sample.copy(
+            tables = sample.tables + child,
+            relationships = listOf(Relationship("r1", parentTableId = "t1", childTableId = "t2", columns = listOf(ColumnPair("k1", "c1")), ownsColumns = false)),
+        )
+        val text = NativeFormat.write(diagram)
+        assertTrue("\"ownsColumns\": false" in text, text)
+        assertEquals(diagram, NativeFormat.read(text))
+        assertTrue(NativeFormat.read(text.replace("\"ownsColumns\": false", "\"name\": null")).relationships.single().ownsColumns)
     }
 
     @Test

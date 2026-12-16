@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.edit.ExistingColumnsRelationship
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Point
 import org.ermaster2.render.DiagramLayout
@@ -169,7 +170,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                             else createRelationship(editor, table, table)
                         }
 
-                        Tool.RELATIONSHIP -> {
+                        Tool.RELATIONSHIP, Tool.EXISTING_COLUMNS_RELATIONSHIP -> {
                             val parent = l.tableAt(start)
                             if (parent == null) {
                                 follow(down) { }
@@ -180,7 +181,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                             connector = null
                             val child = l.tableAt(viewport.toModel(end))
                             if (child == null) editor.message = "Zum Anlegen der Beziehung auf der Kindtabelle loslassen."
-                            else createRelationship(editor, parent, child)
+                            else if (editor.tool == Tool.RELATIONSHIP) createRelationship(editor, parent, child)
+                            else startExistingColumnsRelationship(editor, parent, child)
                         }
 
                         Tool.SELECT -> select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it })
@@ -219,6 +221,17 @@ private fun createRelationship(editor: EditorState, parent: String, child: Strin
     else {
         editor.selection = setOfNotNull(created)
         editor.tool = Tool.SELECT
+    }
+}
+
+/** Opens the column assignment if the parent table has a key to reference and the child table has columns. */
+private fun startExistingColumnsRelationship(editor: EditorState, parent: String, child: String) {
+    val d = editor.diagram
+    when {
+        ExistingColumnsRelationship.referenceKeys(d.table(parent)!!).isEmpty() ->
+            editor.message = "Die Elterntabelle braucht einen Primärschlüssel oder eine eindeutige Spalte."
+        d.table(child)!!.columns.isEmpty() -> editor.message = "Die Kindtabelle hat noch keine Spalten."
+        else -> editor.pendingRelationship = parent to child
     }
 }
 

@@ -24,6 +24,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
 import org.ermaster2.postgres.DdlOptions
@@ -117,6 +118,53 @@ class EditorUiTest {
         assertEquals(listOf("task", "table1"), editor.diagram.tables.map { it.name })
         assertTrue(editor.diagram.relationships.isEmpty())
         assertEquals(listOf("id"), editor.diagram.table("t2")!!.columns.map { it.name })
+    }
+
+    @Test
+    fun `relationship over existing columns via the assignment dialog`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+        val base = editor().diagram
+        val editor = EditorState(
+            base.copy(tables = base.tables.map { t ->
+                if (t.id != "t2") t
+                else t.copy(columns = t.columns + Column("c3", "owner", "bigint") + Column("c4", "project_id", "bigint", notNull = true))
+            }),
+        )
+        setContent { MaterialTheme { MainLayout(editor) {} } }
+
+        // dragging to empty space creates nothing
+        onNodeWithText("Beziehung über Spalten").performClick()
+        onNodeWithTag("diagram").performMouseInput {
+            moveTo(screen(20, 10)); press(); moveTo(screen(200, 300)); release()
+        }
+        waitForIdle()
+        assertEquals(null, editor.pendingRelationship)
+
+        onNodeWithTag("diagram").performMouseInput {
+            moveTo(screen(20, 10)); press(); moveTo(screen(200, 10)); moveTo(screen(420, 10)); release()
+        }
+        waitForIdle()
+        assertEquals("t1" to "t2", editor.pendingRelationship)
+        // project_id is suggested; the user picks owner instead
+        onNodeWithText("project_id : bigint ▾").assertExists()
+        val dir = Path.of("build/test-output").also { Files.createDirectories(it) }
+        ImageIO.write(onNodeWithTag("existing-columns").captureToImage().toAwtImage(), "png", dir.resolve("existing-columns-dialog.png").toFile())
+        onNodeWithTag("fk-column-0").performClick()
+        onNodeWithText("owner : bigint").performClick()
+        onNodeWithText("Anlegen").performClick()
+        waitForIdle()
+
+        val r = editor.diagram.relationships.single()
+        assertEquals(listOf(ColumnPair("c3", "c1")), r.columns)
+        assertEquals(listOf("id", "owner", "project_id"), editor.diagram.table("t2")!!.columns.map { it.name })
+        assertEquals(setOf(r.id), editor.selection)
+        assertEquals(Tool.SELECT, editor.tool)
+        assertEquals(null, editor.pendingRelationship)
+
+        // deleting the relationship keeps the columns
+        onNodeWithTag("diagram").performKeyInput { pressKey(Key.Delete) }
+        waitForIdle()
+        assertTrue(editor.diagram.relationships.isEmpty())
+        assertEquals(3, editor.diagram.table("t2")!!.columns.size)
     }
 
     @Test

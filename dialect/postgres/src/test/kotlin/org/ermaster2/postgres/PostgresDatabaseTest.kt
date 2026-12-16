@@ -71,7 +71,14 @@ class PostgresDatabaseTest {
                     )
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features) + files.map { file ->
+            val uniqueTargets = DynamicTest.dynamicTest("foreign keys to unique keys") {
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(uniqueTargetDiagram)) }
+                    verifyCatalog(conn, uniqueTargetDiagram)
+                }
+            }
+            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets) + files.map { file ->
                 DynamicTest.dynamicTest(file.name) {
                     val diagram = ErmImporter.import(file).diagram
                     Files.createDirectories(outDir)

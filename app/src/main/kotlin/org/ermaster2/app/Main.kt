@@ -141,6 +141,7 @@ internal fun MainLayout(editor: EditorState, onShowWarnings: () -> Unit) {
         HorizontalDivider()
         StatusBar(editor, onShowWarnings)
     }
+    ExistingColumnsDialog(editor)
 }
 
 @Composable

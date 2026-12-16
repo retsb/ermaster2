@@ -248,10 +248,14 @@ object DiagramEdits {
     /** Back to the straight center-to-center connection. */
     fun resetRoute(d: Diagram, relationshipId: String): Diagram = setRoute(d, relationshipId, null, null, emptyList())
 
-    /** Deletes the relationship with its FK columns unless another relationship uses them. */
+    /**
+     * Deletes the relationship with its FK columns unless another relationship uses them
+     * or the columns existed before the relationship ([Relationship.ownsColumns]).
+     */
     fun deleteRelationship(d: Diagram, relationshipId: String): Diagram {
         val r = d.relationships.firstOrNull { it.id == relationshipId } ?: return d
         val rest = d.copy(relationships = d.relationships.filter { it.id != relationshipId })
+        if (!r.ownsColumns) return rest
         val stillUsed = rest.relationships.filter { it.childTableId == r.childTableId }.flatMap { o -> o.columns.map { it.childColumnId } }.toSet()
         return deleteColumns(rest, r.childTableId, r.columns.map { it.childColumnId }.filter { it !in stillUsed }.toSet())
     }

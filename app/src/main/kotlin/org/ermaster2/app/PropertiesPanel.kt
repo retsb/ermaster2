@@ -260,9 +260,19 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
             TinyButton("Zurücksetzen") { editor.edit { DiagramEdits.resetRoute(it, r.id) } }
         }
     }
+    Row(
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(top = 6.dp).clickable { change("owns") { it.copy(ownsColumns = !it.ownsColumns) } },
+    ) {
+        SmallCheckbox(r.ownsColumns, Modifier.width(24.dp)) { v -> change("owns") { it.copy(ownsColumns = v) } }
+        Text("FK-Spalten mit der Beziehung löschen", style = MaterialTheme.typography.bodyMedium)
+    }
     Spacer(Modifier.height(16.dp))
     OutlinedButton(onClick = editor::deleteSelection) { Text("Beziehung löschen") }
-    Text("Entfernt auch die zugehörigen FK-Spalten.", style = MaterialTheme.typography.bodySmall)
+    Text(
+        if (r.ownsColumns) "Entfernt auch die zugehörigen FK-Spalten." else "Die FK-Spalten bleiben erhalten.",
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 // ------------------------------------------------------------ Building blocks

@@ -176,6 +176,7 @@ private data class RelationshipDto(
     val bendpoints: List<PointDto> = emptyList(),
     val parentAnchor: AnchorDto? = null,
     val childAnchor: AnchorDto? = null,
+    val ownsColumns: Boolean = true,
 )
 
 @Serializable
@@ -256,6 +257,7 @@ private fun Relationship.toDto() = RelationshipDto(
     id, name, parentTableId, childTableId, columns.map { ColumnPairDto(it.childColumnId, it.parentColumnId) },
     onUpdate, onDelete, parentCardinality, childCardinality, bendpoints.map { PointDto(it.x, it.y) },
     parentAnchor?.let { AnchorDto(it.xPercent, it.yPercent) }, childAnchor?.let { AnchorDto(it.xPercent, it.yPercent) },
+    ownsColumns,
 )
 
 private fun RelationshipDto.toModel() = Relationship(
@@ -264,6 +266,7 @@ private fun RelationshipDto.toModel() = Relationship(
     parentCardinality = parentCardinality, childCardinality = childCardinality,
     bendpoints = bendpoints.map { Point(it.x, it.y) },
     parentAnchor = parentAnchor?.let { Anchor(it.xPercent, it.yPercent) }, childAnchor = childAnchor?.let { Anchor(it.xPercent, it.yPercent) },
+    ownsColumns = ownsColumns,
 )
 
 private fun Note.toDto() = NoteDto(id, text, bounds.toDto(), color?.toHex())

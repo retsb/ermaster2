@@ -5,9 +5,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.ermaster2.edit.ClipboardEdits
 import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.edit.ExistingColumnsRelationship
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.render.DiagramLayout
 import org.ermaster2.edit.History
+import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
 import java.nio.file.Path
 
@@ -19,6 +21,7 @@ enum class Tool(val label: String, val hint: String) {
     TABLE("Tabelle", "Auf die Zeichenfläche klicken, um eine Tabelle anzulegen"),
     NOTE("Notiz", "Auf die Zeichenfläche klicken, um eine Notiz anzulegen"),
     RELATIONSHIP("1:N-Beziehung", "Von der Eltern- zur Kindtabelle ziehen"),
+    EXISTING_COLUMNS_RELATIONSHIP("Beziehung über Spalten", "Von der Eltern- zur Kindtabelle ziehen, dann vorhandene Spalten zuordnen"),
     SELF_RELATIONSHIP("Selbstbeziehung", "Auf eine Tabelle klicken"),
 }
 
@@ -57,6 +60,8 @@ class EditorState(
     /** Index or constraint expanded in the properties panel. */
     var expandedItemId by mutableStateOf<String?>(null)
     var tool by mutableStateOf(Tool.SELECT)
+    /** Parent and child table of a relationship over existing columns whose columns are being assigned. */
+    var pendingRelationship by mutableStateOf<Pair<String, String>?>(null)
     var message by mutableStateOf<String?>(null)
 
     /**
@@ -148,6 +153,23 @@ class EditorState(
         val child = layout.tables[r.childTableId]?.rect ?: return
         val route = DiagramLayout.orthogonalRoute(parent, child)
         edit { DiagramEdits.setRoute(it, relationshipId, route.parentAnchor, route.childAnchor, route.bendpoints) }
+    }
+
+    /** Creates the pending relationship over existing columns with the assigned column pairs. */
+    fun completePendingRelationship(pairs: List<ColumnPair>) {
+        val (parent, child) = pendingRelationship ?: return
+        var created: String? = null
+        edit { d -> ExistingColumnsRelationship.add(d, parent, child, pairs)?.also { created = it.second }?.first ?: d }
+        if (created == null) return
+        selection = setOf(created!!)
+        pendingRelationship = null
+        tool = Tool.SELECT
+        message = "Beziehung über ${pairs.size} vorhandene Spalte(n) angelegt"
+    }
+
+    fun cancelPendingRelationship() {
+        pendingRelationship = null
+        tool = Tool.SELECT
     }
 
     fun selectAll() {

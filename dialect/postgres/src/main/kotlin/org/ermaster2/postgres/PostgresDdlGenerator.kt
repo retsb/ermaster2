@@ -48,13 +48,14 @@ object PostgresDdlGenerator {
             }
             section("Tabellen") { tables.forEach { createTable(it); line() } }
 
+            // indexes first: a foreign key may reference a unique index
+            val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
+            if (o.indexes && indexes.isNotEmpty()) section("Indizes") { indexes.forEach(::line) }
             val relationships = diagram.relationships.mapNotNull { r -> foreignKey(r)?.let { r to it } }
                 .sortedWith(compareBy({ tablesById.getValue(it.first.childTableId).name }, { it.first.name.orEmpty() }))
             if (o.foreignKeys && relationships.isNotEmpty()) section("Fremdschlüssel") {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
-            val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
-            if (o.indexes && indexes.isNotEmpty()) section("Indizes") { indexes.forEach(::line) }
             if (o.comments) {
                 val comments = tables.flatMap(::comments)
                 if (comments.isNotEmpty()) section("Kommentare") { comments.forEach(::line) }

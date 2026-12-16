@@ -137,6 +137,11 @@ data class Relationship(
     val parentAnchor: Anchor? = null,
     /** Fixed anchor on the child table; `null` = automatic (toward the center). */
     val childAnchor: Anchor? = null,
+    /**
+     * The FK columns were created together with the relationship and are removed with it.
+     * `false` for relationships over columns that existed before: those columns stay.
+     */
+    val ownsColumns: Boolean = true,
 )
 
 /** Anchor relative to the box size in percent (0 = left/top, 100 = right/bottom). */
