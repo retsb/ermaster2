@@ -135,8 +135,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
         val inside = b.left >= visible.left && b.top >= visible.top && b.right <= visible.right && b.bottom <= visible.bottom
         if (!inside) viewport.offset = Offset(MARGIN - b.left * z, MARGIN - b.top * z)
     }
-    // menu "Ansicht": show everything, original size
-    LaunchedEffect(editor.viewRequest) {
+    // menu "Ansicht": show everything, original size; a request made before the canvas had its size waits for it
+    LaunchedEffect(editor.viewRequest, canvasSize == IntSize.Zero) {
         val command = editor.viewRequest?.first ?: return@LaunchedEffect
         if (canvasSize == IntSize.Zero) return@LaunchedEffect
         val center = Offset(canvasSize.width / 2f, canvasSize.height / 2f)

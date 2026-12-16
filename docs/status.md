@@ -1,10 +1,10 @@
 # Status and plan
 
-As of: 2026-12-16 (convenience features, model check, alignment). Please keep this up to date after larger steps.
+As of: 2026-12-17 (SQLite import, automatic arrangement). Please keep this up to date after larger steps.
 
-**Next session:** import of DDL or an existing database (with quick add from TSV), AI integration stage 2
-(backlog item 0) or the rest of display options (item 3); ask the user first. SQL export for a selection/category has the
-lowest priority.
+**Next session:** continue the import topic (backlog item 8, order decided 2026-12-17): import from a PostgreSQL
+database, then from an SQL (DDL) file, then quick add from TSV.
+SQL export for a selection/category has the lowest priority.
 The Windows packages of the icon commit were checked: the launcher in the `.msi` carries the new icon (16–256 px).
 
 ## 1. Decisions
@@ -28,6 +28,7 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 | Area | Content |
 |---|---|
 | `.erm` import | Tables, views, columns (dictionary, column groups, FK inheritance), keys, indexes, unique keys, relationships incl. bendpoints and anchors, notes, note connections, categories; warnings for ignored content (sequences, triggers, images, relationships with views …) |
+| Database import | SQLite file (`core/db-import`, `SqliteImporter`): structure from pragmas, comments/AUTOINCREMENT/collation/CHECK/generated columns/constraint names/index expressions and WHERE from the stored `CREATE` text (`CreateTableText`, own tokenizer `SqlTokens`); triggers, virtual tables, FKs to missing tables reported; tested by a round trip export → SQLite → import of a sample and of all 20 corpus models. `AutoArrange` (`render`): FK layers left to right, unconnected tables and views on the right; also under Bearbeiten → Alles automatisch anordnen |
 | Rendering | Tables like ERMaster (PK red, FK green, key symbols, `(NN)`/`(UNN)`), IE notation, self relationships, notes, category areas |
 | Editing | Context menu on right click, depending on the element under the mouse (selection: cut/copy/duplicate/delete, align, fit size to content, categories, missing FK indexes; relationship: orthogonal, reset line, create index; free area: paste here, new table/view/note here, select all, show everything; undo/redo); own calm colour scheme (`Theme.kt`: neutral grey surfaces, dark grey text, blue accent instead of the violet Material default); scrollbars on the canvas; menu "Ansicht" with show everything (Ctrl+0) and actual size (Ctrl+1); a category tab whose content is not fully visible opens at its start; connection tools (1:N, over columns, N:M, note connection) by click-click as in ERMaster or by dragging (a second click on the same table is refused; self relationships only with their own tool), selection, marquee selection, moving (mouse, arrow keys), zoom/scroll, tools table, note, 1:N, self relationship, relationship over existing columns (dialog assigns child columns to the primary key, a unique constraint, unique column or unique index of the parent; suggestions by name; such relationships keep their columns when deleted, switchable per relationship), N:M (junction table `<a>_<b>` centered between the tables, FK columns form its primary key, ON DELETE CASCADE), note connections (dashed straight line from a note to a table or note; selectable, deleted along with their ends, copied when both ends are), categories (frame drawn with the tool; tabs below the canvas filter the view, new and pasted elements join the open category; dragged by their title strip together with their members; membership via check boxes in the table/note panel; category panel with name, color, members, "fit area to content" and delete keeping the members; image export exports the open tab), views (tool, panel with query and materialized flag; columns derived from the query while typing; refused by the relationship tools); delete; undo/redo merging typing sequences; copy/cut/paste/duplicate via the system clipboard (`.erm2` JSON, new IDs, duplicate names get `_2` …); color for tables and notes (also several at once); table width and note size via handles; bendpoints dragged out of segment midpoints, moved, removed by double-click; orthogonal or reset routing |
 | Properties panel | Table (name, schema, comment, column grid with details: default as value/SQL, identity, comment, order), indexes (expressions, operator classes, method, INCLUDE, WHERE, NULLS NOT DISTINCT), unique/check/free-text constraints, table options, relationship (name, ON UPDATE/DELETE, cardinalities, routing), note, color |
@@ -140,3 +141,8 @@ The same items are tracked in the GitHub project (https://github.com/users/retsb
    `<database>` (other databases → PostgreSQL with a warning); web viewer names the database and STRICT/WITHOUT ROWID.
    Phase 4 (save for another database) is open.
 7. **More databases:** MySQL, then Oracle, SQL Server, H2 (one `dialect` module per database, one configuration file each).
+   Checklist `docs/adding-a-database.md` of every place a new database touches, referenced from CLAUDE.md (decision
+   2026-12-17: a checklist instead of a skill, since CLAUDE.md is loaded anyway, written 2026-12-17); try it out with MySQL.
+8. **Import** (decision 2026-12-17, in this order): ~~SQLite database file~~ (done 2026-12-17), PostgreSQL database
+   (connection, system catalog), SQL (DDL) file, quick add of tables from TSV. Imports create a new model and use
+   `AutoArrange`.

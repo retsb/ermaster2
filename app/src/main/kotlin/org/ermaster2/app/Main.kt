@@ -38,7 +38,9 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import org.ermaster2.edit.AlignEdits
 import org.ermaster2.edit.DiagramValidator
+import org.ermaster2.dbimport.SqliteImporter
 import org.ermaster2.erm.ErmImporter
+import org.ermaster2.render.AutoArrange
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.read
 import org.ermaster2.format.write
@@ -125,6 +127,9 @@ private fun app(args: Array<String>) = application {
                 Menu(tr("Datei", "File")) {
                     Item(tr("Neu…", "New…"), shortcut = KeyShortcut(Key.N, ctrl = true)) { if (window.confirmDiscard(editor)) showNewModel = true }
                     Item(tr("Öffnen…", "Open…"), shortcut = KeyShortcut(Key.O, ctrl = true)) { replace { window.window.chooseOpen(editor)?.let(::open) } }
+                    Menu(tr("Importieren", "Import")) {
+                        Item(tr("SQLite-Datenbank…", "SQLite database…")) { replace { window.window.chooseSqlite(editor)?.let(::importSqlite) } }
+                    }
                     Separator()
                     Item(tr("Speichern", "Save"), shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
                     Item(tr("Speichern unter…", "Save As…"), shortcut = KeyShortcut(Key.S, ctrl = true, shift = true)) { window.save(editor, choose = true) }
@@ -157,6 +162,11 @@ private fun app(args: Array<String>) = application {
                         Item(tr("Senkrecht verteilen", "Distribute vertically"), enabled = editor.alignableCount >= 3) { editor.distribute(horizontal = false) }
                     }
                     Separator()
+                    Item(tr("Alles automatisch anordnen", "Arrange all automatically"), enabled = editor.diagram.tables.isNotEmpty()) {
+                        editor.edit { AutoArrange.arrange(it, sharedRenderer.style) }
+                        editor.view(ViewCommand.FIT_ALL)
+                        editor.message = tr("Tabellen neu angeordnet (Strg+Z nimmt es zurück)", "Tables arranged anew (Ctrl+Z undoes it)")
+                    }
                     Item(tr("Suchen…", "Find…"), shortcut = KeyShortcut(Key.F, ctrl = true)) { editor.openSearch() }
                 }
                 Menu(tr("Ansicht", "View")) {
@@ -244,6 +254,20 @@ private fun open(path: Path): EditorState =
             message = tr("„${path.fileName}“ importiert. Speichern legt eine .${NativeFormat.EXTENSION}-Datei an, die .erm bleibt unverändert.", "“${path.fileName}” imported. Saving creates a .${NativeFormat.EXTENSION} file; the .erm stays unchanged.")
         }
     }
+
+/** Reads the schema of a SQLite database file into a new SQLite model and arranges its tables. */
+internal fun importSqlite(path: Path): EditorState {
+    val result = SqliteImporter.import(path)
+    val diagram = AutoArrange.arrange(ViewColumns.refresh(result.diagram), sharedRenderer.style)
+    val tables = diagram.tables.count { !it.isView }
+    return EditorState(diagram, importedFrom = path, importWarnings = result.warnings).apply {
+        view(ViewCommand.FIT_ALL)
+        message = tr(
+            "„${path.fileName}“ importiert: $tables Tabellen, ${diagram.relationships.size} Beziehungen. Speichern legt eine .${NativeFormat.EXTENSION}-Datei an, die Datenbank bleibt unverändert.",
+            "“${path.fileName}” imported: $tables tables, ${diagram.relationships.size} relationships. Saving creates a .${NativeFormat.EXTENSION} file; the database stays unchanged.",
+        )
+    }
+}
 
 @Composable
 internal fun MainLayout(editor: EditorState, onShowWarnings: () -> Unit) {
@@ -344,6 +368,10 @@ private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false):
         false
     }
 }
+
+private fun Window.chooseSqlite(editor: EditorState): Path? = FileChooser.open(
+    this, tr("SQLite-Datenbank importieren", "Import SQLite database"), editor.directory, extensions = emptyList(),
+)
 
 private fun Window.chooseOpen(editor: EditorState): Path? = FileChooser.open(
     this, tr("Öffnen (.${NativeFormat.EXTENSION} oder ERMaster .erm)", "Open (.${NativeFormat.EXTENSION} or ERMaster .erm)"), editor.directory,

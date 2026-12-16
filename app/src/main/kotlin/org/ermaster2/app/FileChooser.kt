@@ -26,8 +26,9 @@ internal object FileChooser {
         val dialog = if (owner is Dialog) FileDialog(owner, title, mode) else FileDialog(owner as Frame, title, mode)
         directory?.let { dialog.directory = it.toString() }
         if (fileName != null) dialog.file = fileName
-        else if (System.getProperty("os.name").startsWith("Windows")) dialog.file = extensions.joinToString(";") { "*.$it" }
-        dialog.setFilenameFilter { _, name -> extensions.any { name.endsWith(".$it", ignoreCase = true) } }
+        else if (extensions.isNotEmpty() && System.getProperty("os.name").startsWith("Windows")) dialog.file = extensions.joinToString(";") { "*.$it" }
+        // no extensions: every file (e.g. SQLite databases, whose names end in anything)
+        if (extensions.isNotEmpty()) dialog.setFilenameFilter { _, name -> extensions.any { name.endsWith(".$it", ignoreCase = true) } }
         dialog.isVisible = true
         return dialog.file?.let { Path.of(dialog.directory, it) }
     }

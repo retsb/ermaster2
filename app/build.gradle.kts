@@ -11,6 +11,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:edit"))
     implementation(project(":core:erm-import"))
+    implementation(project(":core:db-import"))
     implementation(project(":core:format"))
     implementation(project(":dialect:all"))
     implementation(project(":render"))
@@ -19,6 +20,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.coroutines.swing)
     testImplementation(libs.compose.ui.test)
+    testImplementation(libs.sqlite.jdbc)
 }
 
 compose.desktop {

@@ -24,6 +24,7 @@ include(
     ":core:model",
     ":core:edit",
     ":core:erm-import",
+    ":core:db-import",
     ":core:dialect",
     ":core:format",
     ":dialect:postgres",

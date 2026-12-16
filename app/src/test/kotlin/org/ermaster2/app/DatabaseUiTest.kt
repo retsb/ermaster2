@@ -23,6 +23,7 @@ import org.ermaster2.model.Table
 import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
+import java.sql.DriverManager
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -130,5 +131,54 @@ class DatabaseUiTest {
         // popups are separate roots: capture the main one
         val image: BufferedImage = onAllNodes(isRoot())[0].captureToImage().toAwtImage()
         ImageIO.write(image, "png", dir.resolve("sql-export-sqlite.png").toFile())
+    }
+
+    @Test
+    fun `a SQLite database is imported as a new arranged SQLite model`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+        val file = Files.createTempDirectory("ui-import").resolve("shop.db")
+        DriverManager.getConnection("jdbc:sqlite:$file").use { c ->
+            c.createStatement().use {
+                it.executeUpdate(
+                    """
+                    CREATE TABLE customer (
+                        -- People who buy
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        name TEXT NOT NULL, -- full name
+                        email TEXT NOT NULL UNIQUE COLLATE NOCASE
+                    );
+                    CREATE TABLE product (id INTEGER PRIMARY KEY, title TEXT NOT NULL, price REAL CHECK (price >= 0)) STRICT;
+                    CREATE TABLE orders (
+                        id INTEGER PRIMARY KEY,
+                        customer_id INTEGER NOT NULL REFERENCES customer ON DELETE CASCADE,
+                        created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    CREATE TABLE order_item (
+                        order_id INTEGER NOT NULL REFERENCES orders,
+                        product_id INTEGER NOT NULL REFERENCES product,
+                        amount INTEGER NOT NULL DEFAULT 1,
+                        PRIMARY KEY (order_id, product_id)
+                    ) WITHOUT ROWID;
+                    CREATE INDEX orders_customer ON orders (customer_id);
+                    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
+                    CREATE VIEW order_totals AS SELECT o.id, sum(i.amount) AS items FROM orders o JOIN order_item i ON i.order_id = o.id GROUP BY o.id;
+                    """.trimIndent(),
+                )
+            }
+        }
+        val editor = importSqlite(file)
+        val d = editor.diagram
+        assertEquals(Database.SQLITE, d.database)
+        assertEquals(listOf("customer", "product", "orders", "order_item", "settings", "order_totals"), d.tables.map { it.name })
+        assertEquals(3, d.relationships.size)
+        assertEquals(d.tables.size, d.tables.map { it.bounds.x to it.bounds.y }.toSet().size)
+        assertEquals(listOf("items"), d.tables.last().columns.drop(1).map { it.name })
+        assertEquals("„shop.db“ importiert: 5 Tabellen, 3 Beziehungen. Speichern legt eine .erm2-Datei an, die Datenbank bleibt unverändert.", editor.message)
+        assertTrue(editor.dirty)
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        editor.selection = setOf(d.tables.first().id)
+        waitForIdle()
+        onNodeWithTag("status-database").assertTextEquals("SQLite")
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("sqlite-import.png").toFile())
+        file.parent.toFile().deleteRecursively()
     }
 }

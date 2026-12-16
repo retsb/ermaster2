@@ -4,9 +4,11 @@ import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.dbimport.SqliteImporter
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.ReferentialAction
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
@@ -140,7 +142,7 @@ class SqliteDatabaseTest {
     }
 
     @TestFactory
-    fun `all test models run in SQLite`(): List<DynamicTest> {
+    fun `all test models run in SQLite and are read back by the SQLite import`(): List<DynamicTest> {
         val testdata = Path.of(System.getProperty("ermaster2.testdata"))
         assumeTrue(Files.isDirectory(testdata), "testdata/ nicht vorhanden")
         val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
@@ -160,9 +162,35 @@ class SqliteDatabaseTest {
                 Files.createDirectories(outDir)
                 Files.writeString(outDir.resolve(file.name.removeSuffix(".erm") + ".sql"), sql)
                 assertEquals(emptyList(), errors.map { it.message })
-                db { it.script(sql) }
+                val back = db { it.script(sql); SqliteImporter.import(it) }
+                assertEquals(emptyList(), back.warnings)
+                assertEquals(stored(diagram), stored(back.diagram))
             }
         }
+    }
+
+    /** What SQLite keeps of a model, one line per element, independent of ids, order and what the export leaves out. */
+    private fun stored(d: Diagram): List<String> {
+        val tables = d.tables.associateBy { it.id }
+        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
+        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION }
+        return (d.tables.flatMap { t ->
+            listOf("table ${t.name} -- ${t.comment.trim().replace(Regex("""\s*\R\s*"""), " ")}") +
+                t.columns.map { c ->
+                    "column ${t.name}.${c.name} ${c.type} nn=${c.notNull} pk=${c.primaryKey} -- ${c.comment.trim().replace(Regex("""\s*\R\s*"""), " ")}"
+                } +
+                (t.columns.filter { it.unique }.map { setOf(it.name) } + t.uniqueConstraints.map { u -> u.columnIds.map(columns::getValue).toSet() })
+                    // UNIQUE on exactly the primary key is redundant: SQLite keeps no index for it
+                    .filter { it != t.primaryKey.map { c -> c.name }.toSet() }
+                    .map { "unique ${t.name} ${it.sorted()}" } +
+                t.checkConstraints.filter { it.expression.isNotBlank() }.map { "check ${t.name} ${it.name} ${it.expression.trim()}" } +
+                t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
+                    "index ${t.name}.${i.name} unique=${i.unique} " + i.columns.map { (it.columnId?.let(columns::getValue) ?: it.expression) + if (it.descending) " DESC" else "" } + " where=${i.where}"
+                }
+        } + d.relationships.map { r ->
+            "fk ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
+                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
+        }).sorted()
     }
 
     private companion object {
