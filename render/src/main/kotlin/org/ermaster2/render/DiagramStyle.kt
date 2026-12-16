@@ -51,6 +51,8 @@ class DiagramStyle(
         val selection: Int = Color.makeRGB(0x1E, 0x88, 0xE5),
         /** Halo around new or changed elements (external change of the file). */
         val changeHighlight: Int = Color.makeARGB(0x70, 0x43, 0xC0, 0x5A),
+        /** Halo around the hits of the search. */
+        val searchHighlight: Int = Color.makeARGB(0x90, 0xFF, 0xB3, 0x00),
         /** Highlight of the referenced columns of a selected relationship. */
         val referencedHighlight: Int = Color.makeRGB(0xFF, 0xD6, 0xD6),
         /** Highlight of the FK columns of a selected relationship. */

@@ -20,6 +20,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.skiaCanvas
@@ -92,10 +95,28 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
     var marquee by remember { mutableStateOf<Rect?>(null) }
     var connector by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
     val focus = remember { FocusRequester() }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    // scrolls a found or chosen element into view (centered) unless it is visible already
+    LaunchedEffect(editor.revealRequest) {
+        val id = editor.revealRequest?.first ?: return@LaunchedEffect
+        val l = currentLayout
+        val rect = l.tables[id]?.rect ?: l.notes.firstOrNull { it.note.id == id }?.rect
+            ?: l.relationships.firstOrNull { it.relationship.id == id }?.points?.takeIf { it.isNotEmpty() }?.let { ps ->
+                Rect.makeLTRB(ps.minOf { it.x }.toFloat(), ps.minOf { it.y }.toFloat(), ps.maxOf { it.x }.toFloat(), ps.maxOf { it.y }.toFloat())
+            }
+            ?: return@LaunchedEffect
+        val z = viewport.zoom
+        val visible = Rect.makeLTRB(-viewport.offset.x / z, -viewport.offset.y / z, (canvasSize.width - viewport.offset.x) / z, (canvasSize.height - viewport.offset.y) / z)
+        val inside = rect.left >= visible.left && rect.top >= visible.top && rect.right <= visible.right && rect.bottom <= visible.bottom
+        if (!inside && canvasSize != IntSize.Zero) {
+            viewport.offset = Offset(canvasSize.width / 2f - (rect.left + rect.right) / 2f * z, canvasSize.height / 2f - (rect.top + rect.bottom) / 2f * z)
+        }
+    }
 
     Canvas(
         modifier
             .testTag("diagram")
+            .onSizeChanged { canvasSize = it }
             .clipToBounds()
             .background(Color(0xFFF7F8FC))
             .pointerHoverIcon(if (editor.tool == Tool.SELECT) PointerIcon.Default else PointerIcon.Crosshair)
@@ -242,7 +263,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
             skia.save()
             skia.translate(viewport.offset.x, viewport.offset.y)
             skia.scale(viewport.zoom, viewport.zoom)
-            renderer.render(layout, skia, editor.selection, handleSize = 8f / viewport.zoom, highlight = editor.externalChange?.diff?.highlighted.orEmpty())
+            renderer.render(layout, skia, editor.selection, handleSize = 8f / viewport.zoom, highlight = editor.externalChange?.diff?.highlighted.orEmpty(),
+                searchHits = editor.searchMatches.map { it.elementId }.toSet())
             marquee?.let { r ->
                 skia.drawRect(r, Paint().apply { color = 0x221E88E5 })
                 skia.drawRect(r, Paint().apply { color = 0xFF1E88E5.toInt(); mode = PaintMode.STROKE; strokeWidth = 1f / viewport.zoom })

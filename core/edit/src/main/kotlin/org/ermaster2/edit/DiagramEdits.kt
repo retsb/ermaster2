@@ -187,10 +187,10 @@ object DiagramEdits {
 
     // ------------------------------------------------------------ Indexes and constraints
 
-    /** New index on the given columns; name `<table>_idx…`, unique within the diagram. */
-    fun addIndex(d: Diagram, tableId: String, columnIds: List<String> = emptyList()): Pair<Diagram, String> {
+    /** New index on the given columns; name [baseName] (default `<table>_idx`), made unique within the diagram. */
+    fun addIndex(d: Diagram, tableId: String, columnIds: List<String> = emptyList(), baseName: String? = null): Pair<Diagram, String> {
         val table = d.table(tableId) ?: return d to ""
-        val name = uniqueName("${table.name}_idx", d.tables.flatMap { t -> t.indexes.map { it.name } }, firstPlain = true)
+        val name = uniqueName(baseName ?: "${table.name}_idx", d.tables.flatMap { t -> t.indexes.map { it.name } }, firstPlain = true)
         val index = Index(newId("i"), name, columns = columnIds.map { IndexColumn(it) })
         return updateTable(d, tableId) { it.copy(indexes = it.indexes + index) } to index.id
     }

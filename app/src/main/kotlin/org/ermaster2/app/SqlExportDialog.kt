@@ -39,6 +39,7 @@ import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
 import org.ermaster2.model.Diagram
 import org.ermaster2.postgres.DdlOptions
+import org.ermaster2.postgres.ModelCheck
 import org.ermaster2.postgres.PostgresDdlGenerator
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -47,6 +48,10 @@ import java.awt.datatransfer.StringSelection
 @Composable
 fun SqlExportDialog(
     diagram: Diagram,
+    issues: List<ModelCheck.Issue>,
+    onShowIssue: (ModelCheck.Issue) -> Unit,
+    unsaved: Boolean,
+    onSaveModel: () -> Unit,
     options: DdlOptions,
     onOptionsChange: (DdlOptions) -> Unit,
     onSave: (sql: String, owner: java.awt.Window) -> Unit,
@@ -55,7 +60,7 @@ fun SqlExportDialog(
     DialogWindow(onCloseRequest = onClose, title = tr("SQL exportieren (PostgreSQL)", "Export SQL (PostgreSQL)"), icon = AppIcon.painter, state = rememberDialogState(width = 1100.dp, height = 760.dp)) {
         MaterialTheme {
             Surface(Modifier.fillMaxSize()) {
-                SqlExportPanel(diagram, options, onOptionsChange, { sql -> onSave(sql, window) }, onClose)
+                SqlExportPanel(diagram, options, onOptionsChange, { sql -> onSave(sql, window) }, onClose, issues, onShowIssue, unsaved, onSaveModel)
             }
         }
     }
@@ -68,7 +73,14 @@ internal fun SqlExportPanel(
     onOptionsChange: (DdlOptions) -> Unit,
     onSave: (String) -> Unit,
     onClose: () -> Unit,
+    issues: List<ModelCheck.Issue> = emptyList(),
+    onShowIssue: (ModelCheck.Issue) -> Unit = {},
+    /** The model has changed since it was saved (the window stays open while editing goes on). */
+    unsaved: Boolean = false,
+    onSaveModel: () -> Unit = {},
 ) {
+    // errors were confirmed when the export was started (or when saving); unsaved changes block: the export must match the saved model
+    val blocked = unsaved
     val sql = remember(diagram, options) { PostgresDdlGenerator.generate(diagram, options) }
     // expand tabs only for display; saving and copying keep them
     val highlighted = remember(sql) { SqlHighlighter.highlight(sql.replace("\t", "    ")) }
@@ -91,13 +103,38 @@ internal fun SqlExportPanel(
                 tr("${diagram.tables.count { !it.isView }} Tabellen, ${diagram.tables.count { it.isView }} Views, ${sql.lines().size} Zeilen", "${diagram.tables.count { !it.isView }} tables, ${diagram.tables.count { it.isView }} views, ${sql.lines().size} lines"),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.weight(1f))
-            Button(onClick = { onSave(sql) }, Modifier.fillMaxWidth()) { Text(tr("Speichern…", "Save…")) }
+            Column(Modifier.weight(1f).padding(top = 8.dp).verticalScroll(rememberScrollState()).testTag("sql-issues")) {
+                val errors = issues.filter { it.isError }
+                val warnings = issues.filter { !it.isError }
+                if (errors.isNotEmpty()) {
+                    Text(
+                        tr("${errors.size} Fehler – das SQL wird so nicht durchlaufen. Klick zeigt die Stelle.", "${errors.size} error(s) – the SQL will fail like this. Click to show the place."),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error,
+                    )
+                    errors.forEach { IssueLine(it, MaterialTheme.colorScheme.error) { onShowIssue(it) } }
+                }
+                if (warnings.isNotEmpty()) {
+                    Text(
+                        tr("${warnings.size} Warnung(en)", "${warnings.size} warning(s)"),
+                        style = MaterialTheme.typography.labelMedium, color = WARNING_COLOR, modifier = Modifier.padding(top = 6.dp),
+                    )
+                    warnings.forEach { IssueLine(it, WARNING_COLOR) { onShowIssue(it) } }
+                }
+            }
+            if (unsaved) {
+                Text(
+                    tr("Das Modell hat ungespeicherte Änderungen. Vor dem Exportieren speichern.", "The model has unsaved changes. Save before exporting."),
+                    style = MaterialTheme.typography.bodySmall, color = WARNING_COLOR,
+                )
+                OutlinedButton(onClick = onSaveModel, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text(tr("Modell speichern", "Save model")) }
+            }
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = { onSave(sql) }, Modifier.fillMaxWidth(), enabled = !blocked) { Text(tr("Speichern…", "Save…")) }
             Spacer(Modifier.height(6.dp))
             OutlinedButton(onClick = {
                 Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(sql), null)
                 copied = true
-            }, Modifier.fillMaxWidth()) { Text(if (copied) tr("Kopiert ✓", "Copied ✓") else tr("In die Zwischenablage kopieren", "Copy to clipboard")) }
+            }, Modifier.fillMaxWidth(), enabled = !blocked) { Text(if (copied) tr("Kopiert ✓", "Copied ✓") else tr("In die Zwischenablage kopieren", "Copy to clipboard")) }
             Spacer(Modifier.height(6.dp))
             TextButton(onClick = onClose, Modifier.fillMaxWidth()) { Text(tr("Schließen", "Close")) }
         }
@@ -116,6 +153,14 @@ internal fun SqlExportPanel(
             }
         }
     }
+}
+
+@Composable
+private fun IssueLine(issue: ModelCheck.Issue, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Text(
+        "• " + issue.message, Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 2.dp),
+        style = MaterialTheme.typography.bodySmall, color = color,
+    )
 }
 
 @Composable

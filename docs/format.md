@@ -86,6 +86,10 @@ When loading or on an external change the app repairs what is unambiguous (dangl
 indexes, constraints, categories and note connections are removed; keys on views are dropped) and reports duplicate
 IDs and names, which it does not guess at. The app's own saving is not treated as an external change.
 
+The app also checks the input against PostgreSQL (missing or malformed column types, blank, duplicate or padded names,
+identity on a non-integer type …). A file with such errors is shown and the errors are listed; saving or exporting it asks
+for confirmation first. Write column types as PostgreSQL does, e.g. `bigint`, `varchar(128)`, `timestamptz`, `text[]`.
+
 ## Versions
 
 `version` is raised only for incompatible changes; the app then migrates older files when reading. New optional

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.ermaster2.edit.CategoryEdits
 import org.ermaster2.edit.DiagramDiff
+import org.ermaster2.edit.DiagramSearch
 import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.edit.ClipboardEdits
 import org.ermaster2.edit.DiagramEdits
@@ -15,6 +16,7 @@ import org.ermaster2.render.DiagramLayout
 import org.ermaster2.edit.History
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
+import org.ermaster2.postgres.ModelCheck
 import org.ermaster2.postgres.ViewColumns
 import java.nio.file.Path
 
@@ -270,5 +272,77 @@ class EditorState(
     fun showCategory(categoryId: String?) {
         activeCategoryId = categoryId
         cleanSelection()
+    }
+
+    // ------------------------------------------------------------ Search and navigation
+
+    /** Text of the search bar; `null` = search bar closed. */
+    var searchQuery by mutableStateOf<String?>(null)
+    /** Position of the current hit in [searchMatches]. */
+    var searchIndex by mutableStateOf(0)
+        private set
+    /** Counts requests to focus the search field (Ctrl+F again while the bar is open). */
+    var searchFocusRequests by mutableStateOf(0)
+        private set
+    val searchMatches: List<DiagramSearch.Match> get() = searchQuery?.let { DiagramSearch.find(diagram, it) }.orEmpty()
+
+    /** Element the canvas scrolls into view; the counter repeats a request for the same element. */
+    var revealRequest by mutableStateOf<Pair<String, Int>?>(null)
+        private set
+
+    fun openSearch() {
+        if (searchQuery == null) searchQuery = ""
+        searchFocusRequests++
+    }
+
+    fun closeSearch() {
+        searchQuery = null
+        searchIndex = 0
+    }
+
+    /** New search text: jumps to the first hit. */
+    fun search(query: String) {
+        searchQuery = query
+        showMatch(0)
+    }
+
+    /** Selects hit [index] (wrapping around), expands a found column and scrolls the hit into view. */
+    fun showMatch(index: Int) {
+        val matches = searchMatches
+        if (matches.isEmpty()) {
+            searchIndex = 0
+            return
+        }
+        searchIndex = Math.floorMod(index, matches.size)
+        val match = matches[searchIndex]
+        reveal(match.elementId)
+        if (match.columnId != null) focusedColumnId = match.columnId
+    }
+
+    /** Selects an element and scrolls it into view; opens "Alle" if the open category does not contain it. */
+    fun reveal(elementId: String) {
+        fun Diagram.has(id: String) = tables.any { it.id == id } || notes.any { it.id == id } || relationships.any { it.id == id }
+        if (activeCategoryId != null && !visibleDiagram.has(elementId)) activeCategoryId = null
+        selection = setOf(elementId)
+        revealRequest = elementId to ((revealRequest?.second ?: 0) + 1)
+    }
+
+    // ------------------------------------------------------------ Model check
+
+    // the diagram is immutable: the findings are computed once per state
+    private var issuesCache: Pair<Diagram, List<ModelCheck.Issue>>? = null
+    /** Findings of [ModelCheck] for the current diagram; with errors, saving and exporting ask first. */
+    val issues: List<ModelCheck.Issue>
+        get() {
+            val d = diagram
+            issuesCache?.let { (cached, found) -> if (cached === d) return found }
+            return ModelCheck.check(d).also { issuesCache = d to it }
+        }
+    val errors: List<ModelCheck.Issue> get() = issues.filter { it.isError }
+
+    /** Selects the element of a finding, scrolls it into view and expands the affected column. */
+    fun showIssue(issue: ModelCheck.Issue) {
+        reveal(issue.elementId)
+        if (issue.columnId != null) focusedColumnId = issue.columnId
     }
 }

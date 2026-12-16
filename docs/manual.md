@@ -46,6 +46,9 @@ Inhalt:
 - Was der Import nicht übernehmen kann (Sequenzen, Trigger, eingefügte Bilder, Beziehungen mit Views …) oder umdeuten musste
   (z. B. abweichende logische Namen, die in den Kommentar wandern), steht unter **Import-Hinweise** rechts in der Statusleiste.
 - Vor dem Schließen oder Öffnen einer anderen Datei fragt ERMaster2 nach ungespeicherten Änderungen.
+- **Fehler im Modell** (siehe [Prüfung der Eingaben](#prüfung-der-eingaben)): Speichern zeigt die Fehler und fragt
+  nach: **Trotzdem speichern**, **Zum ersten Fehler** (zeigt die Stelle, speichert nicht) oder **Abbrechen**. Warnungen
+  lösen keine Nachfrage aus; die Statusleiste nennt nach dem Speichern ihre Anzahl.
 - Die Dateidialoge starten im Ordner der aktuellen Datei und zeigen nur passende Dateitypen.
 
 ### Änderungen von außen, z. B. durch eine KI
@@ -89,6 +92,63 @@ als Anleitung für die KI gedacht).
 - **Größe:** Ausgewählte Tabellen haben rechts einen Anfasser für die Breite, Notizen unten rechts einen für Breite und Höhe.
   Tabellen lassen sich nicht schmaler ziehen als ihr Inhalt.
 
+### Suchen
+
+![Suchleiste mit Treffer außerhalb des sichtbaren Bereichs](images/search.png)
+
+**Bearbeiten → Suchen…** (Strg+F) öffnet über der Zeichenfläche eine Suchleiste. Gesucht wird beim Tippen, ohne
+Rücksicht auf Groß- und Kleinschreibung, in
+
+- Namen, Schemas und Kommentaren von Tabellen und Views sowie in den Abfragen der Views,
+- Namen und Kommentaren von Spalten,
+- Namen von Indizes, Unique- und Check-Constraints (bei Check-Constraints auch in der Bedingung),
+- Texten von Notizen und Namen von Beziehungen.
+
+Alle Treffer sind gelb hinterlegt. Der aktuelle Treffer wird ausgewählt und, falls nötig, in die Mitte der Zeichenfläche
+geholt; bei einem Spaltentreffer klappt das Panel die Spalte auf. Die Leiste zeigt, welcher Treffer es ist, z. B.
+„3 von 4: Spalte invoice.customer_ref“.
+
+- **Enter** oder **↓**: nächster Treffer; **Umschalt+Enter** oder **↑**: vorheriger. Nach dem letzten geht es beim ersten weiter.
+- **Esc** oder **✕** schließt die Suche.
+- Liegt ein Treffer nicht in der geöffneten Kategorie, wechselt die Ansicht zu **Alle**.
+
+## Prüfung der Eingaben
+
+![Fehler und Warnungen im Panel einer Tabelle](images/model-check.png)
+
+ERMaster2 prüft das Modell laufend gegen PostgreSQL. **Fehler** (✖, rot) würden das SQL scheitern lassen; Speichern
+und Export fragen dann nach, ob trotzdem gespeichert bzw. exportiert werden soll. **Warnungen** (⚠, orange) lösen
+keine Nachfrage aus, deuten aber auf ein Versehen hin.
+
+| Fehler | Beispiel |
+|---|---|
+| Name fehlt (Tabelle, View, Spalte, Index) | Spalte ohne Namen |
+| Leerzeichen am Anfang oder Ende, Steuerzeichen im Namen | `order ` |
+| Name doppelt: Tabellen und Views im selben Schema, Spalten einer Tabelle | zwei Tabellen `public.item` |
+| Indexname schon vergeben (Indizes, Tabellen und Views teilen sich die Namen eines Schemas) | Index `item` neben Tabelle `item` |
+| Typ fehlt | leeres Feld **Typ** |
+| Typ ungültig | `varchar(x)`, `big int`, `numeric(1)(2)`, `text[` |
+| Identity bei einem anderen Typ als smallint, integer, bigint | `text` mit Identity |
+
+| Warnung | Beispiel |
+|---|---|
+| unbekannter Typ (eigener Typ oder Erweiterung?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
+| Name braucht in SQL Anführungszeichen (Großbuchstaben, Sonderzeichen, reserviertes Wort) | `Mail Address`, `order` |
+| Name länger als 63 Byte (PostgreSQL kürzt ihn) | |
+| Element wird beim Export übersprungen | Index ohne Spalten, View ohne Abfrage, leerer Check-Constraint |
+| Fremdschlüsselspalte passt im Typ nicht zur referenzierten Spalte | `text` → `bigint` |
+
+Bekannte Typen schließen die gängigen Schreibweisen ein: `int`, `int8`, `character varying(20)`,
+`timestamp(3) with time zone`, `double precision`, `interval day to second`, Arrays wie `text[]` oder `bigint ARRAY`.
+Views prüft ERMaster2 nur auf Namen; ihre Spalten werden aus der Abfrage ermittelt.
+
+Wo die Funde erscheinen:
+
+- im Panel der betroffenen Tabelle oder Beziehung; das Eingabefeld mit dem Fehler hat einen roten Rahmen,
+- in der Übersicht (nichts ausgewählt) unter **Hinweise**, zusammen mit den [Fremdschlüsseln ohne Index](#hinweis-fremdschlüssel-ohne-index);
+  ein Klick zeigt die Stelle und klappt die Spalte auf,
+- in der Nachfrage beim Speichern und Exportieren und im Fenster des SQL-Exports.
+
 ## Tabellen und Spalten
 
 Das Werkzeug **Tabelle** legt per Klick auf die Zeichenfläche eine Tabelle `table1`, `table2` … mit einem
@@ -101,6 +161,13 @@ Im Panel einer Tabelle:
 - **Spalten:** je Zeile **PK**, **Name**, **Typ** (wie in PostgreSQL geschrieben, z. B. `varchar(128)`, `bigint[]`, `jsonb`),
   **NN** (NOT NULL) und **U** (UNIQUE). Primärschlüsselspalten erscheinen rot, Fremdschlüsselspalten grün.
   **+ Spalte** fügt nach der aufgeklappten Spalte eine neue ein.
+- **Typvervollständigung:** Beim Tippen im Feld **Typ** erscheint eine Liste passender Typen: zuerst die im Diagramm
+  schon verwendeten (die häufigsten oben, samt Länge wie `varchar(128)`), dann die eingebauten Typen von PostgreSQL.
+  Vorne passende Namen stehen vor Namen, die den Text nur enthalten (`tz` findet `timestamptz`). **↑/↓** wählen,
+  **Enter** oder **Tab** übernehmen, ein **Klick** übernimmt ebenfalls, **Esc** schließt die Liste. Eigene Typen lassen
+  sich weiterhin frei eintippen.
+
+![Typvervollständigung](images/type-completion.png)
 - **Spaltendetails:** Ein Klick auf eine Zeile klappt sie auf:
   - **Default** als Wert (wird als Literal geschrieben, z. B. `medium` → `'medium'`) oder mit Häkchen **SQL** als
     Ausdruck (z. B. `now()`, `'{}'::jsonb`).
@@ -116,6 +183,26 @@ Im Panel einer Tabelle:
 - **Check-Constraints (+ Check):** Bedingung als SQL, z. B. `price >= 0`.
 - **Freitext-Constraints (+ Freitext):** beliebiger Constraint-Text, z. B. `EXCLUDE USING gist (…)`.
 - **Tabellenoptionen:** Text nach der schließenden Klammer von `CREATE TABLE`, z. B. `WITH (fillfactor = 90)`.
+
+### Hinweis: Fremdschlüssel ohne Index
+
+![Hinweis auf einen Fremdschlüssel ohne Index](images/fk-index-hint.png)
+
+PostgreSQL legt für Fremdschlüsselspalten keinen Index an. Ohne Index durchsucht jedes Löschen oder Ändern eines
+Schlüssels in der Elterntabelle die ganze Kindtabelle, und Joins über den Fremdschlüssel werden langsam. ERMaster2
+weist darauf hin:
+
+- im Panel der Kindtabelle und der Beziehung, z. B. „orders(customer_id) → customer: kein Index auf den
+  Fremdschlüsselspalten“,
+- in der Übersicht (nichts ausgewählt) unter **Hinweise** mit allen betroffenen Fremdschlüsseln; ein Klick auf einen
+  Hinweis zeigt die Tabelle.
+
+**Index anlegen** legt einen B-Tree-Index `<tabelle>_<spalten>_idx` über die Fremdschlüsselspalten an und klappt ihn im
+Panel auf; **Alle Indizes anlegen** in der Übersicht erledigt das für alle Hinweise in einem Schritt (rückgängig mit Strg+Z).
+
+Als Index zählt, was mit genau den Fremdschlüsselspalten beginnt (Reihenfolge egal): der Primärschlüssel, ein
+Unique-Constraint, eine UNIQUE-Spalte oder ein Index mit Methode btree (oder hash bei einer Spalte). Partielle Indizes
+(**WHERE**) und Ausdrücke zählen nicht.
 
 ## Views
 
@@ -241,6 +328,11 @@ Kategorien sind benannte Teilansichten des Diagramms, z. B. für fachliche Berei
 
 ## Export
 
+Vor jedem Export muss das Modell **gespeichert** sein: Bei ungespeicherten Änderungen fragt ERMaster2
+**Speichern und exportieren** oder **Abbrechen**. Hat das Modell Fehler, fragt ERMaster2 einmal nach: beim Speichern
+(**Trotzdem speichern**) oder, wenn das Modell schon gespeichert ist (z. B. eine gerade geöffnete Datei),
+mit **Trotzdem exportieren**.
+
 ### SQL (PostgreSQL)
 
 **Export → SQL (PostgreSQL)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und einer Live-Vorschau rechts.
@@ -262,6 +354,11 @@ Kategorien sind benannte Teilansichten des Diagramms, z. B. für fachliche Berei
   weil ein Fremdschlüssel auf einen Unique-Index verweisen kann. Wer die Option **Indizes** abschaltet, muss solche Indizes
   selbst vorher anlegen.
 - **Speichern…** schreibt das Skript in eine Datei, **In die Zwischenablage kopieren** kopiert es.
+- Das Fenster bleibt beim Weiterarbeiten offen und zeigt links alle Fehler und Warnungen; ein Klick schließt das Fenster
+  und zeigt die Stelle. Solange das Modell **ungespeicherte Änderungen** hat, sind **Speichern…** und
+  **In die Zwischenablage kopieren** gesperrt; **Modell speichern** holt das Speichern nach (mit Nachfrage bei Fehlern).
+
+![SQL-Export mit Fehler](images/sql-export-errors.png)
 - Die gewählten Optionen merkt sich ERMaster2 für das nächste Mal.
 
 ### Bilder
@@ -278,6 +375,7 @@ Reiter zeigt: das ganze Diagramm oder eine Kategorie. PNG wird in doppelter Aufl
 | Strg+Z, Strg+Y | rückgängig, wiederholen |
 | Strg+C, Strg+X, Strg+V, Strg+D | kopieren, ausschneiden, einfügen, duplizieren |
 | Strg+A | alles auswählen (im Kategorie-Reiter: alles in der Kategorie) |
+| Strg+F | suchen (Enter: nächster Treffer, Umschalt+Enter: vorheriger, Esc: schließen) |
 | Entf | Auswahl löschen |
 | Pfeiltasten (mit Umschalt) | Auswahl um 1 (10) Punkte verschieben |
 | Esc | Werkzeug und Auswahl zurücksetzen |

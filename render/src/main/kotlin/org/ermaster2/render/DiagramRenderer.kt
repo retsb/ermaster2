@@ -36,13 +36,16 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         layout: DiagramLayout, canvas: Canvas, selection: Set<String> = emptySet(), handleSize: Float = 0f,
         /** Elements marked as new or changed (e.g. after an external change of the file): drawn with a green halo. */
         highlight: Set<String> = emptySet(),
+        /** Hits of the search: drawn with an amber halo. */
+        searchHits: Set<String> = emptySet(),
     ) {
         val selectedLines = layout.relationships.filter { it.relationship.id in selection }
         val referenced = selectedLines.flatMap { l -> l.relationship.columns.map { l.relationship.parentTableId to it.parentColumnId } }.toSet()
         val referencing = selectedLines.flatMap { l -> l.relationship.columns.map { l.relationship.childTableId to it.childColumnId } }.toSet()
 
         layout.categories.forEach { drawCategory(it, canvas, it.category.id in selection) }
-        if (highlight.isNotEmpty()) drawHighlights(layout, canvas, highlight)
+        if (highlight.isNotEmpty()) drawHighlights(layout, canvas, highlight, colors.changeHighlight)
+        if (searchHits.isNotEmpty()) drawHighlights(layout, canvas, searchHits, colors.searchHighlight)
         layout.notes.forEach { drawNote(it, canvas, it.note.id in selection) }
         layout.noteConnections.forEach { drawNoteConnection(it, canvas, it.connection.id in selection) }
         layout.relationships.forEach { drawRelationship(it, canvas, it.relationship.id in selection) }
@@ -71,8 +74,8 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         }
     }
 
-    private fun drawHighlights(layout: DiagramLayout, canvas: Canvas, ids: Set<String>) {
-        val halo = Paint().apply { color = colors.changeHighlight; isAntiAlias = true }
+    private fun drawHighlights(layout: DiagramLayout, canvas: Canvas, ids: Set<String>, haloColor: Int) {
+        val halo = Paint().apply { color = haloColor; isAntiAlias = true }
         val o = 7f
         layout.tables.values.filter { it.table.id in ids }.forEach { b ->
             val r = b.rect
@@ -82,7 +85,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
             val r = b.rect
             canvas.drawRRect(RRect.makeLTRB(r.left - o, r.top - o, r.right + o, r.bottom + o, o), halo)
         }
-        val wide = stroke(colors.changeHighlight, 9f)
+        val wide = stroke(haloColor, 9f)
         layout.relationships.filter { it.relationship.id in ids && it.points.size >= 2 }.forEach { l ->
             canvas.drawPath(PathBuilder().moveTo(l.points.first()).apply { l.points.drop(1).forEach { lineTo(it) } }.detach(), wide)
         }

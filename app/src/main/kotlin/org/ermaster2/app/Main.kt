@@ -132,11 +132,14 @@ private fun app(args: Array<String>) = application {
                     Separator()
                     Item(tr("Löschen (Entf)", "Delete (Del)"), enabled = editor.selection.isNotEmpty()) { editor.deleteSelection() }
                     Item(tr("Alles auswählen (Strg+A)", "Select All (Ctrl+A)")) { editor.selectAll() }
+                    Separator()
+                    Item(tr("Suchen…", "Find…"), shortcut = KeyShortcut(Key.F, ctrl = true)) { editor.openSearch() }
                 }
                 Menu("Export", enabled = editor.diagram.tables.isNotEmpty() || editor.diagram.notes.isNotEmpty()) {
-                    Item(tr("Bild (PNG)…", "Image (PNG)…")) { window.window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
-                    Item(tr("Bild (SVG)…", "Image (SVG)…")) { window.window.exportTo(editor, "svg") { ImageExport.svg(it) } }
-                    Item("SQL (PostgreSQL)…", shortcut = KeyShortcut(Key.E, ctrl = true, shift = true)) { showSqlExport = true }
+                    // exports always reflect a saved state: unsaved changes are saved first (or the export is cancelled)
+                    Item(tr("Bild (PNG)…", "Image (PNG)…")) { if (window.saveBeforeExport(editor)) window.window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
+                    Item(tr("Bild (SVG)…", "Image (SVG)…")) { if (window.saveBeforeExport(editor)) window.window.exportTo(editor, "svg") { ImageExport.svg(it) } }
+                    Item("SQL (PostgreSQL)…", shortcut = KeyShortcut(Key.E, ctrl = true, shift = true)) { if (window.saveBeforeExport(editor)) showSqlExport = true }
                 }
                 Menu(tr("Einstellungen", "Settings")) {
                     Menu(tr("Sprache", "Language")) {
@@ -157,6 +160,10 @@ private fun app(args: Array<String>) = application {
             if (showSqlExport) {
                 SqlExportDialog(
                     diagram = editor.diagram,
+                    issues = editor.issues,
+                    onShowIssue = { editor.showIssue(it); showSqlExport = false },
+                    unsaved = editor.dirty,
+                    onSaveModel = { window.save(editor) },
                     options = sqlOptions,
                     onOptionsChange = { sqlOptions = it; AppSettings.saveDdlOptions(it) },
                     onSave = { sql, owner -> owner.exportTo(editor, "sql") { sql.encodeToByteArray() } },
@@ -200,6 +207,7 @@ internal fun MainLayout(editor: EditorState, onShowWarnings: () -> Unit) {
             VerticalDivider()
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 ExternalChangeBar(editor)
+                SearchBar(editor)
                 DiagramCanvas(editor, Modifier.weight(1f).fillMaxWidth())
                 HorizontalDivider()
                 CategoryTabs(editor)
@@ -244,8 +252,29 @@ private fun FrameWindowScope.confirmDiscard(editor: EditorState): Boolean {
     }
 }
 
+/**
+ * Before an export the model must be saved: with unsaved changes asks to save now. `true` = export may run.
+ * Errors are confirmed once: while saving, or here if the saved model has errors (e.g. a file written outside the app).
+ */
+private fun FrameWindowScope.saveBeforeExport(editor: EditorState): Boolean {
+    if (!editor.dirty) {
+        return window.confirmDespiteErrors(editor, tr("Trotzdem exportieren?", "Export anyway?"), tr("Trotzdem exportieren", "Export anyway"))
+    }
+    val options = arrayOf(tr("Speichern und exportieren", "Save and export"), tr("Abbrechen", "Cancel"))
+    val choice = JOptionPane.showOptionDialog(
+        window, tr("Vor dem Exportieren muss „${editor.name}“ gespeichert sein.", "“${editor.name}” must be saved before exporting."),
+        tr("Ungespeicherte Änderungen", "Unsaved changes"), JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0],
+    )
+    if (choice != 0) {
+        editor.message = tr("Export abgebrochen: ungespeicherte Änderungen", "Export cancelled: unsaved changes")
+        return false
+    }
+    return save(editor)
+}
+
 /** Saves in the native format; `true` on success. An imported .erm is never overwritten. */
 private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false): Boolean {
+    if (!window.confirmDespiteErrors(editor, tr("Trotzdem speichern?", "Save anyway?"), tr("Trotzdem speichern", "Save anyway"))) return false
     val target = editor.path.takeUnless { choose } ?: run {
         val base = editor.name.substringBeforeLast('.')
         val chosen = FileChooser.save(
@@ -257,7 +286,9 @@ private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false):
     return try {
         NativeFormat.write(editor.diagram, target)
         editor.markSaved(target)
-        editor.message = tr("Gespeichert: $target", "Saved: $target")
+        val warnings = editor.issues.size
+        editor.message = tr("Gespeichert: $target", "Saved: $target") +
+            if (warnings > 0) tr(" ($warnings Warnung(en), siehe Übersicht)", " ($warnings warning(s), see overview)") else ""
         true
     } catch (e: Exception) {
         window.showError(tr("Speichern fehlgeschlagen:\n${e.message}", "Saving failed:\n${e.message}"))
@@ -288,6 +319,27 @@ private fun Window.exportTo(editor: EditorState, extension: String, export: (Dia
     }
 }
 
+
+/**
+ * Errors of the model check: lists them and asks whether to go on anyway ([proceed], e.g. "Trotzdem speichern"),
+ * to show the first error or to cancel. `true` = go on (also when there are no errors).
+ */
+internal fun Window.confirmDespiteErrors(editor: EditorState, question: String, proceed: String): Boolean {
+    val errors = editor.errors
+    if (errors.isEmpty()) return true
+    val shown = errors.take(15).joinToString("\n") { "• ${it.message}" } +
+        if (errors.size > 15) tr("\n… und ${errors.size - 15} weitere", "\n… and ${errors.size - 15} more") else ""
+    val options = arrayOf(proceed, tr("Zum ersten Fehler", "Go to first error"), tr("Abbrechen", "Cancel"))
+    val choice = JOptionPane.showOptionDialog(
+        this,
+        tr("Das Modell enthält ${errors.size} Fehler:\n\n", "The model contains ${errors.size} error(s):\n\n") + shown + "\n\n" + question,
+        tr("Ungültige Eingaben", "Invalid input"), JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[2],
+    )
+    if (choice == 0) return true
+    if (choice == 1) editor.showIssue(errors.first())
+    editor.message = tr("Abgebrochen: ${errors.size} Fehler im Modell", "Cancelled: ${errors.size} error(s) in the model")
+    return false
+}
 
 private fun Window.showError(message: String) =
     JOptionPane.showMessageDialog(this, message, tr("Fehler", "Error"), JOptionPane.ERROR_MESSAGE)

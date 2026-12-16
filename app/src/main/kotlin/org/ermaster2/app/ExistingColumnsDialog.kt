@@ -108,7 +108,6 @@ internal fun ExistingColumnsPanel(
     }
 }
 
-private val WARNING_COLOR = Color(0xFFB26A00)
 
 private fun columnText(c: Column) = "${c.name} : ${c.type}"
 

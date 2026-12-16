@@ -1,6 +1,23 @@
 package org.ermaster2.app
 
 import org.ermaster2.model.tr
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import org.ermaster2.postgres.PostgresTypes
+import org.ermaster2.postgres.ModelCheck
+import org.ermaster2.edit.ForeignKeyIndexes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,6 +81,8 @@ import org.ermaster2.model.Table
 
 private val FK_COLOR = Color(0xFF2E7D32)
 private val PK_COLOR = Color(0xFFC62828)
+/** Warnings of the model check (errors use the theme's error color). */
+internal val WARNING_COLOR = Color(0xFFB26A00)
 
 /** Properties panel on the right: shows and edits the selected element (non-modal). */
 @Composable
@@ -111,12 +130,34 @@ private fun Overview(editor: EditorState) {
     Text(tr("Beziehungen: ${d.relationships.size}", "Relationships: ${d.relationships.size}"))
     Text(tr("Notizen: ${d.notes.size}", "Notes: ${d.notes.size}"))
     if (d.categories.isNotEmpty()) Text(tr("Kategorien: ${d.categories.size}", "Categories: ${d.categories.size}"))
+    val missing = ForeignKeyIndexes.missing(d)
+    val issues = editor.issues
+    if (missing.isNotEmpty() || issues.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Hinweise (${issues.size + missing.size})", "Hints (${issues.size + missing.size})"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (missing.size > 1) {
+                TextButton(onClick = {
+                    editor.edit { ForeignKeyIndexes.addAll(it) }
+                    editor.message = tr("Indizes für ${missing.size} Fremdschlüssel angelegt", "Indexes for ${missing.size} foreign keys created")
+                }) { Text(tr("Alle Indizes anlegen", "Create all indexes")) }
+            }
+        }
+        Text(
+            tr("Bei Fehlern fragen Speichern und Export nach. Klick auf einen Hinweis zeigt die Stelle.",
+                "With errors, saving and exporting ask first. Click a hint to show the place."),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        IssueList(editor, issues.sortedBy { !it.isError }, clickable = true)
+        ForeignKeyIndexHints(editor, missing, showTable = true)
+    }
     Spacer(Modifier.height(16.dp))
     Text(
         editor.tool.hint + ".\n\n" +
             tr("Ziehen auf freier Fläche: Rahmenauswahl\nMausrad: verschieben, Strg+Mausrad: zoomen\n", "Drag on empty area: frame selection\nMouse wheel: scroll, Ctrl+mouse wheel: zoom\n") +
             tr("Mittlere Maustaste: verschieben\nEntf: löschen, Pfeiltasten: verschieben\n", "Middle mouse button: pan\nDel: delete, arrow keys: move\n") +
             tr("Strg+C/X/V: kopieren, ausschneiden, einfügen; Strg+D: duplizieren\n", "Ctrl+C/X/V: copy, cut, paste; Ctrl+D: duplicate\n") +
+            tr("Strg+F: suchen\n", "Ctrl+F: find\n") +
             tr("Anfasser markierter Elemente: Größe ändern; an Linien Knickpunkte ziehen, Doppelklick entfernt sie\n", "Handles of selected elements: resize; drag bendpoints on lines, double-click removes them\n") +
             tr("Esc: Werkzeug und Auswahl zurücksetzen", "Esc: reset tool and selection"),
         style = MaterialTheme.typography.bodySmall,
@@ -141,6 +182,8 @@ private fun TableProperties(editor: EditorState, table: Table) {
     }
     ColorRow(editor, setOf(id), table.color)
     Memberships(editor, id)
+    IssueList(editor, editor.issues.filter { it.elementId == id })
+    ForeignKeyIndexHints(editor, ForeignKeyIndexes.missing(editor.diagram, id))
 
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -170,6 +213,7 @@ private fun TableProperties(editor: EditorState, table: Table) {
 private fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: Boolean) {
     val expanded = editor.focusedColumnId == c.id
     fun change(key: String, f: (Column) -> Column) = editor.edit("${table.id}.${c.id}.$key") { DiagramEdits.updateColumn(it, table.id, c.id, f) }
+    val columnErrors = editor.errors.filter { it.columnId == c.id }.mapNotNull { it.field }.toSet()
 
     Column(
         Modifier.fillMaxWidth()
@@ -185,9 +229,11 @@ private fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: 
                 foreignKey -> FK_COLOR
                 else -> MaterialTheme.colorScheme.onSurface
             }
-            CompactField(c.name, { v -> change("name") { it.copy(name = v) } }, Modifier.weight(1f), color = nameColor)
+            CompactField(c.name, { v -> change("name") { it.copy(name = v) } }, Modifier.weight(1f), color = nameColor,
+                error = ModelCheck.Field.NAME in columnErrors)
             Spacer(Modifier.width(4.dp))
-            CompactField(c.type, { v -> change("type") { it.copy(type = v) } }, Modifier.weight(1f))
+            CompactField(c.type, { v -> change("type") { it.copy(type = v) } }, Modifier.weight(1f),
+                suggestions = { PostgresTypes.suggest(it, editor.diagram) }, tag = "type-${c.id}", error = ModelCheck.Field.TYPE in columnErrors)
             SmallCheckbox(c.notNull, Modifier.width(24.dp)) { v -> change("nn") { it.copy(notNull = v) } }
             SmallCheckbox(c.unique, Modifier.width(24.dp)) { v -> change("unique") { it.copy(unique = v) } }
         }
@@ -315,7 +361,7 @@ private fun ViewProperties(editor: EditorState, v: Table) {
             if (typeDerived) {
                 Text(c.type, Modifier.weight(1f).padding(horizontal = 6.dp), style = MaterialTheme.typography.bodyMedium)
             } else {
-                CompactField(c.type, { s -> column(c, "type") { it.copy(type = s) } }, Modifier.weight(1f), placeholder = "?")
+                CompactField(c.type, { s -> column(c, "type") { it.copy(type = s) } }, Modifier.weight(1f), placeholder = "?", suggestions = { PostgresTypes.suggest(it, editor.diagram) })
             }
             CompactField(c.comment, { s -> column(c, "comment") { it.copy(comment = s) } }, Modifier.weight(1.3f).testTag("view-column-comment-$i"))
             if (derived == null) {
@@ -401,6 +447,8 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
         Text("${child?.column(p.childColumnId)?.name} → ${parent?.column(p.parentColumnId)?.name}",
             style = MaterialTheme.typography.bodySmall, color = FK_COLOR)
     }
+    IssueList(editor, editor.issues.filter { it.elementId == r.id })
+    if (ForeignKeyIndexes.missing(d).any { it.id == r.id }) ForeignKeyIndexHints(editor, listOf(r))
     Spacer(Modifier.height(8.dp))
     Labeled(tr("Constraint-Name", "Constraint name")) {
         CompactField(r.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(),
@@ -465,34 +513,103 @@ internal fun CompactField(
     minLines: Int = 1,
     placeholder: String = "",
     color: Color = MaterialTheme.colorScheme.onSurface,
+    /** Completion while typing (e.g. column types): ↑/↓ choose, Enter or Tab take over, Esc closes. */
+    suggestions: ((String) -> List<String>)? = null,
+    /** Test tag of the input itself (with [suggestions], [modifier] belongs to a surrounding box). */
+    tag: String? = null,
+    /** Invalid input (model check): red frame. */
+    error: Boolean = false,
 ) {
     val state = rememberTextFieldState(value)
     val currentValue by rememberUpdatedState(value)
     val currentOnChange by rememberUpdatedState(onChange)
+    // suggestions appear only after typing, not when the field merely gets the focus
+    var dismissed by remember { mutableStateOf(true) }
+    var focused by remember { mutableStateOf(false) }
+    var active by remember { mutableStateOf(0) }
+    var accepted by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(value) {
         if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
     }
     LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }.collect { if (it != currentValue) currentOnChange(it) }
-    }
-    BasicTextField(
-        state = state,
-        modifier = modifier
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = minLines),
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = color),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        decorator = { inner ->
-            Box {
-                if (state.text.isEmpty() && placeholder.isNotEmpty()) {
-                    Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
-                }
-                inner()
+        snapshotFlow { state.text.toString() }.collect {
+            if (it != currentValue) {
+                currentOnChange(it)
+                if (it != accepted) { dismissed = false; active = 0 }
             }
-        },
-    )
+        }
+    }
+    val options = if (suggestions != null && focused && !dismissed) suggestions(state.text.toString()) else emptyList()
+    fun accept(option: String) {
+        accepted = option
+        dismissed = true
+        state.setTextAndPlaceCursorAtEnd(option)
+    }
+    var fieldHeight by remember { mutableStateOf(0) }
+    val field = @Composable { m: Modifier ->
+        BasicTextField(
+            state = state,
+            modifier = m
+                .let { if (tag != null) it.testTag(tag) else it }
+                .onFocusChanged { focused = it.isFocused; if (!it.isFocused) dismissed = true }
+                .onSizeChanged { fieldHeight = it.height }
+                .onPreviewKeyEvent { e ->
+                    if (options.isEmpty() || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (e.key) {
+                        Key.DirectionDown -> { active = (active + 1) % options.size; true }
+                        Key.DirectionUp -> { active = (active - 1 + options.size) % options.size; true }
+                        Key.Enter, Key.NumPadEnter, Key.Tab -> { accept(options[active.coerceIn(options.indices)]); true }
+                        Key.Escape -> { dismissed = true; true }
+                        else -> false
+                    }
+                }
+                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
+                .border(if (error) 1.5.dp else 1.dp, if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = minLines),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = color),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            decorator = { inner ->
+                Box {
+                    if (state.text.isEmpty() && placeholder.isNotEmpty()) {
+                        Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+                    }
+                    inner()
+                }
+            },
+        )
+    }
+    if (suggestions == null) {
+        field(modifier)
+        return
+    }
+    Box(modifier) {
+        field(Modifier.fillMaxWidth())
+        if (options.isNotEmpty()) {
+            // not focusable: typing continues in the field
+            Popup(offset = IntOffset(0, fieldHeight), properties = PopupProperties(focusable = false)) {
+                Column(
+                    Modifier.testTag("suggestions").width(IntrinsicSize.Max).widthIn(min = 160.dp)
+                        .shadow(4.dp, RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
+                        .padding(vertical = 2.dp),
+                ) {
+                    options.forEachIndexed { i, option ->
+                        Text(
+                            option,
+                            Modifier.fillMaxWidth()
+                                .background(if (i == active.coerceIn(options.indices)) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                                .clickable { accept(option) }
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -557,4 +674,49 @@ private fun Hint(text: String) {
         text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
         modifier = Modifier.padding(top = 4.dp),
     )
+}
+
+/**
+ * Foreign keys without an index ([ForeignKeyIndexes]), each with a button that creates the index.
+ * With [showTable], clicking the text selects the child table and scrolls it into view.
+ */
+@Composable
+private fun ForeignKeyIndexHints(editor: EditorState, relationships: List<Relationship>, showTable: Boolean = false) {
+    relationships.forEach { r ->
+        Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp)
+                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                .padding(start = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "⚠ " + ForeignKeyIndexes.message(editor.diagram, r),
+                Modifier.weight(1f).let { if (showTable) it.clickable { editor.reveal(r.childTableId) } else it },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            TextButton(onClick = {
+                val target = ForeignKeyIndexes.message(editor.diagram, r).substringBefore(":")
+                var created: String? = null
+                editor.edit { d -> ForeignKeyIndexes.addIndex(d, r.id)?.also { created = it.second }?.first ?: d }
+                if (!showTable) editor.expandedItemId = created
+                editor.message = tr("Index für $target angelegt", "Index for $target created")
+            }) { Text(tr("Index anlegen", "Create index"), style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** Findings of the model check: errors red, warnings amber; with [clickable], a click shows the place. */
+@Composable
+private fun IssueList(editor: EditorState, issues: List<ModelCheck.Issue>, clickable: Boolean = false) {
+    issues.forEach { issue ->
+        val color = if (issue.isError) MaterialTheme.colorScheme.error else WARNING_COLOR
+        Text(
+            (if (issue.isError) "✖ " else "⚠ ") + issue.message,
+            Modifier.fillMaxWidth().padding(top = 4.dp)
+                .background(color.copy(alpha = 0.08f), RoundedCornerShape(4.dp))
+                .let { if (clickable) it.clickable { editor.showIssue(issue) } else it }
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.bodySmall, color = color,
+        )
+    }
 }

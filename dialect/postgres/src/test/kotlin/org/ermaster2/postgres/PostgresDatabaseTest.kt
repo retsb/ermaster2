@@ -2,6 +2,9 @@ package org.ermaster2.postgres
 
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Bounds
+import org.ermaster2.model.Column
+import org.ermaster2.model.Table
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicContainer
@@ -112,7 +115,30 @@ class PostgresDatabaseTest {
                     }
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets, views, derived) + files.map { file ->
+            val types = DynamicTest.dynamicTest("all suggested built-in types") {
+                // a type offered by the type completion must be valid as written
+                val table = Table(
+                    "types", "all_types", Bounds(0, 0),
+                    columns = PostgresTypes.BUILT_IN.mapIndexed { i, type -> Column("c$i", "c$i", type) },
+                )
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(Diagram(tables = listOf(table)))) }
+                    assertEquals(PostgresTypes.BUILT_IN.size, catalogColumns(conn, "all_types").size)
+                }
+            }
+            val checkedTypes = DynamicTest.dynamicTest("types judged by the model check") {
+                // what the check calls valid runs in PostgreSQL, what it calls invalid fails there
+                val samples = ModelCheckTest()
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    samples.validTypes.forEachIndexed { i, type -> conn.createStatement().use { it.execute("CREATE TABLE valid_$i (x $type)") } }
+                    samples.invalidTypes.forEach { type ->
+                        assertFailsWith<SQLException>(type) { conn.createStatement().use { it.execute("CREATE TABLE invalid (x $type)") } }
+                    }
+                }
+            }
+            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets, views, derived, types, checkedTypes) + files.map { file ->
                 DynamicTest.dynamicTest(file.name) {
                     val diagram = ErmImporter.import(file).diagram
                     Files.createDirectories(outDir)
