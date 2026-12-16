@@ -36,7 +36,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** Kopieren/Einfügen, Farbe, Größe und Knickpunkte über die Oberfläche (Modell (0, 0) liegt bei (20, 20)). */
+/** Copy/paste, color, size and bendpoints via the UI (model (0, 0) is at (20, 20)). */
 @OptIn(ExperimentalTestApi::class)
 class EditingUiTest {
 
@@ -55,20 +55,20 @@ class EditingUiTest {
     private fun layout(e: EditorState) = sharedRenderer.layout(e.diagram)
 
     @Test
-    fun `Kopieren und zweimal Einfügen, dann Duplizieren`() = runComposeUiTest {
+    fun `copy and paste twice, then duplicate`() = runComposeUiTest {
         val editor = editor()
         setContent { MaterialTheme { MainLayout(editor) {} } }
 
         editor.selection = setOf("t1", "t2")
         val diagram = onNodeWithTag("diagram")
-        diagram.performMouseInput { click(screen(-10f, 500f)) } // Fokus auf die Zeichenfläche
+        diagram.performMouseInput { click(screen(-10f, 500f)) } // focus the canvas
         editor.selection = setOf("t1", "t2")
         diagram.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } }
         diagram.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.V) } }
         diagram.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.V) } }
         waitForIdle()
         assertEquals(listOf("project", "task", "project_2", "task_2", "project_3", "task_3"), editor.diagram.tables.map { it.name })
-        assertEquals(Bounds(60, 60), editor.diagram.tables[4].bounds) // zweites Einfügen weiter versetzt
+        assertEquals(Bounds(60, 60), editor.diagram.tables[4].bounds) // second paste is offset further
         assertEquals(3, editor.diagram.relationships.size)
         assertEquals(2, editor.selection.size)
 
@@ -78,7 +78,7 @@ class EditingUiTest {
         waitForIdle()
         assertEquals(listOf(Bounds(0, 300, 100, 60), Bounds(30, 330, 100, 60)), editor.diagram.notes.map { it.bounds })
 
-        // fremder Text in der Zwischenablage wird nicht eingefügt
+        // foreign text in the clipboard is not pasted
         editor.clipboard.text = "hallo"
         editor.paste()
         assertEquals(2, editor.diagram.notes.size)
@@ -86,7 +86,7 @@ class EditingUiTest {
     }
 
     @Test
-    fun `Farbe über den Eigenschaftenbereich`() = runComposeUiTest {
+    fun `color via the properties panel`() = runComposeUiTest {
         val editor = editor()
         setContent { MaterialTheme { MainLayout(editor) {} } }
         editor.selection = setOf("t1", "n1")
@@ -101,7 +101,7 @@ class EditingUiTest {
     }
 
     @Test
-    fun `Größe ändern an den Anfassern`() = runComposeUiTest {
+    fun `resize with the handles`() = runComposeUiTest {
         val editor = editor()
         setContent { MaterialTheme { MainLayout(editor) {} } }
         val t = layout(editor).tables.getValue("t1").rect
@@ -113,7 +113,7 @@ class EditingUiTest {
         }
         waitForIdle()
         assertEquals((t.width + 80).toInt(), editor.diagram.table("t1")!!.bounds.width)
-        assertEquals(Bounds(0, 0), editor.diagram.table("t1")!!.bounds.copy(width = null)) // nicht verschoben
+        assertEquals(Bounds(0, 0), editor.diagram.table("t1")!!.bounds.copy(width = null)) // not moved
 
         editor.selection = setOf("n1")
         waitForIdle()
@@ -127,7 +127,7 @@ class EditingUiTest {
     }
 
     @Test
-    fun `Knickpunkt ziehen, verschieben, per Doppelklick entfernen, rechtwinklig`() = runDesktopComposeUiTest(width = 1300, height = 800) {
+    fun `drag, move and double-click-remove a bendpoint, orthogonal routing`() = runDesktopComposeUiTest(width = 1300, height = 800) {
         val editor = editor()
         setContent { MaterialTheme { MainLayout(editor) {} } }
         val rid = editor.diagram.relationships.single().id
@@ -157,7 +157,7 @@ class EditingUiTest {
         assertNotNull(r.parentAnchor)
         assertEquals(2, r.bendpoints.size)
         layout(editor).relationships.single().points.zipWithNext().forEach { (p, q) ->
-            assertTrue(abs(p.x - q.x) < 0.01f || abs(p.y - q.y) < 0.01f, "Segment $p → $q ist schräg")
+            assertTrue(abs(p.x - q.x) < 0.01f || abs(p.y - q.y) < 0.01f, "segment $p → $q is diagonal")
         }
         val dir = Files.createDirectories(Path.of("build/test-output"))
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("orthogonal.png").toFile())

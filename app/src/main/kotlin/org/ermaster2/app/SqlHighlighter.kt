@@ -8,7 +8,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 
-/** Einfache Syntaxhervorhebung für die DDL-Vorschau: Kommentare, Zeichenketten, Schlüsselwörter. */
+/** Simple syntax highlighting for the DDL preview: comments, strings, keywords. */
 object SqlHighlighter {
 
     private val KEYWORD = SpanStyle(color = Color(0xFF1A4FA0), fontWeight = FontWeight.SemiBold)
@@ -16,7 +16,7 @@ object SqlHighlighter {
     private val COMMENT = SpanStyle(color = Color(0xFF8A8A8A), fontStyle = FontStyle.Italic)
     private val IDENTIFIER = SpanStyle(color = Color(0xFF6A1B9A))
 
-    /** Block- und Zeilenkommentare, Zeichenketten mit '' als Escape, gequotete Bezeichner, Wörter. */
+    /** Block and line comments, strings with '' as escape, quoted identifiers, words. */
     private val TOKEN = Regex("""/\*.*?\*/|--[^\n]*|'(?:[^']|'')*'|"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_$]*""", RegexOption.DOT_MATCHES_ALL)
 
     private val KEYWORDS = """

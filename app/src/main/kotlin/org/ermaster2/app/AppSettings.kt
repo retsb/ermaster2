@@ -3,7 +3,7 @@ package org.ermaster2.app
 import org.ermaster2.postgres.DdlOptions
 import java.util.prefs.Preferences
 
-/** Benutzerweite Einstellungen der App (Java Preferences: unter Linux in ~/.java, unter Windows in der Registry). */
+/** User-wide app settings (Java Preferences: ~/.java on Linux, the registry on Windows). */
 object AppSettings {
     private val sqlExport: Preferences by lazy { Preferences.userRoot().node("org/ermaster2/sql-export") }
 
@@ -21,7 +21,7 @@ object AppSettings {
         }.getOrDefault(d)
     }
 
-    /** Fehler beim Speichern (z. B. schreibgeschütztes Profil) sind unkritisch und werden ignoriert. */
+    /** Errors while saving (e.g. read-only profile) are harmless and ignored. */
     fun saveDdlOptions(o: DdlOptions) {
         try {
             sqlExport.putBoolean("dropTables", o.dropTables)

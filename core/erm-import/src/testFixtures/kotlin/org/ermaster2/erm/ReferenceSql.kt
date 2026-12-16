@@ -1,8 +1,8 @@
 package org.ermaster2.erm
 
 /**
- * Minimaler Parser für PostgreSQL-DDL im Stil von ERMaster (ein Element pro Zeile). Nur für Tests:
- * liest die Referenz-SQLs aus testdata/ und die DDL des eigenen Generators, um beide zu vergleichen.
+ * Minimal parser for PostgreSQL DDL in ERMaster's style (one element per line). For tests only:
+ * reads the reference SQL files from testdata/ and the DDL of our own generator to compare both.
  */
 object ReferenceSql {
 
@@ -12,7 +12,7 @@ object ReferenceSql {
         val name: String,
         val columns: List<SqlColumn>,
         val primaryKey: List<String>,
-        /** UNIQUE (…) ohne Namen und CONSTRAINT-Zeilen, jeweils als Text. */
+        /** UNIQUE (…) without names and CONSTRAINT lines, each as text. */
         val tableConstraints: List<String>,
         val comment: String?,
         val columnComments: Map<String, String>,
@@ -62,7 +62,7 @@ object ReferenceSql {
         return Script(tables, foreignKeys, indexes, tableComments, columnComments)
     }
 
-    /** Zerlegt an `;` außerhalb von Zeichenketten; Block-Kommentare werden entfernt. */
+    /** Splits at `;` outside of strings; block comments are removed. */
     private fun statements(sql: String): List<String> {
         val text = sql.replace("\r\n", "\n").replace(Regex("""(?s)/\*.*?\*/"""), "")
         val result = mutableListOf<String>()
@@ -101,7 +101,7 @@ object ReferenceSql {
         val comments = mutableMapOf<String, String>()
         val pendingComment = mutableListOf<String>()
 
-        // ERMaster schreibt ein Element pro Zeile; Kommentarzeilen gehören zur folgenden Spalte
+        // ERMaster writes one element per line; comment lines belong to the following column
         for (line in inner.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
             if (line.startsWith("--")) {
                 pendingComment += line.removePrefix("--").trim()

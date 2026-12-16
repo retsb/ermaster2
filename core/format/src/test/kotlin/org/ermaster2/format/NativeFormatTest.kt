@@ -40,44 +40,44 @@ class NativeFormatTest {
     )
 
     @Test
-    fun `Schreiben und Lesen ergibt dasselbe Modell`() {
+    fun `writing and reading yields the same model`() {
         assertEquals(sample, NativeFormat.read(NativeFormat.write(sample)))
     }
 
     @Test
-    fun `Datei ist kompakt und lesbar`() {
+    fun `file is compact and readable`() {
         val text = NativeFormat.write(sample)
         assertTrue(text.startsWith("{\n  \"format\": \"ermaster2\",\n  \"version\": 1,"))
         assertTrue("\"color\": \"#ff0080\"" in text)
         assertTrue("\"defaultSql\": \"now()\"" in text)
-        assertFalse("\"unique\": false" in text, "Standardwerte werden weggelassen")
+        assertFalse("\"unique\": false" in text, "default values are omitted")
     }
 
     @Test
-    fun `neuere Version und fremde Dateien werden abgelehnt`() {
+    fun `newer versions and foreign files are rejected`() {
         val newer = NativeFormat.write(sample).replace("\"version\": 1", "\"version\": 99")
         assertTrue("neueren Version" in assertFailsWith<NativeFormatException> { NativeFormat.read(newer) }.message!!)
-        assertFailsWith<NativeFormatException> { NativeFormat.read("""{"format":"anders","version":1,"diagram":{}}""") }
+        assertFailsWith<NativeFormatException> { NativeFormat.read("""{"format":"other","version":1,"diagram":{}}""") }
         assertFailsWith<NativeFormatException> { NativeFormat.read("<xml/>") }
     }
 
     @Test
-    fun `unbekannte Felder aus späteren Versionen stören nicht`() {
-        val text = NativeFormat.write(sample).replace("\"name\": \"project\",", "\"name\": \"project\",\n      \"zukunft\": 42,")
+    fun `unknown fields from later versions do no harm`() {
+        val text = NativeFormat.write(sample).replace("\"name\": \"project\",", "\"name\": \"project\",\n      \"future\": 42,")
         assertEquals(sample, NativeFormat.read(text))
     }
 
     @Test
-    fun `Speichern in Datei ersetzt atomar`(@TempDir dir: Path) {
-        val file = dir.resolve("modell.erm2")
+    fun `saving to a file replaces atomically`(@TempDir dir: Path) {
+        val file = dir.resolve("model.erm2")
         NativeFormat.write(sample, file)
         NativeFormat.write(sample.copy(notes = emptyList()), file)
         assertEquals(sample.copy(notes = emptyList()), NativeFormat.read(file))
-        assertEquals(listOf("modell.erm2"), Files.list(dir).use { s -> s.map { it.name }.toList() })
+        assertEquals(listOf("model.erm2"), Files.list(dir).use { s -> s.map { it.name }.toList() })
     }
 
     @TestFactory
-    fun `alle Testmodelle überstehen Speichern und Laden`(): List<DynamicTest> {
+    fun `all test models survive saving and loading`(): List<DynamicTest> {
         val testdata = Path.of(System.getProperty("ermaster2.testdata"))
         assumeTrue(Files.isDirectory(testdata), "testdata/ nicht vorhanden")
         val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }

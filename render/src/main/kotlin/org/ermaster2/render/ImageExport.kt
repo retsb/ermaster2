@@ -11,7 +11,7 @@ import org.jetbrains.skia.svg.SVGCanvas
 import java.io.ByteArrayOutputStream
 import kotlin.math.ceil
 
-/** Bildexport ohne Bildschirm: dieselben Zeichenbefehle wie im Editor, nur auf eine andere Oberfläche. */
+/** Headless image export: the same drawing commands as in the editor, just on a different surface. */
 object ImageExport {
 
     private const val MARGIN = 20f
@@ -38,7 +38,7 @@ object ImageExport {
         val stream = OutputWStream(out)
         val canvas = SVGCanvas.make(Rect.makeWH(area.width, area.height), stream, convertTextToPaths = false, prettyXML = true)
         draw(layout, area, canvas, renderer)
-        canvas.close() // schreibt das SVG fertig
+        canvas.close() // finishes writing the SVG
         stream.close()
         return out.toByteArray()
     }

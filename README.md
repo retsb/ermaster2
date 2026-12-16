@@ -1,45 +1,48 @@
 # ERMaster2
 
-Eigenständiger ER-Diagramm-Editor für Linux, Windows und macOS, inspiriert von
-[ERMaster](https://ermaster.sourceforge.net/) (Eclipse-Plugin, Apache 2.0).
-Neu geschrieben in Kotlin mit Compose Multiplatform Desktop.
+Standalone ER diagram editor for Linux, Windows and macOS, inspired by
+[ERMaster](https://ermaster.sourceforge.net/) (Eclipse plugin, Apache 2.0).
+Rewritten from scratch in Kotlin with Compose Multiplatform Desktop. The user interface is in German.
 
-**Stand:** Projektgerüst. `.erm`-Dateien öffnen (Tabellen und Notizen), Diagramm anzeigen
-(verschieben, zoomen), Export als PNG, SVG und SQL (vorerst nur Tabellenrümpfe).
+**Status:** The version 1 scope is largely in place: import ERMaster `.erm` files, edit the model
+(tables, columns, indexes, constraints, relationships, notes; undo/redo, copy/paste, colors, bendpoints),
+save in the native `.erm2` format, and export PostgreSQL DDL (options dialog with live preview) as well as PNG and SVG.
+Details and backlog: [docs/status.md](docs/status.md).
 
-## Ziele Version 1
+## Goals for version 1
 
-- Bestehende ERMaster-Dateien (`.erm`) laden (nur lesen)
-- Modell bearbeiten, eigenes Dateiformat
-- PostgreSQL auf aktuellem Stand (Identity, GIN/GiST/BRIN, partielle Indizes, …)
-- Export: SQL (DDL) und Bild (PNG/SVG/PDF)
+- Load existing ERMaster files (`.erm`, read-only)
+- Edit the model, own file format
+- Up-to-date PostgreSQL (identity, GIN/GiST/BRIN, partial and expression indexes, INCLUDE, NULLS NOT DISTINCT, …)
+- Export: SQL (DDL) and images (PNG/SVG)
 
-Details: [docs/bestandsanalyse.md](docs/bestandsanalyse.md), [docs/gui-konzept.md](docs/gui-konzept.md)
+Background: [docs/analysis.md](docs/analysis.md) (analysis of the original), [docs/gui-concept.md](docs/gui-concept.md) (UI concept).
 
-## Bauen und starten
+## Build and run
 
-Voraussetzung: JDK 25. Gradle kommt über den Wrapper mit.
+Requirement: JDK 25. Gradle comes with the wrapper.
 
 ```bash
-./gradlew build                      # kompilieren + Tests
-./gradlew :app:run                   # App starten
-./gradlew :app:run --args="datei.erm"
-./gradlew :app:packageDistributionForCurrentOS   # Installer (.deb/.rpm, .msi/.exe, .dmg)
+./gradlew build                      # compile + tests
+./gradlew :app:run                   # start the app
+./gradlew :app:run --args="file.erm"
+./gradlew :app:packageDistributionForCurrentOS   # installer (.deb/.rpm, .msi/.exe)
 ```
 
-Installer müssen auf dem jeweiligen Betriebssystem gebaut werden. Die CI (`.github/workflows/build.yml`)
-erzeugt sie für Linux, Windows und macOS.
+Installers have to be built on the respective operating system. The CI (`.github/workflows/build.yml`)
+builds and tests on Linux, Windows and macOS and produces packages for Linux and Windows.
 
-## Module
+## Modules
 
-| Modul | Inhalt |
+| Module | Content |
 |---|---|
-| `core/model` | Fachmodell (unveränderlich, ohne UI) |
-| `core/edit` | Bearbeitungsschritte und Undo/Redo-Verlauf (ohne UI) |
-| `core/erm-import` | Importer für ERMaster-Dateien |
-| `core/format` | eigenes Dateiformat `.erm2` (JSON, versioniert) |
-| `dialect/postgres` | PostgreSQL: Typen, DDL-Erzeugung, später Reverse Engineering |
-| `render` | Diagramm zeichnen (Skia): Bildschirm und Export |
-| `app` | Desktop-Oberfläche (Compose) |
+| `core/model` | domain model (immutable, no UI) |
+| `core/edit` | editing steps, undo/redo history, copy/paste (no UI) |
+| `core/erm-import` | importer for ERMaster files |
+| `core/format` | native file format `.erm2` (JSON, versioned) |
+| `dialect/postgres` | PostgreSQL DDL generation, tested against real PostgreSQL 18 and 19 |
+| `render` | diagram layout and drawing (Skia): screen and export |
+| `app` | desktop UI (Compose) |
 
-Tests mit realen `.erm`-Dateien nutzen `testdata/`. Das Verzeichnis ist nicht versioniert und nur lokal vorhanden; fehlt es, werden diese Tests übersprungen.
+Tests with real `.erm` files use `testdata/`. The directory is not under version control and only exists locally;
+if it is missing, these tests are skipped.

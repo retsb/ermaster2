@@ -1,0 +1,59 @@
+# Status and plan
+
+As of: 2026-12-16 (commit `56c9c21`). Please keep this up to date after larger steps.
+
+## 1. Decisions
+
+- Standalone desktop app for Linux and Windows; macOS is built and tested but not packaged.
+- Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
+- Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
+- `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,
+  only name + comment. A differing logical name ends up in the comment on import.
+- Databases in this order: PostgreSQL, MySQL, Oracle, SQL Server, SQLite, H2. Current versions only,
+  with modern features. V1 is PostgreSQL only.
+- V1 scope: open and edit a model, export SQL and images.
+- Usability modeled on ERMaster (palette on the left, canvas), but a properties panel on the right instead of modal dialogs.
+- The user interface is German; everything on GitHub (code comments, docs, commits) is English.
+
+## 2. Done
+
+| Area | Content |
+|---|---|
+| `.erm` import | Tables, columns (dictionary, column groups, FK inheritance), keys, indexes, unique keys, relationships incl. bendpoints and anchors, notes, categories; warnings for ignored content (views, sequences, triggers …) |
+| Rendering | Tables like ERMaster (PK red, FK green, key symbols, `(NN)`/`(UNN)`), IE notation, self relationships, notes, category areas |
+| Editing | Selection, marquee selection, moving (mouse, arrow keys), zoom/scroll, tools table, note, 1:N, self relationship; delete; undo/redo merging typing sequences; copy/cut/paste/duplicate via the system clipboard (`.erm2` JSON, new IDs, duplicate names get `_2` …); color for tables and notes (also several at once); table width and note size via handles; bendpoints dragged out of segment midpoints, moved, removed by double-click; orthogonal or reset routing |
+| Properties panel | Table (name, schema, comment, column grid with details: default as value/SQL, identity, comment, order), indexes (expressions, operator classes, method, INCLUDE, WHERE, NULLS NOT DISTINCT), unique/check/free-text constraints, table options, relationship (name, ON UPDATE/DELETE, cardinalities, routing), note, color |
+| Files | New, open (`.erm2`, `.erm`), save, save as, confirmation on unsaved changes |
+| Export | PostgreSQL DDL with options dialog (DROP first, schemas, FKs, indexes, comments, serial → IDENTITY; options remembered per user), live preview with highlighting, copy and save (Ctrl+Shift+E); PNG, SVG |
+| Quality | 175 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
+| Distribution | CI on GitHub green; `.deb`/`.rpm` (about 57 MB each) and Windows packages as artifacts |
+
+## 3. Known differences and issues
+
+- `testdata/…/dim.sql` is older than `dim.erm` (index replaced). This difference is registered in the reference tests.
+- `issue3.erm` and `issue4.erm` (old versions) contain a broken free-text constraint (`issue_type_id`).
+  The database test expects exactly this error.
+- macOS package: jpackage requires a major version ≥ 1, the app is at 0.1.0. Hence no Mac package in CI.
+- The ProGuard release build fails with JDK 25 (JDK classes not found, probably JEP 493 without jmods).
+- There is no proof that the Testcontainers tests actually run in CI: the log does not show them.
+  Uploading test results as an artifact would help.
+- The font is slightly wider than in ERMaster, so some tables become wider than stored.
+- Tables cannot be dragged narrower than their content (column texts are not clipped).
+- A table copied on its own loses its foreign key status (relationships are only copied when both
+  tables are copied); pasted tables belong to no category.
+- Anchors are decimal numbers now (for exactly orthogonal lines); older `.erm2` files should stay readable
+  because integers are read as decimals (not explicitly tested with an old file).
+
+## 4. Backlog (suggested order)
+
+The same items are tracked in the GitHub project (https://github.com/users/retsb/projects/2).
+
+1. **Remaining palette tools:** relationship using existing columns, N:M (junction table), note connections,
+   categories and category tabs below the canvas, views.
+2. **Convenience:** type completion from the PostgreSQL catalog, quick add (TSV from the clipboard),
+   validation hints (FK without index, duplicate names, reserved words), search; SQL export for selected tables only
+   or for a category.
+3. **Display:** detail levels, IDEF1X, grid and alignment, light/dark.
+4. **Distribution:** app icon, `.erm2` file association, versioning (1.0.0, also for macOS), test results in CI,
+   possibly releases with packages.
+5. **More databases:** MySQL, then Oracle, SQL Server, SQLite, H2 (one `dialect` module per database).

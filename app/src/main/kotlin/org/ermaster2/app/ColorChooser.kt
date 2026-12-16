@@ -20,13 +20,13 @@ import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.model.Rgb
 import javax.swing.JColorChooser
 
-/** Helle Farben, auf denen schwarze Schrift gut lesbar bleibt. */
+/** Light colors on which black text stays readable. */
 internal val SWATCHES = listOf(
     Rgb(0xFF, 0xF1, 0x9E), Rgb(0xFF, 0xCC, 0x99), Rgb(0xFF, 0xB3, 0xB3), Rgb(0xF0, 0xB3, 0xF0),
     Rgb(0xB3, 0xCC, 0xFF), Rgb(0xA6, 0xE3, 0xF0), Rgb(0xB8, 0xE6, 0xB8), Rgb(0xDD, 0xDD, 0xDD),
 )
 
-/** Farbwahl für Tabellen und Notizen: Standard, feste Farben, eigene Farbe. */
+/** Color choice for tables and notes: default, fixed colors, custom color. */
 @Composable
 internal fun ColorRow(editor: EditorState, ids: Set<String>, current: Rgb?) {
     fun set(c: Rgb?) = editor.edit { DiagramEdits.setColor(it, ids, c) }

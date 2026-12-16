@@ -23,15 +23,15 @@ import java.nio.file.Path
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 
-/** Ergebnis eines Imports: das Modell und Hinweise auf Verworfenes oder Zweifelhaftes. */
+/** Result of an import: the model and notes on discarded or doubtful content. */
 data class ErmImportResult(val diagram: Diagram, val warnings: List<String>)
 
 /**
- * Liest ERMaster-Dateien (*.erm, Formatstand 1.0) in das neue Modell ein. Nur Lesen, nie Schreiben.
+ * Reads ERMaster files (*.erm, format version 1.0) into the new model. Read-only, never writes.
  *
- * Übernommen werden Tabellen mit Spalten, Primärschlüssel, Indizes, Unique Keys, Freitext-Constraints,
- * Beziehungen, Notizen und Kategorien. Die Semantik folgt dem Original (XMLLoader, NormalColumn,
- * DDLCreator), siehe docs/bestandsanalyse.md Abschnitt 4.
+ * Imported are tables with columns, primary keys, indexes, unique keys, free-text constraints,
+ * relationships, notes and categories. The semantics follow the original (XMLLoader, NormalColumn,
+ * DDLCreator), see docs/analysis.md section 4.
  */
 object ErmImporter {
 
@@ -45,7 +45,7 @@ object ErmImporter {
 
     private fun parse(input: InputStream): Element {
         val factory = DocumentBuilderFactory.newInstance().apply {
-            // Keine DTDs und externen Entitäten (XXE-Schutz)
+            // no DTDs and external entities (XXE protection)
             setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
             isExpandEntityReferences = false
@@ -54,7 +54,7 @@ object ErmImporter {
     }
 }
 
-/** Ein Eintrag aus dem ERMaster-Wörterbuch bzw. die eigenen Felder einer Spalte ohne Wörterbuch-Eintrag. */
+/** An entry from the ERMaster dictionary, or a column's own fields without a dictionary entry. */
 private data class RawWord(
     val physicalName: String,
     val logicalName: String,
@@ -87,10 +87,10 @@ private class ErmReader(private val root: Element) {
     private val words = mutableMapOf<String, RawWord>()
     private val columnGroups = mutableMapOf<String, List<Element>>()
 
-    /** Spalten je Tabelle (neue Tabellen-ID → ERMaster-Spalten-ID → Spalte). */
+    /** Columns per table (new table ID → ERMaster column ID → column). */
     private val columnsByTable = mutableMapOf<String, LinkedHashMap<String, RawColumn>>()
 
-    /** Alle Spalten über ihre ERMaster-ID (bei Spaltengruppen nicht eindeutig: erste gewinnt). */
+    /** All columns by their ERMaster ID (not unique for column groups: the first one wins). */
     private val columnsByErmId = mutableMapOf<String, RawColumn>()
     private val relations = mutableMapOf<String, RawRelation>()
 
@@ -117,7 +117,7 @@ private class ErmReader(private val root: Element) {
         return ErmImportResult(diagram, warnings.distinct())
     }
 
-    // ---------------------------------------------------------------- Lesen
+    // ---------------------------------------------------------------- Reading
 
     private fun reportIgnored() {
         val contents = root.child("contents")
@@ -165,7 +165,7 @@ private class ErmReader(private val root: Element) {
         }
         columnsByTable[tableId] = columns
 
-        // Beziehungen hängen in ERMaster am Ziel-Knoten (= Kindtabelle)
+        // in ERMaster, relationships hang off the target node (= child table)
         table.child("connections")?.children("relation")?.forEach { r ->
             val ermId = r.text("id")
             relations[ermId] = RawRelation(ermId, r.text("source"), r.text("target"), r)
@@ -174,7 +174,7 @@ private class ErmReader(private val root: Element) {
 
     private fun addColumn(e: Element, tableId: String, into: MutableMap<String, RawColumn>, expandedFromGroup: Boolean) {
         val ermId = e.text("id")
-        // Spalten einer Gruppe stehen in jeder Tabelle mit derselben ID; neue ID daher je Tabelle eindeutig
+        // columns of a group appear in every table with the same ID; hence a new ID unique per table
         val id = if (expandedFromGroup) "c$ermId@$tableId" else "c$ermId"
         val word = words[e.text("word_id")] ?: e.toWord()
         val column = RawColumn(
@@ -190,11 +190,11 @@ private class ErmReader(private val root: Element) {
         columnsByErmId.putIfAbsent(ermId, column)
     }
 
-    // ---------------------------------------------------------------- Auflösen (Semantik von NormalColumn)
+    // ---------------------------------------------------------------- Resolving (semantics of NormalColumn)
 
     /**
-     * Die Spalte, von der eine FK-Spalte Name, Typ und Kommentar erbt: für die erste Beziehung der Spalte
-     * die referenzierte Spalte, die in der Elterntabelle dieser Beziehung liegt.
+     * The column from which an FK column inherits name, type and comment: for the column's first relationship,
+     * the referenced column located in that relationship's parent table.
      */
     private fun referencedColumn(column: RawColumn): RawColumn? {
         for (relationId in column.relationErmIds) {
@@ -220,7 +220,7 @@ private class ErmReader(private val root: Element) {
     private fun logicalName(c: RawColumn) = inherited(c, own = { it.logicalName }, isSet = { it.isNotBlank() })
     private fun description(c: RawColumn) = inherited(c, own = { it.description }, isSet = { it.isNotBlank() })
 
-    /** Typ-ID und Typdaten; FK-Spalten übernehmen den Typ der referenzierten Spalte (serial → integer). */
+    /** Type ID and type data; FK columns take the type of the referenced column (serial → integer). */
     private fun typeWord(column: RawColumn, seen: Set<RawColumn> = emptySet()): RawWord {
         val parent = referencedColumn(column)
         if (parent == null || parent in seen) return column.word
@@ -232,7 +232,7 @@ private class ErmReader(private val root: Element) {
         }
     }
 
-    // ---------------------------------------------------------------- Modell bauen
+    // ---------------------------------------------------------------- Building the model
 
     private fun buildTable(e: Element): Table {
         val tableId = tableId(e.text("id"))
@@ -301,14 +301,14 @@ private class ErmReader(private val root: Element) {
         )
     }
 
-    /** Namen mit Leerraum am Rand (Tippfehler in ERMaster) werden bereinigt. */
+    /** Names with surrounding whitespace (typos in ERMaster) are cleaned up. */
     private fun trimmed(name: String, what: String): String {
         val result = name.trim()
         if (result != name) warn("$what \"$result\": Leerzeichen am Namensrand entfernt")
         return result
     }
 
-    /** Logische Namen gibt es im neuen Modell nicht; weicht er ab, wird er an den Kommentar angehängt. */
+    /** The new model has no logical names; if one differs, it is appended to the comment. */
     private fun comment(description: String, rawLogicalName: String, physicalName: String, where: String): String {
         val logicalName = rawLogicalName.trim()
         if (logicalName.isEmpty() || logicalName == physicalName.trim()) return description
@@ -340,7 +340,7 @@ private class ErmReader(private val root: Element) {
             onDelete = ReferentialAction.parse(e.text("on_delete_action")),
             parentCardinality = Cardinality.parse(e.text("parent_cardinality")) ?: Cardinality.ONE,
             childCardinality = Cardinality.parse(e.text("child_cardinality")) ?: Cardinality.ZERO_OR_MANY,
-            // Relative Knickpunkte (Selbstbeziehungen) berechnet die Darstellung selbst
+            // relative bendpoints (self relationships) are computed by the rendering itself
             bendpoints = e.children("bendpoint").filter { it.text("relative") != "true" }
                 .map { Point(it.int("x") ?: 0, it.int("y") ?: 0) },
             parentAnchor = e.anchor("source_xp", "source_yp"),
@@ -389,12 +389,12 @@ private fun Element.toWord() = RawWord(
 private fun Element.bounds() = Bounds(
     x = int("x") ?: 0,
     y = int("y") ?: 0,
-    // ERMaster speichert -1 für "automatische Größe"
+    // ERMaster stores -1 for "automatic size"
     width = int("width")?.takeIf { it > 0 },
     height = int("height")?.takeIf { it > 0 },
 )
 
-/** ERMaster speichert -1 für "automatisch". */
+/** ERMaster stores -1 for "automatic". */
 private fun Element.anchor(xTag: String, yTag: String): Anchor? {
     val x = int(xTag) ?: -1
     val y = int(yTag) ?: -1
@@ -403,7 +403,7 @@ private fun Element.anchor(xTag: String, yTag: String): Anchor? {
 
 private fun Element.color(): Rgb? = child("color")?.let { Rgb(it.int("r") ?: 0, it.int("g") ?: 0, it.int("b") ?: 0) }
 
-/** Typen formatieren wie ERMasters Format.formatType für PostgreSQL. */
+/** Formats types like ERMaster's Format.formatType for PostgreSQL. */
 internal object ErmTypes {
     private val placeholder = Regex("""\([a-z](,[a-z])?\)""")
 
@@ -416,7 +416,7 @@ internal object ErmTypes {
             return ""
         }
         var type = when {
-            sqlType == null -> typeId.trim() // z. B. jsonb aus erweiterten Installationen: unverändert übernehmen
+            sqlType == null -> typeId.trim() // e.g. jsonb from extended installations: keep unchanged
             sqlType.postgres == null -> {
                 warn("Typ \"$typeId\" hat keine PostgreSQL-Entsprechung, unverändert übernommen")
                 typeId.trim()
@@ -440,7 +440,7 @@ internal object ErmTypes {
     }
 }
 
-// Bewusst nur direkte Kinder; der Original-Loader sucht in allen Nachfahren (siehe Analyse 4.2, Punkt 5).
+// Deliberately only direct children; the original loader searches all descendants (see analysis 4.2, item 5).
 internal fun Element.childElements(): List<Element> {
     val nodes = childNodes
     return (0 until nodes.length).mapNotNull { nodes.item(it) as? Element }

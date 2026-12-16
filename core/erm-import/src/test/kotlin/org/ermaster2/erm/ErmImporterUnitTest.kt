@@ -11,10 +11,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Prüft Sonderfälle des Imports an kleinen, selbst gebauten .erm-Schnipseln (unabhängig von testdata/). */
+/** Checks special cases of the import on small hand-made .erm snippets (independent of testdata/). */
 class ErmImporterUnitTest {
 
-    // ------------------------------------------------------------ Bausteine für .erm-XML
+    // ------------------------------------------------------------ Building blocks for .erm XML
 
     private fun word(id: Int, name: String, type: String, length: Int? = null, decimal: Int? = null,
                      array: Boolean = false, arrayDimension: Int? = null, logical: String = name, description: String = "") = """
@@ -64,7 +64,7 @@ class ErmImporterUnitTest {
     // ------------------------------------------------------------ Tests
 
     @Test
-    fun `FK-Spalte erbt Name, Typ und Kommentar, serial wird zu integer`() {
+    fun `FK column inherits name, type and comment, serial becomes integer`() {
         val result = import(erm(
             words = word(1, "id", "serial", description = "Schlüssel"),
             tables = table(1, "parent", column(10, wordId = 1, pk = true, notNull = true)) +
@@ -85,7 +85,7 @@ class ErmImporterUnitTest {
     }
 
     @Test
-    fun `FK-Spalte mit eigenem Namen behält ihn, Typ kommt über eine Kette von Beziehungen`() {
+    fun `FK column with its own name keeps it, type comes through a chain of relationships`() {
         val result = import(erm(
             words = word(1, "id", "bigserial"),
             tables = table(1, "a", column(10, wordId = 1, pk = true)) +
@@ -95,12 +95,12 @@ class ErmImporterUnitTest {
                     connections = relation(101, 2, 3)),
         ))
         assertEquals("a_id" to "bigint", result.diagram.t("b").columns.single().let { it.name to it.type })
-        // c erbt den Namen von b (a_id) und über b den Typ von a
+        // c inherits the name from b (a_id) and, through b, the type from a
         assertEquals("a_id" to "bigint", result.diagram.t("c").columns.single().let { it.name to it.type })
     }
 
     @Test
-    fun `Defaults werden wie von ERMaster gedeutet`() {
+    fun `defaults are interpreted like ERMaster does`() {
         val result = import(erm(
             words = word(1, "n", "integer") + word(2, "s", "varchar(n)", length = 10) +
                 word(3, "ts", "timestamp with time zone") + word(4, "j", "jsonb") + word(5, "d", "date"),
@@ -122,7 +122,7 @@ class ErmImporterUnitTest {
                 ColumnDefault.Expression("CURRENT_TIMESTAMP"),
                 ColumnDefault.Expression("CURRENT_TIMESTAMP"),
                 ColumnDefault.Literal(""),
-                ColumnDefault.Expression("'{}'"), // unbekannter Typ: unverändert
+                ColumnDefault.Expression("'{}'"), // unknown type: unchanged
                 ColumnDefault.Literal("2024-01-01"),
                 null,
             ),
@@ -131,7 +131,7 @@ class ErmImporterUnitTest {
     }
 
     @Test
-    fun `Typen werden für PostgreSQL formatiert`() {
+    fun `types are formatted for PostgreSQL`() {
         val result = import(erm(
             words = word(1, "a", "numeric(p,s)", length = 10, decimal = 2) +
                 word(2, "b", "character(n)", length = 3) +
@@ -149,7 +149,7 @@ class ErmImporterUnitTest {
     }
 
     @Test
-    fun `Spaltengruppen werden je Tabelle in eigene Spalten aufgelöst`() {
+    fun `column groups are resolved into separate columns per table`() {
         val group = """<column_group><id>7</id><group_name>audit</group_name><columns>
             ${column(70, name = "updated_at", type = "timestamp with time zone", notNull = true)}</columns></column_group>"""
         val result = import(erm(
@@ -160,12 +160,12 @@ class ErmImporterUnitTest {
         val b = result.diagram.t("b").columns.single()
         assertEquals("updated_at", a.name)
         assertEquals("timestamp with time zone", b.type)
-        assertTrue(a.id != b.id, "IDs müssen je Tabelle eindeutig sein")
+        assertTrue(a.id != b.id, "IDs must be unique per table")
         assertTrue(result.warnings.any { "Spaltengruppe" in it })
     }
 
     @Test
-    fun `abweichender logischer Name landet im Kommentar`() {
+    fun `differing logical name ends up in the comment`() {
         val result = import(erm(
             words = word(1, "cust_no", "integer", logical = "Kundennummer", description = "fortlaufend") +
                 word(2, "name", "text", logical = "name "),
@@ -179,7 +179,7 @@ class ErmImporterUnitTest {
     }
 
     @Test
-    fun `nicht unterstützte Elemente werden gemeldet`() {
+    fun `unsupported elements are reported`() {
         val result = import(erm(
             extraContents = "<view><id>9</id><physical_name>v</physical_name></view>",
             extra = "<sequence_set><sequence><name>s</name></sequence></sequence_set><trigger_set></trigger_set>",
@@ -190,7 +190,7 @@ class ErmImporterUnitTest {
     }
 
     @Test
-    fun `Namen werden von Leerzeichen am Rand bereinigt`() {
+    fun `names are trimmed of surrounding spaces`() {
         val result = import(erm(words = word(1, "name ", "text"), tables = table(1, " t", column(1, wordId = 1))))
         assertEquals("t", result.diagram.tables.single().name)
         assertEquals("name", result.diagram.tables.single().columns.single().name)

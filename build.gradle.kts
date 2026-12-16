@@ -12,7 +12,7 @@ allprojects {
     version = "0.1.0-SNAPSHOT"
 }
 
-// Gemeinsame Einstellungen für alle Kotlin/JVM-Module
+// Common settings for all Kotlin/JVM modules
 subprojects {
     plugins.withId("org.jetbrains.kotlin.jvm") {
         extensions.configure<KotlinJvmProjectExtension> {
@@ -29,8 +29,8 @@ subprojects {
 
         tasks.withType<Test>().configureEach {
             useJUnitPlatform()
-            jvmArgs("--enable-native-access=ALL-UNNAMED") // Skia lädt native Bibliotheken
-            // Testdaten liegen im Wurzelverzeichnis des Projekts
+            jvmArgs("--enable-native-access=ALL-UNNAMED") // Skia loads native libraries
+            // test data lives in the project root directory
             systemProperty("ermaster2.testdata", rootProject.file("testdata").absolutePath)
             testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
         }

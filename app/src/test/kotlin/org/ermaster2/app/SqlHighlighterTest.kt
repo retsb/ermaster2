@@ -8,7 +8,7 @@ class SqlHighlighterTest {
     private fun styled(sql: String) = SqlHighlighter.highlight(sql).let { a -> a.spanStyles.map { a.text.substring(it.start, it.end) } }
 
     @Test
-    fun `Text bleibt unverändert, nur Abschnitte werden markiert`() {
+    fun `text stays unchanged, only sections are styled`() {
         val sql = "/* Tabellen */\nCREATE TABLE \"Work\".task\n(\n\tname text DEFAULT 'it''s -- kein Kommentar' NOT NULL -- Hinweis\n);"
         assertEquals(sql, SqlHighlighter.highlight(sql).text)
         assertEquals(
@@ -18,7 +18,7 @@ class SqlHighlighterTest {
     }
 
     @Test
-    fun `kleingeschriebene Bezeichner sind keine Schlüsselwörter`() {
+    fun `lowercase identifiers are not keywords`() {
         assertEquals(listOf("COMMENT", "ON", "COLUMN", "IS"), styled("COMMENT ON COLUMN index.comment IS x"))
     }
 }

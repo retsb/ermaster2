@@ -21,9 +21,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * Spielt die erzeugte DDL in echte PostgreSQL-Server (Docker, aktuelle Hauptversionen) ein und prüft
- * anschließend den Katalog: Tabellen, Spalten, Fremdschlüssel, Indizes und Kommentare.
- * Ohne Docker wird der Test übersprungen, ohne testdata/ laufen nur die Feature-Tests.
+ * Runs the generated DDL in real PostgreSQL servers (Docker, current major versions) and then
+ * checks the catalog: tables, columns, foreign keys, indexes and comments.
+ * Without Docker the test is skipped; without testdata/ only the feature tests run.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PostgresDatabaseTest {
@@ -34,8 +34,8 @@ class PostgresDatabaseTest {
     private val outDir: Path = Path.of("build/test-output/sql")
 
     /**
-     * Modelle mit echtem Fehler: In den älteren Versionen issue3/issue4 nennt ein Freitext-Constraint die
-     * Spalte issue_type_id, die dort schon custom_type_id heißt (in issue.erm behoben).
+     * Models with a genuine error: in the older versions issue3/issue4, a free-text constraint names the
+     * column issue_type_id, which is already called custom_type_id there (fixed in issue.erm).
      */
     private val knownBroken = mapOf(
         "issue3.erm" to "column \"issue_type_id\" named in key does not exist",
@@ -46,22 +46,22 @@ class PostgresDatabaseTest {
     fun stop() = containers.forEach { it.stop() }
 
     @TestFactory
-    fun `DDL aller Testmodelle läuft in PostgreSQL`(): List<DynamicContainer> {
-        assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker nicht verfügbar")
-        // z. B. GitHub-Windows-Runner: Docker nur mit Windows-Containern, das PostgreSQL-Image braucht Linux
-        assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker ohne Linux-Container")
-        // ohne testdata/ (z. B. in der CI) läuft nur der Feature-Test
+    fun `DDL of all test models runs in PostgreSQL`(): List<DynamicContainer> {
+        assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
+        // e.g. GitHub Windows runner: Docker only with Windows containers, the PostgreSQL image needs Linux
+        assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
+        // without testdata/ (e.g. in CI) only the feature test runs
         val files = if (!Files.isDirectory(testdata)) emptyList()
         else Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
         return images.map { image ->
             val db by lazy { PostgreSQLContainer(image).also { it.start(); containers += it } }
-            val features = DynamicTest.dynamicTest("Index- und Constraint-Features") {
+            val features = DynamicTest.dynamicTest("index and constraint features") {
                 val diagram = Diagram(tables = listOf(featureTable))
                 db.createConnection("").use { conn ->
                     reset(conn)
                     conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(diagram)) }
                     verifyCatalog(conn, diagram)
-                    // partieller Ausdrucks-Index mit INCLUDE und NULLS NOT DISTINCT kommt so in der Datenbank an
+                    // partial expression index with INCLUDE and NULLS NOT DISTINCT arrives in the database like this
                     val definition = conn.createStatement().use { st ->
                         st.executeQuery("SELECT indexdef FROM pg_indexes WHERE indexname = 'doc_title_lower_idx'").use { it.next(); it.getString(1) }
                     }
@@ -106,29 +106,29 @@ class PostgresDatabaseTest {
         assertEquals(
             diagram.tables.map { it.name }.sorted(),
             names("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1").sorted(),
-            "Tabellen",
+            "tables",
         )
         assertEquals(
             diagram.tables.sumOf { it.columns.size },
             count("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'"),
-            "Spalten",
+            "columns",
         )
         assertEquals(
             diagram.relationships.size,
             count("SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public' AND c.contype = 'f'"),
-            "Fremdschlüssel",
+            "foreign keys",
         )
         assertEquals(
             diagram.tables.count { it.primaryKey.isNotEmpty() },
             count("SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public' AND c.contype = 'p'"),
-            "Primärschlüssel",
+            "primary keys",
         )
         val indexes = names("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'").toSet()
-        diagram.tables.flatMap { t -> t.indexes.map { it.name } }.forEach { assertEquals(true, it in indexes, "Index $it fehlt") }
+        diagram.tables.flatMap { t -> t.indexes.map { it.name } }.forEach { assertEquals(true, it in indexes, "index $it missing") }
         assertEquals(
             diagram.tables.sumOf { t -> t.columns.count { it.comment.isNotBlank() } },
             count("SELECT count(*) FROM pg_description d JOIN pg_class c ON c.oid = d.objoid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND d.objsubid > 0"),
-            "Spaltenkommentare",
+            "column comments",
         )
     }
 }

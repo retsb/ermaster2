@@ -8,18 +8,18 @@ import kotlin.test.assertSame
 class HistoryTest {
 
     @Test
-    fun `Undo und Redo`() {
+    fun `undo and redo`() {
         val h = History("a").push("b").push("c")
         assertEquals("b", h.undo().present)
         assertEquals("a", h.undo().undo().present)
         assertEquals("c", h.undo().undo().redo().redo().present)
         assertFalse(h.canRedo)
-        // neue Änderung verwirft die Redo-Zukunft
+        // a new change discards the redo future
         assertFalse(h.undo().push("x").canRedo)
     }
 
     @Test
-    fun `gleicher Schlüssel fasst Tippen zusammen, Undo beendet die Gruppe`() {
+    fun `same key merges typing, undo ends the group`() {
         val h = History("").push("a", "name").push("ab", "name").push("abc", "name")
         assertEquals("", h.undo().present)
         val other = h.push("abc!", "comment")
@@ -29,7 +29,7 @@ class HistoryTest {
     }
 
     @Test
-    fun `unveränderter Zustand erzeugt keinen Schritt, Grenze wird eingehalten`() {
+    fun `unchanged state creates no step, limit is respected`() {
         val h = History("a")
         assertSame(h, h.push("a"))
         var limited = History(0, limit = 3)

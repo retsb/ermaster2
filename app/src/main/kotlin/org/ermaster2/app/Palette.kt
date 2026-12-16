@@ -12,7 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** Werkzeugpalette nach ERMaster-Vorbild. Noch nicht umgesetzte Werkzeuge sind ausgegraut. */
+/** Tool palette modeled on ERMaster. Tools not implemented yet are greyed out. */
 @Composable
 fun Palette(editor: EditorState, modifier: Modifier) {
     val groups: List<List<Pair<String, Tool?>>> = listOf(

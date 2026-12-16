@@ -35,7 +35,7 @@ class DiagramLayoutTest {
         DiagramLayout.compute(Diagram(listOf(parent, child), relationships.toList(), categories = categories), style)
 
     @Test
-    fun `Zeilentext wie in ERMaster`() {
+    fun `row text as in ERMaster`() {
         assertEquals("id bigserial (NN)", DiagramLayout.columnText(parent.columns[0]))
         assertEquals("x text (UNN)", DiagramLayout.columnText(Column("c", "x", "text", notNull = true, unique = true)))
         assertEquals("x text (U)", DiagramLayout.columnText(Column("c", "x", "text", unique = true)))
@@ -43,19 +43,19 @@ class DiagramLayoutTest {
     }
 
     @Test
-    fun `Tabellen sind mindestens so breit wie ihr Inhalt und so hoch wie ihre Zeilen`() {
+    fun `tables are at least as wide as their content and as tall as their rows`() {
         val box = layout(fk).tables.getValue("t2")
         val longest = style.font.measureTextWidth(box.rows[1].text)
         assertTrue(box.rect.width >= longest + style.rowIndent)
         assertEquals(style.headerHeight + 2 * style.rowHeight + style.bottomPadding, box.rect.height)
         assertEquals(ColumnRole.FOREIGN_KEY, box.rows[1].role)
         assertEquals(ColumnRole.PRIMARY_KEY, box.rows[0].role)
-        // gespeicherte Breite bleibt erhalten, wenn der Inhalt hineinpasst
+        // stored width is kept if the content fits
         assertEquals(200f, layout().tables.getValue("t1").rect.width)
     }
 
     @Test
-    fun `Linie beginnt und endet auf den Kastenrändern`() {
+    fun `line starts and ends on the box borders`() {
         val l = layout(fk)
         val line = l.relationships.single()
         val p = l.tables.getValue("t1").rect
@@ -65,7 +65,7 @@ class DiagramLayoutTest {
     }
 
     @Test
-    fun `feste Andockpunkte werden in Prozent der Kastengröße umgerechnet`() {
+    fun `fixed anchors are converted from percent of the box size`() {
         val l = layout(fk.copy(parentAnchor = Anchor(100.0, 50.0), childAnchor = Anchor(0.0, 25.0)))
         val p = l.tables.getValue("t1").rect
         val c = l.tables.getValue("t2").rect
@@ -75,7 +75,7 @@ class DiagramLayoutTest {
     }
 
     @Test
-    fun `Selbstbeziehung läuft rechts heraus und unten wieder hinein`() {
+    fun `self relationship leaves on the right and re-enters at the bottom`() {
         val l = layout(fk.copy(childTableId = "t1"))
         val r = l.tables.getValue("t1").rect
         val pts = l.relationships.single().points
@@ -84,14 +84,14 @@ class DiagramLayoutTest {
     }
 
     @Test
-    fun `Randpunkt liegt auf der Verbindungslinie zur Mitte`() {
+    fun `border point lies on the line to the center`() {
         val rect = Rect.makeXYWH(0f, 0f, 100f, 50f)
         assertEquals(Point(100f, 25f), DiagramLayout.borderPoint(rect, Point(300f, 25f)))
         assertEquals(Point(50f, 0f), DiagramLayout.borderPoint(rect, Point(50f, -100f)))
     }
 
     @Test
-    fun `Kategorie ohne gespeicherte Fläche umschließt ihre Elemente`() {
+    fun `category without stored area encloses its elements`() {
         val l = layout(categories = listOf(Category("k", "alle", listOf("t1", "t2"))))
         val area = l.categories.single().rect
         l.tables.values.forEach { t ->
@@ -100,7 +100,7 @@ class DiagramLayoutTest {
     }
 
     @Test
-    fun `Treffertests für Tabelle, Spalte, Linie und Rahmenauswahl`() {
+    fun `hit tests for table, column, line and marquee selection`() {
         val l = layout(fk)
         val p = l.tables.getValue("t1").rect
         val c = l.tables.getValue("t2").rect
@@ -123,11 +123,11 @@ class DiagramLayoutTest {
     }
 
     private fun assertOrthogonal(points: List<Point>) = points.zipWithNext().forEach { (a, b) ->
-        assertTrue(kotlin.math.abs(a.x - b.x) < 0.01f || kotlin.math.abs(a.y - b.y) < 0.01f, "Segment $a → $b ist schräg")
+        assertTrue(kotlin.math.abs(a.x - b.x) < 0.01f || kotlin.math.abs(a.y - b.y) < 0.01f, "segment $a → $b is diagonal")
     }
 
     @Test
-    fun `rechtwinklige Linie nebeneinander, übereinander und versetzt`() {
+    fun `orthogonal line side by side, stacked and offset`() {
         val side = routed(Bounds(0, 0), Bounds(400, 10))
         assertEquals(2, side.size); assertOrthogonal(side)
         val stacked = routed(Bounds(0, 0), Bounds(20, 300))
@@ -137,7 +137,7 @@ class DiagramLayoutTest {
     }
 
     @Test
-    fun `Anfasser für markierte Tabelle und Beziehung`() {
+    fun `handles for selected table and relationship`() {
         val d = fk.copy(bendpoints = listOf(org.ermaster2.model.Point(300, 200)))
         val l = layout(d)
         val t = l.tables.getValue("t1").rect

@@ -25,7 +25,7 @@ compose.desktop {
         mainClass = "org.ermaster2.app.MainKt"
         jvmArgs += "--enable-native-access=ALL-UNNAMED"
 
-        // Pakete mit schlankem Temurin-JDK bauen, unabhängig vom lokal installierten JDK
+        // Build packages with a lean Temurin JDK, independent of the locally installed JDK
         javaHome = javaToolchains.launcherFor {
             languageVersion = JavaLanguageVersion.of(25)
             vendor = JvmVendorSpec.ADOPTIUM
@@ -36,7 +36,7 @@ compose.desktop {
             packageName = "ermaster2"
             packageVersion = "0.1.0"
             description = "ER-Diagramm-Editor"
-            // Für JDBC (Reverse Engineering) und XML (.erm-Import)
+            // For JDBC (reverse engineering) and XML (.erm import)
             modules("java.sql", "java.xml")
 
             linux { shortcut = true }

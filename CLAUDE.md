@@ -1,56 +1,64 @@
-# ERMaster2 – Hinweise für Claude
+# ERMaster2 – notes for Claude
 
-Eigenständiger, moderner Nachfolger des Eclipse-Plugins ERMaster (Kotlin + Compose Multiplatform Desktop).
-**Aktueller Stand, Entscheidungen und Backlog: `docs/stand.md`** – dort zu Beginn einer Sitzung nachlesen
-und nach größeren Schritten aktualisieren.
+Standalone, modern successor to the ERMaster Eclipse plugin (Kotlin + Compose Multiplatform Desktop).
+**Current status, decisions and backlog: `docs/status.md`** – read it at the start of a session
+and update it after larger steps.
 
-## Regeln
+## Rules
 
-- Sprache in Doku, UI-Texten, Kommentaren und Commit-Nachrichten: Deutsch mit korrekten Umlauten. Code-Bezeichner: Englisch.
-  Ausnahme: Texte für GitHub (Projekt-README, Short description) auf Englisch.
-- Ins Repository kommen nur neu erstellte Dateien. `testdata/`, `legacy/` und das alte Handbuch
-  (`ER Master.html`, `ER Master_files/`) sind nur lokal und werden nie committet.
-- Committen und pushen nur auf Wunsch des Nutzers.
-- Das alte ERMaster ist nur Vorlage, kein Code wird übernommen.
-- `.erm` wird nur gelesen, nie geschrieben. Gespeichert wird im eigenen Format `.erm2`.
+- Language
+  - Everything that ends up on GitHub is in **English**: commit messages, documentation (`docs/`, `README.md`,
+    this file), code comments, test names and test messages, CI step names, issues, pull requests,
+    the GitHub project (items, README, status updates).
+  - The app's **user interface stays German** (UI texts, status messages, import warnings, section headings in the
+    generated SQL). Tests that check these texts use them verbatim.
+  - Conversation with the user: German with correct umlauts.
+  - Older commits (up to `56c9c21`) have German messages; history is not rewritten.
+- Only newly created files go into the repository. `testdata/`, `legacy/` and the old manual
+  (`ER Master.html`, `ER Master_files/`) are local only and are never committed.
+- Commit and push only when the user asks.
+- The old ERMaster is a reference only; no code is taken over.
+- `.erm` is only read, never written. Saving uses the native format `.erm2`.
+- When a backlog item is finished, also move the matching item in the GitHub project to "Done".
 
-## Architektur
+## Architecture
 
-| Modul | Inhalt | Regel |
+| Module | Content | Rule |
 |---|---|---|
-| `core/model` | unveränderliches Fachmodell, Bezüge nur über IDs | frei von UI und Serialisierung |
-| `core/edit` | Bearbeitungsschritte als reine Funktionen, Undo-Verlauf (`History`) | ohne UI; Löschen räumt Abhängiges mit auf |
-| `core/erm-import` | `.erm`-Importer; `testFixtures`: Parser für Referenz-DDL | liest nur direkte Kindelemente |
-| `core/format` | `.erm2` (JSON mit `format`/`version`), eigene Transferklassen | jede Modelländerung hier abbilden; inkompatibel → `FORMAT_VERSION` erhöhen + Migration |
-| `dialect/postgres` | DDL-Generator | jede neue SQL-Funktion in den Datenbanktest aufnehmen |
-| `render` | Layout, Treffertests, Zeichnen auf `org.jetbrains.skia.Canvas` | Editor und Export nutzen denselben Code |
-| `app` | Compose-Oberfläche; `EditorState` hält Verlauf, Auswahl, Werkzeug | jede Diagrammänderung über `EditorState.edit(mergeKey)` |
+| `core/model` | immutable domain model, references by ID only | free of UI and serialization |
+| `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`) | no UI; deleting cleans up dependents |
+| `core/erm-import` | `.erm` importer; `testFixtures`: parser for reference DDL | reads direct child elements only |
+| `core/format` | `.erm2` (JSON with `format`/`version`), own transfer classes | reflect every model change here; incompatible → raise `FORMAT_VERSION` + migration |
+| `dialect/postgres` | DDL generator | add every new SQL feature to the database test |
+| `render` | layout, hit tests, handles, drawing on `org.jetbrains.skia.Canvas` | editor and export share the same code |
+| `app` | Compose UI; `EditorState` holds history, selection, tool, clipboard | every diagram change goes through `EditorState.edit(mergeKey)` |
 
-Formatwissen zu `.erm`: `docs/bestandsanalyse.md` Abschnitt 4; Originalcode in `legacy/svn/` (lokal, neu laden mit
+`.erm` format knowledge: `docs/analysis.md` section 4; original code in `legacy/svn/` (local; reload with
 `wget -r -l inf -np -nH --cut-dirs=3 -R "index.html*" -e robots=off https://svn.code.sf.net/p/ermaster/svn/org.insightech.er/` in `legacy/svn/`).
-GUI-Vorlage: `docs/gui-konzept.md` und die Screenshots in `ER Master_files/`.
+GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 
-## Bauen und testen
+## Build and test
 
-- Alles: `./gradlew build`; ein Modul z. B. `./gradlew :core:erm-import:test`.
-- App: `./gradlew :app:run --args="<pfad.erm oder .erm2>"`.
-- Testdaten über die System-Property `ermaster2.testdata` (→ `testdata/`); ohne sie werden die Korpus-Tests übersprungen.
-- `dialect/postgres` führt die DDL per Testcontainers in PostgreSQL 18 und 19 aus (Docker mit Linux-Containern nötig,
-  sonst übersprungen). Erzeugte Skripte: `dialect/postgres/build/test-output/sql/`.
-- Bilder zum Ansehen: `render/build/test-output/` (Exporte), `app/build/test-output/` (Bildschirmfotos aus UI-Tests).
-- UI-Tests (`app`, Compose ui-test, `runComposeUiTest`/`runDesktopComposeUiTest` aus `androidx.compose.ui.test.v2`)
-  laufen ohne Bildschirm. Knoten außerhalb des sichtbaren Bereichs vor dem Klick mit `performScrollTo()` holen.
-- Echte App prüfen, ohne den Desktop des Nutzers zu stören: virtueller Bildschirm `Xvfb :99 -screen 0 1600x1000x24 &`,
-  dann `DISPLAY=:99 ./gradlew :app:run --args=…`, bedienen mit `DISPLAY=:99 xdotool` (mousemove/click/key),
-  Foto mit `DISPLAY=:99 import -window root <datei>`, Zwischenablage mit `xclip -o -selection clipboard`.
-  Ohne Fenstermanager: Fenster liegt bei (48, 48), Tastenfokus vorher per Klick ins Fenster setzen;
-  Menüs besser per Kürzel als per Pfeiltasten bedienen. Danach App und Xvfb beenden.
+- Everything: `./gradlew build`; a single module e.g. `./gradlew :core:erm-import:test`.
+- App: `./gradlew :app:run --args="<path.erm or .erm2>"`.
+- Test data via the system property `ermaster2.testdata` (→ `testdata/`); without it the corpus tests are skipped.
+- `dialect/postgres` runs the DDL in PostgreSQL 18 and 19 via Testcontainers (requires Docker with Linux containers,
+  otherwise skipped). Generated scripts: `dialect/postgres/build/test-output/sql/`.
+- Images to look at: `render/build/test-output/` (exports), `app/build/test-output/` (screenshots from UI tests).
+- UI tests (`app`, Compose ui-test, `runComposeUiTest`/`runDesktopComposeUiTest` from `androidx.compose.ui.test.v2`)
+  run headless. Bring off-screen nodes into view with `performScrollTo()` before clicking.
+- Check the real app without disturbing the user's desktop: virtual screen `Xvfb :99 -screen 0 1600x1000x24 &`,
+  then `DISPLAY=:99 ./gradlew :app:run --args=…`, operate with `DISPLAY=:99 xdotool` (mousemove/click/key),
+  screenshot with `DISPLAY=:99 import -window root <file>`, clipboard with `xclip -o -selection clipboard`.
+  Without a window manager the window sits at (48, 48); click into the window first to get keyboard focus;
+  use shortcuts rather than arrow keys in menus. Stop the app and Xvfb afterwards.
 
-## Git, GitHub, Pakete
+## Git, GitHub, packages
 
-- Remote `origin` = `git@github.com:retsb/ermaster2.git`, Branch `main`. Das Repo nutzt **SHA-256-Objekt-IDs**.
-- `gh` ist angemeldet (Rechte inkl. `project`). GitHub-Projekt: https://github.com/users/retsb/projects/2
-  (privat, README/Short description per GraphQL `updateProjectV2`).
-- CI (`.github/workflows/build.yml`): Build und Tests auf Linux, Windows, macOS; Pakete nur für Linux (`.deb`, `.rpm`)
-  und Windows (`.msi`, `.exe`) als Artefakte. Ergebnis prüfen mit `gh run list` / `gh run view <id> --log-failed`.
-- Pakete werden mit Temurin 25 gebaut (`javaHome` in `app/build.gradle.kts`), nicht mit dem lokalen GraalVM-JDK.
+- Remote `origin` = `git@github.com:retsb/ermaster2.git`, branch `main`. The repo uses **SHA-256 object IDs**.
+- `gh` is logged in (scopes incl. `project`). GitHub project: https://github.com/users/retsb/projects/2
+  (private; views "Board" and "Backlog", draft items with Status Todo/In Progress/Done;
+  README/short description via GraphQL `updateProjectV2`, items via `addProjectV2DraftIssue`/`updateProjectV2ItemFieldValue`).
+- CI (`.github/workflows/build.yml`): build and tests on Linux, Windows, macOS; packages only for Linux (`.deb`, `.rpm`)
+  and Windows (`.msi`, `.exe`) as artifacts. Check results with `gh run list` / `gh run view <id> --log-failed`.
+- Packages are built with Temurin 25 (`javaHome` in `app/build.gradle.kts`), not with the local GraalVM JDK.

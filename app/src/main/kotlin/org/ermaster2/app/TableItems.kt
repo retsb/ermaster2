@@ -27,10 +27,10 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 
-/** Zugriffsmethoden für Indizes in PostgreSQL. */
+/** Index access methods in PostgreSQL. */
 private val INDEX_METHODS = listOf("btree", "hash", "gin", "gist", "brin", "spgist")
 
-/** Indizes, Unique-, Check- und Freitext-Constraints sowie Tabellenoptionen einer Tabelle. */
+/** Indexes, unique, check and free-text constraints and table options of a table. */
 @Composable
 internal fun TableItems(editor: EditorState, table: Table) {
     val tid = table.id
@@ -84,7 +84,7 @@ private fun SectionHeader(title: String, addLabel: String, onAdd: () -> Unit) {
     }
 }
 
-/** Zeile mit Zusammenfassung; ein Klick klappt den Editor auf bzw. zu. */
+/** Row with a summary; a click expands or collapses the editor. */
 @Composable
 private fun Expandable(editor: EditorState, id: String, summary: String, content: @Composable () -> Unit) {
     val expanded = editor.expandedItemId == id
@@ -187,7 +187,7 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
     }
 }
 
-// ------------------------------------------------------------ Unique und Check
+// ------------------------------------------------------------ Unique and check
 
 @Composable
 private fun UniqueEditor(editor: EditorState, table: Table, u: UniqueConstraint) {

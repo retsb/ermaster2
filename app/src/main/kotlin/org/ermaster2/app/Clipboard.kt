@@ -4,12 +4,12 @@ import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 
-/** Textzwischenablage; in Tests durch eine Variante im Speicher ersetzbar. */
+/** Text clipboard; replaceable by an in-memory variant in tests. */
 interface TextClipboard {
     var text: String?
 }
 
-/** Zwischenablage des Betriebssystems: so lässt sich auch zwischen zwei Fenstern kopieren. */
+/** Operating system clipboard: allows copying between two windows as well. */
 object SystemClipboard : TextClipboard {
     override var text: String?
         get() = runCatching {
@@ -20,7 +20,7 @@ object SystemClipboard : TextClipboard {
             try {
                 Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(value.orEmpty()), null)
             } catch (_: IllegalStateException) {
-                // Zwischenablage gerade von einem anderen Programm belegt
+                // clipboard currently held by another program
             }
         }
 }

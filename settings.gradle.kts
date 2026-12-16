@@ -9,7 +9,7 @@ pluginManagement {
 }
 
 plugins {
-    // Lädt bei Bedarf passende JDKs herunter (z. B. Temurin für die Pakete)
+    // Downloads matching JDKs on demand (e.g. Temurin for the packages)
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 

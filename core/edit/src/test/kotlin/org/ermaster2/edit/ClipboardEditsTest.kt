@@ -28,7 +28,7 @@ class ClipboardEditsTest {
     )!!.first.let { d -> DiagramEdits.updateRelationship(d, d.relationships.single().id) { it.copy(bendpoints = listOf(Point(150, 50))) } }
 
     @Test
-    fun `Ausschnitt enthält nur Beziehungen zwischen markierten Tabellen`() {
+    fun `fragment contains only relationships between selected tables`() {
         assertTrue(ClipboardEdits.extract(base, setOf("t1", "n1")).relationships.isEmpty())
         val both = ClipboardEdits.extract(base, setOf("t1", "t2"))
         assertEquals(1, both.relationships.size)
@@ -36,7 +36,7 @@ class ClipboardEditsTest {
     }
 
     @Test
-    fun `Einfügen vergibt neue IDs, Namen und verschiebt alles`() {
+    fun `paste assigns new IDs and names and offsets everything`() {
         val (d, newIds) = ClipboardEdits.paste(base, ClipboardEdits.extract(base, setOf("t1", "t2", "n1")), 30, 40)
         assertEquals(3, newIds.size)
         assertEquals(listOf("project", "task", "project_2", "task_2"), d.tables.map { it.name })
@@ -56,13 +56,13 @@ class ClipboardEditsTest {
         assertTrue(d.tables[3].column(r.columns.single().childColumnId) != null)
         assertEquals(listOf(Point(180, 90)), r.bendpoints)
         assertEquals(Bounds(30, 240), d.notes[1].bounds)
-        // alle IDs im Diagramm eindeutig
+        // all IDs in the diagram are unique
         val ids = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
     }
 
     @Test
-    fun `Farbe, Größe und Linienführung`() {
+    fun `color, size and routing`() {
         val colored = DiagramEdits.setColor(base, setOf("t1", "n1"), Rgb(1, 2, 3))
         assertEquals(Rgb(1, 2, 3), colored.table("t1")!!.color)
         assertEquals(Rgb(1, 2, 3), colored.notes.single().color)

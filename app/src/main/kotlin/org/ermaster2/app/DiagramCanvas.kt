@@ -56,7 +56,7 @@ import kotlin.math.roundToInt
 
 private const val MARGIN = 20f
 
-/** Sichtbarer Ausschnitt: Verschiebung (Bildschirmpixel) und Zoom. */
+/** Visible area: offset (screen pixels) and zoom. */
 @Stable
 private class Viewport(offset: Offset) {
     var offset by mutableStateOf(offset)
@@ -76,7 +76,7 @@ private class Viewport(offset: Offset) {
 fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
     val renderer = sharedRenderer
     val clicks = remember { ClickTracker() }
-    // Vorschau während des Verschiebens; erst beim Loslassen wird ein Undo-Schritt daraus
+    // preview while dragging; only on release does it become an undo step
     var preview by remember(editor) { mutableStateOf<Diagram?>(null) }
     val shown = preview ?: editor.diagram
     val layout = remember(shown) { renderer.layout(shown) }
@@ -126,7 +126,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 if (event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed) {
                     viewport.zoomAround(change.position, if (delta.y < 0) 1.1f else 1 / 1.1f)
                 } else {
-                    // Mausrad/Touchpad verschiebt; Shift vertauscht die Richtung
+                    // mouse wheel/touchpad pans; Shift swaps the direction
                     val d = if (event.keyboardModifiers.isShiftPressed && delta.x == 0f) Offset(delta.y, 0f) else delta
                     viewport.offset -= d * 40f
                 }
@@ -222,7 +222,7 @@ private fun createRelationship(editor: EditorState, parent: String, child: Strin
     }
 }
 
-/** Folgt dem gedrückten Zeiger bis zum Loslassen; liefert die letzte Position. */
+/** Follows the pressed pointer until release; returns the last position. */
 private suspend fun AwaitPointerEventScope.follow(down: PointerInputChange, onMove: (Offset) -> Unit): Offset {
     var last = down.position
     while (true) {
@@ -235,7 +235,7 @@ private suspend fun AwaitPointerEventScope.follow(down: PointerInputChange, onMo
     }
 }
 
-/** Auswahlwerkzeug: Klick, Shift-Klick, Verschieben, Rahmenauswahl. */
+/** Selection tool: click, shift-click, move, marquee selection. */
 private suspend fun AwaitPointerEventScope.select(
     down: PointerInputChange,
     editor: EditorState,
@@ -247,7 +247,7 @@ private suspend fun AwaitPointerEventScope.select(
     setPreview: (Diagram?) -> Unit,
     setMarquee: (Rect?) -> Unit,
 ) {
-    // Anfasser markierter Elemente haben Vorrang
+    // handles of selected elements take precedence
     val handle = if (additive) null else layout.handleAt(start.x, start.y, editor.selection, tolerance = 6f / viewport.zoom)
     if (handle != null) {
         dragHandle(down, editor, layout, handle, doubleClick, viewport, setPreview)
@@ -277,7 +277,7 @@ private suspend fun AwaitPointerEventScope.select(
     if (hit !in editor.selection) editor.selection = setOf(hit)
     if (hit in layout.tables) layout.columnAt(hit, start.x, start.y)?.let { editor.focusedColumnId = it.id }
 
-    // Verschieben aller markierten Tabellen und Notizen
+    // move all selected tables and notes
     val movable = editor.selection.filter { layout.nodeRect(it) != null }.toSet()
     val base = editor.diagram
     var dx = 0
@@ -287,7 +287,7 @@ private suspend fun AwaitPointerEventScope.select(
         val m = viewport.toModel(p)
         dx = (m.x - start.x).roundToInt()
         dy = (m.y - start.y).roundToInt()
-        // kleine Zitterbewegungen beim Klicken sind kein Verschieben
+        // small jitter while clicking is not a move
         if (!dragging && abs(dx) + abs(dy) < 3) return@follow
         dragging = true
         setPreview(DiagramEdits.moveNodes(base, movable, dx, dy))
@@ -296,7 +296,7 @@ private suspend fun AwaitPointerEventScope.select(
     if (dragging && movable.isNotEmpty()) editor.edit { DiagramEdits.moveNodes(it, movable, dx, dy) }
 }
 
-/** Größe ändern oder Knickpunkt ziehen; Doppelklick auf einen Knickpunkt entfernt ihn. */
+/** Resize or drag a bendpoint; double-clicking a bendpoint removes it. */
 private suspend fun AwaitPointerEventScope.dragHandle(
     down: PointerInputChange,
     editor: EditorState,
@@ -337,7 +337,7 @@ private suspend fun AwaitPointerEventScope.dragHandle(
     last?.let { m -> editor.edit { apply(m) } }
 }
 
-/** Erkennt Doppelklicks über mehrere Gesten hinweg. */
+/** Detects double clicks across separate gestures. */
 private class ClickTracker {
     private var lastTime = -1000L
     private var lastPos = Offset.Zero
@@ -350,5 +350,5 @@ private class ClickTracker {
     }
 }
 
-/** Ein Renderer für Zeichenfläche und Berechnungen im Eigenschaftenbereich (Schriften werden nur einmal geladen). */
+/** One renderer for the canvas and for calculations in the properties panel (fonts are loaded only once). */
 internal val sharedRenderer by lazy { DiagramRenderer() }

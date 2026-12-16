@@ -14,10 +14,10 @@ import org.jetbrains.skia.Rect
 import kotlin.math.hypot
 
 /**
- * Zeichnet ein Diagramm auf einen Skia-Canvas. Wird vom Editor (Bildschirm) und
- * von den Exporten (PNG/SVG/PDF) gleichermaßen genutzt: ein Renderer für alles.
+ * Draws a diagram onto a Skia canvas. Used by the editor (screen) and
+ * by the exports (PNG/SVG/PDF) alike: one renderer for everything.
  *
- * Notation der Beziehungen: IE (Krähenfuß) an der Kindtabelle.
+ * Relationship notation: IE (crow's foot) at the child table.
  */
 class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
 
@@ -28,8 +28,8 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
     fun render(diagram: Diagram, canvas: Canvas) = render(layout(diagram), canvas)
 
     /**
-     * Zeichnet das Layout. [selection] enthält IDs markierter Tabellen, Notizen und Beziehungen;
-     * bei markierten Beziehungen werden die beteiligten Spalten hinterlegt (wie in ERMaster).
+     * Draws the layout. [selection] contains IDs of selected tables, notes and relationships;
+     * for selected relationships the involved columns are highlighted (as in ERMaster).
      */
     fun render(layout: DiagramLayout, canvas: Canvas, selection: Set<String> = emptySet(), handleSize: Float = 0f) {
         val selectedLines = layout.relationships.filter { it.relationship.id in selection }
@@ -51,7 +51,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         if (handleSize > 0f) layout.handles(selection).forEach { drawHandle(canvas, it, handleSize) }
     }
 
-    /** Anfasser: Quadrat für Größe und Knickpunkte, kleiner Kreis für „neuer Knickpunkt“. */
+    /** Handles: square for size and bendpoints, small circle for "new bendpoint". */
     private fun drawHandle(canvas: Canvas, spot: HandleSpot, size: Float) {
         val half = size / 2
         if (spot.handle is Handle.NewBendpoint) {
@@ -69,10 +69,10 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         canvas.drawRRect(RRect.makeLTRB(r.left - o, r.top - o, r.right + o, r.bottom + o, radius + o), stroke(colors.selection, 2.5f))
     }
 
-    /** Umschließendes Rechteck aller Elemente, für Export und "Alles anzeigen". */
+    /** Bounding rectangle of all elements, for export and "show all". */
     fun contentBounds(diagram: Diagram): Rect? = layout(diagram).bounds
 
-    // ------------------------------------------------------------ Tabellen
+    // ------------------------------------------------------------ Tables
 
     private fun drawTable(box: TableBox, canvas: Canvas, selected: Boolean, rowHighlight: (String) -> Int?) {
         val r = box.rect
@@ -105,7 +105,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         if (selected) drawSelection(canvas, r, style.cornerRadius)
     }
 
-    /** Kleines Schlüsselsymbol: Ring mit Bart. */
+    /** Small key symbol: ring with bit. */
     private fun drawKey(canvas: Canvas, row: Rect, color: Int) {
         val cx = row.left + 11f
         val cy = (row.top + row.bottom) / 2
@@ -116,7 +116,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         canvas.drawLine(cx + 8.5f, cy, cx + 8.5f, cy + 3f, paint)
     }
 
-    // ------------------------------------------------------------ Kategorien
+    // ------------------------------------------------------------ Categories
 
     private fun drawCategory(box: CategoryBox, canvas: Canvas) {
         val base = box.category.color?.toSkia() ?: colors.defaultCategory
@@ -132,7 +132,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
     private fun darker(color: Int) =
         Color.makeRGB(Color.getR(color) * 5 / 10, Color.getG(color) * 5 / 10, Color.getB(color) * 5 / 10)
 
-    // ------------------------------------------------------------ Notizen
+    // ------------------------------------------------------------ Notes
 
     private fun drawNote(box: NoteBox, canvas: Canvas, selected: Boolean) {
         val r = box.rect
@@ -158,7 +158,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         if (selected) drawSelection(canvas, r, 0f)
     }
 
-    // ------------------------------------------------------------ Beziehungen
+    // ------------------------------------------------------------ Relationships
 
     private fun drawRelationship(line: RelationshipLine, canvas: Canvas, selected: Boolean) {
         val pts = line.points
@@ -166,14 +166,14 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         val paint = if (selected) stroke(colors.selection, 2.2f) else stroke(colors.line, 1.2f)
         val path = PathBuilder().moveTo(pts.first()).apply { pts.drop(1).forEach { lineTo(it) } }.detach()
         canvas.drawPath(path, paint)
-        // Richtung jeweils vom Tabellenrand weg, entlang der Linie
+        // direction away from the table border, along the line
         drawEnd(canvas, pts[0], pts[1], line.parentCardinality, paint)
         drawEnd(canvas, pts[pts.size - 1], pts[pts.size - 2], line.childCardinality, paint)
     }
 
     /**
-     * IE-Notation am Linienende [at] (auf dem Tabellenrand), [toward] gibt die Richtung entlang der Linie an.
-     * Innen (am Tabellenrand) die Maximum-Angabe (Strich oder Krähenfuß), weiter außen die Minimum-Angabe (Strich oder Kreis).
+     * IE notation at line end [at] (on the table border); [toward] gives the direction along the line.
+     * Inside (at the table border) the maximum (bar or crow's foot), further out the minimum (bar or circle).
      */
     private fun drawEnd(canvas: Canvas, at: Point, toward: Point, cardinality: Cardinality, paint: Paint) {
         val len = hypot(toward.x - at.x, toward.y - at.y)
@@ -201,16 +201,16 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         }
     }
 
-    // ------------------------------------------------------------ Hilfen
+    // ------------------------------------------------------------ Helpers
 
-    /** Text vertikal zentriert in [box] ab x. */
+    /** Text vertically centered in [box], starting at x. */
     private fun drawText(canvas: Canvas, text: String, x: Float, box: Rect, font: org.jetbrains.skia.Font, color: Int) {
         val m = font.metrics
         val baseline = box.top + (box.height - (m.descent - m.ascent)) / 2 - m.ascent
         canvas.drawString(text, x, baseline, font, fill(color))
     }
 
-    /** Schwarz oder Weiß, je nachdem, was auf [background] besser lesbar ist. */
+    /** Black or white, whichever is more readable on [background]. */
     private fun contrastText(background: Int): Int {
         val luminance = 0.299 * Color.getR(background) + 0.587 * Color.getG(background) + 0.114 * Color.getB(background)
         return if (luminance > 150) colors.text else Color.WHITE

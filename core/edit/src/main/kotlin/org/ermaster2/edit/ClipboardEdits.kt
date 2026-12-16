@@ -4,12 +4,12 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Point
 
 /**
- * Kopieren und Einfügen. Ein Ausschnitt ist selbst ein [Diagram] (und lässt sich so im eigenen Format
- * über die Zwischenablage austauschen).
+ * Copy and paste. A fragment is itself a [Diagram] (and can thus be exchanged via the
+ * clipboard in the native format).
  */
 object ClipboardEdits {
 
-    /** Markierte Tabellen und Notizen samt den Beziehungen, deren beide Tabellen markiert sind. */
+    /** Selected tables and notes plus the relationships whose two tables are both selected. */
     fun extract(d: Diagram, ids: Set<String>): Diagram {
         val tables = d.tables.filter { it.id in ids }
         val tableIds = tables.map { it.id }.toSet()
@@ -21,13 +21,13 @@ object ClipboardEdits {
     }
 
     /**
-     * Fügt [fragment] um ([dx], [dy]) versetzt ein. Alle Elemente bekommen neue IDs; Tabellennamen sowie
-     * schemaweit eindeutige Namen (Indizes, Primär- und Unique-Constraints) werden bei Bedarf mit `_2`, `_3` … ergänzt.
-     * Liefert das neue Diagramm und die IDs der eingefügten Tabellen und Notizen.
+     * Inserts [fragment] offset by ([dx], [dy]). All elements get new IDs; table names and
+     * schema-wide unique names (indexes, primary key and unique constraints) get `_2`, `_3` … appended if needed.
+     * Returns the new diagram and the IDs of the inserted tables and notes.
      */
     fun paste(d: Diagram, fragment: Diagram, dx: Int, dy: Int): Pair<Diagram, Set<String>> {
         val tableNames = d.tables.map { it.name.lowercase() }.toMutableSet()
-        // Indizes und Unique-/Primärschlüssel-Constraints teilen sich in PostgreSQL den Namensraum des Schemas
+        // in PostgreSQL, indexes and unique/primary key constraints share the schema's namespace
         val schemaNames = d.tables.flatMap { t ->
             t.indexes.map { it.name } + t.uniqueConstraints.mapNotNull { it.name } + listOfNotNull(t.primaryKeyName) + t.columns.mapNotNull { it.uniqueName }
         }.map { it.lowercase() }.toMutableSet()

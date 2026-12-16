@@ -53,7 +53,7 @@ fun main(args: Array<String>) = application {
     var showSqlExport by remember { mutableStateOf(false) }
     var sqlOptions by remember { mutableStateOf(AppSettings.loadDdlOptions()) }
 
-    // Das Fenster ist erst im Inhalt bekannt, die Rückfrage beim Schließen braucht es aber schon hier
+    // The window is only known inside the content, but the close confirmation needs it here already
     val windowRef = remember { arrayOfNulls<FrameWindowScope>(1) }
     Window(
         onCloseRequest = { if (windowRef[0]?.confirmDiscard(editor) != false) exitApplication() },
@@ -84,7 +84,7 @@ fun main(args: Array<String>) = application {
                 Item("Rückgängig", enabled = editor.history.canUndo, shortcut = KeyShortcut(Key.Z, ctrl = true)) { editor.undo() }
                 Item("Wiederholen", enabled = editor.history.canRedo, shortcut = KeyShortcut(Key.Y, ctrl = true)) { editor.redo() }
                 Separator()
-                // Kürzel nur im Text, damit Strg+C/V in Textfeldern weiter Text kopiert
+                // shortcuts only in the label so that Ctrl+C/V keep copying text in text fields
                 Item("Ausschneiden (Strg+X)", enabled = editor.selection.isNotEmpty()) { editor.cutSelection() }
                 Item("Kopieren (Strg+C)", enabled = editor.selection.isNotEmpty()) { editor.copySelection() }
                 Item("Einfügen (Strg+V)") { editor.paste() }
@@ -116,7 +116,7 @@ fun main(args: Array<String>) = application {
     }
 }
 
-/** Öffnet eine Datei im eigenen Format oder importiert eine ERMaster-Datei (.erm, nur lesend). */
+/** Opens a file in the native format or imports an ERMaster file (.erm, read-only). */
 private fun open(path: Path): EditorState =
     if (path.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) {
         EditorState(NativeFormat.read(path), path = path)
@@ -153,9 +153,9 @@ private fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------ Dateien
+// ------------------------------------------------------------ Files
 
-/** Fragt bei ungespeicherten Änderungen nach; `true` = fortfahren. */
+/** Asks about unsaved changes; `true` = continue. */
 private fun FrameWindowScope.confirmDiscard(editor: EditorState): Boolean {
     if (!editor.dirty || editor.diagram == Diagram()) return true
     val options = arrayOf("Speichern", "Verwerfen", "Abbrechen")
@@ -170,7 +170,7 @@ private fun FrameWindowScope.confirmDiscard(editor: EditorState): Boolean {
     }
 }
 
-/** Speichert im eigenen Format; `true` bei Erfolg. Eine importierte .erm wird nie überschrieben. */
+/** Saves in the native format; `true` on success. An imported .erm is never overwritten. */
 private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false): Boolean {
     val target = editor.path.takeUnless { choose } ?: run {
         val base = editor.name.substringBeforeLast('.')

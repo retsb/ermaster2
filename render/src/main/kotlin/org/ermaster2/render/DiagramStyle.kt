@@ -6,9 +6,9 @@ import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.FontStyle
 
 /**
- * Aussehen des Diagramms: Schriften, Maße und Farben.
- * Die Maße sind so gewählt, dass Tabellen etwa so groß werden wie in ERMaster und
- * vorhandene Layouts aus .erm-Dateien ohne Überlappungen bleiben.
+ * Look of the diagram: fonts, metrics and colors.
+ * The metrics are chosen so that tables come out about as large as in ERMaster and
+ * existing layouts from .erm files stay free of overlaps.
  */
 class DiagramStyle(
     fontFamily: String = "sans-serif",
@@ -17,7 +17,7 @@ class DiagramStyle(
     val rowHeight: Float = 22f,
     val bottomPadding: Float = 8f,
     val padding: Float = 8f,
-    /** Platz links vor dem Spaltentext (für das Schlüsselsymbol). */
+    /** Space to the left of the column text (for the key symbol). */
     val rowIndent: Float = 28f,
     val minTableWidth: Float = 120f,
     val cornerRadius: Float = 6f,
@@ -26,7 +26,7 @@ class DiagramStyle(
     val noteLineHeight: Float = 18f,
     val noteFold: Float = 12f,
     val selfLoopDistance: Float = 24f,
-    /** Abstand einer berechneten Kategoriefläche zu ihren Elementen. */
+    /** Distance of a computed category area from its elements. */
     val categoryMargin: Float = 16f,
     val colors: Colors = Colors(),
 ) {
@@ -35,7 +35,7 @@ class DiagramStyle(
 
     data class Colors(
         val background: Int = Color.WHITE,
-        /** Kopfzeile, falls die Tabelle keine eigene Farbe hat. */
+        /** Header if the table has no color of its own. */
         val defaultHeader: Int = Color.makeRGB(0x5B, 0x6E, 0xC4),
         val tableFill: Int = Color.WHITE,
         val tableBorder: Int = Color.makeRGB(0x55, 0x5E, 0x70),
@@ -47,12 +47,12 @@ class DiagramStyle(
         val line: Int = Color.makeRGB(0x30, 0x30, 0x30),
         val defaultNote: Int = Color.makeRGB(0xFF, 0xF4, 0xB8),
         val selection: Int = Color.makeRGB(0x1E, 0x88, 0xE5),
-        /** Hinterlegung der referenzierten Spalten einer markierten Beziehung. */
+        /** Highlight of the referenced columns of a selected relationship. */
         val referencedHighlight: Int = Color.makeRGB(0xFF, 0xD6, 0xD6),
-        /** Hinterlegung der FK-Spalten einer markierten Beziehung. */
+        /** Highlight of the FK columns of a selected relationship. */
         val referencingHighlight: Int = Color.makeRGB(0xD4, 0xF5, 0xD4),
         val defaultCategory: Int = Color.makeRGB(0xB0, 0xB8, 0xD0),
-        /** Deckkraft der Kategorieflächen (0–255). */
+        /** Opacity of the category areas (0–255). */
         val categoryAlpha: Int = 0x70,
     )
 }

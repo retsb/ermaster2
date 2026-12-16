@@ -18,14 +18,14 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
-      - name: Build und Tests
+      - name: Build and tests
         run: ./gradlew build
-      # macOS nur bauen und testen: Pakete gibt es für Linux und Windows
-      # (jpackage verlangt auf macOS zudem eine Hauptversion >= 1)
-      - name: Installationspaket für dieses Betriebssystem
+      # macOS: build and test only; packages are built for Linux and Windows
+      # (jpackage on macOS also requires a major version >= 1)
+      - name: Installer package for this operating system
         if: runner.os != 'macOS'
         run: ./gradlew :app:packageDistributionForCurrentOS
-      - name: jpackage-Protokolle bei Fehlern
+      - name: jpackage logs on failure
         if: failure()
         shell: bash
         run: find app/build/compose/logs -name '*.txt' -exec sh -c 'echo "== $1"; cat "$1"' _ {} \; || true

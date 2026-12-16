@@ -13,7 +13,7 @@ import java.nio.file.Path
 
 private const val PASTE_OFFSET = 30
 
-/** Werkzeuge der Palette. */
+/** Palette tools. */
 enum class Tool(val label: String, val hint: String) {
     SELECT("Auswahl", "Klicken wählt aus, Ziehen verschiebt, Shift-Klick erweitert die Auswahl"),
     TABLE("Tabelle", "Auf die Zeichenfläche klicken, um eine Tabelle anzulegen"),
@@ -23,14 +23,14 @@ enum class Tool(val label: String, val hint: String) {
 }
 
 /**
- * Zustand eines geöffneten Dokuments: Verlauf (Undo/Redo), Auswahl, Werkzeug und Speicherort.
- * Alle Änderungen am Diagramm laufen über [edit], damit sie rückgängig gemacht werden können.
+ * State of an open document: history (undo/redo), selection, tool and file location.
+ * All diagram changes go through [edit] so that they can be undone.
  */
 class EditorState(
     diagram: Diagram = Diagram(),
-    /** Speicherort im eigenen Format; `null` = noch nicht gespeichert (auch nach dem Import einer .erm-Datei). */
+    /** Location in the native format; `null` = not saved yet (also after importing an .erm file). */
     path: Path? = null,
-    /** Herkunft beim Import, z. B. die .erm-Datei. */
+    /** Origin of an import, e.g. the .erm file. */
     val importedFrom: Path? = null,
     val importWarnings: List<String> = emptyList(),
 ) {
@@ -42,23 +42,23 @@ class EditorState(
         private set
     private var saved by mutableStateOf(if (path != null) diagram else Diagram())
 
-    /** Ungespeicherte Änderungen; ein importiertes Diagramm gilt als ungespeichert. */
+    /** Unsaved changes; an imported diagram counts as unsaved. */
     val dirty: Boolean get() = path == null && importedFrom != null || diagram != saved
 
     val name: String
         get() = path?.fileName?.toString() ?: importedFrom?.fileName?.toString() ?: "Unbenannt"
 
     var selection by mutableStateOf(emptySet<String>())
-    /** Im Eigenschaftenbereich aufgeklappte Spalte. */
+    /** Column expanded in the properties panel. */
     var focusedColumnId by mutableStateOf<String?>(null)
-    /** Im Eigenschaftenbereich aufgeklappter Index oder Constraint. */
+    /** Index or constraint expanded in the properties panel. */
     var expandedItemId by mutableStateOf<String?>(null)
     var tool by mutableStateOf(Tool.SELECT)
     var message by mutableStateOf<String?>(null)
 
     /**
-     * Wendet eine Änderung an. Änderungen mit gleichem [mergeKey] direkt hintereinander (z. B. Tippen
-     * im selben Feld) werden zu einem Undo-Schritt zusammengefasst.
+     * Applies a change. Consecutive changes with the same [mergeKey] (e.g. typing
+     * in the same field) are merged into one undo step.
      */
     fun edit(mergeKey: Any? = null, change: (Diagram) -> Diagram) {
         history = history.push(change(diagram), mergeKey)
@@ -87,13 +87,13 @@ class EditorState(
         selection = emptySet()
     }
 
-    // ------------------------------------------------------------ Zwischenablage
+    // ------------------------------------------------------------ Clipboard
 
     var clipboard: TextClipboard = SystemClipboard
     private var lastPasted: String? = null
     private var pasteCount = 0
 
-    /** Markierte Tabellen und Notizen (mit Beziehungen untereinander) im eigenen Format in die Zwischenablage. */
+    /** Copies the selected tables and notes (with relationships among them) to the clipboard in the native format. */
     fun copySelection(): Boolean {
         val fragment = ClipboardEdits.extract(diagram, selection)
         if (fragment.tables.isEmpty() && fragment.notes.isEmpty()) return false
@@ -107,7 +107,7 @@ class EditorState(
         if (copySelection()) deleteSelection()
     }
 
-    /** Fügt den Inhalt der Zwischenablage ein; wiederholtes Einfügen versetzt jeweils weiter. */
+    /** Pastes the clipboard content; repeated pasting offsets each copy further. */
     fun paste() {
         val text = clipboard.text ?: return
         if (!text.contains("\"${NativeFormat.FORMAT}\"")) {
@@ -123,7 +123,7 @@ class EditorState(
         insert(fragment, PASTE_OFFSET * pasteCount)
     }
 
-    /** Markierte Tabellen und Notizen verdoppeln, ohne die Zwischenablage zu ändern. */
+    /** Duplicates the selected tables and notes without touching the clipboard. */
     fun duplicateSelection() {
         val fragment = ClipboardEdits.extract(diagram, selection)
         if (fragment.tables.isNotEmpty() || fragment.notes.isNotEmpty()) insert(fragment, PASTE_OFFSET)
@@ -136,7 +136,7 @@ class EditorState(
         message = "${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) eingefügt"
     }
 
-    /** Rechtwinklige Linienführung für eine Beziehung zwischen zwei verschiedenen Tabellen. */
+    /** Orthogonal routing for a relationship between two different tables. */
     fun orthogonalize(relationshipId: String) {
         val r = diagram.relationships.firstOrNull { it.id == relationshipId } ?: return
         if (r.parentTableId == r.childTableId) return
@@ -151,7 +151,7 @@ class EditorState(
         selection = (diagram.tables.map { it.id } + diagram.notes.map { it.id }).toSet()
     }
 
-    /** Auswahl auf noch vorhandene Elemente beschränken (nach Undo, Löschen usw.). */
+    /** Restricts the selection to elements that still exist (after undo, delete etc.). */
     private fun cleanSelection() {
         val d = diagram
         val existing = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id }

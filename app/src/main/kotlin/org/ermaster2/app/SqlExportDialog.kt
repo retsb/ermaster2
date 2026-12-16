@@ -42,7 +42,7 @@ import org.ermaster2.postgres.PostgresDdlGenerator
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 
-/** Fenster „SQL exportieren“ mit Optionen und Live-Vorschau. */
+/** "Export SQL" window with options and live preview. */
 @Composable
 fun SqlExportDialog(
     diagram: Diagram,
@@ -69,7 +69,7 @@ internal fun SqlExportPanel(
     onClose: () -> Unit,
 ) {
     val sql = remember(diagram, options) { PostgresDdlGenerator.generate(diagram, options) }
-    // Tabulatoren nur in der Anzeige aufweiten; Speichern und Kopieren behalten sie
+    // expand tabs only for display; saving and copying keep them
     val highlighted = remember(sql) { SqlHighlighter.highlight(sql.replace("\t", "    ")) }
     var copied by remember(sql) { mutableStateOf(false) }
 
@@ -119,7 +119,7 @@ internal fun SqlExportPanel(
 
 @Composable
 private fun Option(label: String, sql: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    // die ganze Zeile schaltet um, nicht nur das Kästchen
+    // the whole row toggles, not just the checkbox
     Row(
         verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 4.dp),

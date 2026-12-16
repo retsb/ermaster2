@@ -58,7 +58,7 @@ import org.ermaster2.model.Table
 private val FK_COLOR = Color(0xFF2E7D32)
 private val PK_COLOR = Color(0xFFC62828)
 
-/** Eigenschaftenbereich rechts: zeigt und bearbeitet das markierte Element (nicht modal). */
+/** Properties panel on the right: shows and edits the selected element (non-modal). */
 @Composable
 fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
     val diagram = editor.diagram
@@ -68,7 +68,7 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
         val table = single?.let { diagram.table(it) }
         val note = single?.let { id -> diagram.notes.firstOrNull { it.id == id } }
         val relationship = single?.let { id -> diagram.relationships.firstOrNull { it.id == id } }
-        // je Element eigene Feldzustände, damit beim Wechsel der Auswahl nichts hinübergetragen wird
+        // separate field states per element so that nothing carries over when the selection changes
         key(single) { when {
             table != null -> TableProperties(editor, table)
             note != null -> NoteProperties(editor, note)
@@ -107,7 +107,7 @@ private fun Overview(editor: EditorState) {
     )
 }
 
-// ------------------------------------------------------------ Tabelle
+// ------------------------------------------------------------ Table
 
 @Composable
 private fun TableProperties(editor: EditorState, table: Table) {
@@ -219,7 +219,7 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
     }
 }
 
-// ------------------------------------------------------------ Notiz und Beziehung
+// ------------------------------------------------------------ Note and relationship
 
 @Composable
 private fun NoteProperties(editor: EditorState, note: Note) {
@@ -265,7 +265,7 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
     Text("Entfernt auch die zugehörigen FK-Spalten.", style = MaterialTheme.typography.bodySmall)
 }
 
-// ------------------------------------------------------------ Bausteine
+// ------------------------------------------------------------ Building blocks
 
 @Composable
 internal fun Title(text: String) {
@@ -285,9 +285,9 @@ internal fun Labeled(label: String, content: @Composable () -> Unit) {
 }
 
 /**
- * Platzsparendes Eingabefeld (Material-Textfelder sind für ein Spalten-Grid zu hoch).
- * Das Feld hält seinen eigenen Textzustand; Änderungen am Modell von außen (z. B. Undo) werden übernommen,
- * Eingaben gehen über [onChange] ins Modell.
+ * Compact input field (Material text fields are too tall for a column grid).
+ * The field keeps its own text state; external model changes (e.g. undo) are picked up,
+ * input goes to the model via [onChange].
  */
 @Composable
 internal fun CompactField(
@@ -353,7 +353,7 @@ internal fun <T> Choice(label: String, value: T, options: List<T>, text: (T) -> 
     }
 }
 
-/** Auswahlliste ohne Beschriftung, z. B. für Spalten in einem Index. */
+/** Drop-down list without a label, e.g. for columns in an index. */
 @Composable
 internal fun <T> Dropdown(text: String, options: List<T>, optionText: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -373,7 +373,7 @@ internal fun <T> Dropdown(text: String, options: List<T>, optionText: (T) -> Str
     }
 }
 
-/** Kleiner Textknopf für Zeilenaktionen (↑, ✕ …). */
+/** Small text button for row actions (↑, ✕ …). */
 @Composable
 internal fun TinyButton(label: String, onClick: () -> Unit) {
     Text(

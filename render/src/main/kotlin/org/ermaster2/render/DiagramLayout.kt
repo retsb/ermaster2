@@ -16,7 +16,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Rolle einer Spalte in der Darstellung. */
+/** Role of a column in the rendering. */
 enum class ColumnRole { PRIMARY_KEY, FOREIGN_KEY, PRIMARY_AND_FOREIGN_KEY, NORMAL }
 
 class RowBox(val column: Column, val role: ColumnRole, val text: String, val rect: Rect)
@@ -27,25 +27,25 @@ class NoteBox(val note: Note, val rect: Rect, val lines: List<String>)
 
 class CategoryBox(val category: Category, val rect: Rect)
 
-/** Anfasser an markierten Elementen. */
+/** Handles on selected elements. */
 sealed interface Handle {
-    /** Rechte Kante einer Tabelle: Breite ändern. */
+    /** Right edge of a table: change the width. */
     data class TableWidth(val tableId: String) : Handle
-    /** Ecke rechts unten einer Notiz: Größe ändern. */
+    /** Bottom-right corner of a note: change the size. */
     data class NoteSize(val noteId: String) : Handle
-    /** Vorhandener Knickpunkt [index] einer Beziehung. */
+    /** Existing bendpoint [index] of a relationship. */
     data class Bendpoint(val relationshipId: String, val index: Int) : Handle
-    /** Segmentmitte: Ziehen legt an Position [index] der Knickpunktliste einen neuen Knickpunkt an. */
+    /** Segment midpoint: dragging creates a new bendpoint at position [index] of the bendpoint list. */
     data class NewBendpoint(val relationshipId: String, val index: Int) : Handle
 }
 
 class HandleSpot(val handle: Handle, val x: Float, val y: Float)
 
-/** Rechtwinklige Linienführung: feste Andockpunkte und Knickpunkte. */
+/** Orthogonal routing: fixed anchors and bendpoints. */
 data class OrthogonalRoute(val parentAnchor: Anchor, val childAnchor: Anchor, val bendpoints: List<org.ermaster2.model.Point>)
 
 /**
- * Linienverlauf einer Beziehung. [points] beginnt am Rand der Elterntabelle und endet am Rand der Kindtabelle.
+ * Path of a relationship line. [points] starts on the border of the parent table and ends on the border of the child table.
  */
 class RelationshipLine(val relationship: Relationship, val points: List<Point>) {
     val parentCardinality: Cardinality get() = relationship.parentCardinality
@@ -53,8 +53,8 @@ class RelationshipLine(val relationship: Relationship, val points: List<Point>) 
 }
 
 /**
- * Berechnet Größen und Positionen aller Elemente. Wird von Darstellung und Export genutzt
- * und später vom Editor für Treffertests (Klick auf Tabelle, Spalte, Linie).
+ * Computes sizes and positions of all elements. Used by rendering and export
+ * and by the editor for hit tests (click on table, column, line).
  */
 class DiagramLayout(
     val tables: Map<String, TableBox>,
@@ -62,7 +62,7 @@ class DiagramLayout(
     val relationships: List<RelationshipLine>,
     val categories: List<CategoryBox> = emptyList(),
 ) {
-    /** Umschließendes Rechteck aller Elemente; `null` bei leerem Diagramm. */
+    /** Bounding rectangle of all elements; `null` for an empty diagram. */
     val bounds: Rect? by lazy {
         val rects = tables.values.map { it.rect } + notes.map { it.rect } + categories.map { it.rect } +
             relationships.flatMap { l -> l.points.map { Rect.makeXYWH(it.x, it.y, 0f, 0f) } }
@@ -70,14 +70,14 @@ class DiagramLayout(
         else Rect.makeLTRB(rects.minOf { it.left }, rects.minOf { it.top }, rects.maxOf { it.right }, rects.maxOf { it.bottom })
     }
 
-    // ------------------------------------------------------------ Treffertests (Modellkoordinaten)
+    // ------------------------------------------------------------ Hit tests (model coordinates)
 
-    /** Rechteck einer Tabelle oder Notiz. */
+    /** Rectangle of a table or note. */
     fun nodeRect(id: String): Rect? = tables[id]?.rect ?: notes.firstOrNull { it.note.id == id }?.rect
 
     /**
-     * Oberstes Element am Punkt: Tabellen (zuoberst gezeichnet), dann Beziehungslinien, dann Notizen.
-     * [tolerance] ist der Fangradius für Linien.
+     * Topmost element at the point: tables (drawn on top), then relationship lines, then notes.
+     * [tolerance] is the snap radius for lines.
      */
     fun elementAt(x: Float, y: Float, tolerance: Float = 4f): String? {
         tables.values.reversed().firstOrNull { it.rect.contains(x, y) }?.let { return it.table.id }
@@ -89,16 +89,16 @@ class DiagramLayout(
         line.points.zipWithNext().any { (a, b) -> distanceToSegment(x, y, a, b) <= tolerance }
     }?.relationship?.id
 
-    /** Spalte unter dem Punkt, falls er auf einer Spaltenzeile einer Tabelle liegt. */
+    /** Column under the point if it lies on a column row of a table. */
     fun columnAt(tableId: String, x: Float, y: Float): Column? =
         tables[tableId]?.rows?.firstOrNull { it.rect.contains(x, y) }?.column
 
-    /** Tabellen und Notizen, die vollständig im Rechteck liegen (Rahmenauswahl). */
+    /** Tables and notes lying completely inside the rectangle (marquee selection). */
     fun nodesIn(area: Rect): Set<String> =
         (tables.values.filter { area.containsRect(it.rect) }.map { it.table.id } +
             notes.filter { area.containsRect(it.rect) }.map { it.note.id }).toSet()
 
-    /** Anfasser der markierten Elemente, in Zeichenreihenfolge. */
+    /** Handles of the selected elements, in drawing order. */
     fun handles(selection: Set<String>): List<HandleSpot> = buildList {
         for (id in selection) {
             tables[id]?.rect?.let { add(HandleSpot(Handle.TableWidth(id), it.right, (it.top + it.bottom) / 2)) }
@@ -112,7 +112,7 @@ class DiagramLayout(
         }
     }
 
-    /** Anfasser am Punkt; vorhandene Knickpunkte haben Vorrang vor Segmentmitten. */
+    /** Handle at the point; existing bendpoints take precedence over segment midpoints. */
     fun handleAt(x: Float, y: Float, selection: Set<String>, tolerance: Float): Handle? =
         handles(selection).filter { abs(it.x - x) <= tolerance && abs(it.y - y) <= tolerance }
             .minByOrNull { if (it.handle is Handle.NewBendpoint) 1 else 0 }?.handle
@@ -130,8 +130,8 @@ class DiagramLayout(
         }
 
         /**
-         * Rechtwinklige Linie zwischen zwei Tabellen: gerade, wenn sich die Kästen waagrecht oder senkrecht
-         * überlappen, sonst als Z mit zwei Knickpunkten. Andockpunkte werden exakt auf die Linie gelegt.
+         * Orthogonal line between two tables: straight if the boxes overlap horizontally or vertically,
+         * otherwise a Z with two bendpoints. Anchors are placed exactly on the line.
          */
         fun orthogonalRoute(parent: Rect, child: Rect): OrthogonalRoute {
             fun anchor(r: Rect, x: Float, y: Float) = Anchor(((x - r.left) / r.width * 100).toDouble(), ((y - r.top) / r.height * 100).toDouble())
@@ -222,7 +222,7 @@ class DiagramLayout(
             return TableBox(table, rect, header, rowBoxes)
         }
 
-        /** Zeilentext wie in ERMaster: `name typ (NN)`, unique + NOT NULL als `(UNN)`, nur unique als `(U)`. */
+        /** Row text as in ERMaster: `name type (NN)`, unique + NOT NULL as `(UNN)`, unique only as `(U)`. */
         fun columnText(c: Column): String {
             val flags = when {
                 c.unique && c.notNull -> " (UNN)"
@@ -258,8 +258,8 @@ class DiagramLayout(
         }
 
         /**
-         * Linienführung wie in ERMaster: von Andockpunkt zu Andockpunkt, über Knickpunkte. Ohne festen
-         * Andockpunkt zielt die Linie auf die Mitte und wird am Kastenrand abgeschnitten.
+         * Routing as in ERMaster: from anchor to anchor, via bendpoints. Without a fixed
+         * anchor, the line aims at the center and is clipped at the box border.
          */
         private fun route(r: Relationship, parent: Rect, child: Rect, style: DiagramStyle): List<Point> {
             if (r.parentTableId == r.childTableId) return selfLoop(parent, style)
@@ -274,7 +274,7 @@ class DiagramLayout(
         private fun anchorPoint(rect: Rect, anchor: Anchor) =
             Point(rect.left + rect.width * (anchor.xPercent / 100).toFloat(), rect.top + rect.height * (anchor.yPercent / 100).toFloat())
 
-        /** Selbstbeziehung: rechts aus der Tabelle heraus, unten wieder hinein (wie in ERMaster). */
+        /** Self relationship: out of the table on the right, back in at the bottom (as in ERMaster). */
         private fun selfLoop(rect: Rect, style: DiagramStyle): List<Point> {
             val d = style.selfLoopDistance
             val startY = rect.bottom - min(style.selfLoopDistance, rect.height / 3)
@@ -290,7 +290,7 @@ class DiagramLayout(
 
         private fun center(r: Rect) = Point((r.left + r.right) / 2, (r.top + r.bottom) / 2)
 
-        /** Schnittpunkt der Strecke Mitte → [toward] mit dem Rand des Rechtecks. */
+        /** Intersection of the segment center → [toward] with the rectangle's border. */
         internal fun borderPoint(rect: Rect, toward: Point): Point {
             val c = center(rect)
             val dx = toward.x - c.x

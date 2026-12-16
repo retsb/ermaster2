@@ -1,13 +1,13 @@
 package org.ermaster2.erm
 
-// GENERIERT aus ERMasters resources/SqlType.xls (Spalten "PostgreSQL" und Java-Klasse), nicht von Hand ändern.
+// GENERATED from ERMaster's resources/SqlType.xls (columns "PostgreSQL" and Java class), do not edit by hand.
 
-/** Art eines ERMaster-Typs; steuert, wie Default-Werte gedeutet werden (siehe ErmDefaults). */
+/** Kind of an ERMaster type; controls how default values are interpreted (see ErmDefaults). */
 internal enum class ErmTypeKind { NUMBER, TIMESTAMP, OTHER }
 
 /**
- * Generischer ERMaster-Typ, wie er in .erm-Dateien steht (z. B. "varchar(n)").
- * [postgres] ist die PostgreSQL-Schreibweise mit Platzhaltern (n, p, s), `null` wenn es keine gibt.
+ * Generic ERMaster type as written in .erm files (e.g. "varchar(n)").
+ * [postgres] is the PostgreSQL spelling with placeholders (n, p, s), `null` if there is none.
  */
 internal data class ErmSqlType(val id: String, val postgres: String?, val kind: ErmTypeKind, val needsArgs: Boolean)
 
@@ -149,6 +149,6 @@ internal object ErmSqlTypes {
         ErmSqlType("anydata", null, ErmTypeKind.OTHER, false),
     ).associateBy { it.id }
 
-    /** Liefert den Typ zur ID oder `null` für Typen, die ERMaster nicht kennt (z. B. `jsonb` aus erweiterten Installationen). */
+    /** Returns the type for the ID, or `null` for types ERMaster does not know (e.g. `jsonb` from extended installations). */
     fun byId(id: String): ErmSqlType? = types[id.trim()]
 }

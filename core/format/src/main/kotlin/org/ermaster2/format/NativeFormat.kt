@@ -26,15 +26,15 @@ import org.ermaster2.model.UniqueConstraint
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** Datei ist kein lesbares ERMaster2-Dokument oder stammt aus einer neueren Version. */
+/** The file is not a readable ERMaster2 document or comes from a newer version. */
 class NativeFormatException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
- * Eigenes Dateiformat `.erm2`: JSON mit Formatkennung und Version, stabile IDs, eingerückt und
- * dadurch gut für Versionsverwaltung geeignet. Leere bzw. Standardwerte werden weggelassen.
+ * Native file format `.erm2`: JSON with format identifier and version, stable IDs, indented and
+ * thus well suited for version control. Empty or default values are omitted.
  *
- * Die Transferklassen unten sind bewusst vom Modell getrennt: Das Modell bleibt frei von
- * Serialisierung, und Formatänderungen lassen sich hier migrieren.
+ * The transfer classes below are deliberately separate from the model: the model stays free of
+ * serialization, and format changes can be migrated here.
  */
 object NativeFormat {
     const val FORMAT = "ermaster2"
@@ -66,7 +66,7 @@ object NativeFormat {
     }
 
     fun write(diagram: Diagram, path: Path) {
-        // erst vollständig in eine temporäre Datei schreiben, dann ersetzen: kein halbes Dokument bei Fehlern
+        // write completely to a temporary file first, then replace: no half-written document on errors
         val tmp = Files.createTempFile(path.toAbsolutePath().parent, ".${path.fileName}", ".tmp")
         try {
             Files.writeString(tmp, write(diagram))
@@ -79,7 +79,7 @@ object NativeFormat {
     fun read(path: Path): Diagram = read(Files.readString(path))
 }
 
-// ------------------------------------------------------------ Transferklassen
+// ------------------------------------------------------------ Transfer classes
 
 @Serializable
 private data class FileDto(val format: String, val version: Int, val diagram: DiagramDto)
@@ -119,9 +119,9 @@ private data class ColumnDto(
     val unique: Boolean = false,
     val uniqueName: String? = null,
     val identity: Identity? = null,
-    /** Default als Wert (wird als Literal geschrieben). */
+    /** Default as a value (written as a literal). */
     val defaultValue: String? = null,
-    /** Default als SQL-Ausdruck. */
+    /** Default as an SQL expression. */
     val defaultSql: String? = null,
     val rawConstraint: String = "",
     val collation: String? = null,
@@ -202,7 +202,7 @@ private data class PointDto(val x: Int, val y: Int)
 @Serializable
 private data class AnchorDto(@SerialName("x") val xPercent: Double, @SerialName("y") val yPercent: Double)
 
-// ------------------------------------------------------------ Abbildung Modell ↔ Transferklassen
+// ------------------------------------------------------------ Mapping model ↔ transfer classes
 
 private fun Diagram.toDto() = DiagramDto(
     tables.map { it.toDto() }, relationships.map { it.toDto() }, notes.map { it.toDto() }, categories.map { it.toDto() },
@@ -275,7 +275,7 @@ private fun CategoryDto.toModel() = Category(id, name, nodes, bounds?.toModel(),
 private fun Bounds.toDto() = BoundsDto(x, y, width, height)
 private fun BoundsDto.toModel() = Bounds(x, y, width, height)
 
-/** Farben als `#rrggbb`. */
+/** Colors as `#rrggbb`. */
 private fun Rgb.toHex() = "#%02x%02x%02x".format(r, g, b)
 
 private fun parseHex(text: String): Rgb {

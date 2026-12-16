@@ -4,7 +4,7 @@ plugins {
 
 dependencies {
     api(project(":core:model"))
-    // Skia (über Skiko, inkl. nativer Bibliotheken) für Bildschirm und Export
+    // Skia (via Skiko, including native libraries) for screen and export
     api(libs.compose.ui)
     testImplementation(project(":core:erm-import"))
 }

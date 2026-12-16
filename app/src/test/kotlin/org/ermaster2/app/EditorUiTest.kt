@@ -35,9 +35,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Bedienung über die echte Oberfläche (ohne Bildschirm): Maus- und Tastatureingaben auf der
- * Zeichenfläche und im Eigenschaftenbereich. Die Zeichenfläche legt den Inhalt mit 20 px Rand
- * oben links an, Modellkoordinate (0, 0) liegt also bei (20, 20).
+ * Operation via the real UI (headless): mouse and keyboard input on the
+ * canvas and in the properties panel. The canvas places the content with a 20 px margin
+ * at the top left, so model coordinate (0, 0) is at (20, 20).
  */
 @OptIn(ExperimentalTestApi::class)
 class EditorUiTest {
@@ -54,7 +54,7 @@ class EditorUiTest {
     private fun screen(x: Int, y: Int) = Offset(20f + x, 20f + y)
 
     @Test
-    fun `Tabelle anklicken, umbenennen und rückgängig machen`() = runComposeUiTest {
+    fun `click a table, rename it and undo`() = runComposeUiTest {
         val editor = editor()
         setContent { MaterialTheme { MainLayout(editor) {} } }
 
@@ -74,7 +74,7 @@ class EditorUiTest {
     }
 
     @Test
-    fun `Verschieben per Maus ist ein Undo-Schritt`() = runComposeUiTest {
+    fun `moving with the mouse is one undo step`() = runComposeUiTest {
         val editor = editor()
         setContent { MaterialTheme { MainLayout(editor) {} } }
 
@@ -89,18 +89,18 @@ class EditorUiTest {
     }
 
     @Test
-    fun `Werkzeuge Tabelle und 1 zu N, danach Entf`() = runComposeUiTest {
+    fun `table and 1 to N tools, then Delete`() = runComposeUiTest {
         val editor = editor()
         setContent { MaterialTheme { MainLayout(editor) {} } }
 
-        // neue Tabelle per Palette und Klick
+        // new table via palette and click
         onNodeWithText("Tabelle").performClick()
         onNodeWithTag("diagram").performMouseInput { click(screen(0, 300)) }
         waitForIdle()
         assertEquals(3, editor.diagram.tables.size)
         assertEquals(Tool.SELECT, editor.tool)
 
-        // 1:N von project nach task ziehen
+        // drag 1:N from project to task
         onNodeWithText("1:N-Beziehung").performClick()
         onNodeWithTag("diagram").performMouseInput {
             moveTo(screen(20, 10)); press(); moveTo(screen(200, 10)); moveTo(screen(420, 10)); release()
@@ -110,7 +110,7 @@ class EditorUiTest {
         assertEquals("t1" to "t2", r.parentTableId to r.childTableId)
         assertTrue(editor.diagram.table("t2")!!.columns.any { it.name == "project_id" })
 
-        // Tabelle markieren und mit Entf löschen: Beziehung und FK-Spalte verschwinden mit
+        // select the table and delete it: relationship and FK column disappear too
         onNodeWithTag("diagram").performMouseInput { click(screen(20, 10)) }
         onNodeWithTag("diagram").performKeyInput { pressKey(Key.Delete) }
         waitForIdle()
@@ -120,7 +120,7 @@ class EditorUiTest {
     }
 
     @Test
-    fun `Rahmenauswahl auf freier Fläche`() = runComposeUiTest {
+    fun `marquee selection on empty area`() = runComposeUiTest {
         val editor = editor()
         setContent { MaterialTheme { MainLayout(editor) {} } }
         onNodeWithTag("diagram").performMouseInput {
@@ -130,9 +130,9 @@ class EditorUiTest {
         assertEquals(setOf("t1", "t2"), editor.selection)
     }
 
-    /** Bildschirmfoto zum Ansehen: build/test-output/editor.png (markierte Tabelle, aufgeklappte Spalte). */
+    /** Screenshot for viewing: build/test-output/editor.png (selected table, expanded column). */
     @Test
-    fun `Bildschirmfoto mit Eigenschaftenbereich`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+    fun `screenshot with properties panel`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = editor()
         setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
         onNodeWithTag("diagram").performMouseInput { click(screen(20, 40)) }
@@ -144,10 +144,10 @@ class EditorUiTest {
     }
 
     @Test
-    fun `Index über die Oberfläche anlegen und bearbeiten`() = runDesktopComposeUiTest(width = 1400, height = 1000) {
+    fun `create and edit an index via the UI`() = runDesktopComposeUiTest(width = 1400, height = 1000) {
         val editor = editor()
         setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
-        // Spalte "id" anklicken: neue Indizes beginnen mit der fokussierten Spalte
+        // click column "id": new indexes start with the focused column
         onNodeWithTag("diagram").performMouseInput { click(screen(20, 40)) }
         onNodeWithText("+ Index").performClick()
         waitForIdle()
@@ -169,7 +169,7 @@ class EditorUiTest {
         onNodeWithText("+ Check").performScrollTo().performClick()
         waitForIdle()
         assertEquals(1, editor.diagram.table("t1")!!.checkConstraints.size)
-        // wieder den Index aufklappen und fotografieren
+        // expand the index again and take a screenshot
         editor.expandedItemId = index.id
         waitForIdle()
         val dir = Files.createDirectories(Path.of("build/test-output"))
@@ -177,7 +177,7 @@ class EditorUiTest {
     }
 
     @Test
-    fun `SQL-Export-Dialog zeigt Live-Vorschau zu den Optionen`() = runDesktopComposeUiTest(width = 1100, height = 760) {
+    fun `SQL export dialog shows a live preview for the options`() = runDesktopComposeUiTest(width = 1100, height = 760) {
         var options by mutableStateOf(DdlOptions())
         var saved: String? = null
         val diagram = editor().diagram

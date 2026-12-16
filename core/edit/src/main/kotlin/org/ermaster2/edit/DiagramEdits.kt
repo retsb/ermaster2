@@ -19,17 +19,17 @@ import org.ermaster2.model.UniqueConstraint
 import java.util.UUID
 
 /**
- * Bearbeitungsschritte als reine Funktionen: Diagramm rein, neues Diagramm raus.
- * Abhängige Elemente (FK-Paare, Indizes, Unique-Constraints, Kategorien) werden mitgepflegt,
- * damit das Modell nie auf Gelöschtes verweist.
+ * Editing steps as pure functions: diagram in, new diagram out.
+ * Dependent elements (FK pairs, indexes, unique constraints, categories) are kept consistent
+ * so that the model never refers to anything deleted.
  */
 object DiagramEdits {
 
     fun newId(prefix: String): String = prefix + UUID.randomUUID().toString().replace("-", "").take(12)
 
-    // ------------------------------------------------------------ Tabellen und Notizen
+    // ------------------------------------------------------------ Tables and notes
 
-    /** Neue Tabelle mit Primärschlüssel `id` (Identity) an der Position; liefert Diagramm und ID. */
+    /** New table with primary key `id` (identity) at the position; returns diagram and ID. */
     fun addTable(d: Diagram, x: Int, y: Int): Pair<Diagram, String> {
         val name = uniqueName("table", d.tables.map { it.name })
         val table = Table(
@@ -53,7 +53,7 @@ object DiagramEdits {
     fun updateRelationship(d: Diagram, relationshipId: String, change: (Relationship) -> Relationship): Diagram =
         d.copy(relationships = d.relationships.map { if (it.id == relationshipId) change(it) else it })
 
-    /** Verschiebt Tabellen und Notizen; Knickpunkte wandern mit, wenn beide Enden der Linie mitwandern. */
+    /** Moves tables and notes; bendpoints move along when both ends of the line move. */
     fun moveNodes(d: Diagram, ids: Set<String>, dx: Int, dy: Int): Diagram {
         if (ids.isEmpty() || (dx == 0 && dy == 0)) return d
         fun Bounds.moved() = copy(x = x + dx, y = y + dy)
@@ -68,15 +68,15 @@ object DiagramEdits {
         )
     }
 
-    /** Farbe für Tabellen (Kopfzeile) und Notizen; `null` = Standardfarbe. */
+    /** Color for tables (header) and notes; `null` = default color. */
     fun setColor(d: Diagram, ids: Set<String>, color: Rgb?): Diagram = d.copy(
         tables = d.tables.map { if (it.id in ids) it.copy(color = color) else it },
         notes = d.notes.map { if (it.id in ids) it.copy(color = color) else it },
     )
 
     /**
-     * Größe ändern: bei Tabellen nur die Breite (die Höhe ergibt sich aus den Spalten),
-     * bei Notizen Breite und Höhe. Werte unter [minSize] werden angehoben.
+     * Resize: tables only change width (the height follows from the columns),
+     * notes change width and height. Values below [minSize] are raised.
      */
     fun resize(d: Diagram, id: String, width: Int, height: Int, minSize: Int = 40): Diagram {
         val w = maxOf(width, minSize)
@@ -88,8 +88,8 @@ object DiagramEdits {
     }
 
     /**
-     * Löscht Tabellen, Notizen und Beziehungen. Beziehungen an gelöschten Tabellen entfallen ebenfalls;
-     * ihre FK-Spalten in verbleibenden Tabellen werden wie bei [deleteRelationship] entfernt.
+     * Deletes tables, notes and relationships. Relationships of deleted tables are removed as well;
+     * their FK columns in remaining tables are removed as in [deleteRelationship].
      */
     fun delete(d: Diagram, ids: Set<String>): Diagram {
         val relationships = d.relationships.filter { it.id in ids || it.parentTableId in ids || it.childTableId in ids }
@@ -102,9 +102,9 @@ object DiagramEdits {
         return result
     }
 
-    // ------------------------------------------------------------ Spalten
+    // ------------------------------------------------------------ Columns
 
-    /** Neue Spalte hinter [afterColumnId] (oder am Ende); liefert Diagramm und ID. */
+    /** New column after [afterColumnId] (or at the end); returns diagram and ID. */
     fun addColumn(d: Diagram, tableId: String, afterColumnId: String? = null): Pair<Diagram, String> {
         val id = newId("c")
         val result = updateTable(d, tableId) { t ->
@@ -118,7 +118,7 @@ object DiagramEdits {
     fun updateColumn(d: Diagram, tableId: String, columnId: String, change: (Column) -> Column): Diagram =
         updateTable(d, tableId) { t -> t.copy(columns = t.columns.map { if (it.id == columnId) change(it) else it }) }
 
-    /** Verschiebt eine Spalte um [delta] Positionen innerhalb der Tabelle. */
+    /** Moves a column by [delta] positions within the table. */
     fun moveColumn(d: Diagram, tableId: String, columnId: String, delta: Int): Diagram = updateTable(d, tableId) { t ->
         val from = t.columns.indexOfFirst { it.id == columnId }
         val to = (from + delta).coerceIn(0, t.columns.lastIndex)
@@ -126,7 +126,7 @@ object DiagramEdits {
         else t.copy(columns = t.columns.toMutableList().apply { add(to, removeAt(from)) })
     }
 
-    /** Löscht Spalten und räumt Indizes, Unique-Constraints und Fremdschlüsselpaare auf. */
+    /** Deletes columns and cleans up indexes, unique constraints and foreign key pairs. */
     fun deleteColumns(d: Diagram, tableId: String, columnIds: Set<String>): Diagram {
         if (columnIds.isEmpty()) return d
         val tables = d.tables.map { t ->
@@ -152,9 +152,9 @@ object DiagramEdits {
         return d.copy(tables = tables, relationships = relationships)
     }
 
-    // ------------------------------------------------------------ Indizes und Constraints
+    // ------------------------------------------------------------ Indexes and constraints
 
-    /** Neuer Index über die angegebenen Spalten; Name `<tabelle>_idx…`, eindeutig im Diagramm. */
+    /** New index on the given columns; name `<table>_idx…`, unique within the diagram. */
     fun addIndex(d: Diagram, tableId: String, columnIds: List<String> = emptyList()): Pair<Diagram, String> {
         val table = d.table(tableId) ?: return d to ""
         val name = uniqueName("${table.name}_idx", d.tables.flatMap { t -> t.indexes.map { it.name } }, firstPlain = true)
@@ -181,7 +181,7 @@ object DiagramEdits {
     fun updateCheckConstraint(d: Diagram, tableId: String, id: String, change: (CheckConstraint) -> CheckConstraint): Diagram =
         updateTable(d, tableId) { t -> t.copy(checkConstraints = t.checkConstraints.map { if (it.id == id) change(it) else it }) }
 
-    /** Entfernt einen Index, Unique- oder Check-Constraint der Tabelle. */
+    /** Removes an index, unique or check constraint of the table. */
     fun deleteTableItem(d: Diagram, tableId: String, itemId: String): Diagram = updateTable(d, tableId) { t ->
         t.copy(
             indexes = t.indexes.filter { it.id != itemId },
@@ -190,19 +190,19 @@ object DiagramEdits {
         )
     }
 
-    /** Verschiebt ein Element einer Liste um [delta] Positionen. */
+    /** Moves an element of a list by [delta] positions. */
     fun <T> List<T>.moved(index: Int, delta: Int): List<T> {
         val to = (index + delta).coerceIn(0, lastIndex)
         if (index !in indices || index == to) return this
         return toMutableList().apply { add(to, removeAt(index)) }
     }
 
-    // ------------------------------------------------------------ Beziehungen
+    // ------------------------------------------------------------ Relationships
 
     /**
-     * 1:N-Beziehung wie in ERMaster: Für jede Primärschlüsselspalte der Elterntabelle wird in der
-     * Kindtabelle eine FK-Spalte angelegt (Name `<eltern>_<spalte>`, Typ ohne serial/Identity).
-     * Liefert `null`, wenn die Elterntabelle keinen Primärschlüssel hat.
+     * 1:N relationship as in ERMaster: for each primary key column of the parent table, an FK column
+     * is created in the child table (name `<parent>_<column>`, type without serial/identity).
+     * Returns `null` if the parent table has no primary key.
      */
     fun addRelationship(d: Diagram, parentId: String, childId: String): Pair<Diagram, String>? {
         val parent = d.table(parentId) ?: return null
@@ -227,7 +227,7 @@ object DiagramEdits {
         return withColumns.copy(relationships = withColumns.relationships + relationship) to relationship.id
     }
 
-    /** Neuer Knickpunkt an Position [index] der Knickpunktliste. */
+    /** New bendpoint at position [index] of the bendpoint list. */
     fun insertBendpoint(d: Diagram, relationshipId: String, index: Int, p: Point): Diagram = updateRelationship(d, relationshipId) { r ->
         val at = index.coerceIn(0, r.bendpoints.size)
         r.copy(bendpoints = r.bendpoints.take(at) + p + r.bendpoints.drop(at))
@@ -241,14 +241,14 @@ object DiagramEdits {
         r.copy(bendpoints = r.bendpoints.filterIndexed { i, _ -> i != index })
     }
 
-    /** Linienführung festlegen (z. B. rechtwinklig berechnet); `null`-Andockpunkte = automatisch. */
+    /** Sets the routing (e.g. computed orthogonal); `null` anchors = automatic. */
     fun setRoute(d: Diagram, relationshipId: String, parentAnchor: Anchor?, childAnchor: Anchor?, bendpoints: List<Point>): Diagram =
         updateRelationship(d, relationshipId) { it.copy(parentAnchor = parentAnchor, childAnchor = childAnchor, bendpoints = bendpoints) }
 
-    /** Zurück zur geraden Verbindung von Mitte zu Mitte. */
+    /** Back to the straight center-to-center connection. */
     fun resetRoute(d: Diagram, relationshipId: String): Diagram = setRoute(d, relationshipId, null, null, emptyList())
 
-    /** Löscht die Beziehung samt ihren FK-Spalten, sofern keine andere Beziehung sie nutzt. */
+    /** Deletes the relationship with its FK columns unless another relationship uses them. */
     fun deleteRelationship(d: Diagram, relationshipId: String): Diagram {
         val r = d.relationships.firstOrNull { it.id == relationshipId } ?: return d
         val rest = d.copy(relationships = d.relationships.filter { it.id != relationshipId })
@@ -256,7 +256,7 @@ object DiagramEdits {
         return deleteColumns(rest, r.childTableId, r.columns.map { it.childColumnId }.filter { it !in stillUsed }.toSet())
     }
 
-    /** Typ einer FK-Spalte: serial-Typen werden zum Basistyp. */
+    /** Type of an FK column: serial types become their base type. */
     fun foreignKeyType(type: String): String = when (type.trim().lowercase()) {
         "smallserial", "serial2" -> "smallint"
         "serial", "serial4" -> "integer"

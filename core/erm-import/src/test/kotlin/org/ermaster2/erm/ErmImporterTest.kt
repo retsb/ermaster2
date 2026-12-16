@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 
 class ErmImporterTest {
 
-    // Die Testdateien sind nicht versioniert (nur lokal vorhanden); ohne sie werden die Tests übersprungen.
+    // The test files are not under version control (local only); without them the tests are skipped.
     private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
 
     @BeforeEach
@@ -25,21 +25,21 @@ class ErmImporterTest {
         else Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
 
     @Test
-    fun `Testkorpus ist vollständig`() {
+    fun `test corpus is complete`() {
         assertEquals(20, ermFiles().size)
     }
 
     @TestFactory
-    fun `jede Datei lässt sich laden`() = ermFiles().map { file ->
+    fun `every file can be loaded`() = ermFiles().map { file ->
         DynamicTest.dynamicTest(file.name) {
             val diagram = ErmImporter.import(file).diagram
-            assertTrue(diagram.tables.isNotEmpty(), "keine Tabellen")
-            assertTrue(diagram.tables.all { it.name.isNotBlank() }, "Tabelle ohne Namen")
+            assertTrue(diagram.tables.isNotEmpty(), "no tables")
+            assertTrue(diagram.tables.all { it.name.isNotBlank() }, "table without name")
         }
     }
 
     @Test
-    fun `Gesamtzahl der Tabellen und Notizen entspricht der Bestandsanalyse`() {
+    fun `total number of tables and notes matches the analysis`() {
         val diagrams = ermFiles().map { ErmImporter.import(it).diagram }
         assertEquals(260, diagrams.sumOf { it.tables.size })
         assertEquals(105, diagrams.sumOf { it.notes.size })

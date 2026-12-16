@@ -32,7 +32,7 @@ class DiagramEditsTest {
     private fun withFk(): Pair<Diagram, String> = DiagramEdits.addRelationship(base, "t1", "t2")!!
 
     @Test
-    fun `neue Tabelle hat eindeutigen Namen und Identity-Primärschlüssel`() {
+    fun `new table has a unique name and an identity primary key`() {
         val (d1, id1) = DiagramEdits.addTable(base, 10, 20)
         val (d2, id2) = DiagramEdits.addTable(d1, 10, 20)
         assertEquals("table1", d2.table(id1)!!.name)
@@ -42,7 +42,7 @@ class DiagramEditsTest {
     }
 
     @Test
-    fun `1 zu N legt FK-Spalten mit Basistyp hinter dem Primärschlüssel an`() {
+    fun `1 to N creates FK columns with base type after the primary key`() {
         val (d, rid) = withFk()
         val t = d.table("t2")!!
         assertEquals(listOf("id", "project_id", "title"), t.columns.map { it.name })
@@ -52,13 +52,13 @@ class DiagramEditsTest {
         val r = d.relationships.single { it.id == rid }
         assertEquals(fk.id, r.columns.single().childColumnId)
         assertEquals("p1", r.columns.single().parentColumnId)
-        // zweite Beziehung bekommt einen eigenen Spaltennamen
+        // a second relationship gets its own column name
         val (d2, _) = DiagramEdits.addRelationship(d, "t1", "t2")!!
         assertEquals(listOf("id", "project_id1", "project_id", "title"), d2.table("t2")!!.columns.map { it.name })
     }
 
     @Test
-    fun `Selbstbeziehung ist optional`() {
+    fun `self relationship is optional`() {
         val (d, rid) = DiagramEdits.addRelationship(base, "t1", "t1")!!
         val fk = d.table("t1")!!.columns.single { it.name == "parent_id" }
         assertFalse(fk.notNull)
@@ -66,13 +66,13 @@ class DiagramEditsTest {
     }
 
     @Test
-    fun `ohne Primärschlüssel keine Beziehung`() {
+    fun `no relationship without primary key`() {
         val noPk = base.copy(tables = listOf(project.copy(columns = listOf(Column("x", "x", "text"))), task))
         assertNull(DiagramEdits.addRelationship(noPk, "t1", "t2"))
     }
 
     @Test
-    fun `Beziehung löschen entfernt ihre FK-Spalten samt Index`() {
+    fun `deleting a relationship removes its FK columns including index`() {
         val (d, rid) = withFk()
         val fkId = d.table("t2")!!.columns[1].id
         val indexed = DiagramEdits.updateTable(d, "t2") { it.copy(indexes = listOf(Index("i", "ix", columns = listOf(IndexColumn(fkId))))) }
@@ -83,7 +83,7 @@ class DiagramEditsTest {
     }
 
     @Test
-    fun `Tabelle löschen entfernt Beziehungen, FK-Spalten und Kategorie-Einträge`() {
+    fun `deleting a table removes relationships, FK columns and category entries`() {
         val (d, _) = withFk()
         val result = DiagramEdits.delete(d, setOf("t1"))
         assertEquals(listOf("t2"), result.tables.map { it.id })
@@ -93,17 +93,17 @@ class DiagramEditsTest {
     }
 
     @Test
-    fun `Spalte löschen räumt Unique-Constraints und FK-Paare auf`() {
+    fun `deleting a column cleans up unique constraints and FK pairs`() {
         val (d, _) = withFk()
         val withUnique = DiagramEdits.updateTable(d, "t1") { it.copy(uniqueConstraints = listOf(UniqueConstraint("u", null, listOf("p1", "p2")))) }
         val result = DiagramEdits.deleteColumns(withUnique, "t1", setOf("p1"))
         assertEquals(listOf("p2"), result.table("t1")!!.uniqueConstraints.single().columnIds)
-        assertTrue(result.relationships.isEmpty(), "Beziehung ohne Spaltenpaar entfällt")
+        assertTrue(result.relationships.isEmpty(), "relationship without column pair is dropped")
         assertEquals(3, result.table("t2")!!.columns.size, "FK-Spalte im Kind bleibt als normale Spalte")
     }
 
     @Test
-    fun `Verschieben nimmt Knickpunkte nur mit, wenn beide Enden wandern`() {
+    fun `moving takes bendpoints along only when both ends move`() {
         val (d0, rid) = withFk()
         val d = DiagramEdits.updateRelationship(d0, rid) { it.copy(bendpoints = listOf(Point(100, 100))) }
         val one = DiagramEdits.moveNodes(d, setOf("t1"), 5, 7)
@@ -115,7 +115,7 @@ class DiagramEditsTest {
     }
 
     @Test
-    fun `Spalten hinzufügen und umsortieren`() {
+    fun `add and reorder columns`() {
         val (d, id) = DiagramEdits.addColumn(base, "t1", afterColumnId = "p1")
         assertEquals(listOf("id", "column1", "name"), d.table("t1")!!.columns.map { it.name })
         val moved = DiagramEdits.moveColumn(d, "t1", id, 5)
@@ -123,7 +123,7 @@ class DiagramEditsTest {
     }
 
     @Test
-    fun `Indizes und Constraints anlegen, ändern, löschen`() {
+    fun `create, change and delete indexes and constraints`() {
         val (d1, i1) = DiagramEdits.addIndex(base, "t1", listOf("p2"))
         val (d2, i2) = DiagramEdits.addIndex(d1, "t1")
         assertEquals(listOf("project_idx", "project_idx1"), d2.table("t1")!!.indexes.map { it.name })
@@ -141,7 +141,7 @@ class DiagramEditsTest {
     }
 
     @Test
-    fun `Spalte löschen entfernt sie auch aus INCLUDE, Ausdrucks-Elemente bleiben`() {
+    fun `deleting a column also removes it from INCLUDE, expression elements stay`() {
         val d = DiagramEdits.updateTable(base, "t1") {
             it.copy(indexes = listOf(Index("i", "ix", columns = listOf(IndexColumn(null, expression = "lower(name)")), includeColumnIds = listOf("p2"))))
         }

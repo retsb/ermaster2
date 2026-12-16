@@ -1,10 +1,10 @@
 package org.ermaster2.edit
 
 /**
- * Undo/Redo-Verlauf über unveränderliche Zustände.
+ * Undo/redo history over immutable states.
  *
- * Aufeinanderfolgende Änderungen mit gleichem [push]-Schlüssel (z. B. Tippen im selben Feld)
- * werden zu einem Schritt zusammengefasst. Nach Undo/Redo beginnt immer ein neuer Schritt.
+ * Consecutive changes with the same [push] key (e.g. typing in the same field)
+ * are merged into one step. After undo/redo a new step always begins.
  */
 class History<T> private constructor(
     private val past: List<T>,
