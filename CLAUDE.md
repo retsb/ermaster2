@@ -1,21 +1,53 @@
 # ERMaster2 – Hinweise für Claude
 
-- Sprache in Doku, UI-Texten und Kommentaren: Deutsch. Code-Bezeichner: Englisch.
-- Build/Test: `./gradlew build`; einzelnes Modul z. B. `./gradlew :core:erm-import:test`.
-- `dialect/postgres` prüft die DDL per Testcontainers gegen PostgreSQL 18 und 19 (Docker nötig, sonst übersprungen);
-  die erzeugten Skripte liegen danach in `dialect/postgres/build/test-output/sql/`.
-- App: `./gradlew :app:run --args="<pfad.erm>"`.
-- Tests finden die Testdaten über die System-Property `ermaster2.testdata` (→ `testdata/`). `testdata/`, `legacy/` und das alte
-  Handbuch (`ER Master.html`, `ER Master_files/`) sind nur lokal und werden nie committet; Tests ohne Testdaten werden übersprungen.
-- Ins Repository kommen nur neu erstellte Dateien.
-- Das Modell (`core/model`) bleibt frei von UI- und Serialisierungsabhängigkeiten.
-- `render` zeichnet ausschließlich auf `org.jetbrains.skia.Canvas`; Editor und Export nutzen denselben Code.
-- Eigenes Format `.erm2` (`core/format`, JSON mit `format`/`version`); Modelländerungen brauchen dort eine Abbildung
-  und bei inkompatiblen Änderungen eine höhere `FORMAT_VERSION` samt Migration.
-- Alle Änderungen am Diagramm laufen in der App über `EditorState.edit` (Undo/Redo); die Bearbeitungslogik liegt
-  UI-frei in `core/edit`. UI-Tests (`app`, Compose ui-test) laufen ohne Bildschirm.
-- `.erm` wird nur gelesen, nie geschrieben. Der Importer liest nur direkte Kindelemente.
-  Formatwissen: `docs/bestandsanalyse.md` Abschnitt 4; Originalcode in `legacy/svn/` (lokal,
-  neu laden mit `wget -r -l inf -np -nH --cut-dirs=3 -R "index.html*" -e robots=off https://svn.code.sf.net/p/ermaster/svn/org.insightech.er/` in `legacy/svn/`).
-- Pakete werden mit Temurin 25 gebaut (`javaHome` in `app/build.gradle.kts`), nicht mit dem lokalen JDK.
-- Offen: ProGuard-Release-Build scheitert mit JDK 25 (JDK-Klassen nicht gefunden, vermutlich fehlende jmods, JEP 493).
+Eigenständiger, moderner Nachfolger des Eclipse-Plugins ERMaster (Kotlin + Compose Multiplatform Desktop).
+**Aktueller Stand, Entscheidungen und Backlog: `docs/stand.md`** – dort zu Beginn einer Sitzung nachlesen
+und nach größeren Schritten aktualisieren.
+
+## Regeln
+
+- Sprache in Doku, UI-Texten, Kommentaren und Commit-Nachrichten: Deutsch mit korrekten Umlauten. Code-Bezeichner: Englisch.
+  Ausnahme: Texte für GitHub (Projekt-README, Short description) auf Englisch.
+- Ins Repository kommen nur neu erstellte Dateien. `testdata/`, `legacy/` und das alte Handbuch
+  (`ER Master.html`, `ER Master_files/`) sind nur lokal und werden nie committet.
+- Committen und pushen nur auf Wunsch des Nutzers.
+- Das alte ERMaster ist nur Vorlage, kein Code wird übernommen.
+- `.erm` wird nur gelesen, nie geschrieben. Gespeichert wird im eigenen Format `.erm2`.
+
+## Architektur
+
+| Modul | Inhalt | Regel |
+|---|---|---|
+| `core/model` | unveränderliches Fachmodell, Bezüge nur über IDs | frei von UI und Serialisierung |
+| `core/edit` | Bearbeitungsschritte als reine Funktionen, Undo-Verlauf (`History`) | ohne UI; Löschen räumt Abhängiges mit auf |
+| `core/erm-import` | `.erm`-Importer; `testFixtures`: Parser für Referenz-DDL | liest nur direkte Kindelemente |
+| `core/format` | `.erm2` (JSON mit `format`/`version`), eigene Transferklassen | jede Modelländerung hier abbilden; inkompatibel → `FORMAT_VERSION` erhöhen + Migration |
+| `dialect/postgres` | DDL-Generator | jede neue SQL-Funktion in den Datenbanktest aufnehmen |
+| `render` | Layout, Treffertests, Zeichnen auf `org.jetbrains.skia.Canvas` | Editor und Export nutzen denselben Code |
+| `app` | Compose-Oberfläche; `EditorState` hält Verlauf, Auswahl, Werkzeug | jede Diagrammänderung über `EditorState.edit(mergeKey)` |
+
+Formatwissen zu `.erm`: `docs/bestandsanalyse.md` Abschnitt 4; Originalcode in `legacy/svn/` (lokal, neu laden mit
+`wget -r -l inf -np -nH --cut-dirs=3 -R "index.html*" -e robots=off https://svn.code.sf.net/p/ermaster/svn/org.insightech.er/` in `legacy/svn/`).
+GUI-Vorlage: `docs/gui-konzept.md` und die Screenshots in `ER Master_files/`.
+
+## Bauen und testen
+
+- Alles: `./gradlew build`; ein Modul z. B. `./gradlew :core:erm-import:test`.
+- App: `./gradlew :app:run --args="<pfad.erm oder .erm2>"`.
+- Testdaten über die System-Property `ermaster2.testdata` (→ `testdata/`); ohne sie werden die Korpus-Tests übersprungen.
+- `dialect/postgres` führt die DDL per Testcontainers in PostgreSQL 18 und 19 aus (Docker mit Linux-Containern nötig,
+  sonst übersprungen). Erzeugte Skripte: `dialect/postgres/build/test-output/sql/`.
+- Bilder zum Ansehen: `render/build/test-output/` (Exporte), `app/build/test-output/` (Bildschirmfotos aus UI-Tests).
+- UI-Tests (`app`, Compose ui-test, `runComposeUiTest`/`runDesktopComposeUiTest` aus `androidx.compose.ui.test.v2`)
+  laufen ohne Bildschirm. Knoten außerhalb des sichtbaren Bereichs vor dem Klick mit `performScrollTo()` holen.
+- Echte App prüfen: starten, `wmctrl -a "<Fenstertitel>"`, `gnome-screenshot -w -f <datei>`, schließen mit `wmctrl -c`.
+  `xdotool` ist nicht installiert; Klicks daher per UI-Test statt am Bildschirm.
+
+## Git, GitHub, Pakete
+
+- Remote `origin` = `git@github.com:retsb/ermaster2.git`, Branch `main`. Das Repo nutzt **SHA-256-Objekt-IDs**.
+- `gh` ist angemeldet (Rechte inkl. `project`). GitHub-Projekt: https://github.com/users/retsb/projects/2
+  (privat, README/Short description per GraphQL `updateProjectV2`).
+- CI (`.github/workflows/build.yml`): Build und Tests auf Linux, Windows, macOS; Pakete nur für Linux (`.deb`, `.rpm`)
+  und Windows (`.msi`, `.exe`) als Artefakte. Ergebnis prüfen mit `gh run list` / `gh run view <id> --log-failed`.
+- Pakete werden mit Temurin 25 gebaut (`javaHome` in `app/build.gradle.kts`), nicht mit dem lokalen GraalVM-JDK.

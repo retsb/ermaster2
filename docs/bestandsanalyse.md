@@ -207,8 +207,5 @@ ermaster2/
 
 ## 9. Nächste Schritte
 
-1. Projektgerüst anlegen (Gradle, Kotlin, Compose Desktop, CI).
-2. `core/model` und `core/legacy-erm` mit den echten `.erm`-Testdateien bauen.
-3. Technik-Spike `render` und `app`: Diagramm anzeigen, verschieben, zoomen; Spaltentabelle editieren.
-4. `dialect/postgres` mit DDL-Export, dazu PNG/SVG-Export.
-5. Editierfunktionen vervollständigen, neues Dateiformat, Packaging.
+Die ursprüngliche Schrittfolge (Gerüst, Modell und Import, Darstellung, DDL- und Bildexport, Bearbeiten, Format,
+Pakete) ist umgesetzt. Den aktuellen Stand und den Backlog führt `docs/stand.md`.
