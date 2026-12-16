@@ -21,6 +21,7 @@ enum class Tool(val label: String, val hint: String) {
     TABLE("Tabelle", "Auf die Zeichenfläche klicken, um eine Tabelle anzulegen"),
     NOTE("Notiz", "Auf die Zeichenfläche klicken, um eine Notiz anzulegen"),
     RELATIONSHIP("1:N-Beziehung", "Von der Eltern- zur Kindtabelle ziehen"),
+    MANY_TO_MANY("N:M-Beziehung", "Von einer Tabelle zur anderen ziehen; dazwischen entsteht eine Verbindungstabelle"),
     EXISTING_COLUMNS_RELATIONSHIP("Beziehung über Spalten", "Von der Eltern- zur Kindtabelle ziehen, dann vorhandene Spalten zuordnen"),
     SELF_RELATIONSHIP("Selbstbeziehung", "Auf eine Tabelle klicken"),
 }

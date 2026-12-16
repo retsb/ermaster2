@@ -168,6 +168,33 @@ class EditorUiTest {
     }
 
     @Test
+    fun `N to M tool creates a junction table between the two tables`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+        val editor = editor()
+        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+
+        onNodeWithText("N:M-Beziehung").performClick()
+        onNodeWithTag("diagram").performMouseInput {
+            moveTo(screen(20, 10)); press(); moveTo(screen(200, 10)); moveTo(screen(420, 10)); release()
+        }
+        waitForIdle()
+        val junction = editor.diagram.tables.single { it.name == "project_task" }
+        assertEquals(listOf("project_id", "task_id"), junction.columns.map { it.name })
+        assertEquals(setOf(junction.id), editor.selection)
+        assertEquals(Tool.SELECT, editor.tool)
+        // centered between the two tables: right of project, left of task
+        val layout = sharedRenderer.layout(editor.diagram)
+        val r = layout.tables.getValue(junction.id).rect
+        assertTrue(r.left > layout.tables.getValue("t1").rect.right && r.right < layout.tables.getValue("t2").rect.left, "$r")
+        val dir = Files.createDirectories(Path.of("build/test-output"))
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("many-to-many.png").toFile())
+
+        // one undo step removes everything again
+        editor.undo()
+        assertEquals(2, editor.diagram.tables.size)
+        assertTrue(editor.diagram.relationships.isEmpty())
+    }
+
+    @Test
     fun `marquee selection on empty area`() = runComposeUiTest {
         val editor = editor()
         setContent { MaterialTheme { MainLayout(editor) {} } }

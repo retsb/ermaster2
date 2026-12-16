@@ -12,6 +12,7 @@ import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
 import org.ermaster2.model.Point
+import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
 import org.ermaster2.model.Table
@@ -225,6 +226,29 @@ object DiagramEdits {
             t.copy(columns = t.columns.take(at) + fkColumns + t.columns.drop(at))
         }
         return withColumns.copy(relationships = withColumns.relationships + relationship) to relationship.id
+    }
+
+    /**
+     * N:M relationship: a new junction table `<a>_<b>` at the position (in the schema of [aId]) gets a 1:N
+     * relationship from each of the two tables. Its FK columns together form the primary key, so that each
+     * pair occurs once, and both foreign keys delete along (ON DELETE CASCADE).
+     * Works for a table with itself as well. Returns `null` if one of the tables has no primary key.
+     */
+    fun addManyToMany(d: Diagram, aId: String, bId: String, x: Int, y: Int): Pair<Diagram, String>? {
+        val a = d.table(aId) ?: return null
+        val b = d.table(bId) ?: return null
+        if (a.primaryKey.isEmpty() || b.primaryKey.isEmpty()) return null
+        val name = uniqueName("${a.name}_${b.name}", d.tables.map { it.name }, firstPlain = true)
+        val junction = Table(newId("t"), name, Bounds(x, y), schema = a.schema)
+        fun Diagram.linkFrom(parentId: String): Diagram {
+            val (next, rid) = addRelationship(this, parentId, junction.id)!!
+            val fkIds = next.relationships.single { it.id == rid }.columns.map { it.childColumnId }.toSet()
+            return updateRelationship(next, rid) { it.copy(onDelete = ReferentialAction.CASCADE) }.let { linked ->
+                updateTable(linked, junction.id) { t -> t.copy(columns = t.columns.map { if (it.id in fkIds) it.copy(primaryKey = true) else it }) }
+            }
+        }
+        // the primary key flags of the first FK columns put the second ones behind them
+        return d.copy(tables = d.tables + junction).linkFrom(aId).linkFrom(bId) to junction.id
     }
 
     /** New bendpoint at position [index] of the bendpoint list. */

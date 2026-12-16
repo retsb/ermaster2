@@ -8,6 +8,7 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Point
+import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 import org.junit.jupiter.api.Test
@@ -39,6 +40,35 @@ class DiagramEditsTest {
         assertEquals("table2", d2.table(id2)!!.name)
         assertEquals(Bounds(10, 20), d2.table(id1)!!.bounds)
         assertTrue(d2.table(id1)!!.columns.single().let { it.primaryKey && it.identity != null })
+    }
+
+    @Test
+    fun `N to M creates a junction table whose FK columns form the primary key`() {
+        val (d, jid) = DiagramEdits.addManyToMany(base, "t1", "t2", 100, 200)!!
+        val j = d.table(jid)!!
+        assertEquals("project_task", j.name)
+        assertEquals(Bounds(100, 200), j.bounds)
+        assertEquals(listOf("project_id", "task_id"), j.columns.map { it.name })
+        assertEquals(listOf("bigint", "bigint"), j.columns.map { it.type }) // bigserial becomes bigint
+        assertTrue(j.columns.all { it.primaryKey && it.notNull })
+        val rs = d.relationships.filter { it.childTableId == jid }
+        assertEquals(listOf("t1", "t2"), rs.map { it.parentTableId })
+        assertTrue(rs.all { it.onDelete == ReferentialAction.CASCADE && it.ownsColumns })
+        assertEquals(base.tables, d.tables.dropLast(1)) // the two tables stay unchanged
+
+        // a second junction gets its own name; deleting it removes both relationships
+        val (d2, jid2) = DiagramEdits.addManyToMany(d, "t1", "t2", 0, 0)!!
+        assertEquals("project_task1", d2.table(jid2)!!.name)
+        assertEquals(d, DiagramEdits.delete(d2, setOf(jid2)))
+    }
+
+    @Test
+    fun `N to M of a table with itself and without primary key`() {
+        val (d, jid) = DiagramEdits.addManyToMany(base, "t1", "t1", 0, 0)!!
+        assertEquals("project_project", d.table(jid)!!.name)
+        assertEquals(listOf("project_id", "project_id1"), d.table(jid)!!.columns.map { it.name })
+        val noPk = base.copy(tables = base.tables + Table("t3", "log", Bounds(0, 0), columns = listOf(Column("l1", "text", "text"))))
+        assertNull(DiagramEdits.addManyToMany(noPk, "t1", "t3", 0, 0))
     }
 
     @Test

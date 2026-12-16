@@ -170,7 +170,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                             else createRelationship(editor, table, table)
                         }
 
-                        Tool.RELATIONSHIP, Tool.EXISTING_COLUMNS_RELATIONSHIP -> {
+                        Tool.RELATIONSHIP, Tool.EXISTING_COLUMNS_RELATIONSHIP, Tool.MANY_TO_MANY -> {
                             val parent = l.tableAt(start)
                             if (parent == null) {
                                 follow(down) { }
@@ -181,8 +181,11 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                             connector = null
                             val child = l.tableAt(viewport.toModel(end))
                             if (child == null) editor.message = "Zum Anlegen der Beziehung auf der Kindtabelle loslassen."
-                            else if (editor.tool == Tool.RELATIONSHIP) createRelationship(editor, parent, child)
-                            else startExistingColumnsRelationship(editor, parent, child)
+                            else when (editor.tool) {
+                                Tool.RELATIONSHIP -> createRelationship(editor, parent, child)
+                                Tool.MANY_TO_MANY -> createManyToMany(editor, l, parent, child)
+                                else -> startExistingColumnsRelationship(editor, parent, child)
+                            }
                         }
 
                         Tool.SELECT -> select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it })
@@ -221,6 +224,28 @@ private fun createRelationship(editor: EditorState, parent: String, child: Strin
     else {
         editor.selection = setOfNotNull(created)
         editor.tool = Tool.SELECT
+    }
+}
+
+/** N:M: the junction table is centered between the two tables (for one table: to its right). */
+private fun createManyToMany(editor: EditorState, layout: DiagramLayout, a: String, b: String) {
+    val ra = layout.tables.getValue(a).rect
+    val rb = layout.tables.getValue(b).rect
+    val center = if (a == b) Offset(ra.right + 150f, (ra.top + ra.bottom) / 2)
+    else Offset((ra.left + ra.right + rb.left + rb.right) / 4, (ra.top + ra.bottom + rb.top + rb.bottom) / 4)
+    var created: String? = null
+    editor.edit { d ->
+        val (added, id) = DiagramEdits.addManyToMany(d, a, b, 0, 0) ?: return@edit d
+        created = id
+        // place by the junction table's real size
+        val r = sharedRenderer.layout(added).tables.getValue(id).rect
+        DiagramEdits.moveNodes(added, setOf(id), (center.x - r.width / 2).roundToInt(), (center.y - r.height / 2).roundToInt())
+    }
+    if (created == null) editor.message = "Beide Tabellen brauchen einen Primärschlüssel."
+    else {
+        editor.selection = setOf(created!!)
+        editor.tool = Tool.SELECT
+        editor.message = "Verbindungstabelle „${editor.diagram.table(created!!)?.name}“ angelegt"
     }
 }
 
