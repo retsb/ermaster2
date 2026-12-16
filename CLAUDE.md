@@ -12,6 +12,7 @@ and update it after larger steps.
     the GitHub project (items, README, status updates).
   - The app's **user interface stays German** (UI texts, status messages, import warnings, section headings in the
     generated SQL). Tests that check these texts use them verbatim.
+  - Exception: the **user manual `docs/manual.md` is German**, because it describes the German UI (decision 2026-12-16).
   - Conversation with the user: German with correct umlauts.
   - Older commits (up to `56c9c21`) have German messages; history is not rewritten.
 - Only newly created files go into the repository. `testdata/`, `legacy/` and the old manual
@@ -20,6 +21,8 @@ and update it after larger steps.
 - The old ERMaster is a reference only; no code is taken over.
 - `.erm` is only read, never written. Saving uses the native format `.erm2`.
 - When a backlog item is finished, also move the matching item in the GitHub project to "Done".
+- Every user-visible feature or behavior change also updates `docs/manual.md` in the same commit. Screenshots for it
+  live in `docs/images/` and are copied from the UI test output (`app/build/test-output/`).
 
 ## Architecture
 

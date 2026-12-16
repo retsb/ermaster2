@@ -29,6 +29,7 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 | Files | New, open (`.erm2`, `.erm`), save, save as, confirmation on unsaved changes; native file dialogs starting in the folder of the current file, filtered by type |
 | Export | PostgreSQL DDL with options dialog (DROP first, schemas, FKs, indexes, comments, serial → IDENTITY; options remembered per user), live preview with highlighting, copy and save (Ctrl+Shift+E); PNG, SVG |
 | Quality | 200 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
+| Documentation | German user manual `docs/manual.md` with screenshots from the UI tests (`docs/images/`); updated with every feature |
 | Distribution | CI on GitHub green; `.deb`/`.rpm` (about 57 MB each) and Windows packages as artifacts; app icon (source `app/icons/ermaster2.svg`, PNG/ICO generated from it) in windows and packages, Linux menu category "Development" |
 
 ## 3. Known differences and issues

@@ -1,0 +1,228 @@
+# ERMaster2 – Handbuch
+
+ERMaster2 ist ein eigenständiger Editor für ER-Diagramme, angelehnt an das Eclipse-Plugin ERMaster.
+Er öffnet bestehende ERMaster-Modelle (`.erm`), speichert im eigenen Format `.erm2` und erzeugt
+DDL für PostgreSQL sowie Bilder (PNG, SVG).
+
+Inhalt:
+[Oberfläche](#oberfläche) ·
+[Dateien](#dateien) ·
+[Auswählen und Bearbeiten](#auswählen-und-bearbeiten) ·
+[Tabellen und Spalten](#tabellen-und-spalten) ·
+[Beziehungen](#beziehungen) ·
+[Notizen](#notizen) ·
+[Kategorien](#kategorien) ·
+[Export](#export) ·
+[Tastenkürzel](#tastenkürzel)
+
+## Oberfläche
+
+![Editor mit ausgewählter Tabelle](images/editor.png)
+
+- **Palette (links):** Werkzeuge zum Anlegen von Tabellen, Beziehungen, Notizen und Kategorien.
+  Nach dem Anlegen springt die Palette zurück auf **Auswahl**; **Esc** bricht ein Werkzeug ab.
+- **Zeichenfläche (Mitte):** das Diagramm. Darunter liegen die **Reiter** „Alle“ und je einer pro Kategorie.
+- **Eigenschaften (rechts):** zeigt und bearbeitet das ausgewählte Element. Es gibt keine modalen Dialoge;
+  Änderungen wirken sofort und lassen sich mit **Strg+Z** zurücknehmen. Ist nichts ausgewählt, zeigt das Panel
+  eine Übersicht des Diagramms und die wichtigsten Bedienhinweise.
+- **Statusleiste (unten):** Hinweis zum aktiven Werkzeug oder Meldung zur letzten Aktion.
+
+## Dateien
+
+| Menü **Datei** | Wirkung |
+|---|---|
+| **Neu** (Strg+N) | leeres Diagramm |
+| **Öffnen…** (Strg+O) | `.erm2`-Datei öffnen oder ERMaster-Datei (`.erm`) importieren |
+| **Speichern** (Strg+S) | speichert als `.erm2` |
+| **Speichern unter…** (Strg+Umschalt+S) | neuer Dateiname |
+
+- **`.erm` wird nur gelesen.** Nach dem Import fragt **Speichern** nach einer neuen `.erm2`-Datei; die `.erm` bleibt unverändert.
+- Was der Import nicht übernehmen kann (Views, Sequenzen, Trigger, eingefügte Bilder …) oder umdeuten musste
+  (z. B. abweichende logische Namen, die in den Kommentar wandern), steht unter **Import-Hinweise** rechts in der Statusleiste.
+- Vor dem Schließen oder Öffnen einer anderen Datei fragt ERMaster2 nach ungespeicherten Änderungen.
+- Die Dateidialoge starten im Ordner der aktuellen Datei und zeigen nur passende Dateitypen.
+
+## Auswählen und Bearbeiten
+
+- **Klick** wählt ein Element aus, **Umschalt-Klick** oder **Strg-Klick** erweitert die Auswahl.
+  **Ziehen auf freier Fläche** zieht einen Auswahlrahmen auf.
+- **Verschieben:** ausgewählte Tabellen und Notizen mit der Maus ziehen oder mit den **Pfeiltasten** bewegen
+  (mit Umschalt in 10er-Schritten).
+- **Ansicht:** Mausrad verschiebt, **Umschalt+Mausrad** verschiebt waagerecht, **Strg+Mausrad** zoomt;
+  mit gedrückter **mittlerer Maustaste** lässt sich die Fläche ziehen.
+- **Löschen:** **Entf** oder **Rücktaste**. Wird eine Tabelle gelöscht, verschwinden ihre Beziehungen, die dafür angelegten
+  FK-Spalten in anderen Tabellen und ihre Notiz-Verbindungen mit.
+- **Kopieren, Ausschneiden, Einfügen, Duplizieren:** Strg+C, Strg+X, Strg+V, Strg+D. Kopiert werden die
+  ausgewählten Tabellen und Notizen samt der Beziehungen und Notiz-Verbindungen zwischen ihnen. Eingefügte Elemente
+  erhalten neue IDs; doppelte Namen bekommen `_2`, `_3` … angehängt. Mehrfaches Einfügen versetzt jede Kopie weiter.
+  Die Zwischenablage enthält das Diagramm-Fragment als `.erm2`-JSON; so lässt sich auch zwischen zwei gestarteten
+  ERMaster2-Instanzen kopieren.
+- **Rückgängig/Wiederholen:** Strg+Z, Strg+Y. Tippen in einem Feld zählt als ein Schritt.
+- **Farbe:** Im Panel eine der Farben wählen, **…** öffnet die freie Farbwahl. Bei mehreren ausgewählten Elementen
+  gilt die Farbe für alle.
+- **Größe:** Ausgewählte Tabellen haben rechts einen Anfasser für die Breite, Notizen unten rechts einen für Breite und Höhe.
+  Tabellen lassen sich nicht schmaler ziehen als ihr Inhalt.
+
+## Tabellen und Spalten
+
+Das Werkzeug **Tabelle** legt per Klick auf die Zeichenfläche eine Tabelle `table1`, `table2` … mit einem
+Primärschlüssel `id` (`bigint`, Identity) an.
+
+Im Panel einer Tabelle:
+
+- **Name, Schema, Kommentar, Farbe.** Ein leeres Schema bedeutet `public`.
+- **Kategorien:** Häkchen für jede Kategorie, zu der die Tabelle gehört (nur sichtbar, wenn es Kategorien gibt).
+- **Spalten:** je Zeile **PK**, **Name**, **Typ** (wie in PostgreSQL geschrieben, z. B. `varchar(128)`, `bigint[]`, `jsonb`),
+  **NN** (NOT NULL) und **U** (UNIQUE). Primärschlüsselspalten erscheinen rot, Fremdschlüsselspalten grün.
+  **+ Spalte** fügt nach der aufgeklappten Spalte eine neue ein.
+- **Spaltendetails:** Ein Klick auf eine Zeile klappt sie auf:
+  - **Default** als Wert (wird als Literal geschrieben, z. B. `medium` → `'medium'`) oder mit Häkchen **SQL** als
+    Ausdruck (z. B. `now()`, `'{}'::jsonb`).
+  - **Identity:** `ALWAYS` oder `BY DEFAULT`.
+  - **Kommentar**, **↑ nach oben**, **↓ nach unten**, **Löschen**.
+
+![Index im Panel bearbeiten](images/index-editor.png)
+
+- **Indizes (+ Index):** Name, UNIQUE, Methode (btree, hash, gin, gist, brin, spgist), Elemente als Spalte oder
+  Ausdruck (z. B. `lower(name)`) mit Operator-Klasse und DESC, **INCLUDE**-Spalten, **WHERE** für partielle Indizes,
+  **NULLS NOT DISTINCT** und Kommentar.
+- **Unique-Constraints (+ Unique):** über mehrere Spalten, optional benannt.
+- **Check-Constraints (+ Check):** Bedingung als SQL, z. B. `price >= 0`.
+- **Freitext-Constraints (+ Freitext):** beliebiger Constraint-Text, z. B. `EXCLUDE USING gist (…)`.
+- **Tabellenoptionen:** Text nach der schließenden Klammer von `CREATE TABLE`, z. B. `WITH (fillfactor = 90)`.
+
+## Beziehungen
+
+Beziehungen sind Fremdschlüssel: Die **Kindtabelle** verweist auf die **Elterntabelle**. Dargestellt wird in
+IE-Notation (Krähenfuß an der Kindseite).
+
+### 1:N-Beziehung
+
+Mit **1:N-Beziehung** von der Eltern- zur Kindtabelle ziehen. Für jede Primärschlüsselspalte der Elterntabelle
+entsteht in der Kindtabelle eine FK-Spalte `<eltern>_<spalte>` (z. B. `project_id`) direkt hinter deren
+Primärschlüssel, NOT NULL und mit dem Basistyp (`bigserial` → `bigint`). Die Elterntabelle braucht einen Primärschlüssel.
+
+### Selbstbeziehung
+
+Mit **Selbstbeziehung** auf eine Tabelle klicken. Die FK-Spalte heißt `parent_<spalte>`, darf NULL sein
+und die Elternseite ist `0..1` (z. B. für Baumstrukturen).
+
+### Beziehung über vorhandene Spalten
+
+Für Fremdschlüssel auf Spalten, die es in der Kindtabelle schon gibt. Mit **Beziehung über Spalten** von der
+Eltern- zur Kindtabelle ziehen; danach öffnet sich ein Dialog:
+
+![Spalten zuordnen](images/existing-columns-dialog.png)
+
+- **Verweist auf:** Primärschlüssel, Unique-Constraint, eindeutige Spalte oder Unique-Index der Elterntabelle.
+  Angeboten wird nur, was PostgreSQL als Ziel eines Fremdschlüssels akzeptiert (keine `DEFERRABLE`-Constraints,
+  keine Indizes mit Ausdrücken oder WHERE).
+- **Zuordnung:** Für jede referenzierte Spalte eine Spalte der Kindtabelle wählen. ERMaster2 schlägt passende
+  Spalten vor (`<eltern>_<spalte>`, auch ohne Unterstrich wie `customerId`, sonst gleicher Name außerhalb des
+  eigenen Primärschlüssels).
+- **Prüfungen:** Unvollständige Zuordnungen, doppelt verwendete Spalten und schon vorhandene gleiche Beziehungen
+  verhindern das Anlegen. Abweichende Typen werden nur als Hinweis gezeigt.
+- **Kardinalität:** Eltern `1`, wenn alle FK-Spalten NOT NULL sind, sonst `0..1`; Kind `0..1`, wenn die FK-Spalten
+  in der Kindtabelle eindeutig sind (z. B. 1:1 über den Primärschlüssel), sonst `0..n`.
+- Solche Beziehungen legen **keine Spalten an** und lassen die Spalten beim Löschen stehen.
+
+### N:M-Beziehung
+
+Mit **N:M-Beziehung** von einer Tabelle zur anderen ziehen. Mittig dazwischen entsteht die Verbindungstabelle
+`<a>_<b>` (z. B. `project_task`) mit je einer 1:N-Beziehung von beiden Tabellen.
+
+![N:M mit Verbindungstabelle](images/many-to-many.png)
+
+- Die FK-Spalten bilden zusammen den **Primärschlüssel** der Verbindungstabelle, jedes Paar kommt also nur einmal vor.
+- Beide Fremdschlüssel haben **ON DELETE CASCADE**: Wird eine Zeile auf einer Seite gelöscht, verschwinden ihre Zuordnungen.
+- Auch eine Tabelle mit sich selbst ist möglich (z. B. `person_person` mit `person_id` und `person_id1`).
+- Beide Tabellen brauchen einen Primärschlüssel. Strg+Z nimmt alles in einem Schritt zurück.
+
+### Beziehung bearbeiten
+
+![Ausgewählte Beziehung mit rechtwinkliger Linie](images/orthogonal.png)
+
+- Eine ausgewählte Beziehung hebt die beteiligten Spalten hervor: referenzierte rot, FK-Spalten grün.
+- **Constraint-Name** (leer: von der Datenbank vergeben), **ON UPDATE**, **ON DELETE**, Kardinalität **Eltern** und **Kind**.
+- **FK-Spalten mit der Beziehung löschen:** bestimmt, ob beim Löschen der Beziehung auch ihre FK-Spalten entfernt
+  werden. Bei 1:N-, Selbst- und N:M-Beziehungen ist das Häkchen gesetzt, bei Beziehungen über vorhandene Spalten nicht.
+- **Linienführung:** Kleine Kreise auf den Segmentmitten ziehen einen neuen Knickpunkt heraus; Knickpunkte lassen sich
+  verschieben, ein Doppelklick entfernt sie. **Rechtwinklig** berechnet eine rechtwinklige Führung,
+  **Zurücksetzen** stellt die gerade Verbindung wieder her.
+
+## Notizen
+
+- Das Werkzeug **Notiz** legt per Klick eine Notiz an. Text, Farbe und Kategorien stehen im Panel;
+  die Größe lässt sich am Anfasser unten rechts ändern.
+- **Notiz verbinden:** von einer Notiz zu einer Tabelle oder anderen Notiz ziehen (oder umgekehrt).
+  Es entsteht eine gestrichelte Linie. Tabelle zu Tabelle, ein Element mit sich selbst und doppelte Verbindungen
+  werden abgelehnt. Die Linie lässt sich anklicken und mit **Entf** oder **Verbindung löschen** entfernen;
+  sie verschwindet auch, wenn eines ihrer Enden gelöscht wird. Notiz-Verbindungen haben keine Wirkung auf das SQL.
+
+![Notiz mit Verbindung zu einer Tabelle](images/note-connection.png)
+
+## Kategorien
+
+Kategorien sind benannte Teilansichten des Diagramms, z. B. für fachliche Bereiche.
+
+![Kategorie in der Gesamtansicht](images/category-all.png)
+
+- **Anlegen:** Mit dem Werkzeug **Kategorie** einen Rahmen ziehen. Es entsteht „Kategorie 1“ mit allen Tabellen und
+  Notizen, die vollständig im Rahmen liegen. Die Fläche der Kategorie passt sich danach ihrem Inhalt an.
+- **Auswählen und Verschieben:** über die Titelleiste der Kategorie im Reiter „Alle“. Ziehen an der Titelleiste
+  verschiebt die Kategorie mitsamt ihrem Inhalt. Der Rest der Fläche bleibt frei für die Rahmenauswahl.
+- **Zugehörigkeit ändern:** Im Panel einer Tabelle oder Notiz die Häkchen unter **Kategorien** setzen,
+  oder im Panel der Kategorie mit **✕** ein Element entfernen. Ein Element kann zu mehreren Kategorien gehören.
+- **Panel der Kategorie:** Name, Farbe, Mitgliederliste. **Bereich an Inhalt anpassen** gibt es bei Kategorien mit fester
+  Fläche (z. B. aus importierten `.erm`-Dateien). **Kategorie löschen** entfernt nur die Kategorie, ihr Inhalt bleibt.
+
+![Reiter einer Kategorie](images/category-tab.png)
+
+- **Reiter:** Unter der Zeichenfläche stehen „Alle“ und ein Reiter je Kategorie mit Farbe und Anzahl der Elemente.
+  Ein Kategorie-Reiter zeigt nur deren Tabellen und Notizen. Ist dort nichts ausgewählt, zeigt das Panel die Kategorie.
+- **Arbeiten im Reiter:** Was im Reiter einer Kategorie angelegt, eingefügt oder dupliziert wird (auch die
+  Verbindungstabelle einer N:M-Beziehung), gehört automatisch zu dieser Kategorie.
+- Beziehungen zu Tabellen außerhalb der Kategorie werden im Reiter nicht gezeichnet; die FK-Spalten bleiben aber grün markiert.
+
+## Export
+
+### SQL (PostgreSQL)
+
+**Export → SQL (PostgreSQL)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und einer Live-Vorschau rechts.
+
+![SQL-Export mit Vorschau](images/sql-export.png)
+
+| Option | Wirkung |
+|---|---|
+| Tabellen vorher löschen | `DROP TABLE IF EXISTS … CASCADE` vor dem Anlegen |
+| Schemas anlegen | `CREATE SCHEMA IF NOT EXISTS` für alle verwendeten Schemas |
+| Fremdschlüssel | `ALTER TABLE … ADD FOREIGN KEY` |
+| Indizes | `CREATE INDEX` |
+| Kommentare | `COMMENT ON` für Tabellen, Spalten und Indizes |
+| serial als IDENTITY | `bigserial` wird zu `bigint GENERATED BY DEFAULT AS IDENTITY` |
+
+- Die Reihenfolge im Skript ist: Tabellen, Indizes, Fremdschlüssel, Kommentare. Indizes stehen vor den Fremdschlüsseln,
+  weil ein Fremdschlüssel auf einen Unique-Index verweisen kann. Wer die Option **Indizes** abschaltet, muss solche Indizes
+  selbst vorher anlegen.
+- **Speichern…** schreibt das Skript in eine Datei, **In die Zwischenablage kopieren** kopiert es.
+- Die gewählten Optionen merkt sich ERMaster2 für das nächste Mal.
+
+### Bilder
+
+**Export → Bild (PNG)…** oder **Bild (SVG)…** speichert das Diagramm als Bild. Exportiert wird, was der aktive
+Reiter zeigt: das ganze Diagramm oder eine Kategorie. PNG wird in doppelter Auflösung erzeugt.
+
+## Tastenkürzel
+
+| Taste | Wirkung |
+|---|---|
+| Strg+N, Strg+O | neu, öffnen |
+| Strg+S, Strg+Umschalt+S | speichern, speichern unter |
+| Strg+Z, Strg+Y | rückgängig, wiederholen |
+| Strg+C, Strg+X, Strg+V, Strg+D | kopieren, ausschneiden, einfügen, duplizieren |
+| Strg+A | alles auswählen (im Kategorie-Reiter: alles in der Kategorie) |
+| Entf | Auswahl löschen |
+| Pfeiltasten (mit Umschalt) | Auswahl um 1 (10) Punkte verschieben |
+| Esc | Werkzeug und Auswahl zurücksetzen |
+| Strg+Umschalt+E | SQL-Export |
+| Mausrad, Umschalt+Mausrad, Strg+Mausrad | verschieben, waagerecht verschieben, zoomen |
