@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import org.ermaster2.format.NativeFormat
+import org.ermaster2.format.read
+import org.ermaster2.format.write
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair

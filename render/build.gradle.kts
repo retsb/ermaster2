@@ -1,10 +1,19 @@
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform)
 }
 
-dependencies {
-    api(project(":core:model"))
-    // Skia (via Skiko, including native libraries) for screen and export
-    api(libs.compose.ui)
-    testImplementation(project(":core:erm-import"))
+kotlin {
+    jvm()
+    wasmJs { browser() }
+
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":core:model"))
+            // Skia (via Skiko; on the JVM including native libraries, in the browser as Wasm) for screen and export
+            api(libs.compose.ui)
+        }
+        jvmTest.dependencies {
+            implementation(project(":core:erm-import"))
+        }
+    }
 }

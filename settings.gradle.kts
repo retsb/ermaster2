@@ -28,4 +28,5 @@ include(
     ":dialect:postgres",
     ":render",
     ":app",
+    ":web",
 )

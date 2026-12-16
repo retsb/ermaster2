@@ -13,7 +13,7 @@ enum class LanguageSetting(val key: String) {
     ;
 
     fun resolve(locale: Locale = Locale.getDefault()): Language = when (this) {
-        SYSTEM -> Language.of(locale)
+        SYSTEM -> Language.of(locale.language)
         GERMAN -> Language.GERMAN
         ENGLISH -> Language.ENGLISH
     }

@@ -1,7 +1,14 @@
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform)
 }
 
-dependencies {
-    api(project(":core:model"))
+kotlin {
+    jvm()
+    wasmJs { browser() }
+
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":core:model"))
+        }
+    }
 }

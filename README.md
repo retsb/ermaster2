@@ -29,10 +29,15 @@ Requirement: JDK 25. Gradle comes with the wrapper.
 ./gradlew :app:run                   # start the app
 ./gradlew :app:run --args="file.erm"
 ./gradlew :app:packageDistributionForCurrentOS   # installer (.deb/.rpm, .msi/.exe)
+./gradlew :web:wasmJsBrowserDevelopmentRun        # web viewer in the browser (development server)
+./gradlew :web:wasmJsBrowserDistribution          # web viewer as static files: web/build/dist/wasmJs/productionExecutable/
 ```
 
 Installers have to be built on the respective operating system. The CI (`.github/workflows/build.yml`)
-builds and tests on Linux, Windows and macOS and produces packages for Linux and Windows.
+builds and tests on Linux, Windows and macOS and produces packages for Linux and Windows, plus the web viewer.
+
+The **web viewer** is a read-only page for `.erm2` files that runs in the browser (Kotlin/Wasm, needs WebGL2). The
+static files can be served by any web server; `?file=<address>` opens a file right away.
 
 ## Modules
 
@@ -45,6 +50,10 @@ builds and tests on Linux, Windows and macOS and produces packages for Linux and
 | `dialect/postgres` | PostgreSQL DDL generation, tested against real PostgreSQL 18 and 19 |
 | `render` | diagram layout and drawing (Skia): screen and export |
 | `app` | desktop UI (Compose) |
+| `web` | read-only web viewer (Compose for Web, Kotlin/Wasm) |
+
+`core/model`, `core/edit`, `core/format`, `render` and `dialect/postgres` are Kotlin Multiplatform modules (JVM and
+Wasm); their tests run on the JVM. JVM only: file access, SVG export and deriving view columns (JSqlParser).
 
 Tests with real `.erm` files use `testdata/`. The directory is not under version control and only exists locally;
 if it is missing, these tests are skipped.

@@ -1,13 +1,24 @@
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform)
 }
 
-dependencies {
-    api(project(":core:model"))
-    // SQL parser for deriving view columns from their query
-    implementation(libs.jsqlparser)
-    testImplementation(project(":core:erm-import"))
-    testImplementation(testFixtures(project(":core:erm-import")))
-    testImplementation(libs.testcontainers.postgresql)
-    testRuntimeOnly(libs.postgresql.jdbc)
+kotlin {
+    jvm()
+    wasmJs { browser() }
+
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":core:model"))
+        }
+        jvmMain.dependencies {
+            // SQL parser for deriving view columns from their query (desktop only so far)
+            implementation(libs.jsqlparser)
+        }
+        jvmTest.dependencies {
+            implementation(project(":core:erm-import"))
+            implementation(project.dependencies.testFixtures(project(":core:erm-import")))
+            implementation(libs.testcontainers.postgresql)
+            runtimeOnly(libs.postgresql.jdbc)
+        }
+    }
 }

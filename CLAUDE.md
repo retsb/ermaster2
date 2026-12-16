@@ -37,6 +37,13 @@ and update it after larger steps.
 | `dialect/postgres` | DDL generator | add every new SQL feature to the database test |
 | `render` | layout, hit tests, handles, drawing on `org.jetbrains.skia.Canvas` | editor and export share the same code |
 | `app` | Compose UI; `EditorState` holds history, selection, tool, clipboard | every diagram change goes through `EditorState.edit(mergeKey)` |
+| `web` | read-only web viewer (Kotlin/Wasm): open `.erm2`, view, PNG/SQL download | no editing yet (web editor is a backlog item) |
+
+`core/model`, `core/edit`, `core/format`, `render` and `dialect/postgres` are Kotlin Multiplatform (JVM + wasmJs):
+code goes to `commonMain` unless it needs the JDK (then `jvmMain`, e.g. file access, SVG export, `ViewColumns`
+with JSqlParser); tests live in `jvmTest`. Text in `render` is measured and drawn via `textWidth`/`text`
+(`Text.kt`): Skiko's simple text functions do not work in the Wasm build. The browser has no system fonts; the viewer
+bundles Noto Sans (OFL) and passes the typefaces to `DiagramStyle`.
 
 App icon: source `app/icons/ermaster2.svg`; regenerate `ermaster2.png` (512 px), `ermaster2.ico` (16–256 px) and
 `app/src/main/resources/ermaster2.png` (256 px, window icon) with ImageMagick after changing it.
@@ -47,12 +54,17 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 
 ## Build and test
 
-- Everything: `./gradlew build`; a single module e.g. `./gradlew :core:erm-import:test`.
+- Everything: `./gradlew build`; a single module e.g. `./gradlew :core:erm-import:test` (multiplatform modules: `:core:edit:jvmTest`).
 - App: `./gradlew :app:run --args="<path.erm or .erm2>"`.
 - Test data via the system property `ermaster2.testdata` (→ `testdata/`); without it the corpus tests are skipped.
 - `dialect/postgres` runs the DDL in PostgreSQL 18 and 19 via Testcontainers (requires Docker with Linux containers,
   otherwise skipped). Generated scripts: `dialect/postgres/build/test-output/sql/`.
 - Images to look at: `render/build/test-output/` (exports), `app/build/test-output/` (screenshots from UI tests).
+- Web viewer: `./gradlew :web:wasmJsBrowserDistribution`, serve `web/build/dist/wasmJs/productionExecutable/` (e.g.
+  `python3 -m http.server`), open in Chromium on Xvfb with `--use-angle=swiftshader --enable-unsafe-swiftshader`
+  (WebGL2 without GPU; headless screenshots stay blank). Console and stack traces via `--remote-debugging-port`
+  and the DevTools protocol; the development build (`wasmJsBrowserDevelopmentExecutableDistribution`) has function
+  names. Downloads land in `~/Downloads`: move test files away afterwards.
 - UI tests (`app`, Compose ui-test, `runComposeUiTest`/`runDesktopComposeUiTest` from `androidx.compose.ui.test.v2`)
   run headless. Bring off-screen nodes into view with `performScrollTo()` before clicking.
 - Check the real app without disturbing the user's desktop: virtual screen `Xvfb :99 -screen 0 1600x1000x24 &`,

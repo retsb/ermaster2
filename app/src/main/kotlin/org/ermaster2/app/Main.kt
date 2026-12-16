@@ -39,11 +39,14 @@ import org.ermaster2.edit.AlignEdits
 import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.format.NativeFormat
+import org.ermaster2.format.read
+import org.ermaster2.format.write
 import org.ermaster2.postgres.ViewColumns
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
 import org.ermaster2.render.ImageExport
+import org.ermaster2.render.svg
 import java.awt.Window
 import java.nio.file.Files
 import java.nio.file.Path

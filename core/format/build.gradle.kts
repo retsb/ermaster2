@@ -1,13 +1,22 @@
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
 }
 
-dependencies {
-    api(project(":core:model"))
-    implementation(libs.kotlinx.serialization.json)
-    testImplementation(project(":core:erm-import"))
-    testImplementation(project(":core:edit"))
-    // checks that docs/erm2.schema.json describes what the app writes
-    testImplementation(libs.json.schema.validator)
+kotlin {
+    jvm()
+    wasmJs { browser() }
+
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":core:model"))
+            implementation(libs.kotlinx.serialization.json)
+        }
+        jvmTest.dependencies {
+            implementation(project(":core:erm-import"))
+            implementation(project(":core:edit"))
+            // checks that docs/erm2.schema.json describes what the app writes
+            implementation(libs.json.schema.validator)
+        }
+    }
 }

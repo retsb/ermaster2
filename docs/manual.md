@@ -14,6 +14,7 @@ Inhalt:
 [Notizen](#notizen) ·
 [Kategorien](#kategorien) ·
 [Export](#export) ·
+[Web-Viewer](#web-viewer) ·
 [Tastenkürzel](#tastenkürzel)
 
 ## Oberfläche
@@ -417,6 +418,30 @@ mit **Trotzdem exportieren**.
 
 **Export → Bild (PNG)…** oder **Bild (SVG)…** speichert das Diagramm als Bild. Exportiert wird, was der aktive
 Reiter zeigt: das ganze Diagramm oder eine Kategorie. PNG wird in doppelter Auflösung erzeugt.
+
+## Web-Viewer
+
+Der Web-Viewer zeigt `.erm2`-Dateien im Browser an, ohne Installation. Er ist **nur zum Ansehen** da: Ändern und
+Speichern geht nur in der Desktop-App. `.erm`-Dateien öffnet er nicht; diese bitte in der App öffnen und als `.erm2`
+speichern.
+
+![Web-Viewer](images/web-viewer.png)
+
+- **Öffnen:** Schaltfläche **Öffnen …** oder die Datei auf die Seite ziehen. Mit `?file=<Adresse>` in der Adresse der
+  Seite wird eine Datei gleich beim Laden geöffnet, z. B. eine, die neben dem Viewer auf demselben Server liegt.
+- **Ansehen:** Ziehen mit der Maus oder Mausrad verschiebt, **Strg+Mausrad** zoomt. **Alles anzeigen** passt das
+  Diagramm ein (das geschieht auch beim Öffnen und beim Reiterwechsel), **100 %** stellt die Originalgröße her.
+  Die Reiter unten zeigen das ganze Diagramm oder eine Kategorie.
+- **Details:** Ein Klick auf eine Tabelle, einen View, eine Notiz, eine Beziehung oder den Titel einer Kategorie zeigt
+  rechts deren Eigenschaften: bei Tabellen alle Spalten mit Typ, NOT NULL, UNIQUE, Identity, Default und Kommentar
+  sowie die Indizes, bei Views die Abfrage, bei Beziehungen die Spalten und ON DELETE/ON UPDATE.
+- **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**
+  das DDL des ganzen Modells mit den Standardoptionen.
+- **Sprache:** wie die Sprache des Browsers (Deutsch, sonst Englisch).
+- **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; getestet mit Chromium. Die Seite besteht nur aus
+  statischen Dateien und lässt sich von jedem Webserver ausliefern; sie entsteht mit
+  `./gradlew :web:wasmJsBrowserDistribution` in `web/build/dist/wasmJs/productionExecutable/` und liegt auch jedem
+  CI-Lauf als Artefakt `ermaster2-viewer` bei.
 
 ## Tastenkürzel
 
