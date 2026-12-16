@@ -398,7 +398,7 @@ private fun Element.bounds() = Bounds(
 private fun Element.anchor(xTag: String, yTag: String): Anchor? {
     val x = int(xTag) ?: -1
     val y = int(yTag) ?: -1
-    return if (x < 0 || y < 0) null else Anchor(x, y)
+    return if (x < 0 || y < 0) null else Anchor(x.toDouble(), y.toDouble())
 }
 
 private fun Element.color(): Rgb? = child("color")?.let { Rgb(it.int("r") ?: 0, it.int("g") ?: 0, it.int("b") ?: 0) }

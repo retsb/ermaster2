@@ -31,7 +31,7 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
      * Zeichnet das Layout. [selection] enthält IDs markierter Tabellen, Notizen und Beziehungen;
      * bei markierten Beziehungen werden die beteiligten Spalten hinterlegt (wie in ERMaster).
      */
-    fun render(layout: DiagramLayout, canvas: Canvas, selection: Set<String> = emptySet()) {
+    fun render(layout: DiagramLayout, canvas: Canvas, selection: Set<String> = emptySet(), handleSize: Float = 0f) {
         val selectedLines = layout.relationships.filter { it.relationship.id in selection }
         val referenced = selectedLines.flatMap { l -> l.relationship.columns.map { l.relationship.parentTableId to it.parentColumnId } }.toSet()
         val referencing = selectedLines.flatMap { l -> l.relationship.columns.map { l.relationship.childTableId to it.childColumnId } }.toSet()
@@ -47,6 +47,20 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
                     else -> null
                 }
             }
+        }
+        if (handleSize > 0f) layout.handles(selection).forEach { drawHandle(canvas, it, handleSize) }
+    }
+
+    /** Anfasser: Quadrat für Größe und Knickpunkte, kleiner Kreis für „neuer Knickpunkt“. */
+    private fun drawHandle(canvas: Canvas, spot: HandleSpot, size: Float) {
+        val half = size / 2
+        if (spot.handle is Handle.NewBendpoint) {
+            canvas.drawCircle(spot.x, spot.y, half * 0.8f, fill(colors.background))
+            canvas.drawCircle(spot.x, spot.y, half * 0.8f, stroke(colors.selection, size / 6))
+        } else {
+            val r = Rect.makeLTRB(spot.x - half, spot.y - half, spot.x + half, spot.y + half)
+            canvas.drawRect(r, fill(colors.background))
+            canvas.drawRect(r, stroke(colors.selection, size / 5))
         }
     }
 

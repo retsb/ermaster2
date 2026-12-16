@@ -1,0 +1,62 @@
+package org.ermaster2.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.model.Rgb
+import javax.swing.JColorChooser
+
+/** Helle Farben, auf denen schwarze Schrift gut lesbar bleibt. */
+internal val SWATCHES = listOf(
+    Rgb(0xFF, 0xF1, 0x9E), Rgb(0xFF, 0xCC, 0x99), Rgb(0xFF, 0xB3, 0xB3), Rgb(0xF0, 0xB3, 0xF0),
+    Rgb(0xB3, 0xCC, 0xFF), Rgb(0xA6, 0xE3, 0xF0), Rgb(0xB8, 0xE6, 0xB8), Rgb(0xDD, 0xDD, 0xDD),
+)
+
+/** Farbwahl für Tabellen und Notizen: Standard, feste Farben, eigene Farbe. */
+@Composable
+internal fun ColorRow(editor: EditorState, ids: Set<String>, current: Rgb?) {
+    fun set(c: Rgb?) = editor.edit { DiagramEdits.setColor(it, ids, c) }
+    Labeled("Farbe") {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Swatch(null, current == null, "Standard") { set(null) }
+            SWATCHES.forEach { c -> Swatch(c, current == c, "#%02x%02x%02x".format(c.r, c.g, c.b)) { set(c) } }
+            val custom = current != null && current !in SWATCHES
+            Swatch(if (custom) current else null, custom, "eigene", label = "…") {
+                val initial = current?.let { java.awt.Color(it.r, it.g, it.b) } ?: java.awt.Color.WHITE
+                JColorChooser.showDialog(null, "Farbe wählen", initial)?.let { set(Rgb(it.red, it.green, it.blue)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Swatch(color: Rgb?, selected: Boolean, tag: String, label: String? = null, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(3.dp)
+    Box(
+        Modifier.size(20.dp)
+            .background(color?.let { Color(it.r, it.g, it.b) } ?: Color.White, shape)
+            .border(if (selected) 2.dp else 1.dp, if (selected) Color(0xFF1E88E5) else Color(0xFF9E9E9E), shape)
+            .clickable(onClick = onClick)
+            .testTag("color-$tag"),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            label != null -> Text(label, fontSize = 10.sp)
+            color == null -> Text("–", fontSize = 10.sp, color = Color.Gray)
+        }
+    }
+}

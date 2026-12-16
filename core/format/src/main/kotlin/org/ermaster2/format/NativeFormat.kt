@@ -200,7 +200,7 @@ private data class BoundsDto(val x: Int, val y: Int, val width: Int? = null, val
 private data class PointDto(val x: Int, val y: Int)
 
 @Serializable
-private data class AnchorDto(@SerialName("x") val xPercent: Int, @SerialName("y") val yPercent: Int)
+private data class AnchorDto(@SerialName("x") val xPercent: Double, @SerialName("y") val yPercent: Double)
 
 // ------------------------------------------------------------ Abbildung Modell ↔ Transferklassen
 

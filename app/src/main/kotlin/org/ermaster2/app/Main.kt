@@ -84,6 +84,12 @@ fun main(args: Array<String>) = application {
                 Item("Rückgängig", enabled = editor.history.canUndo, shortcut = KeyShortcut(Key.Z, ctrl = true)) { editor.undo() }
                 Item("Wiederholen", enabled = editor.history.canRedo, shortcut = KeyShortcut(Key.Y, ctrl = true)) { editor.redo() }
                 Separator()
+                // Kürzel nur im Text, damit Strg+C/V in Textfeldern weiter Text kopiert
+                Item("Ausschneiden (Strg+X)", enabled = editor.selection.isNotEmpty()) { editor.cutSelection() }
+                Item("Kopieren (Strg+C)", enabled = editor.selection.isNotEmpty()) { editor.copySelection() }
+                Item("Einfügen (Strg+V)") { editor.paste() }
+                Item("Duplizieren (Strg+D)", enabled = editor.selection.isNotEmpty()) { editor.duplicateSelection() }
+                Separator()
                 Item("Löschen (Entf)", enabled = editor.selection.isNotEmpty()) { editor.deleteSelection() }
                 Item("Alles auswählen (Strg+A)") { editor.selectAll() }
             }

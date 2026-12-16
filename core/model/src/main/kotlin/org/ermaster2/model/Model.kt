@@ -140,7 +140,7 @@ data class Relationship(
 )
 
 /** Andockpunkt relativ zur Kastengröße in Prozent (0 = links/oben, 100 = rechts/unten). */
-data class Anchor(val xPercent: Int, val yPercent: Int)
+data class Anchor(val xPercent: Double, val yPercent: Double)
 
 data class ColumnPair(val childColumnId: String, val parentColumnId: String)
 

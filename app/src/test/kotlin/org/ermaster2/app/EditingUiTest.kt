@@ -1,0 +1,169 @@
+package org.ermaster2.app
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.test.withKeyDown
+import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.model.Bounds
+import org.ermaster2.model.Column
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Note
+import org.ermaster2.model.Point
+import org.ermaster2.model.Rgb
+import org.ermaster2.model.Table
+import java.nio.file.Files
+import java.nio.file.Path
+import javax.imageio.ImageIO
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/** Kopieren/Einfügen, Farbe, Größe und Knickpunkte über die Oberfläche (Modell (0, 0) liegt bei (20, 20)). */
+@OptIn(ExperimentalTestApi::class)
+class EditingUiTest {
+
+    private fun editor(): EditorState {
+        val base = Diagram(
+            tables = listOf(
+                Table("t1", "project", Bounds(0, 0), columns = listOf(Column("c1", "id", "bigint", notNull = true, primaryKey = true))),
+                Table("t2", "task", Bounds(400, 200), columns = listOf(Column("c2", "id", "bigint", notNull = true, primaryKey = true))),
+            ),
+            notes = listOf(Note("n1", "Hinweis", Bounds(0, 300, 100, 60))),
+        )
+        return EditorState(DiagramEdits.addRelationship(base, "t1", "t2")!!.first).also { it.clipboard = MemoryClipboard() }
+    }
+
+    private fun screen(x: Float, y: Float) = Offset(20f + x, 20f + y)
+    private fun layout(e: EditorState) = sharedRenderer.layout(e.diagram)
+
+    @Test
+    fun `Kopieren und zweimal Einfügen, dann Duplizieren`() = runComposeUiTest {
+        val editor = editor()
+        setContent { MaterialTheme { MainLayout(editor) {} } }
+
+        editor.selection = setOf("t1", "t2")
+        val diagram = onNodeWithTag("diagram")
+        diagram.performMouseInput { click(screen(-10f, 500f)) } // Fokus auf die Zeichenfläche
+        editor.selection = setOf("t1", "t2")
+        diagram.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } }
+        diagram.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.V) } }
+        diagram.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.V) } }
+        waitForIdle()
+        assertEquals(listOf("project", "task", "project_2", "task_2", "project_3", "task_3"), editor.diagram.tables.map { it.name })
+        assertEquals(Bounds(60, 60), editor.diagram.tables[4].bounds) // zweites Einfügen weiter versetzt
+        assertEquals(3, editor.diagram.relationships.size)
+        assertEquals(2, editor.selection.size)
+
+        editor.undo(); editor.undo()
+        editor.selection = setOf("n1")
+        diagram.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.D) } }
+        waitForIdle()
+        assertEquals(listOf(Bounds(0, 300, 100, 60), Bounds(30, 330, 100, 60)), editor.diagram.notes.map { it.bounds })
+
+        // fremder Text in der Zwischenablage wird nicht eingefügt
+        editor.clipboard.text = "hallo"
+        editor.paste()
+        assertEquals(2, editor.diagram.notes.size)
+        assertTrue(editor.message!!.contains("kein ERMaster2-Diagramm"))
+    }
+
+    @Test
+    fun `Farbe über den Eigenschaftenbereich`() = runComposeUiTest {
+        val editor = editor()
+        setContent { MaterialTheme { MainLayout(editor) {} } }
+        editor.selection = setOf("t1", "n1")
+        waitForIdle()
+        onNodeWithTag("color-#b3ccff").performClick()
+        waitForIdle()
+        assertEquals(Rgb(0xB3, 0xCC, 0xFF), editor.diagram.table("t1")!!.color)
+        assertEquals(Rgb(0xB3, 0xCC, 0xFF), editor.diagram.notes.single().color)
+        onNodeWithTag("color-Standard").performClick()
+        waitForIdle()
+        assertEquals(null, editor.diagram.table("t1")!!.color)
+    }
+
+    @Test
+    fun `Größe ändern an den Anfassern`() = runComposeUiTest {
+        val editor = editor()
+        setContent { MaterialTheme { MainLayout(editor) {} } }
+        val t = layout(editor).tables.getValue("t1").rect
+        editor.selection = setOf("t1")
+        waitForIdle()
+        onNodeWithTag("diagram").performMouseInput {
+            val y = (t.top + t.bottom) / 2
+            moveTo(screen(t.right, y)); press(); moveTo(screen(t.right + 40, y)); moveTo(screen(t.right + 80, y)); release()
+        }
+        waitForIdle()
+        assertEquals((t.width + 80).toInt(), editor.diagram.table("t1")!!.bounds.width)
+        assertEquals(Bounds(0, 0), editor.diagram.table("t1")!!.bounds.copy(width = null)) // nicht verschoben
+
+        editor.selection = setOf("n1")
+        waitForIdle()
+        onNodeWithTag("diagram").performMouseInput {
+            moveTo(screen(100f, 360f)); press(); moveTo(screen(150f, 380f)); moveTo(screen(200f, 400f)); release()
+        }
+        waitForIdle()
+        assertEquals(Bounds(0, 300, 200, 100), editor.diagram.notes.single().bounds)
+        editor.undo()
+        assertEquals(Bounds(0, 300, 100, 60), editor.diagram.notes.single().bounds)
+    }
+
+    @Test
+    fun `Knickpunkt ziehen, verschieben, per Doppelklick entfernen, rechtwinklig`() = runDesktopComposeUiTest(width = 1300, height = 800) {
+        val editor = editor()
+        setContent { MaterialTheme { MainLayout(editor) {} } }
+        val rid = editor.diagram.relationships.single().id
+        editor.selection = setOf(rid)
+        waitForIdle()
+        val (a, b) = layout(editor).relationships.single().points
+        val mid = Offset((a.x + b.x) / 2, (a.y + b.y) / 2)
+        val diagram = onNodeWithTag("diagram")
+        diagram.performMouseInput {
+            moveTo(screen(mid.x, mid.y)); press(); moveTo(screen(mid.x, mid.y + 30)); moveTo(screen(300f, 40f)); release()
+        }
+        waitForIdle()
+        assertEquals(listOf(Point(300, 40)), editor.diagram.relationships.single().bendpoints)
+
+        diagram.performMouseInput { moveTo(screen(300f, 40f)); press(); moveTo(screen(310f, 60f)); moveTo(screen(320f, 80f)); release() }
+        waitForIdle()
+        assertEquals(listOf(Point(320, 80)), editor.diagram.relationships.single().bendpoints)
+
+        diagram.performMouseInput { doubleClick(screen(320f, 80f)) }
+        waitForIdle()
+        assertEquals(emptyList(), editor.diagram.relationships.single().bendpoints)
+        assertEquals(setOf(rid), editor.selection)
+
+        onNodeWithText("Rechtwinklig").performScrollTo().performClick()
+        waitForIdle()
+        val r = editor.diagram.relationships.single()
+        assertNotNull(r.parentAnchor)
+        assertEquals(2, r.bendpoints.size)
+        layout(editor).relationships.single().points.zipWithNext().forEach { (p, q) ->
+            assertTrue(abs(p.x - q.x) < 0.01f || abs(p.y - q.y) < 0.01f, "Segment $p → $q ist schräg")
+        }
+        val dir = Files.createDirectories(Path.of("build/test-output"))
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("orthogonal.png").toFile())
+
+        onNodeWithText("Zurücksetzen").performClick()
+        waitForIdle()
+        assertEquals(2, layout(editor).relationships.single().points.size)
+    }
+}

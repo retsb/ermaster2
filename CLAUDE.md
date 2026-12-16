@@ -40,8 +40,11 @@ GUI-Vorlage: `docs/gui-konzept.md` und die Screenshots in `ER Master_files/`.
 - Bilder zum Ansehen: `render/build/test-output/` (Exporte), `app/build/test-output/` (Bildschirmfotos aus UI-Tests).
 - UI-Tests (`app`, Compose ui-test, `runComposeUiTest`/`runDesktopComposeUiTest` aus `androidx.compose.ui.test.v2`)
   laufen ohne Bildschirm. Knoten außerhalb des sichtbaren Bereichs vor dem Klick mit `performScrollTo()` holen.
-- Echte App prüfen: starten, `wmctrl -a "<Fenstertitel>"`, `gnome-screenshot -w -f <datei>`, schließen mit `wmctrl -c`.
-  `xdotool` ist nicht installiert; Klicks daher per UI-Test statt am Bildschirm.
+- Echte App prüfen, ohne den Desktop des Nutzers zu stören: virtueller Bildschirm `Xvfb :99 -screen 0 1600x1000x24 &`,
+  dann `DISPLAY=:99 ./gradlew :app:run --args=…`, bedienen mit `DISPLAY=:99 xdotool` (mousemove/click/key),
+  Foto mit `DISPLAY=:99 import -window root <datei>`, Zwischenablage mit `xclip -o -selection clipboard`.
+  Ohne Fenstermanager: Fenster liegt bei (48, 48), Tastenfokus vorher per Klick ins Fenster setzen;
+  Menüs besser per Kürzel als per Pfeiltasten bedienen. Danach App und Xvfb beenden.
 
 ## Git, GitHub, Pakete
 

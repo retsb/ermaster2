@@ -14,6 +14,7 @@ import org.jetbrains.skia.Rect
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Rolle einer Spalte in der Darstellung. */
 enum class ColumnRole { PRIMARY_KEY, FOREIGN_KEY, PRIMARY_AND_FOREIGN_KEY, NORMAL }
@@ -25,6 +26,23 @@ class TableBox(val table: Table, val rect: Rect, val header: Rect, val rows: Lis
 class NoteBox(val note: Note, val rect: Rect, val lines: List<String>)
 
 class CategoryBox(val category: Category, val rect: Rect)
+
+/** Anfasser an markierten Elementen. */
+sealed interface Handle {
+    /** Rechte Kante einer Tabelle: Breite ändern. */
+    data class TableWidth(val tableId: String) : Handle
+    /** Ecke rechts unten einer Notiz: Größe ändern. */
+    data class NoteSize(val noteId: String) : Handle
+    /** Vorhandener Knickpunkt [index] einer Beziehung. */
+    data class Bendpoint(val relationshipId: String, val index: Int) : Handle
+    /** Segmentmitte: Ziehen legt an Position [index] der Knickpunktliste einen neuen Knickpunkt an. */
+    data class NewBendpoint(val relationshipId: String, val index: Int) : Handle
+}
+
+class HandleSpot(val handle: Handle, val x: Float, val y: Float)
+
+/** Rechtwinklige Linienführung: feste Andockpunkte und Knickpunkte. */
+data class OrthogonalRoute(val parentAnchor: Anchor, val childAnchor: Anchor, val bendpoints: List<org.ermaster2.model.Point>)
 
 /**
  * Linienverlauf einer Beziehung. [points] beginnt am Rand der Elterntabelle und endet am Rand der Kindtabelle.
@@ -80,6 +98,25 @@ class DiagramLayout(
         (tables.values.filter { area.containsRect(it.rect) }.map { it.table.id } +
             notes.filter { area.containsRect(it.rect) }.map { it.note.id }).toSet()
 
+    /** Anfasser der markierten Elemente, in Zeichenreihenfolge. */
+    fun handles(selection: Set<String>): List<HandleSpot> = buildList {
+        for (id in selection) {
+            tables[id]?.rect?.let { add(HandleSpot(Handle.TableWidth(id), it.right, (it.top + it.bottom) / 2)) }
+            notes.firstOrNull { it.note.id == id }?.rect?.let { add(HandleSpot(Handle.NoteSize(id), it.right, it.bottom)) }
+        }
+        for (line in relationships) {
+            val r = line.relationship
+            if (r.id !in selection || r.parentTableId == r.childTableId) continue
+            line.points.zipWithNext().forEachIndexed { i, (a, b) -> add(HandleSpot(Handle.NewBendpoint(r.id, i), (a.x + b.x) / 2, (a.y + b.y) / 2)) }
+            r.bendpoints.indices.forEach { i -> add(HandleSpot(Handle.Bendpoint(r.id, i), line.points[i + 1].x, line.points[i + 1].y)) }
+        }
+    }
+
+    /** Anfasser am Punkt; vorhandene Knickpunkte haben Vorrang vor Segmentmitten. */
+    fun handleAt(x: Float, y: Float, selection: Set<String>, tolerance: Float): Handle? =
+        handles(selection).filter { abs(it.x - x) <= tolerance && abs(it.y - y) <= tolerance }
+            .minByOrNull { if (it.handle is Handle.NewBendpoint) 1 else 0 }?.handle
+
     private fun Rect.contains(x: Float, y: Float) = x >= left && x <= right && y >= top && y <= bottom
     private fun Rect.containsRect(r: Rect) = r.left >= left && r.right <= right && r.top >= top && r.bottom <= bottom
 
@@ -90,6 +127,46 @@ class DiagramLayout(
             val len2 = dx * dx + dy * dy
             val t = if (len2 == 0f) 0f else (((x - a.x) * dx + (y - a.y) * dy) / len2).coerceIn(0f, 1f)
             return kotlin.math.hypot(x - (a.x + t * dx), y - (a.y + t * dy))
+        }
+
+        /**
+         * Rechtwinklige Linie zwischen zwei Tabellen: gerade, wenn sich die Kästen waagrecht oder senkrecht
+         * überlappen, sonst als Z mit zwei Knickpunkten. Andockpunkte werden exakt auf die Linie gelegt.
+         */
+        fun orthogonalRoute(parent: Rect, child: Rect): OrthogonalRoute {
+            fun anchor(r: Rect, x: Float, y: Float) = Anchor(((x - r.left) / r.width * 100).toDouble(), ((y - r.top) / r.height * 100).toDouble())
+            val xLo = max(parent.left, child.left)
+            val xHi = min(parent.right, child.right)
+            val yLo = max(parent.top, child.top)
+            val yHi = min(parent.bottom, child.bottom)
+            val pc = center(parent)
+            val cc = center(child)
+            if (xHi - xLo > 10 && (parent.bottom <= child.top || child.bottom <= parent.top)) {
+                val x = ((xLo + xHi) / 2).roundToInt().toFloat()
+                val down = parent.bottom <= child.top
+                return OrthogonalRoute(
+                    anchor(parent, x, if (down) parent.bottom else parent.top),
+                    anchor(child, x, if (down) child.top else child.bottom), emptyList(),
+                )
+            }
+            if (yHi - yLo > 10 && (parent.right <= child.left || child.right <= parent.left)) {
+                val y = ((yLo + yHi) / 2).roundToInt().toFloat()
+                val right = parent.right <= child.left
+                return OrthogonalRoute(
+                    anchor(parent, if (right) parent.right else parent.left, y),
+                    anchor(child, if (right) child.left else child.right, y), emptyList(),
+                )
+            }
+            val right = cc.x >= pc.x
+            val px = if (right) parent.right else parent.left
+            val cx = if (right) child.left else child.right
+            val py = pc.y.roundToInt()
+            val cy = cc.y.roundToInt()
+            val midX = ((px + cx) / 2).roundToInt()
+            return OrthogonalRoute(
+                anchor(parent, px, py.toFloat()), anchor(child, cx, cy.toFloat()),
+                listOf(org.ermaster2.model.Point(midX, py), org.ermaster2.model.Point(midX, cy)),
+            )
         }
 
         fun compute(diagram: Diagram, style: DiagramStyle): DiagramLayout {
@@ -195,7 +272,7 @@ class DiagramLayout(
         }
 
         private fun anchorPoint(rect: Rect, anchor: Anchor) =
-            Point(rect.left + rect.width * anchor.xPercent / 100f, rect.top + rect.height * anchor.yPercent / 100f)
+            Point(rect.left + rect.width * (anchor.xPercent / 100).toFloat(), rect.top + rect.height * (anchor.yPercent / 100).toFloat())
 
         /** Selbstbeziehung: rechts aus der Tabelle heraus, unten wieder hinein (wie in ERMaster). */
         private fun selfLoop(rect: Rect, style: DiagramStyle): List<Point> {

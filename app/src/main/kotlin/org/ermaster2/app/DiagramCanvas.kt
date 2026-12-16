@@ -44,7 +44,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Point
 import org.ermaster2.render.DiagramLayout
+import org.ermaster2.render.Handle
 import org.ermaster2.render.DiagramRenderer
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.PaintMode
@@ -72,7 +74,8 @@ private class Viewport(offset: Offset) {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
-    val renderer = remember { DiagramRenderer() }
+    val renderer = sharedRenderer
+    val clicks = remember { ClickTracker() }
     // Vorschau während des Verschiebens; erst beim Loslassen wird ein Undo-Schritt daraus
     var preview by remember(editor) { mutableStateOf<Diagram?>(null) }
     val shown = preview ?: editor.diagram
@@ -105,6 +108,10 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 when {
                     e.key == Key.Delete || e.key == Key.Backspace -> { editor.deleteSelection(); true }
                     ctrl && e.key == Key.A -> { editor.selectAll(); true }
+                    ctrl && e.key == Key.C -> { editor.copySelection(); true }
+                    ctrl && e.key == Key.X -> { editor.cutSelection(); true }
+                    ctrl && e.key == Key.V -> { editor.paste(); true }
+                    ctrl && e.key == Key.D -> { editor.duplicateSelection(); true }
                     e.key == Key.Escape -> { editor.tool = Tool.SELECT; editor.selection = emptySet(); true }
                     e.key == Key.DirectionLeft -> nudge(-step, 0)
                     e.key == Key.DirectionRight -> nudge(step, 0)
@@ -127,6 +134,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
             .pointerInput(editor) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    val doubleClick = clicks.isDoubleClick(down.uptimeMillis, down.position)
                     focus.requestFocus()
                     val event = currentEvent
                     val additive = event.keyboardModifiers.isShiftPressed || event.keyboardModifiers.isCtrlPressed
@@ -175,7 +183,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                             else createRelationship(editor, parent, child)
                         }
 
-                        Tool.SELECT -> select(down, editor, l, start, additive, viewport, setPreview = { preview = it }, setMarquee = { marquee = it })
+                        Tool.SELECT -> select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it })
                     }
                 }
             }
@@ -185,7 +193,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
             skia.save()
             skia.translate(viewport.offset.x, viewport.offset.y)
             skia.scale(viewport.zoom, viewport.zoom)
-            renderer.render(layout, skia, editor.selection)
+            renderer.render(layout, skia, editor.selection, handleSize = 8f / viewport.zoom)
             marquee?.let { r ->
                 skia.drawRect(r, Paint().apply { color = 0x221E88E5 })
                 skia.drawRect(r, Paint().apply { color = 0xFF1E88E5.toInt(); mode = PaintMode.STROKE; strokeWidth = 1f / viewport.zoom })
@@ -234,10 +242,18 @@ private suspend fun AwaitPointerEventScope.select(
     layout: DiagramLayout,
     start: Offset,
     additive: Boolean,
+    doubleClick: Boolean,
     viewport: Viewport,
     setPreview: (Diagram?) -> Unit,
     setMarquee: (Rect?) -> Unit,
 ) {
+    // Anfasser markierter Elemente haben Vorrang
+    val handle = if (additive) null else layout.handleAt(start.x, start.y, editor.selection, tolerance = 6f / viewport.zoom)
+    if (handle != null) {
+        dragHandle(down, editor, layout, handle, doubleClick, viewport, setPreview)
+        return
+    }
+
     val hit = layout.elementAt(start.x, start.y, tolerance = 5f / viewport.zoom)
 
     if (hit == null) {
@@ -279,3 +295,60 @@ private suspend fun AwaitPointerEventScope.select(
     setPreview(null)
     if (dragging && movable.isNotEmpty()) editor.edit { DiagramEdits.moveNodes(it, movable, dx, dy) }
 }
+
+/** Größe ändern oder Knickpunkt ziehen; Doppelklick auf einen Knickpunkt entfernt ihn. */
+private suspend fun AwaitPointerEventScope.dragHandle(
+    down: PointerInputChange,
+    editor: EditorState,
+    layout: DiagramLayout,
+    handle: Handle,
+    doubleClick: Boolean,
+    viewport: Viewport,
+    setPreview: (Diagram?) -> Unit,
+) {
+    if (handle is Handle.Bendpoint && doubleClick) {
+        follow(down) { }
+        editor.edit { DiagramEdits.removeBendpoint(it, handle.relationshipId, handle.index) }
+        return
+    }
+    val base = editor.diagram
+    fun apply(m: Offset): Diagram {
+        val p = Point(m.x.roundToInt(), m.y.roundToInt())
+        return when (handle) {
+            is Handle.TableWidth -> {
+                val r = layout.tables.getValue(handle.tableId).rect
+                DiagramEdits.resize(base, handle.tableId, (m.x - r.left).roundToInt(), 0)
+            }
+            is Handle.NoteSize -> {
+                val r = layout.nodeRect(handle.noteId) ?: return base
+                DiagramEdits.resize(base, handle.noteId, (m.x - r.left).roundToInt(), (m.y - r.top).roundToInt())
+            }
+            is Handle.Bendpoint -> DiagramEdits.moveBendpoint(base, handle.relationshipId, handle.index, p)
+            is Handle.NewBendpoint -> DiagramEdits.insertBendpoint(base, handle.relationshipId, handle.index, p)
+        }
+    }
+    var last: Offset? = null
+    follow(down) { pos ->
+        val m = viewport.toModel(pos)
+        last = m
+        setPreview(apply(m))
+    }
+    setPreview(null)
+    last?.let { m -> editor.edit { apply(m) } }
+}
+
+/** Erkennt Doppelklicks über mehrere Gesten hinweg. */
+private class ClickTracker {
+    private var lastTime = -1000L
+    private var lastPos = Offset.Zero
+
+    fun isDoubleClick(time: Long, pos: Offset): Boolean {
+        val result = time - lastTime < 400 && (pos - lastPos).getDistance() < 6f
+        lastTime = if (result) -1000L else time
+        lastPos = pos
+        return result
+    }
+}
+
+/** Ein Renderer für Zeichenfläche und Berechnungen im Eigenschaftenbereich (Schriften werden nur einmal geladen). */
+internal val sharedRenderer by lazy { DiagramRenderer() }

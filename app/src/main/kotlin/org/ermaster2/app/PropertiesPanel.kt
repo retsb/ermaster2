@@ -3,6 +3,7 @@ package org.ermaster2.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,6 +75,12 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
             relationship != null -> RelationshipProperties(editor, relationship)
             selection.size > 1 -> {
                 Title("${selection.size} Elemente markiert")
+                val colorable = selection.filter { id -> diagram.table(id) != null || diagram.notes.any { it.id == id } }.toSet()
+                if (colorable.isNotEmpty()) {
+                    val colors = colorable.map { id -> diagram.table(id)?.let { it.color } ?: diagram.notes.firstOrNull { it.id == id }?.color }.toSet()
+                    ColorRow(editor, colorable, colors.singleOrNull())
+                    Spacer(Modifier.height(8.dp))
+                }
                 OutlinedButton(onClick = editor::deleteSelection) { Text("Löschen") }
             }
             else -> Overview(editor)
@@ -92,7 +99,10 @@ private fun Overview(editor: EditorState) {
     Text(
         editor.tool.hint + ".\n\n" +
             "Ziehen auf freier Fläche: Rahmenauswahl\nMausrad: verschieben, Strg+Mausrad: zoomen\n" +
-            "Mittlere Maustaste: verschieben\nEntf: löschen, Pfeiltasten: verschieben\nEsc: Werkzeug und Auswahl zurücksetzen",
+            "Mittlere Maustaste: verschieben\nEntf: löschen, Pfeiltasten: verschieben\n" +
+            "Strg+C/X/V: kopieren, ausschneiden, einfügen; Strg+D: duplizieren\n" +
+            "Anfasser markierter Elemente: Größe ändern; an Linien Knickpunkte ziehen, Doppelklick entfernt sie\n" +
+            "Esc: Werkzeug und Auswahl zurücksetzen",
         style = MaterialTheme.typography.bodySmall,
     )
 }
@@ -113,6 +123,7 @@ private fun TableProperties(editor: EditorState, table: Table) {
     Labeled("Kommentar") {
         CompactField(table.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
     }
+    ColorRow(editor, setOf(id), table.color)
 
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -213,6 +224,7 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
 @Composable
 private fun NoteProperties(editor: EditorState, note: Note) {
     Title("Notiz")
+    ColorRow(editor, setOf(note.id), note.color)
     CompactField(note.text, { v -> editor.edit("${note.id}.text") { DiagramEdits.updateNote(it, note.id) { n -> n.copy(text = v) } } },
         Modifier.fillMaxWidth(), singleLine = false, minLines = 6)
     Spacer(Modifier.height(16.dp))
@@ -242,6 +254,12 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
     Choice("ON DELETE", r.onDelete, actions, { it?.sql ?: "Standard (NO ACTION)" }) { v -> change("onDelete") { it.copy(onDelete = v) } }
     Choice("Eltern", r.parentCardinality, Cardinality.entries, { it.notation }) { v -> change("pc") { it.copy(parentCardinality = v) } }
     Choice("Kind", r.childCardinality, Cardinality.entries, { it.notation }) { v -> change("cc") { it.copy(childCardinality = v) } }
+    Labeled("Linie") {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TinyButton("Rechtwinklig") { editor.orthogonalize(r.id) }
+            TinyButton("Zurücksetzen") { editor.edit { DiagramEdits.resetRoute(it, r.id) } }
+        }
+    }
     Spacer(Modifier.height(16.dp))
     OutlinedButton(onClick = editor::deleteSelection) { Text("Beziehung löschen") }
     Text("Entfernt auch die zugehörigen FK-Spalten.", style = MaterialTheme.typography.bodySmall)

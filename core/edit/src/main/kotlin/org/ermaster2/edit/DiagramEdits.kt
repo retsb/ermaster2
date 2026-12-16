@@ -1,5 +1,6 @@
 package org.ermaster2.edit
 
+import org.ermaster2.model.Anchor
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.CheckConstraint
@@ -12,6 +13,7 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
 import org.ermaster2.model.Point
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.Rgb
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 import java.util.UUID
@@ -63,6 +65,25 @@ object DiagramEdits {
                     r.copy(bendpoints = r.bendpoints.map { Point(it.x + dx, it.y + dy) })
                 else r
             },
+        )
+    }
+
+    /** Farbe für Tabellen (Kopfzeile) und Notizen; `null` = Standardfarbe. */
+    fun setColor(d: Diagram, ids: Set<String>, color: Rgb?): Diagram = d.copy(
+        tables = d.tables.map { if (it.id in ids) it.copy(color = color) else it },
+        notes = d.notes.map { if (it.id in ids) it.copy(color = color) else it },
+    )
+
+    /**
+     * Größe ändern: bei Tabellen nur die Breite (die Höhe ergibt sich aus den Spalten),
+     * bei Notizen Breite und Höhe. Werte unter [minSize] werden angehoben.
+     */
+    fun resize(d: Diagram, id: String, width: Int, height: Int, minSize: Int = 40): Diagram {
+        val w = maxOf(width, minSize)
+        val h = maxOf(height, minSize)
+        return d.copy(
+            tables = d.tables.map { if (it.id == id) it.copy(bounds = it.bounds.copy(width = w)) else it },
+            notes = d.notes.map { if (it.id == id) it.copy(bounds = it.bounds.copy(width = w, height = h)) else it },
         )
     }
 
@@ -205,6 +226,27 @@ object DiagramEdits {
         }
         return withColumns.copy(relationships = withColumns.relationships + relationship) to relationship.id
     }
+
+    /** Neuer Knickpunkt an Position [index] der Knickpunktliste. */
+    fun insertBendpoint(d: Diagram, relationshipId: String, index: Int, p: Point): Diagram = updateRelationship(d, relationshipId) { r ->
+        val at = index.coerceIn(0, r.bendpoints.size)
+        r.copy(bendpoints = r.bendpoints.take(at) + p + r.bendpoints.drop(at))
+    }
+
+    fun moveBendpoint(d: Diagram, relationshipId: String, index: Int, p: Point): Diagram = updateRelationship(d, relationshipId) { r ->
+        if (index !in r.bendpoints.indices) r else r.copy(bendpoints = r.bendpoints.toMutableList().apply { set(index, p) })
+    }
+
+    fun removeBendpoint(d: Diagram, relationshipId: String, index: Int): Diagram = updateRelationship(d, relationshipId) { r ->
+        r.copy(bendpoints = r.bendpoints.filterIndexed { i, _ -> i != index })
+    }
+
+    /** Linienführung festlegen (z. B. rechtwinklig berechnet); `null`-Andockpunkte = automatisch. */
+    fun setRoute(d: Diagram, relationshipId: String, parentAnchor: Anchor?, childAnchor: Anchor?, bendpoints: List<Point>): Diagram =
+        updateRelationship(d, relationshipId) { it.copy(parentAnchor = parentAnchor, childAnchor = childAnchor, bendpoints = bendpoints) }
+
+    /** Zurück zur geraden Verbindung von Mitte zu Mitte. */
+    fun resetRoute(d: Diagram, relationshipId: String): Diagram = setRoute(d, relationshipId, null, null, emptyList())
 
     /** Löscht die Beziehung samt ihren FK-Spalten, sofern keine andere Beziehung sie nutzt. */
     fun deleteRelationship(d: Diagram, relationshipId: String): Diagram {

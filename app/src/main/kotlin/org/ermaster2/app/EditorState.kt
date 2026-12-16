@@ -3,10 +3,15 @@ package org.ermaster2.app
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.ermaster2.edit.ClipboardEdits
 import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.format.NativeFormat
+import org.ermaster2.render.DiagramLayout
 import org.ermaster2.edit.History
 import org.ermaster2.model.Diagram
 import java.nio.file.Path
+
+private const val PASTE_OFFSET = 30
 
 /** Werkzeuge der Palette. */
 enum class Tool(val label: String, val hint: String) {
@@ -80,6 +85,66 @@ class EditorState(
         val ids = selection
         edit { DiagramEdits.delete(it, ids) }
         selection = emptySet()
+    }
+
+    // ------------------------------------------------------------ Zwischenablage
+
+    var clipboard: TextClipboard = SystemClipboard
+    private var lastPasted: String? = null
+    private var pasteCount = 0
+
+    /** Markierte Tabellen und Notizen (mit Beziehungen untereinander) im eigenen Format in die Zwischenablage. */
+    fun copySelection(): Boolean {
+        val fragment = ClipboardEdits.extract(diagram, selection)
+        if (fragment.tables.isEmpty() && fragment.notes.isEmpty()) return false
+        clipboard.text = NativeFormat.write(fragment)
+        lastPasted = null
+        message = "${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) kopiert"
+        return true
+    }
+
+    fun cutSelection() {
+        if (copySelection()) deleteSelection()
+    }
+
+    /** Fügt den Inhalt der Zwischenablage ein; wiederholtes Einfügen versetzt jeweils weiter. */
+    fun paste() {
+        val text = clipboard.text ?: return
+        if (!text.contains("\"${NativeFormat.FORMAT}\"")) {
+            message = "Die Zwischenablage enthält kein ERMaster2-Diagramm."
+            return
+        }
+        val fragment = runCatching { NativeFormat.read(text) }.getOrElse {
+            message = "Einfügen nicht möglich: ${it.message}"
+            return
+        }
+        if (text != lastPasted) { lastPasted = text; pasteCount = 0 }
+        pasteCount++
+        insert(fragment, PASTE_OFFSET * pasteCount)
+    }
+
+    /** Markierte Tabellen und Notizen verdoppeln, ohne die Zwischenablage zu ändern. */
+    fun duplicateSelection() {
+        val fragment = ClipboardEdits.extract(diagram, selection)
+        if (fragment.tables.isNotEmpty() || fragment.notes.isNotEmpty()) insert(fragment, PASTE_OFFSET)
+    }
+
+    private fun insert(fragment: Diagram, offset: Int) {
+        var ids = emptySet<String>()
+        edit { d -> ClipboardEdits.paste(d, fragment, offset, offset).also { ids = it.second }.first }
+        selection = ids
+        message = "${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) eingefügt"
+    }
+
+    /** Rechtwinklige Linienführung für eine Beziehung zwischen zwei verschiedenen Tabellen. */
+    fun orthogonalize(relationshipId: String) {
+        val r = diagram.relationships.firstOrNull { it.id == relationshipId } ?: return
+        if (r.parentTableId == r.childTableId) return
+        val layout = sharedRenderer.layout(diagram)
+        val parent = layout.tables[r.parentTableId]?.rect ?: return
+        val child = layout.tables[r.childTableId]?.rect ?: return
+        val route = DiagramLayout.orthogonalRoute(parent, child)
+        edit { DiagramEdits.setRoute(it, relationshipId, route.parentAnchor, route.childAnchor, route.bendpoints) }
     }
 
     fun selectAll() {

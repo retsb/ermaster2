@@ -66,7 +66,7 @@ class DiagramLayoutTest {
 
     @Test
     fun `feste Andockpunkte werden in Prozent der Kastengröße umgerechnet`() {
-        val l = layout(fk.copy(parentAnchor = Anchor(100, 50), childAnchor = Anchor(0, 25)))
+        val l = layout(fk.copy(parentAnchor = Anchor(100.0, 50.0), childAnchor = Anchor(0.0, 25.0)))
         val p = l.tables.getValue("t1").rect
         val c = l.tables.getValue("t2").rect
         val line = l.relationships.single().points
@@ -112,5 +112,39 @@ class DiagramLayoutTest {
         assertEquals(null, l.elementAt(mid.x, mid.y + 50))
         assertEquals(setOf("t1"), l.nodesIn(Rect.makeLTRB(p.left - 1, p.top - 1, p.right + 1, p.bottom + 1)))
         assertEquals(setOf("t1", "t2"), l.nodesIn(Rect.makeLTRB(-10f, -10f, 2000f, 2000f)))
+    }
+
+    private fun routed(parentAt: Bounds, childAt: Bounds): List<Point> {
+        val tables = listOf(parent.copy(bounds = parentAt), child.copy(bounds = childAt))
+        val first = DiagramLayout.compute(Diagram(tables, listOf(fk)), style)
+        val route = DiagramLayout.orthogonalRoute(first.tables.getValue("t1").rect, first.tables.getValue("t2").rect)
+        val r = fk.copy(parentAnchor = route.parentAnchor, childAnchor = route.childAnchor, bendpoints = route.bendpoints)
+        return DiagramLayout.compute(Diagram(tables, listOf(r)), style).relationships.single().points
+    }
+
+    private fun assertOrthogonal(points: List<Point>) = points.zipWithNext().forEach { (a, b) ->
+        assertTrue(kotlin.math.abs(a.x - b.x) < 0.01f || kotlin.math.abs(a.y - b.y) < 0.01f, "Segment $a → $b ist schräg")
+    }
+
+    @Test
+    fun `rechtwinklige Linie nebeneinander, übereinander und versetzt`() {
+        val side = routed(Bounds(0, 0), Bounds(400, 10))
+        assertEquals(2, side.size); assertOrthogonal(side)
+        val stacked = routed(Bounds(0, 0), Bounds(20, 300))
+        assertEquals(2, stacked.size); assertOrthogonal(stacked)
+        val diagonal = routed(Bounds(0, 0), Bounds(500, 400))
+        assertEquals(4, diagonal.size); assertOrthogonal(diagonal)
+    }
+
+    @Test
+    fun `Anfasser für markierte Tabelle und Beziehung`() {
+        val d = fk.copy(bendpoints = listOf(org.ermaster2.model.Point(300, 200)))
+        val l = layout(d)
+        val t = l.tables.getValue("t1").rect
+        assertEquals(Handle.TableWidth("t1"), l.handleAt(t.right, (t.top + t.bottom) / 2, setOf("t1"), 4f))
+        assertEquals(null, l.handleAt(t.right, (t.top + t.bottom) / 2, emptySet(), 4f))
+        assertEquals(Handle.Bendpoint("r1", 0), l.handleAt(300f, 200f, setOf("r1"), 4f))
+        val first = l.relationships.single().points.let { Point((it[0].x + it[1].x) / 2, (it[0].y + it[1].y) / 2) }
+        assertEquals(Handle.NewBendpoint("r1", 0), l.handleAt(first.x, first.y, setOf("r1"), 4f))
     }
 }
