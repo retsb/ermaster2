@@ -18,7 +18,7 @@ import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
 import org.ermaster2.model.tr
 import java.sql.Connection
-import java.sql.DriverManager
+import java.sql.Driver
 import java.sql.ResultSet
 import java.util.Properties
 
@@ -46,15 +46,16 @@ data class PostgresConnection(
  */
 object PostgresImporter {
 
-    /** Connects (10 s timeout), reads [schemas] (empty: all but the system schemas) and disconnects. */
-    fun import(connection: PostgresConnection, schemas: List<String> = emptyList()): DbImportResult {
+    /** Connects with [driver] (10 s timeout), reads [schemas] (empty: all but the system schemas) and disconnects. */
+    fun import(connection: PostgresConnection, driver: Driver, schemas: List<String> = emptyList()): DbImportResult {
         val properties = Properties().apply {
             setProperty("user", connection.user)
             setProperty("password", connection.password)
             setProperty("connectTimeout", "10")
             setProperty("ApplicationName", "ERMaster2")
         }
-        return DriverManager.getConnection(connection.url, properties).use { import(it, schemas) }
+        val jdbc = driver.connect(connection.url, properties) ?: error("${driver.javaClass.name}: no PostgreSQL driver")
+        return jdbc.use { import(it, schemas) }
     }
 
     fun import(connection: Connection, schemas: List<String> = emptyList()): DbImportResult {

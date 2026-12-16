@@ -47,6 +47,18 @@ extend it with whatever the next database teaches.
 
 - [ ] `core/erm-import` `ErmImporter.readDatabase()`: map the ERMaster name of the database (`<settings><database>`).
 - [ ] Optional: schema import from the database in `core/db-import`, with a round trip test export → database → import.
+- [ ] JDBC driver: the app ships none. Add an entry to `JdbcDriver` (Maven coordinates, version, SHA-256 of the jar on
+  Maven Central, driver class, approximate size); the app downloads it on the first import and keeps it only until it
+  ends, or the user picks a local jar. The driver itself goes in as `testImplementation` only; `JdbcDriversTest` checks
+  that version and checksum match the test dependency. The importer takes a `java.sql.Driver` and calls
+  `driver.connect(url, properties)`, never `DriverManager` (the driver lives in a class loader of its own).
+  The jar has to work alone (no runtime dependencies other than optional ones).
+- [ ] **License of the driver**: the app only downloads it on request and does not redistribute it, but check anyway
+  that the user may use it freely and that it is on Maven Central. PostgreSQL (BSD-2) and sqlite-jdbc (Apache 2.0) are
+  unproblematic; MySQL Connector/J is GPL with the FOSS exception (prefer the MariaDB connector, LGPL, which also speaks
+  to MySQL), the Oracle driver has its own license terms (Oracle Free Use Terms; offer the download, but mention the
+  terms in the dialog), Microsoft's mssql-jdbc is MIT. If a driver may not be fetched automatically, offer only
+  "Local jar file".
 
 ## 6. UI
 

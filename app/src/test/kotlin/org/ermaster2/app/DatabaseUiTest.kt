@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import org.ermaster2.dbimport.PostgresConnection
 import org.ermaster2.dbimport.DbImportResult
+import org.ermaster2.dbimport.JdbcDriver
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performTextReplacement
@@ -171,7 +172,7 @@ class DatabaseUiTest {
                 )
             }
         }
-        val editor = importSqlite(file)
+        val editor = importSqlite(file, org.sqlite.JDBC())
         val d = editor.diagram
         assertEquals(Database.SQLITE, d.database)
         assertEquals(listOf("customer", "product", "orders", "order_item", "settings", "order_totals"), d.tables.map { it.name })
@@ -233,5 +234,41 @@ class DatabaseUiTest {
         assertEquals("shop", editor.name)
         assertEquals("„shop@localhost“ importiert: 1 Tabellen, 0 Beziehungen. Speichern legt eine .erm2-Datei an, die Datenbank bleibt unverändert.", editor.message)
         assertEquals(listOf("1 Trigger nicht übernommen: t"), editor.importWarnings)
+    }
+
+    @Test
+    fun `a missing JDBC driver is downloaded or taken from a local jar`() = runDesktopComposeUiTest(width = 520, height = 360) {
+        var ready: java.sql.Driver? = null
+        var attempt = 0
+        var localJar: java.nio.file.Path? = null
+        setContent {
+            AppTheme {
+                Surface {
+                    DriverPanel(
+                        JdbcDriver.SQLITE,
+                        download = { progress ->
+                            progress(6_000_000, 12_000_000)
+                            if (attempt++ == 0) throw java.io.IOException("sqlite-jdbc-3.55.0.0.jar: Die Prüfsumme stimmt nicht; der Treiber wird nicht verwendet.")
+                            org.sqlite.JDBC()
+                        },
+                        chooseJar = { java.nio.file.Path.of("/drivers/sqlite.jar") },
+                        loadJar = { localJar = it; org.sqlite.JDBC() },
+                        onReady = { ready = it }, onCancel = {},
+                    )
+                }
+            }
+        }
+        onNodeWithText("JDBC-Treiber für SQLite benötigt").assertExists()
+        onNodeWithText("Herunterladen (ca. 12 MB)").performClick()
+        waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("driver-error")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("driver-error").assertTextEquals("sqlite-jdbc-3.55.0.0.jar: Die Prüfsumme stimmt nicht; der Treiber wird nicht verwendet.")
+        assertEquals(null, ready)
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("driver-dialog.png").toFile())
+        onNodeWithText("Herunterladen (ca. 12 MB)").performClick()
+        waitUntil(timeoutMillis = 5000) { ready != null }
+        ready = null
+        onNodeWithText("Lokale jar-Datei …").performClick()
+        waitUntil(timeoutMillis = 5000) { ready != null }
+        assertEquals(java.nio.file.Path.of("/drivers/sqlite.jar"), localJar)
     }
 }

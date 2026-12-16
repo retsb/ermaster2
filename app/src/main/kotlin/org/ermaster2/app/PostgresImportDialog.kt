@@ -42,7 +42,7 @@ import org.ermaster2.model.tr
 
 /** "Import → PostgreSQL database": connection data, then the schema is read in the background. */
 @Composable
-fun PostgresImportDialog(onImported: (PostgresConnection, DbImportResult) -> Unit, onClose: () -> Unit) {
+fun PostgresImportDialog(driver: java.sql.Driver, onImported: (PostgresConnection, DbImportResult) -> Unit, onClose: () -> Unit) {
     DialogWindow(
         onCloseRequest = onClose, title = tr("Aus PostgreSQL importieren", "Import from PostgreSQL"), icon = AppIcon.painter,
         state = rememberDialogState(width = 480.dp, height = 640.dp),
@@ -50,7 +50,7 @@ fun PostgresImportDialog(onImported: (PostgresConnection, DbImportResult) -> Uni
         AppTheme {
             Surface(Modifier.fillMaxSize()) {
                 val (connection, schemas) = remember { AppSettings.loadPostgresImport() }
-                PostgresImportPanel(connection, schemas, read = { c, s -> org.ermaster2.dbimport.PostgresImporter.import(c, s) }, onImported = { c, s, result ->
+                PostgresImportPanel(connection, schemas, read = { c, s -> org.ermaster2.dbimport.PostgresImporter.import(c, driver, s) }, onImported = { c, s, result ->
                     AppSettings.savePostgresImport(c, s)
                     onImported(c, result)
                 }, onCancel = onClose)

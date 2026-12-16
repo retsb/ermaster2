@@ -27,6 +27,8 @@ compose.desktop {
     application {
         mainClass = "org.ermaster2.app.MainKt"
         jvmArgs += "--enable-native-access=ALL-UNNAMED"
+        // driver downloads go through the proxy of the system, if there is one
+        jvmArgs += "-Djava.net.useSystemProxies=true"
 
         // Build packages with a lean Temurin JDK, independent of the locally installed JDK
         javaHome = javaToolchains.launcherFor {
@@ -39,8 +41,8 @@ compose.desktop {
             packageName = "ermaster2"
             packageVersion = "0.1.0"
             description = "ER-Diagramm-Editor"
-            // For JDBC (reverse engineering) and XML (.erm import)
-            modules("java.sql", "java.xml")
+            // JDBC (database import; drivers are fetched when needed over java.net.http) and XML (.erm import)
+            modules("java.sql", "java.xml", "java.net.http")
 
             linux {
                 shortcut = true

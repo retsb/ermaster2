@@ -17,10 +17,11 @@ import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
 import org.ermaster2.model.tr
-import org.sqlite.SQLiteConfig
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
+import java.sql.Driver
+import java.util.Properties
 
 /** Result of reading a database: the model (all tables at 0,0 – arrange them afterwards) and notes for the user. */
 data class DbImportResult(val diagram: Diagram, val warnings: List<String>)
@@ -37,13 +38,17 @@ object SqliteImporter {
 
     private val HEADER = "SQLite format 3\u0000".toByteArray()
 
-    fun import(path: Path): DbImportResult {
+    /** Opens [path] read-only with [driver] (see [JdbcDrivers]). */
+    fun import(path: Path, driver: Driver): DbImportResult {
         val head = Files.newInputStream(path).use { it.readNBytes(HEADER.size) }
         require(head.contentEquals(HEADER)) {
             tr("„${path.fileName}“ ist keine SQLite-Datenbank.", "“${path.fileName}” is not a SQLite database.")
         }
-        val config = SQLiteConfig().apply { setReadOnly(true) }
-        return config.createConnection("jdbc:sqlite:" + path.toAbsolutePath()).use(::import)
+        // open_mode 1 = SQLITE_OPEN_READONLY
+        val properties = Properties().apply { setProperty("open_mode", "1") }
+        val connection = driver.connect("jdbc:sqlite:" + path.toAbsolutePath(), properties)
+            ?: error("${driver.javaClass.name}: no SQLite driver")
+        return connection.use(::import)
     }
 
     fun import(connection: Connection): DbImportResult = Reader(connection).read()

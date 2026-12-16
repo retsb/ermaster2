@@ -191,12 +191,12 @@ class SqliteImporterTest {
     fun `a file that is no SQLite database is refused, a database file is opened read-only`() {
         val dir = Files.createTempDirectory("sqlite-import")
         val text = dir.resolve("notes.db").also { Files.writeString(it, "just text, no database at all") }
-        assertEquals("„notes.db“ ist keine SQLite-Datenbank.", assertFailsWith<IllegalArgumentException> { SqliteImporter.import(text) }.message)
+        assertEquals("„notes.db“ ist keine SQLite-Datenbank.", assertFailsWith<IllegalArgumentException> { SqliteImporter.import(text, org.sqlite.JDBC()) }.message)
 
         val file = dir.resolve("shop.sqlite")
         DriverManager.getConnection("jdbc:sqlite:$file").use { c -> c.createStatement().use { it.executeUpdate("CREATE TABLE item (id INTEGER PRIMARY KEY)") } }
         val before = Files.readAllBytes(file)
-        assertEquals(listOf("item"), SqliteImporter.import(file).diagram.tables.map { it.name })
+        assertEquals(listOf("item"), SqliteImporter.import(file, org.sqlite.JDBC()).diagram.tables.map { it.name })
         assertTrue(before.contentEquals(Files.readAllBytes(file)))
         dir.toFile().deleteRecursively()
     }

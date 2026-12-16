@@ -66,6 +66,20 @@ Beide Importe legen ein neues Modell für die jeweilige Datenbank an. Gelesen we
 Indizes, keine Daten; die Datenbank wird nie verändert. Die Tabellen werden automatisch angeordnet (siehe unten), und
 **Speichern** fragt nach einer neuen `.erm2`-Datei.
 
+#### Datenbanktreiber
+
+ERMaster2 bringt keine Datenbanktreiber mit, das hält das Programm klein. Beim ersten Import aus einer Datenbank fragt
+es nach dem passenden JDBC-Treiber:
+
+![Datenbanktreiber](images/driver-dialog.png)
+
+- **Herunterladen** lädt die passende Treiberversion von Maven Central (PostgreSQL etwa 1 MB, SQLite etwa 12 MB) und
+  prüft sie anhand ihrer Prüfsumme. Ein Proxy aus den Systemeinstellungen wird benutzt.
+- **Lokale jar-Datei …** nimmt einen Treiber von der Festplatte, z. B. ohne Internetzugang; er muss die übliche
+  Treiberklasse enthalten (`org.postgresql.Driver` bzw. `org.sqlite.JDBC`).
+- Der Treiber gilt bis zum Programmende, weitere Importe fragen nicht noch einmal. Gespeichert wird er nicht: Nach einem
+  Neustart fragt ERMaster2 wieder.
+
 #### PostgreSQL
 
 **Datei → Importieren → PostgreSQL-Datenbank…** fragt nach der Verbindung.

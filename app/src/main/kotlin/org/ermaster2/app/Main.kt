@@ -39,6 +39,8 @@ import androidx.compose.ui.window.rememberWindowState
 import org.ermaster2.edit.AlignEdits
 import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.dbimport.DbImportResult
+import org.ermaster2.dbimport.JdbcDriver
+import org.ermaster2.dbimport.JdbcDrivers
 import org.ermaster2.dbimport.SqliteImporter
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.render.AutoArrange
@@ -79,7 +81,10 @@ private fun app(args: Array<String>) = application {
         )
     }
     var showNewModel by remember { mutableStateOf(false) }
-    var showPostgresImport by remember { mutableStateOf(false) }
+    /** Driver for the PostgreSQL import dialog; `null` = dialog closed. */
+    var postgresDriver by remember { mutableStateOf<java.sql.Driver?>(null) }
+    /** A database import waiting for its JDBC driver. */
+    var driverRequest by remember { mutableStateOf<Pair<JdbcDriver, (java.sql.Driver) -> Unit>?>(null) }
 
     var showSqlExport by remember { mutableStateOf(false) }
     var snapping by remember { mutableStateOf(AppSettings.loadSnapping()) }
@@ -117,21 +122,35 @@ private fun app(args: Array<String>) = application {
         }
         // all texts are read during composition: a language change recreates the window content
         key(language) {
-            fun replace(next: () -> EditorState?) {
-                if (!window.confirmDiscard(editor)) return
+            /** Opens or imports without asking about unsaved changes; errors are shown. */
+            fun load(next: () -> EditorState?) {
                 try {
                     next()?.let { editor = it }
                 } catch (e: Exception) {
                     window.window.showError(tr("Die Datei konnte nicht geöffnet werden:\n${e.message}", "The file could not be opened:\n${e.message}"))
                 }
             }
+            fun replace(next: () -> EditorState?) {
+                if (!window.confirmDiscard(editor)) return
+                load(next)
+            }
+            /** Asks for the JDBC driver unless this session has it already; [then] runs with it. */
+            fun withDriver(driver: JdbcDriver, then: (java.sql.Driver) -> Unit) {
+                JdbcDrivers.available(driver)?.let(then) ?: run { driverRequest = driver to then }
+            }
             MenuBar {
                 Menu(tr("Datei", "File")) {
                     Item(tr("Neu…", "New…"), shortcut = KeyShortcut(Key.N, ctrl = true)) { if (window.confirmDiscard(editor)) showNewModel = true }
                     Item(tr("Öffnen…", "Open…"), shortcut = KeyShortcut(Key.O, ctrl = true)) { replace { window.window.chooseOpen(editor)?.let(::open) } }
                     Menu(tr("Importieren", "Import")) {
-                        Item(tr("SQLite-Datenbank…", "SQLite database…")) { replace { window.window.chooseSqlite(editor)?.let(::importSqlite) } }
-                        Item(tr("PostgreSQL-Datenbank…", "PostgreSQL database…")) { if (window.confirmDiscard(editor)) showPostgresImport = true }
+                        Item(tr("SQLite-Datenbank…", "SQLite database…")) {
+                            if (window.confirmDiscard(editor)) withDriver(JdbcDriver.SQLITE) { driver ->
+                                load { window.window.chooseSqlite(editor)?.let { importSqlite(it, driver) } }
+                            }
+                        }
+                        Item(tr("PostgreSQL-Datenbank…", "PostgreSQL database…")) {
+                            if (window.confirmDiscard(editor)) withDriver(JdbcDriver.POSTGRESQL) { postgresDriver = it }
+                        }
                     }
                     Separator()
                     Item(tr("Speichern", "Save"), shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
@@ -215,13 +234,17 @@ private fun app(args: Array<String>) = application {
                     onClose = { showSqlExport = false },
                 )
             }
-            if (showPostgresImport) {
+            driverRequest?.let { (driver, then) ->
+                DriverDialog(driver, onReady = { driverRequest = null; then(it) }, onClose = { driverRequest = null })
+            }
+            postgresDriver?.let { driver ->
                 PostgresImportDialog(
+                    driver,
                     onImported = { connection, result ->
                         editor = importedEditor(result, connection.database, "${connection.database}@${connection.host}")
-                        showPostgresImport = false
+                        postgresDriver = null
                     },
-                    onClose = { showPostgresImport = false },
+                    onClose = { postgresDriver = null },
                 )
             }
             if (showNewModel) {
@@ -268,7 +291,8 @@ private fun open(path: Path): EditorState =
     }
 
 /** Reads the schema of a SQLite database file into a new SQLite model and arranges its tables. */
-internal fun importSqlite(path: Path): EditorState = importedEditor(SqliteImporter.import(path), path.fileName.toString(), path.fileName.toString(), path)
+internal fun importSqlite(path: Path, driver: java.sql.Driver): EditorState =
+    importedEditor(SqliteImporter.import(path, driver), path.fileName.toString(), path.fileName.toString(), path)
 
 /** Editor for a model read from a database: tables arranged, whole diagram in view, counted in the status bar. */
 internal fun importedEditor(result: DbImportResult, name: String, source: String, file: Path? = null): EditorState {
