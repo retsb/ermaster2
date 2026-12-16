@@ -24,6 +24,10 @@ class History<T> private constructor(
         else -> History((past + present).takeLast(limit), next, emptyList(), mergeKey, limit)
     }
 
+    /** State before the step that [push] with [mergeKey] would create or extend. */
+    fun stepStart(mergeKey: Any? = null): T =
+        if (mergeKey != null && mergeKey == lastKey && past.isNotEmpty()) past.last() else present
+
     fun undo(): History<T> = if (past.isEmpty()) this else History(past.dropLast(1), past.last(), listOf(present) + future, null, limit)
 
     fun redo(): History<T> = if (future.isEmpty()) this else History(past + present, future.first(), future.drop(1), null, limit)

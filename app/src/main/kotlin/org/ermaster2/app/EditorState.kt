@@ -12,6 +12,7 @@ import org.ermaster2.render.DiagramLayout
 import org.ermaster2.edit.History
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
+import org.ermaster2.postgres.ViewColumns
 import java.nio.file.Path
 
 private const val PASTE_OFFSET = 30
@@ -79,7 +80,9 @@ class EditorState(
      * in the same field) are merged into one undo step.
      */
     fun edit(mergeKey: Any? = null, change: (Diagram) -> Diagram) {
-        history = history.push(intoActiveCategory(diagram, change(diagram)), mergeKey)
+        // view columns follow their queries (and the tables they read from)
+        val next = ViewColumns.refresh(intoActiveCategory(diagram, change(diagram)), before = history.stepStart(mergeKey))
+        history = history.push(next, mergeKey)
         cleanSelection()
     }
 

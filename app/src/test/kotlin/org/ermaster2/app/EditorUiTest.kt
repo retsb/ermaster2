@@ -296,15 +296,22 @@ class EditorUiTest {
         assertEquals(setOf(view.id), editor.selection)
         onNodeWithText("View löschen").assertExists()
 
-        onNodeWithTag("view-sql").performTextInput("SELECT id FROM project")
+        // the columns follow the query while typing; a comment survives editing the query
+        onNodeWithTag("view-sql").performTextInput("SELECT p.id, count(t.id) AS tasks FROM project p JOIN task t ON true GROUP BY p.id")
+        waitForIdle()
+        assertEquals(listOf("id" to "bigint", "tasks" to "bigint"), editor.diagram.table(view.id)!!.columns.map { it.name to it.type })
+        onNodeWithTag("view-column-comment-1").performTextInput("Anzahl Aufgaben")
+        onNodeWithTag("view-sql").performTextReplacement("SELECT p.id AS project_id, count(t.id) AS tasks FROM project p JOIN task t ON true GROUP BY p.id")
         onNodeWithText("Materialisiert (Ergebnis wird gespeichert)").performClick()
-        onNodeWithText("+ Spalte").performClick()
         waitForIdle()
         val v = editor.diagram.table(view.id)!!
-        assertEquals(ViewDefinition("SELECT id FROM project", materialized = true), v.view)
-        assertEquals(1, v.columns.size)
+        assertEquals(ViewDefinition("SELECT p.id AS project_id, count(t.id) AS tasks FROM project p JOIN task t ON true GROUP BY p.id", materialized = true), v.view)
+        assertEquals(listOf("project_id", "tasks"), v.columns.map { it.name })
+        assertEquals("Anzahl Aufgaben", v.columns[1].comment)
+        onNodeWithText("+ Spalte").assertDoesNotExist()
+        onNodeWithText("Aus der Abfrage ermittelt. Typ nur änderbar, wo er sich nicht ergibt.").assertExists()
         onNodeWithText("Materialisierte View").assertExists()
-        assertTrue("CREATE MATERIALIZED VIEW view1 AS\nSELECT id FROM project;" in PostgresDdlGenerator.generate(editor.diagram))
+        assertTrue("CREATE MATERIALIZED VIEW view1 AS\nSELECT p.id AS project_id" in PostgresDdlGenerator.generate(editor.diagram))
         val dir = Files.createDirectories(Path.of("build/test-output"))
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("view.png").toFile())
 

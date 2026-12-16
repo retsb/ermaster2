@@ -105,11 +105,21 @@ Im Panel einer View:
 - **Materialisiert:** erzeugt `CREATE MATERIALIZED VIEW`. Das Ergebnis wird gespeichert und mit
   `REFRESH MATERIALIZED VIEW` aktualisiert.
 - **Abfrage (SQL nach AS):** die Abfrage der View, z. B. `SELECT … FROM … WHERE …`. Ein abschließendes Semikolon ist erlaubt.
-- **Spalten:** Name, Typ und Kommentar, nur zur Dokumentation im Diagramm. Die tatsächlichen Spalten ergeben sich aus
-  der Abfrage; im SQL-Export erzeugen nur die Kommentare eigene Anweisungen (`COMMENT ON COLUMN`).
+- **Spalten:** werden **automatisch aus der Abfrage ermittelt** und beim Tippen laufend aktualisiert, ebenso wenn
+  sich eine gelesene Tabelle ändert:
+  - **Namen** wie in PostgreSQL: Alias (`AS …`), sonst Spaltenname, bei Funktionen deren Name (`count`), sonst `?column?`.
+  - **Typen** aus den Tabellen und Views des Diagramms, die die Abfrage liest (`FROM`, `JOIN`, Unterabfragen, `WITH`);
+    `*` und `t.*` werden aufgelöst. Bei Casts (`::date`), `count`, Texten und Zahlen ergibt sich der Typ ebenfalls.
+    Wo er sich nicht ergibt (z. B. `sum(…)`, `CASE`), bleibt das Typ-Feld frei zum Eintragen.
+  - **Kommentare** trägst du je Spalte ein; sie bleiben über den Spaltennamen erhalten, auch wenn du die Abfrage änderst.
+  - Rot darunter stehen Hinweise, z. B. auf Tabellen, die nicht im Diagramm sind, oder doppelte Spaltennamen.
+  - Lässt sich die Abfrage nicht auswerten (Syntaxfehler, `*` auf eine unbekannte Tabelle), bleiben die Spalten
+    unverändert und lassen sich von Hand pflegen (**+ Spalte**).
+  - Im SQL-Export erzeugen nur die Spaltenkommentare eigene Anweisungen (`COMMENT ON COLUMN`).
 - Views können **nicht an Beziehungen** teilnehmen, weil es auf Views keine Fremdschlüssel gibt. Die Beziehungswerkzeuge
   lehnen sie mit einer Meldung ab. Notiz-Verbindungen und Kategorien funktionieren wie bei Tabellen.
-- Beim Import aus `.erm` werden Views mit Name, Kommentar, Abfrage, Spalten und Position übernommen.
+- Beim Import aus `.erm` werden Views mit Name, Kommentar, Abfrage, Spalten und Position übernommen; die Spalten werden
+  dabei gleich aus der Abfrage ermittelt.
 
 ## Beziehungen
 

@@ -53,6 +53,8 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Category
+import org.ermaster2.postgres.ViewAnalysis
+import org.ermaster2.postgres.ViewColumns
 import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.ReferentialAction
@@ -277,28 +279,48 @@ private fun ViewProperties(editor: EditorState, v: Table) {
         )
     }
 
+    // columns follow the query (EditorState.edit refreshes them); by hand only if it cannot be analyzed
+    val analysis = remember(editor.diagram, id) { ViewColumns.analyze(editor.diagram, v) }
+    val derived = (analysis as? ViewAnalysis.Columns)?.columns
+    when (analysis) {
+        is ViewAnalysis.Columns -> analysis.hints.forEach { Hint(it) }
+        is ViewAnalysis.Failed -> if (definition.sql.isNotBlank()) Hint("${analysis.message} Spalten bitte von Hand pflegen.")
+    }
+
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Spalten", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        TextButton(onClick = { editor.edit { d -> DiagramEdits.addColumn(d, id).first } }) { Text("+ Spalte") }
+        if (derived == null) TextButton(onClick = { editor.edit { d -> DiagramEdits.addColumn(d, id).first } }) { Text("+ Spalte") }
     }
     Text(
-        "Nur zur Dokumentation im Diagramm; die Spalten ergeben sich aus der Abfrage.",
+        if (derived != null) "Aus der Abfrage ermittelt. Typ nur änderbar, wo er sich nicht ergibt."
+        else "Von Hand gepflegt, solange sich die Abfrage nicht auswerten lässt.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     if (v.columns.isNotEmpty()) Row(Modifier.padding(top = 4.dp)) {
         HeaderCell("Name", Modifier.weight(1f))
         HeaderCell("Typ", Modifier.weight(1f))
         HeaderCell("Kommentar", Modifier.weight(1.3f))
-        Spacer(Modifier.width(44.dp))
+        if (derived == null) Spacer(Modifier.width(44.dp))
     }
     v.columns.forEachIndexed { i, c ->
+        val typeDerived = derived?.getOrNull(i)?.type != null
         Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            CompactField(c.name, { s -> column(c, "name") { it.copy(name = s) } }, Modifier.weight(1f))
-            CompactField(c.type, { s -> column(c, "type") { it.copy(type = s) } }, Modifier.weight(1f))
-            CompactField(c.comment, { s -> column(c, "comment") { it.copy(comment = s) } }, Modifier.weight(1.3f))
-            TinyButton("↑") { if (i > 0) editor.edit { DiagramEdits.moveColumn(it, id, c.id, -1) } }
-            TinyButton("✕") { editor.edit { DiagramEdits.deleteColumns(it, id, setOf(c.id)) } }
+            if (derived != null) {
+                Text(c.name, Modifier.weight(1f).padding(horizontal = 6.dp), style = MaterialTheme.typography.bodyMedium)
+            } else {
+                CompactField(c.name, { s -> column(c, "name") { it.copy(name = s) } }, Modifier.weight(1f))
+            }
+            if (typeDerived) {
+                Text(c.type, Modifier.weight(1f).padding(horizontal = 6.dp), style = MaterialTheme.typography.bodyMedium)
+            } else {
+                CompactField(c.type, { s -> column(c, "type") { it.copy(type = s) } }, Modifier.weight(1f), placeholder = "?")
+            }
+            CompactField(c.comment, { s -> column(c, "comment") { it.copy(comment = s) } }, Modifier.weight(1.3f).testTag("view-column-comment-$i"))
+            if (derived == null) {
+                TinyButton("↑") { if (i > 0) editor.edit { DiagramEdits.moveColumn(it, id, c.id, -1) } }
+                TinyButton("✕") { editor.edit { DiagramEdits.deleteColumns(it, id, setOf(c.id)) } }
+            }
         }
     }
     Spacer(Modifier.height(16.dp))
@@ -525,5 +547,13 @@ internal fun TinyButton(label: String, onClick: () -> Unit) {
         Modifier.clickable(onClick = onClick).padding(horizontal = 5.dp, vertical = 2.dp),
         color = MaterialTheme.colorScheme.primary,
         style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(top = 4.dp),
     )
 }

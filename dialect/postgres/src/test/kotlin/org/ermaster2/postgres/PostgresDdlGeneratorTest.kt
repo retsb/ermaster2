@@ -268,3 +268,25 @@ internal val viewDiagram = uniqueTargetDiagram.copy(
         Table("v3", "draft", Bounds(600, 300), view = ViewDefinition("")),
     ),
 )
+
+/** Views with typical queries, for comparing derived columns with what PostgreSQL makes of them. */
+internal val derivedColumnsDiagram = viewDiagram.copy(
+    tables = viewDiagram.tables.filter { it.view?.sql?.isNotBlank() ?: true } + listOf(
+        Table("v4", "invoice_overview", Bounds(0, 600), view = ViewDefinition(
+            """
+            WITH per_account (email, total) AS (SELECT account_email, count(*) FROM invoice GROUP BY account_email)
+            SELECT i.*, a.number AS "Account Number", p.total, upper(a.code), a.tenant::text AS tenant_text,
+                   max(a.number), coalesce(a.code, '-') AS code, 'x' AS label, 1 AS one, 2.5 AS half, now() AS at,
+                   i.id + 1 AS next_id
+            FROM invoice i
+            JOIN account a ON a.email = i.account_email
+            LEFT JOIN per_account p ON p.email = a.email
+            GROUP BY i.id, a.number, p.total, a.code, a.tenant
+            """.trimIndent(),
+        )),
+        Table("v5", "emails", Bounds(300, 600), view = ViewDefinition(
+            "SELECT s.mail FROM (SELECT email AS mail FROM account UNION SELECT account_email FROM invoice) s",
+        )),
+        Table("v6", "busy_star", Bounds(600, 600), view = ViewDefinition("SELECT * FROM busy_accounts b")),
+    ),
+)

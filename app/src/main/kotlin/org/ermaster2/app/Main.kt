@@ -31,6 +31,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.format.NativeFormat
+import org.ermaster2.postgres.ViewColumns
 import org.ermaster2.model.Diagram
 import org.ermaster2.render.ImageExport
 import java.awt.Window
@@ -123,7 +124,7 @@ private fun open(path: Path): EditorState =
         EditorState(NativeFormat.read(path), path = path)
     } else {
         val result = ErmImporter.import(path)
-        EditorState(result.diagram, importedFrom = path, importWarnings = result.warnings).apply {
+        EditorState(ViewColumns.refresh(result.diagram), importedFrom = path, importWarnings = result.warnings).apply {
             message = "„${path.fileName}“ importiert. Speichern legt eine .${NativeFormat.EXTENSION}-Datei an, die .erm bleibt unverändert."
         }
     }

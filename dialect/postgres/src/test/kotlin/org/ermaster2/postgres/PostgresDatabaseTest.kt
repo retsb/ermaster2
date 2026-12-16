@@ -17,6 +17,7 @@ import java.sql.SQLException
 import kotlin.io.path.extension
 import kotlin.io.path.name
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -90,7 +91,28 @@ class PostgresDatabaseTest {
                     verifyCatalog(conn, viewDiagram)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets, views) + files.map { file ->
+            val derived = DynamicTest.dynamicTest("view columns derived from the query match the catalog") {
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    val diagram = derivedColumnsDiagram
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(diagram)) }
+                    for (v in diagram.tables.filter { it.isView && it.view!!.sql.isNotBlank() }) {
+                        val analysis = ViewColumns.analyze(diagram, v)
+                        assertIs<ViewAnalysis.Columns>(analysis, v.name)
+                        val actual = catalogColumns(conn, v.name)
+                        assertEquals(actual.map { it.first }, analysis.columns.map { it.name }, v.name)
+                        // derived types are spelled as in the diagram: let PostgreSQL normalize them for the comparison
+                        analysis.columns.zip(actual).filter { it.first.type != null }.forEach { (d, a) ->
+                            val normalized = conn.createStatement().use { st ->
+                                st.execute("CREATE TEMP TABLE type_probe (x ${d.type})")
+                                catalogColumns(conn, "type_probe").single().second.also { st.execute("DROP TABLE type_probe") }
+                            }
+                            assertEquals(a.second, normalized, "${v.name}.${d.name}")
+                        }
+                    }
+                }
+            }
+            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets, views, derived) + files.map { file ->
                 DynamicTest.dynamicTest(file.name) {
                     val diagram = ErmImporter.import(file).diagram
                     Files.createDirectories(outDir)
@@ -112,6 +134,16 @@ class PostgresDatabaseTest {
             })
         }
     }
+
+    /** Name and formatted type of the columns of a relation, in order. */
+    private fun catalogColumns(conn: Connection, relation: String): List<Pair<String, String>> =
+        conn.prepareStatement(
+            "SELECT a.attname, format_type(a.atttypid, a.atttypmod) FROM pg_attribute a " +
+                "WHERE a.attrelid = (SELECT oid FROM pg_class WHERE relname = ? ORDER BY relkind LIMIT 1) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
+        ).use { ps ->
+            ps.setString(1, relation)
+            ps.executeQuery().use { rs -> generateSequence { if (rs.next()) rs.getString(1) to rs.getString(2) else null }.toList() }
+        }
 
     private fun reset(conn: Connection) = conn.createStatement().use {
         it.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")

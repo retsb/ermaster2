@@ -1,6 +1,6 @@
 # Status and plan
 
-As of: 2026-12-16 (views; all palette tools done). Please keep this up to date after larger steps.
+As of: 2026-12-16 (view columns derived from the query). Please keep this up to date after larger steps.
 
 **Next session:** all palette tools are done. Next is backlog item 2 (convenience), e.g. validation hints or SQL export
 for a category; ask the user for the order.
@@ -25,11 +25,11 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 |---|---|
 | `.erm` import | Tables, views, columns (dictionary, column groups, FK inheritance), keys, indexes, unique keys, relationships incl. bendpoints and anchors, notes, note connections, categories; warnings for ignored content (sequences, triggers, images, relationships with views …) |
 | Rendering | Tables like ERMaster (PK red, FK green, key symbols, `(NN)`/`(UNN)`), IE notation, self relationships, notes, category areas |
-| Editing | Selection, marquee selection, moving (mouse, arrow keys), zoom/scroll, tools table, note, 1:N, self relationship, relationship over existing columns (dialog assigns child columns to the primary key, a unique constraint, unique column or unique index of the parent; suggestions by name; such relationships keep their columns when deleted, switchable per relationship), N:M (junction table `<a>_<b>` centered between the tables, FK columns form its primary key, ON DELETE CASCADE), note connections (dashed straight line from a note to a table or note; selectable, deleted along with their ends, copied when both ends are), categories (frame drawn with the tool; tabs below the canvas filter the view, new and pasted elements join the open category; dragged by their title strip together with their members; membership via check boxes in the table/note panel; category panel with name, color, members, "fit area to content" and delete keeping the members; image export exports the open tab), views (tool, panel with query, materialized flag and documentation columns; refused by the relationship tools); delete; undo/redo merging typing sequences; copy/cut/paste/duplicate via the system clipboard (`.erm2` JSON, new IDs, duplicate names get `_2` …); color for tables and notes (also several at once); table width and note size via handles; bendpoints dragged out of segment midpoints, moved, removed by double-click; orthogonal or reset routing |
+| Editing | Selection, marquee selection, moving (mouse, arrow keys), zoom/scroll, tools table, note, 1:N, self relationship, relationship over existing columns (dialog assigns child columns to the primary key, a unique constraint, unique column or unique index of the parent; suggestions by name; such relationships keep their columns when deleted, switchable per relationship), N:M (junction table `<a>_<b>` centered between the tables, FK columns form its primary key, ON DELETE CASCADE), note connections (dashed straight line from a note to a table or note; selectable, deleted along with their ends, copied when both ends are), categories (frame drawn with the tool; tabs below the canvas filter the view, new and pasted elements join the open category; dragged by their title strip together with their members; membership via check boxes in the table/note panel; category panel with name, color, members, "fit area to content" and delete keeping the members; image export exports the open tab), views (tool, panel with query and materialized flag; columns derived from the query while typing; refused by the relationship tools); delete; undo/redo merging typing sequences; copy/cut/paste/duplicate via the system clipboard (`.erm2` JSON, new IDs, duplicate names get `_2` …); color for tables and notes (also several at once); table width and note size via handles; bendpoints dragged out of segment midpoints, moved, removed by double-click; orthogonal or reset routing |
 | Properties panel | Table (name, schema, comment, column grid with details: default as value/SQL, identity, comment, order), indexes (expressions, operator classes, method, INCLUDE, WHERE, NULLS NOT DISTINCT), unique/check/free-text constraints, table options, relationship (name, ON UPDATE/DELETE, cardinalities, routing), note, color |
 | Files | New, open (`.erm2`, `.erm`), save, save as, confirmation on unsaved changes; native file dialogs starting in the folder of the current file, filtered by type |
 | Export | PostgreSQL DDL (tables, indexes, foreign keys, views and materialized views, comments) with options dialog (DROP first, schemas, FKs, indexes, comments, serial → IDENTITY; options remembered per user), live preview with highlighting, copy and save (Ctrl+Shift+E); PNG, SVG |
-| Quality | 206 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
+| Quality | 213 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
 | Documentation | German user manual `docs/manual.md` with screenshots from the UI tests (`docs/images/`); updated with every feature |
 | Distribution | CI on GitHub green; `.deb`/`.rpm` (about 57 MB each) and Windows packages as artifacts; app icon (source `app/icons/ermaster2.svg`, PNG/ICO generated from it) in windows and packages, Linux menu category "Development" |
 
@@ -54,8 +54,12 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 - Category areas: new categories follow their members; imported ones keep their stored area until
   "Bereich an Inhalt anpassen". Only the title strip selects a category, so marquee selection inside the area keeps working.
 - In a category tab, relationships to tables outside the category are not drawn, but their FK columns stay marked.
-- Views are tables with a `ViewDefinition` in the model (shared namespace, same handling on the canvas). Their columns are
-  documentation only and do not go into the DDL; the DDL keeps the diagram order of views (no dependency analysis).
+- Views are tables with a `ViewDefinition` in the model (shared namespace, same handling on the canvas). Their columns do
+  not go into the DDL (only their comments); the DDL keeps the diagram order of views (no dependency analysis).
+- View columns are derived offline from the query (`ViewColumns` in `dialect/postgres`, JSqlParser 5.4, Apache-2.0/LGPL):
+  `EditorState.edit` refreshes them after every change; IDs, comments and hand-entered types stay by name, and the state
+  before the current editing step is a fallback so that a comment survives typing. The database test compares derived
+  names and types with the PostgreSQL catalog. If the query cannot be analyzed, the columns stay manual.
 - The DDL now writes indexes before foreign keys, because a foreign key may reference a unique index.
   With the export option "Indizes" switched off, such a foreign key fails in the database.
 - Deferrable unique constraints are not offered as FK targets (PostgreSQL rejects them).
