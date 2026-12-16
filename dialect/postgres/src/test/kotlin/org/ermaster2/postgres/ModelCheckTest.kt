@@ -104,4 +104,12 @@ class ModelCheckTest {
             .filter { ModelCheck.classify(it) == TypeCheck.Unknown }.toSet()
         assertEquals(emptySet(), unknown)
     }
+
+    @Test
+    fun `identity is allowed on integer types only`() {
+        listOf("bigint", "int", "INTEGER", "int2", "smallint", "int8").forEach { kotlin.test.assertTrue(ModelCheck.identityAllowed(it), it) }
+        listOf("varchar(20)", "text", "numeric", "bigserial", "serial", "uuid", "bigint[]", "int ARRAY", "", "my_int").forEach {
+            kotlin.test.assertFalse(ModelCheck.identityAllowed(it), it)
+        }
+    }
 }

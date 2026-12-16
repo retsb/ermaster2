@@ -225,4 +225,35 @@ class ConvenienceUiTest {
         onNodeWithText("Speichern…").assertIsEnabled()
         onNodeWithText("In die Zwischenablage kopieren").assertIsEnabled()
     }
+
+    @Test
+    fun `typing replaces generated names`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+        val editor = EditorState(Diagram(tables = listOf(Table("t1", "table1", Bounds(0, 0), columns = listOf(Column("c1", "id", "bigint"))))))
+        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+        editor.selection = setOf("t1")
+        waitForIdle()
+
+        // "+ Spalte" focuses the name of the new column with "column1" marked
+        onNodeWithText("+ Spalte").performClick()
+        waitForIdle()
+        val column = editor.diagram.table("t1")!!.columns.last()
+        assertEquals("column1", column.name)
+        onNodeWithTag("name-${column.id}").performTextInput("email")
+        waitForIdle()
+        assertEquals("email", editor.diagram.table("t1")!!.column(column.id)!!.name)
+
+        // a click into a field with a generated name marks it as well
+        onNodeWithText("table1").performClick()
+        waitForIdle()
+        onNodeWithText("table1").performTextInput("customer")
+        waitForIdle()
+        assertEquals("customer", editor.diagram.table("t1")!!.name)
+
+        // own names keep the caret where it was put (a second later: two quick clicks would be a double click)
+        mainClock.advanceTimeBy(1000)
+        onNodeWithText("customer").performClick()
+        onNodeWithText("customer").performTextInput("s")
+        waitForIdle()
+        assertEquals("customers".length, editor.diagram.table("t1")!!.name.length, editor.diagram.table("t1")!!.name)
+    }
 }

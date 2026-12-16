@@ -85,6 +85,8 @@ class EditorState(
         get() = path?.fileName?.toString() ?: importedFrom?.fileName?.toString() ?: tr("Unbenannt", "Untitled")
 
     var selection by mutableStateOf(emptySet<String>())
+    /** New column whose name field should get the keyboard focus (set by "+ Spalte", cleared by the field). */
+    var focusColumnName by mutableStateOf<String?>(null)
     /** Column expanded in the properties panel. */
     var focusedColumnId by mutableStateOf<String?>(null)
     /** Index or constraint expanded in the properties panel. */

@@ -5,6 +5,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -174,7 +184,9 @@ private fun TableProperties(editor: EditorState, table: Table) {
     val fkColumns = editor.diagram.relationships.filter { it.childTableId == id }.flatMap { r -> r.columns.map { it.childColumnId } }.toSet()
 
     Title(tr("Tabelle", "Table"))
-    Labeled("Name") { CompactField(table.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth()) }
+    Labeled("Name") {
+        CompactField(table.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth(), selectAllOnFocus = DiagramEdits.isGeneratedName(table.name))
+    }
     Labeled(tr("Schema", "Schema")) {
         CompactField(table.schema.orEmpty(), { v -> change("schema") { it.copy(schema = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = tr("Standard (public)", "Default (public)"))
     }
@@ -193,6 +205,7 @@ private fun TableProperties(editor: EditorState, table: Table) {
             var newId: String? = null
             editor.edit { d -> DiagramEdits.addColumn(d, id, editor.focusedColumnId).also { newId = it.second }.first }
             editor.focusedColumnId = newId
+            editor.focusColumnName = newId
         }) { Text(tr("+ Spalte", "+ Column")) }
     }
     Row(Modifier.padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -215,6 +228,14 @@ private fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: 
     val expanded = editor.focusedColumnId == c.id
     fun change(key: String, f: (Column) -> Column) = editor.edit("${table.id}.${c.id}.$key") { DiagramEdits.updateColumn(it, table.id, c.id, f) }
     val columnErrors = editor.errors.filter { it.columnId == c.id }.mapNotNull { it.field }.toSet()
+    // "+ Spalte" puts the cursor into the name of the new column
+    val nameFocus = remember { FocusRequester() }
+    LaunchedEffect(editor.focusColumnName) {
+        if (editor.focusColumnName == c.id) {
+            nameFocus.requestFocus()
+            editor.focusColumnName = null
+        }
+    }
 
     Column(
         Modifier.fillMaxWidth()
@@ -231,7 +252,8 @@ private fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: 
                 else -> MaterialTheme.colorScheme.onSurface
             }
             CompactField(c.name, { v -> change("name") { it.copy(name = v) } }, Modifier.weight(1f), color = nameColor,
-                error = ModelCheck.Field.NAME in columnErrors)
+                error = ModelCheck.Field.NAME in columnErrors, selectAllOnFocus = DiagramEdits.isGeneratedName(c.name),
+                focusRequester = nameFocus, tag = "name-${c.id}")
             Spacer(Modifier.width(4.dp))
             CompactField(c.type, { v -> change("type") { it.copy(type = v) } }, Modifier.weight(1f),
                 suggestions = { PostgresTypes.suggest(it, editor.diagram) }, tag = "type-${c.id}", error = ModelCheck.Field.TYPE in columnErrors)
@@ -265,8 +287,21 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
                 Text("SQL", style = MaterialTheme.typography.bodySmall)
             }
         }
-        Choice("Identity", c.identity, listOf(null) + Identity.entries, { it?.sql?.removePrefix("GENERATED ")?.removeSuffix(" AS IDENTITY") ?: tr("keine", "none") }) { v ->
+        // only integer types can be identity columns; a column that has one keeps the choice open to remove it
+        val identityPossible = ModelCheck.identityAllowed(c.type)
+        Choice(
+            "Identity", c.identity, listOf(null) + Identity.entries,
+            { it?.sql?.removePrefix("GENERATED ")?.removeSuffix(" AS IDENTITY") ?: tr("keine", "none") },
+            enabled = identityPossible || c.identity != null,
+        ) { v ->
             change("identity") { it.copy(identity = v, notNull = v != null || it.notNull) }
+        }
+        if (!identityPossible && c.identity == null) {
+            Text(
+                tr("Identity nur bei smallint, integer, bigint", "Identity only with smallint, integer, bigint"),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 96.dp),
+            )
         }
         Labeled(tr("Kommentar", "Comment")) {
             CompactField(c.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
@@ -304,7 +339,9 @@ private fun ViewProperties(editor: EditorState, v: Table) {
     fun column(c: Column, key: String, f: (Column) -> Column) = editor.edit("$id.${c.id}.$key") { DiagramEdits.updateColumn(it, id, c.id, f) }
 
     Title(if (definition.materialized) tr("Materialisierte View", "Materialized view") else "View")
-    Labeled("Name") { CompactField(v.name, { s -> change("name") { it.copy(name = s) } }, Modifier.fillMaxWidth()) }
+    Labeled("Name") {
+        CompactField(v.name, { s -> change("name") { it.copy(name = s) } }, Modifier.fillMaxWidth(), selectAllOnFocus = DiagramEdits.isGeneratedName(v.name))
+    }
     Labeled(tr("Schema", "Schema")) {
         CompactField(v.schema.orEmpty(), { s -> change("schema") { it.copy(schema = s.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = tr("Standard (public)", "Default (public)"))
     }
@@ -380,7 +417,9 @@ private fun CategoryProperties(editor: EditorState, c: Category) {
     val d = editor.diagram
     fun change(key: String, f: (Category) -> Category) = editor.edit("${c.id}.$key") { CategoryEdits.update(it, c.id, f) }
     Title(tr("Kategorie", "Category"))
-    Labeled("Name") { CompactField(c.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth()) }
+    Labeled("Name") {
+        CompactField(c.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth(), selectAllOnFocus = DiagramEdits.isGeneratedName(c.name))
+    }
     ColorRow(editor, setOf(c.id), c.color)
     Spacer(Modifier.height(8.dp))
     Text(tr("Enthält ${c.nodeIds.size} Element(e)", "Contains ${c.nodeIds.size} element(s)"), style = MaterialTheme.typography.titleSmall)
@@ -520,6 +559,12 @@ internal fun CompactField(
     tag: String? = null,
     /** Invalid input (model check): red frame. */
     error: Boolean = false,
+    /**
+     * Marks the whole text when the field gets the focus, also by a click, so that typing replaces it
+     * (for generated names such as `column1`).
+     */
+    selectAllOnFocus: Boolean = false,
+    focusRequester: FocusRequester? = null,
 ) {
     val state = rememberTextFieldState(value)
     val currentValue by rememberUpdatedState(value)
@@ -532,6 +577,8 @@ internal fun CompactField(
     LaunchedEffect(value) {
         if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
     }
+    fun markAll() = state.edit { selection = TextRange(0, length) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(state) {
         snapshotFlow { state.text.toString() }.collect {
             if (it != currentValue) {
@@ -552,7 +599,23 @@ internal fun CompactField(
             state = state,
             modifier = m
                 .let { if (tag != null) it.testTag(tag) else it }
-                .onFocusChanged { focused = it.isFocused; if (!it.isFocused) dismissed = true }
+                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
+                .onFocusChanged {
+                    if (it.isFocused && !focused && selectAllOnFocus) markAll()
+                    if (!it.isFocused) dismissed = true
+                    focused = it.isFocused
+                }
+                .let {
+                    if (!selectAllOnFocus) it
+                    // a click places the caret on release, after the focus event: mark everything again after that
+                    else it.pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val focusing = !focused
+                            if (waitForUpOrCancellation(PointerEventPass.Initial) != null && focusing) scope.launch { markAll() }
+                        }
+                    }
+                }
                 .onSizeChanged { fieldHeight = it.height }
                 .onPreviewKeyEvent { e ->
                     if (options.isEmpty() || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -623,12 +686,12 @@ internal fun SmallCheckbox(checked: Boolean, modifier: Modifier = Modifier, onCh
 }
 
 @Composable
-internal fun <T> Choice(label: String, value: T, options: List<T>, text: (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> Choice(label: String, value: T, options: List<T>, text: (T) -> String, enabled: Boolean = true, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp))
         Box {
-            TextButton(onClick = { open = true }) { Text(text(value) + " ▾") }
+            TextButton(onClick = { open = true }, enabled = enabled) { Text(text(value) + if (enabled) " ▾" else "") }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { option ->
                     DropdownMenuItem(text = { Text(text(option)) }, onClick = { open = false; onSelect(option) })

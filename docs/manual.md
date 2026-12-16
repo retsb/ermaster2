@@ -183,7 +183,9 @@ Im Panel einer Tabelle:
 - **Kategorien:** Häkchen für jede Kategorie, zu der die Tabelle gehört (nur sichtbar, wenn es Kategorien gibt).
 - **Spalten:** je Zeile **PK**, **Name**, **Typ** (wie in PostgreSQL geschrieben, z. B. `varchar(128)`, `bigint[]`, `jsonb`),
   **NN** (NOT NULL) und **U** (UNIQUE). Primärschlüsselspalten erscheinen rot, Fremdschlüsselspalten grün.
-  **+ Spalte** fügt nach der aufgeklappten Spalte eine neue ein.
+  **+ Spalte** fügt nach der aufgeklappten Spalte eine neue ein und setzt den Cursor in ihr Namensfeld.
+- **Vorgegebene Namen** wie `table1`, `view2`, `column3` oder `Kategorie 1` sind beim Hineinklicken (und nach **+ Spalte**)
+  ganz markiert: Tippen ersetzt sie. Bei eigenen Namen setzt ein Klick wie gewohnt nur den Cursor.
 - **Typvervollständigung:** Beim Tippen im Feld **Typ** erscheint eine Liste passender Typen: zuerst die im Diagramm
   schon verwendeten (die häufigsten oben, samt Länge wie `varchar(128)`), dann die eingebauten Typen von PostgreSQL.
   Vorne passende Namen stehen vor Namen, die den Text nur enthalten (`tz` findet `timestamptz`). **↑/↓** wählen,
@@ -194,7 +196,9 @@ Im Panel einer Tabelle:
 - **Spaltendetails:** Ein Klick auf eine Zeile klappt sie auf:
   - **Default** als Wert (wird als Literal geschrieben, z. B. `medium` → `'medium'`) oder mit Häkchen **SQL** als
     Ausdruck (z. B. `now()`, `'{}'::jsonb`).
-  - **Identity:** `ALWAYS` oder `BY DEFAULT`.
+  - **Identity:** `ALWAYS` oder `BY DEFAULT`. Nur bei `smallint`, `integer` und `bigint` (auch `int`, `int8` …) wählbar,
+    nicht bei Arrays und nicht bei `serial`-Typen, die schon selbst zählen. Wird der Typ einer Identity-Spalte später
+    geändert, bleibt die Identity stehen und die Prüfung meldet einen Fehler; die Auswahl lässt sich dann auf **keine** setzen.
   - **Kommentar**, **↑ nach oben**, **↓ nach unten**, **Löschen**.
 
 ![Index im Panel bearbeiten](images/index-editor.png)

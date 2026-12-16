@@ -74,7 +74,7 @@ object ModelCheck {
                     TypeCheck.Invalid -> error(t.id, tr("$what: ungültiger Typ „${c.type}“", "$what: invalid type “${c.type}”"), c.id, Field.TYPE)
                     TypeCheck.Unknown -> warning(t.id, tr("$what: unbekannter Typ „${c.type.trim()}“ (eigener Typ oder Erweiterung?)",
                         "$what: unknown type “${c.type.trim()}” (own type or extension?)"), c.id, Field.TYPE)
-                    is TypeCheck.Known -> if (c.identity != null && type.base !in IDENTITY_TYPES) {
+                    is TypeCheck.Known -> if (c.identity != null && !identityAllowed(c.type)) {
                         error(t.id, tr("$what: Identity nur bei smallint, integer oder bigint", "$what: identity only with smallint, integer or bigint"), c.id, Field.TYPE)
                     }
                 }
@@ -132,6 +132,10 @@ object ModelCheck {
     }
 
     private val IDENTITY_TYPES = setOf("smallint", "integer", "bigint")
+
+    /** PostgreSQL allows identity only on smallint, integer and bigint (any spelling); serial types count already. */
+    fun identityAllowed(type: String): Boolean =
+        !ARRAY_SUFFIX.containsMatchIn(type.trim().lowercase()) && (classify(type) as? TypeCheck.Known)?.base in IDENTITY_TYPES
 
     /** Spellings of the SQL standard and PostgreSQL's internal names, mapped to the names of [PostgresTypes.BUILT_IN]. */
     private val ALIASES = mapOf(

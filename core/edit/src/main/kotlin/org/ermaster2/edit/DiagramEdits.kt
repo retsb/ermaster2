@@ -33,6 +33,11 @@ object DiagramEdits {
 
     // ------------------------------------------------------------ Tables and notes
 
+    /** Names given automatically to new elements (`table1`, `column2`, `view1`, `Kategorie 1` …), meant to be replaced. */
+    fun isGeneratedName(name: String): Boolean = GENERATED_NAME.matches(name)
+
+    private val GENERATED_NAME = Regex("""(table|view|column|Kategorie |Category )\d+""")
+
     /** New table with primary key `id` (identity) at the position; returns diagram and ID. */
     fun addTable(d: Diagram, x: Int, y: Int): Pair<Diagram, String> {
         val name = uniqueName("table", d.tables.map { it.name })
