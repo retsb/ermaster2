@@ -1,0 +1,16 @@
+# Gradle / Kotlin
+.gradle/
+build/
+.kotlin/
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Nur lokal: Material aus dem alten ERMaster und kopierte Testdateien (nicht versioniert)
+/legacy/
+/testdata/
+/ER Master.html
+/ER Master_files/
