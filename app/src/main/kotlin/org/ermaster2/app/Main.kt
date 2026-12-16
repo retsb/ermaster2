@@ -1,6 +1,9 @@
 package org.ermaster2.app
 
 import org.ermaster2.model.tr
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +35,7 @@ import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.postgres.ViewColumns
@@ -44,6 +49,7 @@ import java.nio.file.Path
 import javax.swing.JOptionPane
 import javax.swing.JScrollPane
 import javax.swing.JTextArea
+import javax.swing.SwingUtilities
 import kotlin.io.path.extension
 
 fun main(args: Array<String>) {
@@ -77,6 +83,23 @@ private fun app(args: Array<String>) = application {
     ) {
         val window = this
         windowRef[0] = this
+        // changes of the open file from outside (e.g. by an AI) appear as a highlighted undo step
+        val watchedPath = editor.path
+        DisposableEffect(editor, watchedPath) {
+            val watcher = watchedPath?.let { p ->
+                runCatching {
+                    FileWatcher(p) { text ->
+                        val parsed = runCatching { NativeFormat.read(text) }
+                        SwingUtilities.invokeLater {
+                            parsed.onSuccess(editor::onFileChanged).onFailure {
+                                editor.message = tr("Datei von außen geändert, aber nicht lesbar: ${it.message}", "File changed outside but not readable: ${it.message}")
+                            }
+                        }
+                    }
+                }.getOrNull()
+            }
+            onDispose { watcher?.close() }
+        }
         // all texts are read during composition: a language change recreates the window content
         key(language) {
             fun replace(next: () -> EditorState?) {
@@ -152,7 +175,16 @@ private fun app(args: Array<String>) = application {
 /** Opens a file in the native format or imports an ERMaster file (.erm, read-only). */
 private fun open(path: Path): EditorState =
     if (path.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) {
-        EditorState(NativeFormat.read(path), path = path)
+        // a file written by hand or by an AI may contain dangling references: repaired and reported
+        val file = NativeFormat.read(path)
+        val result = DiagramValidator.repair(file)
+        EditorState(
+            ViewColumns.refresh(result.diagram), path = path, importWarnings = result.problems.map { it.message }, fileDiagram = file,
+        ).apply {
+            if (result.problems.isNotEmpty()) {
+                message = tr("Beim Laden ${result.problems.size} Problem(e) gefunden, siehe Hinweise.", "${result.problems.size} problem(s) found while loading, see notes.")
+            }
+        }
     } else {
         val result = ErmImporter.import(path)
         EditorState(ViewColumns.refresh(result.diagram), importedFrom = path, importWarnings = result.warnings).apply {
@@ -167,6 +199,7 @@ internal fun MainLayout(editor: EditorState, onShowWarnings: () -> Unit) {
             Palette(editor, Modifier.width(196.dp).fillMaxHeight())
             VerticalDivider()
             Column(Modifier.weight(1f).fillMaxHeight()) {
+                ExternalChangeBar(editor)
                 DiagramCanvas(editor, Modifier.weight(1f).fillMaxWidth())
                 HorizontalDivider()
                 CategoryTabs(editor)
@@ -185,7 +218,10 @@ private fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(editor.message ?: editor.tool.hint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         if (editor.importWarnings.isNotEmpty()) {
-            TextButton(onClick = onShowWarnings) { Text(tr("${editor.importWarnings.size} Import-Hinweise", "${editor.importWarnings.size} import notes")) }
+            TextButton(onClick = onShowWarnings) { Text(
+                if (editor.importedFrom != null) tr("${editor.importWarnings.size} Import-Hinweise", "${editor.importWarnings.size} import notes")
+                else tr("${editor.importWarnings.size} Hinweise", "${editor.importWarnings.size} notes"),
+            ) }
         }
         Spacer(Modifier.width(8.dp))
     }
@@ -258,5 +294,33 @@ private fun Window.showError(message: String) =
 
 private fun FrameWindowScope.showWarnings(editor: EditorState) {
     val text = JTextArea(editor.importWarnings.joinToString("\n"), 20, 80).apply { isEditable = false; lineWrap = true; wrapStyleWord = true }
-    JOptionPane.showMessageDialog(window, JScrollPane(text), tr("Hinweise beim Import von „${editor.importedFrom?.fileName}“", "Notes from importing “${editor.importedFrom?.fileName}”"), JOptionPane.INFORMATION_MESSAGE)
+    val title = if (editor.importedFrom != null) tr("Hinweise beim Import von „${editor.importedFrom.fileName}“", "Notes from importing “${editor.importedFrom.fileName}”")
+    else tr("Hinweise zu „${editor.name}“", "Notes on “${editor.name}”")
+    JOptionPane.showMessageDialog(window, JScrollPane(text), title, JOptionPane.INFORMATION_MESSAGE)
+}
+
+/** Bar above the canvas after the open file was changed outside: summary, problems, keep or discard. */
+@Composable
+internal fun ExternalChangeBar(editor: EditorState) {
+    val change = editor.externalChange ?: return
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(horizontal = 12.dp, vertical = 4.dp).testTag("external-change"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                tr("Datei von außen geändert: ${change.diff.summary}", "File changed outside: ${change.diff.summary}"),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            if (change.problems.isNotEmpty()) {
+                Text(
+                    tr("Repariert/gefunden: ", "Repaired/found: ") + change.problems.joinToString("; "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2,
+                )
+            }
+        }
+        TextButton(onClick = editor::keepExternalChange) { Text(tr("Behalten", "Keep")) }
+        TextButton(onClick = editor::discardExternalChange) { Text(tr("Verwerfen", "Discard")) }
+    }
 }

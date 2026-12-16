@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/retsb/ermaster2/docs/erm2.schema.json",
+  "title": "ERMaster2 diagram (.erm2), format version 1",
+  "description": "Native file format of ERMaster2. See docs/format.md. Omitted properties take their defaults. IDs are free strings but must be unique: element IDs across the whole diagram, column/index/constraint IDs within their table.",
+  "type": "object",
+  "required": ["format", "version", "diagram"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "ermaster2" },
+    "version": { "const": 1 },
+    "diagram": { "$ref": "#/$defs/diagram" }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1 },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "#rrggbb" },
+    "bounds": {
+      "type": "object",
+      "description": "Position on the canvas; width/height omitted = automatic size.",
+      "required": ["x", "y"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "point": {
+      "type": "object",
+      "required": ["x", "y"],
+      "additionalProperties": false,
+      "properties": { "x": { "type": "integer" }, "y": { "type": "integer" } }
+    },
+    "anchor": {
+      "type": "object",
+      "description": "Where a relationship line meets the table border, in percent of width (x) and height (y).",
+      "required": ["x", "y"],
+      "additionalProperties": false,
+      "properties": { "x": { "type": "number" }, "y": { "type": "number" } }
+    },
+    "referentialAction": { "enum": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL", "SET_DEFAULT"] },
+    "cardinality": { "enum": ["ONE", "ZERO_OR_ONE", "ZERO_OR_MANY", "ONE_OR_MANY"] },
+    "diagram": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tables": { "type": "array", "items": { "$ref": "#/$defs/table" } },
+        "relationships": { "type": "array", "items": { "$ref": "#/$defs/relationship" } },
+        "notes": { "type": "array", "items": { "$ref": "#/$defs/note" } },
+        "categories": { "type": "array", "items": { "$ref": "#/$defs/category" } },
+        "noteConnections": { "type": "array", "items": { "$ref": "#/$defs/noteConnection" } }
+      }
+    },
+    "table": {
+      "type": "object",
+      "description": "A table, or a view if \"view\" is present.",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1 },
+        "bounds": { "$ref": "#/$defs/bounds", "description": "Omitted = placed automatically below the existing content." },
+        "schema": { "type": "string", "description": "Omitted = default schema (public)." },
+        "comment": { "type": "string" },
+        "color": { "$ref": "#/$defs/color" },
+        "columns": { "type": "array", "items": { "$ref": "#/$defs/column" } },
+        "primaryKeyName": { "type": "string" },
+        "indexes": { "type": "array", "items": { "$ref": "#/$defs/index" } },
+        "uniqueConstraints": { "type": "array", "items": { "$ref": "#/$defs/uniqueConstraint" } },
+        "checkConstraints": { "type": "array", "items": { "$ref": "#/$defs/checkConstraint" } },
+        "rawConstraints": { "type": "array", "items": { "type": "string" }, "description": "Constraints as free SQL text, e.g. EXCLUDE USING gist (...)." },
+        "rawOptions": { "type": "string", "description": "Table options as SQL text, e.g. WITH (fillfactor = 90)." },
+        "view": {
+          "type": "object",
+          "description": "Makes the table a view. Its columns are derived from the query by the app; keys and constraints are not allowed.",
+          "additionalProperties": false,
+          "properties": {
+            "sql": { "type": "string", "description": "The query after AS, e.g. SELECT ... FROM ..." },
+            "materialized": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "column": {
+      "type": "object",
+      "required": ["id", "name", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "description": "PostgreSQL type as written in DDL, e.g. bigint, varchar(64), timestamptz, numeric(10,2), text[]." },
+        "notNull": { "type": "boolean" },
+        "primaryKey": { "type": "boolean", "description": "Part of the primary key (composite keys: several columns)." },
+        "unique": { "type": "boolean" },
+        "uniqueName": { "type": "string" },
+        "identity": { "enum": ["ALWAYS", "BY_DEFAULT"] },
+        "defaultValue": { "type": "string", "description": "Default as a value; written as an SQL literal." },
+        "defaultSql": { "type": "string", "description": "Default as an SQL expression, e.g. now()." },
+        "rawConstraint": { "type": "string" },
+        "collation": { "type": "string" },
+        "comment": { "type": "string" }
+      }
+    },
+    "index": {
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "unique": { "type": "boolean" },
+        "method": { "type": "string", "description": "btree (default), hash, gin, gist, brin, spgist" },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "Either a column (by column ID) or an expression.",
+            "additionalProperties": false,
+            "properties": {
+              "column": { "$ref": "#/$defs/id" },
+              "expression": { "type": "string" },
+              "operatorClass": { "type": "string" },
+              "descending": { "type": "boolean" }
+            }
+          }
+        },
+        "include": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Column IDs for INCLUDE." },
+        "where": { "type": "string", "description": "Condition of a partial index." },
+        "nullsNotDistinct": { "type": "boolean" },
+        "comment": { "type": "string" }
+      }
+    },
+    "uniqueConstraint": {
+      "type": "object",
+      "required": ["id", "columns"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "columns": { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 1, "description": "Column IDs." },
+        "nullsNotDistinct": { "type": "boolean" },
+        "deferrable": { "type": "boolean" },
+        "initiallyDeferred": { "type": "boolean" }
+      }
+    },
+    "checkConstraint": {
+      "type": "object",
+      "required": ["id", "expression"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "expression": { "type": "string", "description": "Condition, e.g. price >= 0" }
+      }
+    },
+    "relationship": {
+      "type": "object",
+      "description": "Foreign key from the child table to the parent table. The child's FK columns must exist in the child table.",
+      "required": ["id", "parent", "child", "columns"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "description": "Constraint name; omitted = assigned by the database." },
+        "parent": { "$ref": "#/$defs/id", "description": "Table ID of the referenced (parent) table." },
+        "child": { "$ref": "#/$defs/id", "description": "Table ID of the referencing (child) table." },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["child", "parent"],
+            "additionalProperties": false,
+            "properties": {
+              "child": { "$ref": "#/$defs/id", "description": "Column ID in the child table." },
+              "parent": { "$ref": "#/$defs/id", "description": "Column ID in the parent table (primary key or unique)." }
+            }
+          }
+        },
+        "onUpdate": { "$ref": "#/$defs/referentialAction" },
+        "onDelete": { "$ref": "#/$defs/referentialAction" },
+        "parentCardinality": { "$ref": "#/$defs/cardinality", "description": "Default ONE." },
+        "childCardinality": { "$ref": "#/$defs/cardinality", "description": "Default ZERO_OR_MANY." },
+        "bendpoints": { "type": "array", "items": { "$ref": "#/$defs/point" } },
+        "parentAnchor": { "$ref": "#/$defs/anchor" },
+        "childAnchor": { "$ref": "#/$defs/anchor" },
+        "ownsColumns": { "type": "boolean", "description": "Default true: deleting the relationship also deletes its FK columns." }
+      }
+    },
+    "note": {
+      "type": "object",
+      "required": ["id", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "text": { "type": "string" },
+        "bounds": { "$ref": "#/$defs/bounds", "description": "Omitted = placed automatically." },
+        "color": { "$ref": "#/$defs/color" }
+      }
+    },
+    "category": {
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "IDs of member tables and notes." },
+        "bounds": { "$ref": "#/$defs/bounds", "description": "Fixed area; omitted = follows the members." },
+        "color": { "$ref": "#/$defs/color" }
+      }
+    },
+    "noteConnection": {
+      "type": "object",
+      "required": ["id", "note", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "note": { "$ref": "#/$defs/id", "description": "Note ID." },
+        "target": { "$ref": "#/$defs/id", "description": "ID of a table or another note." }
+      }
+    }
+  }
+}

@@ -1,0 +1,92 @@
+# The `.erm2` file format
+
+`.erm2` is ERMaster2's native file format: indented JSON, stable IDs, empty and default values omitted, which makes it
+easy to diff and suitable for version control. It is also meant to be written by hand or by an AI. The exact
+structure is in the JSON Schema [`erm2.schema.json`](erm2.schema.json); this page explains the rules behind it.
+
+## Structure
+
+```json
+{
+  "format": "ermaster2",
+  "version": 1,
+  "diagram": {
+    "tables": [ … ],
+    "relationships": [ … ],
+    "notes": [ … ],
+    "categories": [ … ],
+    "noteConnections": [ … ]
+  }
+}
+```
+
+| Element | Required | Notes |
+|---|---|---|
+| table | `id`, `name` | `columns`, `indexes`, `uniqueConstraints`, `checkConstraints`, `comment`, `schema`, `color` (`#rrggbb`), `bounds`. With `view` it is a view. |
+| column | `id`, `name`, `type` | `type` as in PostgreSQL DDL (`bigint`, `varchar(64)`, `timestamptz`, `numeric(10,2)`, `text[]` …). Flags `primaryKey`, `notNull`, `unique`; `identity` (`ALWAYS`/`BY_DEFAULT`); `defaultValue` (literal) or `defaultSql` (expression such as `now()`); `comment`. |
+| relationship | `id`, `parent`, `child`, `columns` | A foreign key from the **child** table to the **parent** table. `columns` pairs a child column ID with a parent column ID (`{"child": …, "parent": …}`); the child's FK columns must exist in the child table, the parent columns should be its primary key or unique. `onDelete`/`onUpdate`: `NO_ACTION`, `RESTRICT`, `CASCADE`, `SET_NULL`, `SET_DEFAULT`. Cardinalities: `ONE`, `ZERO_OR_ONE`, `ZERO_OR_MANY`, `ONE_OR_MANY` (defaults: parent `ONE`, child `ZERO_OR_MANY`). |
+| view | `view.sql` | A table with `"view": {"sql": "SELECT …", "materialized": false}`. Its columns are derived from the query by the app; no keys or constraints. Views take part in no relationship. |
+| note | `id`, `text` | |
+| category | `id`, `name` | `nodes`: IDs of member tables and notes. |
+| noteConnection | `id`, `note`, `target` | `target`: a table or another note. |
+
+## Rules
+
+- **IDs** are free strings. Element IDs (tables, notes, relationships, categories, note connections) are unique in the
+  whole diagram; column, index and constraint IDs are unique within their table. References always use IDs, never
+  names.
+- **When changing an existing file, keep the IDs** of everything that stays, so that the app can tell changed from
+  new elements and keeps positions, comments and relationships. New elements need new, unused IDs (e.g. `t_order`,
+  `c_order_id`).
+- **Positions are optional.** A table or note without `bounds` is placed automatically below the existing content.
+  `width`/`height` are usually omitted (automatic size).
+- **Names**: table names are unique per schema, column names unique per table (case-insensitive, as PostgreSQL
+  folds unquoted names).
+- A primary key over several columns: set `primaryKey` on each of them.
+- Unknown properties are ignored when reading, but the schema rejects them, which helps to find typos.
+
+## Minimal example
+
+```json
+{
+  "format": "ermaster2",
+  "version": 1,
+  "diagram": {
+    "tables": [
+      { "id": "t_customer", "name": "customer", "comment": "Customers",
+        "columns": [
+          { "id": "c_id", "name": "id", "type": "bigint", "primaryKey": true, "notNull": true, "identity": "BY_DEFAULT" },
+          { "id": "c_email", "name": "email", "type": "text", "notNull": true, "unique": true }
+        ] },
+      { "id": "t_order", "name": "orders",
+        "columns": [
+          { "id": "o_id", "name": "id", "type": "bigint", "primaryKey": true, "notNull": true },
+          { "id": "o_customer", "name": "customer_id", "type": "bigint", "notNull": true },
+          { "id": "o_at", "name": "ordered_at", "type": "timestamptz", "notNull": true, "defaultSql": "now()" }
+        ] }
+    ],
+    "relationships": [
+      { "id": "r_order_customer", "parent": "t_customer", "child": "t_order",
+        "columns": [ { "child": "o_customer", "parent": "c_id" } ], "onDelete": "CASCADE" }
+    ]
+  }
+}
+```
+
+## Editing with an AI while the app is open
+
+1. Open the `.erm2` file in ERMaster2.
+2. Let the AI (e.g. Claude Code) edit the same file. Give it this page and the schema as instructions.
+3. The app notices the change, checks it and shows it at once: new and changed elements get a green halo, a bar above
+   the canvas summarizes the change and lists repairs. The change is one undo step.
+4. **Keep** ends the highlighting; **Discard** goes back to the state before (saving then overwrites the file).
+   **Save** writes the result, including automatic positions and repairs, back to the file.
+
+When loading or on an external change the app repairs what is unambiguous (dangling references in relationships,
+indexes, constraints, categories and note connections are removed; keys on views are dropped) and reports duplicate
+IDs and names, which it does not guess at. The app's own saving is not treated as an external change.
+
+## Versions
+
+`version` is raised only for incompatible changes; the app then migrates older files when reading. New optional
+properties do not change the version. Files from a newer version are rejected with a message.

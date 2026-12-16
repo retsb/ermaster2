@@ -48,6 +48,26 @@ Inhalt:
 - Vor dem Schließen oder Öffnen einer anderen Datei fragt ERMaster2 nach ungespeicherten Änderungen.
 - Die Dateidialoge starten im Ordner der aktuellen Datei und zeigen nur passende Dateitypen.
 
+### Änderungen von außen, z. B. durch eine KI
+
+Eine geöffnete `.erm2`-Datei darf gleichzeitig ein anderes Programm bearbeiten, etwa eine KI wie Claude Code, ein
+Texteditor oder `git pull`. Wie die Datei aufgebaut ist, beschreibt [docs/format.md](format.md) (auf Englisch, auch
+als Anleitung für die KI gedacht).
+
+![Externe Änderung mit Hervorhebung](images/external-change.png)
+
+- ERMaster2 bemerkt die Änderung nach etwa einer Sekunde und übernimmt sie sofort als **einen Rückgängig-Schritt**.
+- Neue und geänderte Tabellen, Beziehungen und Notizen sind **grün hinterlegt**. Die Leiste über der Zeichenfläche
+  fasst die Änderung zusammen, z. B. „+2 Tabelle(n), 1 Tabelle(n) geändert, +2 Beziehung(en)“.
+- **Behalten** beendet die Hervorhebung. **Verwerfen** stellt den Stand davor wieder her; **Speichern** überschreibt
+  dann die Datei. Weiterarbeiten oder Strg+Z beenden die Hervorhebung ebenfalls.
+- **Speichern** bestätigt die Änderung in der Datei, samt automatisch gesetzter Positionen und Reparaturen.
+- Tabellen und Notizen ohne Position (`bounds`) werden unter dem vorhandenen Inhalt angeordnet.
+- Die Datei wird geprüft: Verweise auf fehlende Tabellen oder Spalten werden entfernt und rot in der Leiste genannt.
+  Doppelte IDs oder Namen werden nur gemeldet. Dieselbe Prüfung läuft beim Öffnen; Funde stehen dann unter
+  **Hinweise** in der Statusleiste.
+- Das eigene Speichern von ERMaster2 gilt nicht als Änderung von außen.
+
 ## Auswählen und Bearbeiten
 
 - **Klick** wählt ein Element aus, **Umschalt-Klick** oder **Strg-Klick** erweitert die Auswahl.

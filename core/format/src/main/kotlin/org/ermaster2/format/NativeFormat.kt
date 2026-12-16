@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import org.ermaster2.model.Anchor
+import org.ermaster2.model.AutoPlacement
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.Category
@@ -61,11 +62,13 @@ object NativeFormat {
         } catch (e: IllegalArgumentException) {
             throw NativeFormatException(tr("Keine gültige ERMaster2-Datei: ${e.message}", "Not a valid ERMaster2 file: ${e.message}"), e)
         }
-        if (file.format != FORMAT) throw NativeFormatException("Unbekanntes Format „${file.format}“")
+        if (file.format != FORMAT) throw NativeFormatException(tr("Unbekanntes Format „${file.format}“", "Unknown format “${file.format}”"))
         if (file.version > FORMAT_VERSION) {
             throw NativeFormatException(tr("Die Datei stammt aus einer neueren Version (Format ${file.version}); bitte ERMaster2 aktualisieren.", "The file comes from a newer version (format ${file.version}); please update ERMaster2."))
         }
-        return file.diagram.toModel()
+        // tables and notes without "bounds" (written by hand or by an AI) are placed below the others
+        val unplaced = (file.diagram.tables.filter { it.bounds == null }.map { it.id } + file.diagram.notes.filter { it.bounds == null }.map { it.id }).toSet()
+        return AutoPlacement.place(file.diagram.toModel(), unplaced)
     }
 
     fun write(diagram: Diagram, path: Path) {
@@ -103,7 +106,8 @@ private data class NoteConnectionDto(val id: String, val note: String, val targe
 private data class TableDto(
     val id: String,
     val name: String,
-    val bounds: BoundsDto,
+    /** Missing = place automatically. */
+    val bounds: BoundsDto? = null,
     val schema: String? = null,
     val comment: String = "",
     val color: String? = null,
@@ -195,7 +199,7 @@ private data class RelationshipDto(
 private data class ColumnPairDto(val child: String, val parent: String)
 
 @Serializable
-private data class NoteDto(val id: String, val text: String, val bounds: BoundsDto, val color: String? = null)
+private data class NoteDto(val id: String, val text: String, val bounds: BoundsDto? = null, val color: String? = null)
 
 @Serializable
 private data class CategoryDto(
@@ -241,7 +245,7 @@ private fun Table.toDto() = TableDto(
 )
 
 private fun TableDto.toModel() = Table(
-    id = id, name = name, bounds = bounds.toModel(), schema = schema, comment = comment,
+    id = id, name = name, bounds = bounds?.toModel() ?: Bounds(0, 0), schema = schema, comment = comment,
     columns = columns.map { it.toModel() }, primaryKeyName = primaryKeyName,
     indexes = indexes.map { i ->
         Index(
@@ -285,7 +289,7 @@ private fun RelationshipDto.toModel() = Relationship(
 )
 
 private fun Note.toDto() = NoteDto(id, text, bounds.toDto(), color?.toHex())
-private fun NoteDto.toModel() = Note(id, text, bounds.toModel(), color?.let(::parseHex))
+private fun NoteDto.toModel() = Note(id, text, bounds?.toModel() ?: Bounds(0, 0), color?.let(::parseHex))
 
 private fun Category.toDto() = CategoryDto(id, name, nodeIds, bounds?.toDto(), color?.toHex())
 private fun CategoryDto.toModel() = Category(id, name, nodes, bounds?.toModel(), color?.let(::parseHex))

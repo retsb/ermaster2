@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.ermaster2.edit.CategoryEdits
+import org.ermaster2.edit.DiagramDiff
+import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.edit.ClipboardEdits
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.ExistingColumnsRelationship
@@ -53,6 +55,8 @@ class EditorState(
     /** Origin of an import, e.g. the .erm file. */
     val importedFrom: Path? = null,
     val importWarnings: List<String> = emptyList(),
+    /** Content of the file when it differs from [diagram] (repaired on loading): then the document counts as changed. */
+    fileDiagram: Diagram? = null,
 ) {
     var history by mutableStateOf(History(diagram))
         private set
@@ -65,7 +69,7 @@ class EditorState(
 
     var path by mutableStateOf(path)
         private set
-    private var saved by mutableStateOf(if (path != null) diagram else Diagram())
+    private var saved by mutableStateOf(fileDiagram ?: if (path != null) diagram else Diagram())
 
     /** Directory for file dialogs: that of the saved or imported file. */
     val directory: java.nio.file.Path? get() = (path ?: importedFrom)?.toAbsolutePath()?.parent
@@ -91,6 +95,7 @@ class EditorState(
      * in the same field) are merged into one undo step.
      */
     fun edit(mergeKey: Any? = null, change: (Diagram) -> Diagram) {
+        externalChange = null // editing on keeps an external change
         // view columns follow their queries (and the tables they read from)
         val next = ViewColumns.refresh(intoActiveCategory(diagram, change(diagram)), before = history.stepStart(mergeKey))
         history = history.push(next, mergeKey)
@@ -106,12 +111,55 @@ class EditorState(
     }
 
     fun undo() {
+        externalChange = null
         history = history.undo()
         cleanSelection()
     }
 
     fun redo() {
+        externalChange = null
         history = history.redo()
+        cleanSelection()
+    }
+
+    /** Change of the open file from outside (e.g. by an AI), adopted as the last undo step and highlighted. */
+    class ExternalChange(val diff: DiagramDiff, val problems: List<String>, val applied: Diagram)
+
+    var externalChange by mutableStateOf<ExternalChange?>(null)
+        private set
+
+    /**
+     * The open file was changed outside the app. The new content is checked and repaired ([DiagramValidator]) and
+     * becomes one undo step; [keepExternalChange] or [discardExternalChange] end the highlighting.
+     * The app's own saving (same content as saved) is ignored.
+     */
+    fun onFileChanged(file: Diagram) {
+        if (file == saved) return
+        val result = DiagramValidator.repair(file)
+        val next = ViewColumns.refresh(result.diagram)
+        val diff = DiagramDiff.of(diagram, next)
+        saved = file
+        if (diff.isEmpty) {
+            externalChange = null
+            return
+        }
+        history = history.push(next)
+        externalChange = ExternalChange(diff, result.problems.map { it.message }, next)
+        message = tr("Datei von außen geändert: ${diff.summary}", "File changed outside: ${diff.summary}")
+        cleanSelection()
+    }
+
+    /** The external change stays; saving confirms it in the file (only needed after repairs). */
+    fun keepExternalChange() {
+        externalChange = null
+    }
+
+    /** Back to the state before the external change; saving then overwrites the file. */
+    fun discardExternalChange() {
+        val change = externalChange ?: return
+        if (diagram == change.applied) history = history.undo()
+        externalChange = null
+        message = tr("Externe Änderung verworfen; Speichern überschreibt die Datei.", "External change discarded; saving overwrites the file.")
         cleanSelection()
     }
 

@@ -242,7 +242,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
             skia.save()
             skia.translate(viewport.offset.x, viewport.offset.y)
             skia.scale(viewport.zoom, viewport.zoom)
-            renderer.render(layout, skia, editor.selection, handleSize = 8f / viewport.zoom)
+            renderer.render(layout, skia, editor.selection, handleSize = 8f / viewport.zoom, highlight = editor.externalChange?.diff?.highlighted.orEmpty())
             marquee?.let { r ->
                 skia.drawRect(r, Paint().apply { color = 0x221E88E5 })
                 skia.drawRect(r, Paint().apply { color = 0xFF1E88E5.toInt(); mode = PaintMode.STROKE; strokeWidth = 1f / viewport.zoom })

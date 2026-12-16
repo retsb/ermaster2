@@ -9,7 +9,7 @@ Rewritten from scratch in Kotlin with Compose Multiplatform Desktop. The user in
 **Status:** The version 1 scope is largely in place: import ERMaster `.erm` files, edit the model
 (tables, columns, indexes, constraints, relationships, notes; undo/redo, copy/paste, colors, bendpoints),
 save in the native `.erm2` format, and export PostgreSQL DDL (options dialog with live preview) as well as PNG and SVG.
-Details and backlog: [docs/status.md](docs/status.md). User manual (German, like the UI): [docs/manual.md](docs/manual.md).
+Details and backlog: [docs/status.md](docs/status.md). User manual (German): [docs/manual.md](docs/manual.md). File format, also as a guide for editing models with an AI: [docs/format.md](docs/format.md) and [docs/erm2.schema.json](docs/erm2.schema.json).
 
 ## Goals for version 1
 

@@ -1,0 +1,106 @@
+package org.ermaster2.app
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import org.ermaster2.format.NativeFormat
+import org.ermaster2.model.Bounds
+import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Relationship
+import org.ermaster2.model.Table
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class ExternalChangeTest {
+
+    private val project = Table("t1", "project", Bounds(0, 0), columns = listOf(Column("p1", "id", "bigint", primaryKey = true, notNull = true)))
+    private val start = Diagram(tables = listOf(project))
+
+    /** What an AI might write: a new table without position and a relationship, one dangling reference. */
+    private val changed = Diagram(
+        tables = listOf(
+            project.copy(comment = "Projekte"),
+            Table("t2", "task", Bounds(260, 120), columns = listOf(Column("k1", "id", "bigint", primaryKey = true), Column("k2", "project_id", "bigint"))),
+        ),
+        relationships = listOf(
+            Relationship("r1", parentTableId = "t1", childTableId = "t2", columns = listOf(ColumnPair("k2", "p1"))),
+            Relationship("r2", parentTableId = "t1", childTableId = "missing", columns = emptyList()),
+        ),
+    )
+
+    @Test
+    fun `external change is one highlighted undo step, keep or discard`(@TempDir dir: Path) = runDesktopComposeUiTest(width = 1400, height = 800) {
+        val file = dir.resolve("model.erm2")
+        NativeFormat.write(start, file)
+        val editor = EditorState(NativeFormat.read(file), path = file)
+        setContent { MaterialTheme { Surface { MainLayout(editor) {} } } }
+
+        // the app's own saving is no external change
+        editor.onFileChanged(start)
+        assertNull(editor.externalChange)
+
+        editor.onFileChanged(changed)
+        waitForIdle()
+        val change = assertNotNull(editor.externalChange)
+        assertEquals(setOf("t1", "t2", "r1"), change.diff.highlighted)
+        assertEquals(listOf("t1", "t2"), editor.diagram.tables.map { it.id })
+        assertEquals(listOf("r1"), editor.diagram.relationships.map { it.id }, "dangling relationship repaired away")
+        assertTrue(change.problems.single().contains("missing") || change.problems.single().contains("fehlt"), change.problems.toString())
+        assertTrue(editor.dirty, "repaired content differs from the file")
+        onNodeWithTag("external-change").assertExists()
+        val out = Files.createDirectories(Path.of("build/test-output"))
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", out.resolve("external-change.png").toFile())
+
+        // discard: back to the state before, saving would overwrite the file
+        onNodeWithText("Verwerfen").performClick()
+        waitForIdle()
+        assertNull(editor.externalChange)
+        assertEquals(start, editor.diagram)
+        assertTrue(editor.dirty)
+        onNodeWithTag("external-change").assertDoesNotExist()
+
+        // a second change, kept; undo still goes back
+        editor.onFileChanged(changed.copy(relationships = changed.relationships.take(1)))
+        waitForIdle()
+        onNodeWithText("Behalten").performClick()
+        waitForIdle()
+        assertNull(editor.externalChange)
+        assertFalse(editor.dirty, "file and editor agree")
+        editor.undo()
+        assertEquals(start, editor.diagram)
+    }
+
+    @Test
+    fun `file watcher reports changes written by others, including atomic replace`(@TempDir dir: Path) {
+        val file = dir.resolve("model.erm2")
+        Files.writeString(file, "a")
+        val seen = ArrayBlockingQueue<String>(10)
+        FileWatcher(file) { seen.add(it) }.use {
+            Thread.sleep(200)
+            Files.writeString(file, "b")
+            assertEquals("b", seen.poll(30, TimeUnit.SECONDS))
+            NativeFormat.write(start, file) // temp file + atomic move
+            assertEquals(NativeFormat.write(start), seen.poll(30, TimeUnit.SECONDS))
+        }
+    }
+}

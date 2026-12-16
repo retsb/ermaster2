@@ -1,5 +1,6 @@
 package org.ermaster2.format
 
+import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
@@ -99,6 +100,60 @@ class NativeFormatTest {
         assertEquals(listOf("model.erm2"), Files.list(dir).use { s -> s.map { it.name }.toList() })
     }
 
+    /** Problems of a file against the published schema `docs/erm2.schema.json`. */
+    private fun schemaErrors(text: String): List<String> =
+        schema.validate(tools.jackson.databind.json.JsonMapper.builder().build().readTree(text)).map { it.toString() }
+
+    private val schema by lazy {
+        com.networknt.schema.SchemaRegistry.withDefaultDialect(com.networknt.schema.SpecificationVersion.DRAFT_2020_12)
+            .getSchema(Files.readString(Path.of("../../docs/erm2.schema.json")))
+    }
+
+    @Test
+    fun `the sample model matches the published schema, and broken files are caught by it`() {
+        assertEquals(emptyList(), schemaErrors(NativeFormat.write(sample)))
+        val wrong = NativeFormat.write(sample).replace("\"childCardinality\": \"ZERO_OR_ONE\"", "\"childCardinality\": \"MANY\"")
+            .replace("\"name\": \"project\"", "\"nmae\": \"project\"")
+        assertTrue(schemaErrors(wrong).size >= 1, wrong)
+    }
+
+    @Test
+    fun `the example in docs format md is valid`() {
+        val doc = Files.readString(Path.of("../../docs/format.md"))
+        val examples = Regex("```json\\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(doc).map { it.groupValues[1] }
+            .filter { "\"format\": \"ermaster2\"" in it && "…" !in it }.toList()
+        assertEquals(1, examples.size)
+        examples.forEach { text ->
+            assertEquals(emptyList(), schemaErrors(text))
+            assertEquals(emptyList(), DiagramValidator.check(NativeFormat.read(text)))
+        }
+    }
+
+    @Test
+    fun `tables and notes without position are placed below the others`() {
+        val text = """
+            {"format": "ermaster2", "version": 1, "diagram": {
+              "tables": [
+                {"id": "a", "name": "a", "bounds": {"x": 100, "y": 50}, "columns": [{"id": "c", "name": "id", "type": "bigint"}]},
+                {"id": "b", "name": "b"},
+                {"id": "c", "name": "c"}
+              ],
+              "notes": [{"id": "n", "text": "hello"}]
+            }}
+        """.trimIndent()
+        assertEquals(emptyList(), schemaErrors(text))
+        val d = NativeFormat.read(text)
+        val a = d.table("a")!!.bounds
+        val b = d.table("b")!!.bounds
+        val c = d.table("c")!!.bounds
+        assertEquals(Bounds(100, 50), a)
+        assertEquals(100, b.x)
+        assertTrue(b.y > a.y + 40, "below a: $b")
+        assertEquals(b.y, c.y)
+        assertTrue(c.x > b.x + 200, "next to b: $c")
+        assertTrue(d.notes.single().bounds.x > c.x)
+    }
+
     @TestFactory
     fun `all test models survive saving and loading`(): List<DynamicTest> {
         val testdata = Path.of(System.getProperty("ermaster2.testdata"))
@@ -107,7 +162,10 @@ class NativeFormatTest {
         return files.map { file ->
             DynamicTest.dynamicTest(file.name) {
                 val diagram = ErmImporter.import(file).diagram
-                assertEquals(diagram, NativeFormat.read(NativeFormat.write(diagram)))
+                val text = NativeFormat.write(diagram)
+                assertEquals(diagram, NativeFormat.read(text))
+                assertEquals(emptyList(), DiagramValidator.check(diagram), "imported model is consistent")
+                assertEquals(emptyList(), schemaErrors(text), "file matches docs/erm2.schema.json")
             }
         }
     }
