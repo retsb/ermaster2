@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import org.ermaster2.model.tr
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +35,8 @@ import org.ermaster2.erm.ErmImporter
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.postgres.ViewColumns
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Language
+import org.ermaster2.model.Texts
 import org.ermaster2.render.ImageExport
 import java.awt.Window
 import java.nio.file.Files
@@ -42,11 +46,20 @@ import javax.swing.JScrollPane
 import javax.swing.JTextArea
 import kotlin.io.path.extension
 
-fun main(args: Array<String>) = application {
+fun main(args: Array<String>) {
+    Texts.language = AppSettings.loadLanguage().resolve()
+    app(args)
+}
+
+private fun app(args: Array<String>) = application {
+    var languageSetting by remember { mutableStateOf(AppSettings.loadLanguage()) }
+    val language = languageSetting.resolve()
+    Texts.language = language
+
     var editor by remember {
         mutableStateOf(
             args.firstOrNull()?.let { arg ->
-                runCatching { open(Path.of(arg)) }.getOrElse { EditorState().apply { message = "Öffnen fehlgeschlagen: ${it.message}" } }
+                runCatching { open(Path.of(arg)) }.getOrElse { EditorState().apply { message = tr("Öffnen fehlgeschlagen: ${it.message}", "Opening failed: ${it.message}") } }
             } ?: EditorState()
         )
     }
@@ -64,55 +77,73 @@ fun main(args: Array<String>) = application {
     ) {
         val window = this
         windowRef[0] = this
-        fun replace(next: () -> EditorState?) {
-            if (!window.confirmDiscard(editor)) return
-            try {
-                next()?.let { editor = it }
-            } catch (e: Exception) {
-                window.window.showError("Die Datei konnte nicht geöffnet werden:\n${e.message}")
+        // all texts are read during composition: a language change recreates the window content
+        key(language) {
+            fun replace(next: () -> EditorState?) {
+                if (!window.confirmDiscard(editor)) return
+                try {
+                    next()?.let { editor = it }
+                } catch (e: Exception) {
+                    window.window.showError(tr("Die Datei konnte nicht geöffnet werden:\n${e.message}", "The file could not be opened:\n${e.message}"))
+                }
             }
-        }
-        MenuBar {
-            Menu("Datei") {
-                Item("Neu", shortcut = KeyShortcut(Key.N, ctrl = true)) { replace { EditorState() } }
-                Item("Öffnen…", shortcut = KeyShortcut(Key.O, ctrl = true)) { replace { window.window.chooseOpen(editor)?.let(::open) } }
-                Separator()
-                Item("Speichern", shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
-                Item("Speichern unter…", shortcut = KeyShortcut(Key.S, ctrl = true, shift = true)) { window.save(editor, choose = true) }
-                Separator()
-                Item("Beenden") { if (window.confirmDiscard(editor)) exitApplication() }
+            MenuBar {
+                Menu(tr("Datei", "File")) {
+                    Item(tr("Neu", "New"), shortcut = KeyShortcut(Key.N, ctrl = true)) { replace { EditorState() } }
+                    Item(tr("Öffnen…", "Open…"), shortcut = KeyShortcut(Key.O, ctrl = true)) { replace { window.window.chooseOpen(editor)?.let(::open) } }
+                    Separator()
+                    Item(tr("Speichern", "Save"), shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
+                    Item(tr("Speichern unter…", "Save As…"), shortcut = KeyShortcut(Key.S, ctrl = true, shift = true)) { window.save(editor, choose = true) }
+                    Separator()
+                    Item(tr("Beenden", "Exit")) { if (window.confirmDiscard(editor)) exitApplication() }
+                }
+                Menu(tr("Bearbeiten", "Edit")) {
+                    Item(tr("Rückgängig", "Undo"), enabled = editor.history.canUndo, shortcut = KeyShortcut(Key.Z, ctrl = true)) { editor.undo() }
+                    Item(tr("Wiederholen", "Redo"), enabled = editor.history.canRedo, shortcut = KeyShortcut(Key.Y, ctrl = true)) { editor.redo() }
+                    Separator()
+                    // shortcuts only in the label so that Ctrl+C/V keep copying text in text fields
+                    Item(tr("Ausschneiden (Strg+X)", "Cut (Ctrl+X)"), enabled = editor.selection.isNotEmpty()) { editor.cutSelection() }
+                    Item(tr("Kopieren (Strg+C)", "Copy (Ctrl+C)"), enabled = editor.selection.isNotEmpty()) { editor.copySelection() }
+                    Item(tr("Einfügen (Strg+V)", "Paste (Ctrl+V)")) { editor.paste() }
+                    Item(tr("Duplizieren (Strg+D)", "Duplicate (Ctrl+D)"), enabled = editor.selection.isNotEmpty()) { editor.duplicateSelection() }
+                    Separator()
+                    Item(tr("Löschen (Entf)", "Delete (Del)"), enabled = editor.selection.isNotEmpty()) { editor.deleteSelection() }
+                    Item(tr("Alles auswählen (Strg+A)", "Select All (Ctrl+A)")) { editor.selectAll() }
+                }
+                Menu("Export", enabled = editor.diagram.tables.isNotEmpty() || editor.diagram.notes.isNotEmpty()) {
+                    Item(tr("Bild (PNG)…", "Image (PNG)…")) { window.window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
+                    Item(tr("Bild (SVG)…", "Image (SVG)…")) { window.window.exportTo(editor, "svg") { ImageExport.svg(it) } }
+                    Item("SQL (PostgreSQL)…", shortcut = KeyShortcut(Key.E, ctrl = true, shift = true)) { showSqlExport = true }
+                }
+                Menu(tr("Einstellungen", "Settings")) {
+                    Menu(tr("Sprache", "Language")) {
+                        fun choose(setting: LanguageSetting) {
+                            languageSetting = setting
+                            AppSettings.saveLanguage(setting)
+                        }
+                        val system = if (LanguageSetting.SYSTEM.resolve() == Language.GERMAN) "Deutsch" else "English"
+                        RadioButtonItem(tr("Systemsprache ($system)", "System language ($system)"), selected = languageSetting == LanguageSetting.SYSTEM) {
+                            choose(LanguageSetting.SYSTEM)
+                        }
+                        // language names in their own language, so that they can be found in either UI language
+                        RadioButtonItem("Deutsch", selected = languageSetting == LanguageSetting.GERMAN) { choose(LanguageSetting.GERMAN) }
+                        RadioButtonItem("English", selected = languageSetting == LanguageSetting.ENGLISH) { choose(LanguageSetting.ENGLISH) }
+                    }
+                }
             }
-            Menu("Bearbeiten") {
-                Item("Rückgängig", enabled = editor.history.canUndo, shortcut = KeyShortcut(Key.Z, ctrl = true)) { editor.undo() }
-                Item("Wiederholen", enabled = editor.history.canRedo, shortcut = KeyShortcut(Key.Y, ctrl = true)) { editor.redo() }
-                Separator()
-                // shortcuts only in the label so that Ctrl+C/V keep copying text in text fields
-                Item("Ausschneiden (Strg+X)", enabled = editor.selection.isNotEmpty()) { editor.cutSelection() }
-                Item("Kopieren (Strg+C)", enabled = editor.selection.isNotEmpty()) { editor.copySelection() }
-                Item("Einfügen (Strg+V)") { editor.paste() }
-                Item("Duplizieren (Strg+D)", enabled = editor.selection.isNotEmpty()) { editor.duplicateSelection() }
-                Separator()
-                Item("Löschen (Entf)", enabled = editor.selection.isNotEmpty()) { editor.deleteSelection() }
-                Item("Alles auswählen (Strg+A)") { editor.selectAll() }
+            if (showSqlExport) {
+                SqlExportDialog(
+                    diagram = editor.diagram,
+                    options = sqlOptions,
+                    onOptionsChange = { sqlOptions = it; AppSettings.saveDdlOptions(it) },
+                    onSave = { sql, owner -> owner.exportTo(editor, "sql") { sql.encodeToByteArray() } },
+                    onClose = { showSqlExport = false },
+                )
             }
-            Menu("Export", enabled = editor.diagram.tables.isNotEmpty() || editor.diagram.notes.isNotEmpty()) {
-                Item("Bild (PNG)…") { window.window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
-                Item("Bild (SVG)…") { window.window.exportTo(editor, "svg") { ImageExport.svg(it) } }
-                Item("SQL (PostgreSQL)…", shortcut = KeyShortcut(Key.E, ctrl = true, shift = true)) { showSqlExport = true }
-            }
-        }
-        if (showSqlExport) {
-            SqlExportDialog(
-                diagram = editor.diagram,
-                options = sqlOptions,
-                onOptionsChange = { sqlOptions = it; AppSettings.saveDdlOptions(it) },
-                onSave = { sql, owner -> owner.exportTo(editor, "sql") { sql.encodeToByteArray() } },
-                onClose = { showSqlExport = false },
-            )
-        }
-        MaterialTheme {
-            Surface(Modifier.fillMaxSize()) {
-                MainLayout(editor, onShowWarnings = { window.showWarnings(editor) })
+            MaterialTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    MainLayout(editor, onShowWarnings = { window.showWarnings(editor) })
+                }
             }
         }
     }
@@ -125,7 +156,7 @@ private fun open(path: Path): EditorState =
     } else {
         val result = ErmImporter.import(path)
         EditorState(ViewColumns.refresh(result.diagram), importedFrom = path, importWarnings = result.warnings).apply {
-            message = "„${path.fileName}“ importiert. Speichern legt eine .${NativeFormat.EXTENSION}-Datei an, die .erm bleibt unverändert."
+            message = tr("„${path.fileName}“ importiert. Speichern legt eine .${NativeFormat.EXTENSION}-Datei an, die .erm bleibt unverändert.", "“${path.fileName}” imported. Saving creates a .${NativeFormat.EXTENSION} file; the .erm stays unchanged.")
         }
     }
 
@@ -154,7 +185,7 @@ private fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(editor.message ?: editor.tool.hint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         if (editor.importWarnings.isNotEmpty()) {
-            TextButton(onClick = onShowWarnings) { Text("${editor.importWarnings.size} Import-Hinweise") }
+            TextButton(onClick = onShowWarnings) { Text(tr("${editor.importWarnings.size} Import-Hinweise", "${editor.importWarnings.size} import notes")) }
         }
         Spacer(Modifier.width(8.dp))
     }
@@ -165,9 +196,9 @@ private fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
 /** Asks about unsaved changes; `true` = continue. */
 private fun FrameWindowScope.confirmDiscard(editor: EditorState): Boolean {
     if (!editor.dirty || editor.diagram == Diagram()) return true
-    val options = arrayOf("Speichern", "Verwerfen", "Abbrechen")
+    val options = arrayOf(tr("Speichern", "Save"), tr("Verwerfen", "Discard"), tr("Abbrechen", "Cancel"))
     val choice = JOptionPane.showOptionDialog(
-        window, "Änderungen an „${editor.name}“ speichern?", "Ungespeicherte Änderungen",
+        window, tr("Änderungen an „${editor.name}“ speichern?", "Save changes to “${editor.name}”?"), tr("Ungespeicherte Änderungen", "Unsaved changes"),
         JOptionPane.YES_NO_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0],
     )
     return when (choice) {
@@ -182,7 +213,7 @@ private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false):
     val target = editor.path.takeUnless { choose } ?: run {
         val base = editor.name.substringBeforeLast('.')
         val chosen = FileChooser.save(
-            window, "Speichern unter", editor.directory, "$base.${NativeFormat.EXTENSION}", listOf(NativeFormat.EXTENSION),
+            window, tr("Speichern unter", "Save As"), editor.directory, "$base.${NativeFormat.EXTENSION}", listOf(NativeFormat.EXTENSION),
         ) ?: return false
         if (chosen.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) chosen
         else chosen.resolveSibling("${chosen.fileName}.${NativeFormat.EXTENSION}")
@@ -190,16 +221,16 @@ private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false):
     return try {
         NativeFormat.write(editor.diagram, target)
         editor.markSaved(target)
-        editor.message = "Gespeichert: $target"
+        editor.message = tr("Gespeichert: $target", "Saved: $target")
         true
     } catch (e: Exception) {
-        window.showError("Speichern fehlgeschlagen:\n${e.message}")
+        window.showError(tr("Speichern fehlgeschlagen:\n${e.message}", "Saving failed:\n${e.message}"))
         false
     }
 }
 
 private fun Window.chooseOpen(editor: EditorState): Path? = FileChooser.open(
-    this, "Öffnen (.${NativeFormat.EXTENSION} oder ERMaster .erm)", editor.directory,
+    this, tr("Öffnen (.${NativeFormat.EXTENSION} oder ERMaster .erm)", "Open (.${NativeFormat.EXTENSION} or ERMaster .erm)"), editor.directory,
     listOf(NativeFormat.EXTENSION, "erm"),
 )
 
@@ -210,22 +241,22 @@ private fun Window.chooseOpen(editor: EditorState): Path? = FileChooser.open(
  */
 private fun Window.exportTo(editor: EditorState, extension: String, export: (Diagram) -> ByteArray) {
     val suggested = editor.name.substringBeforeLast('.') + "." + extension
-    FileChooser.save(this, "Exportieren als $extension", editor.directory, suggested, listOf(extension))?.let { target ->
+    FileChooser.save(this, tr("Exportieren als $extension", "Export as $extension"), editor.directory, suggested, listOf(extension))?.let { target ->
         try {
             // exports what the canvas shows: the whole diagram or the open category
             Files.write(target, export(editor.visibleDiagram))
-            editor.message = "Exportiert: $target"
+            editor.message = tr("Exportiert: $target", "Exported: $target")
         } catch (e: Exception) {
-            showError("Export fehlgeschlagen:\n${e.message}")
+            showError(tr("Export fehlgeschlagen:\n${e.message}", "Export failed:\n${e.message}"))
         }
     }
 }
 
 
 private fun Window.showError(message: String) =
-    JOptionPane.showMessageDialog(this, message, "Fehler", JOptionPane.ERROR_MESSAGE)
+    JOptionPane.showMessageDialog(this, message, tr("Fehler", "Error"), JOptionPane.ERROR_MESSAGE)
 
 private fun FrameWindowScope.showWarnings(editor: EditorState) {
     val text = JTextArea(editor.importWarnings.joinToString("\n"), 20, 80).apply { isEditable = false; lineWrap = true; wrapStyleWord = true }
-    JOptionPane.showMessageDialog(window, JScrollPane(text), "Hinweise beim Import von „${editor.importedFrom?.fileName}“", JOptionPane.INFORMATION_MESSAGE)
+    JOptionPane.showMessageDialog(window, JScrollPane(text), tr("Hinweise beim Import von „${editor.importedFrom?.fileName}“", "Notes from importing “${editor.importedFrom?.fileName}”"), JOptionPane.INFORMATION_MESSAGE)
 }

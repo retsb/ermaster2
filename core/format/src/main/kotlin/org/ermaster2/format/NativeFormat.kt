@@ -1,5 +1,6 @@
 package org.ermaster2.format
 
+import org.ermaster2.model.tr
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -56,13 +57,13 @@ object NativeFormat {
         val file = try {
             json.decodeFromString(FileDto.serializer(), text)
         } catch (e: SerializationException) {
-            throw NativeFormatException("Keine gültige ERMaster2-Datei: ${e.message}", e)
+            throw NativeFormatException(tr("Keine gültige ERMaster2-Datei: ${e.message}", "Not a valid ERMaster2 file: ${e.message}"), e)
         } catch (e: IllegalArgumentException) {
-            throw NativeFormatException("Keine gültige ERMaster2-Datei: ${e.message}", e)
+            throw NativeFormatException(tr("Keine gültige ERMaster2-Datei: ${e.message}", "Not a valid ERMaster2 file: ${e.message}"), e)
         }
         if (file.format != FORMAT) throw NativeFormatException("Unbekanntes Format „${file.format}“")
         if (file.version > FORMAT_VERSION) {
-            throw NativeFormatException("Die Datei stammt aus einer neueren Version (Format ${file.version}); bitte ERMaster2 aktualisieren.")
+            throw NativeFormatException(tr("Die Datei stammt aus einer neueren Version (Format ${file.version}); bitte ERMaster2 aktualisieren.", "The file comes from a newer version (format ${file.version}); please update ERMaster2."))
         }
         return file.diagram.toModel()
     }
@@ -297,6 +298,6 @@ private fun Rgb.toHex() = "#%02x%02x%02x".format(r, g, b)
 
 private fun parseHex(text: String): Rgb {
     val m = Regex("#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})").matchEntire(text.trim())
-        ?: throw NativeFormatException("Ungültige Farbe „$text“ (erwartet #rrggbb)")
+        ?: throw NativeFormatException(tr("Ungültige Farbe „$text“ (erwartet #rrggbb)", "Invalid color “$text” (expected #rrggbb)"))
     return Rgb(m.groupValues[1].toInt(16), m.groupValues[2].toInt(16), m.groupValues[3].toInt(16))
 }

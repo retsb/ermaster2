@@ -15,34 +15,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** Tool palette modeled on ERMaster, with its own icons ([ToolIcon]). Tools not implemented yet are greyed out. */
+/** Tool palette modeled on ERMaster, with its own icons ([ToolIcon]).  */
 @Composable
 fun Palette(editor: EditorState, modifier: Modifier) {
-    val groups: List<List<Pair<String, Tool?>>> = listOf(
-        listOf("Auswahl" to Tool.SELECT),
-        listOf("Tabelle" to Tool.TABLE, "View" to Tool.VIEW),
-        listOf(
-            "1:N-Beziehung" to Tool.RELATIONSHIP, "Beziehung über Spalten" to Tool.EXISTING_COLUMNS_RELATIONSHIP,
-            "N:M-Beziehung" to Tool.MANY_TO_MANY, "Selbstbeziehung" to Tool.SELF_RELATIONSHIP,
-        ),
-        listOf("Notiz" to Tool.NOTE, "Notiz verbinden" to Tool.NOTE_CONNECTION),
-        listOf("Kategorie" to Tool.CATEGORY),
+    val groups: List<List<Tool>> = listOf(
+        listOf(Tool.SELECT),
+        listOf(Tool.TABLE, Tool.VIEW),
+        listOf(Tool.RELATIONSHIP, Tool.EXISTING_COLUMNS_RELATIONSHIP, Tool.MANY_TO_MANY, Tool.SELF_RELATIONSHIP),
+        listOf(Tool.NOTE, Tool.NOTE_CONNECTION),
+        listOf(Tool.CATEGORY),
     )
     Column(modifier.padding(4.dp)) {
         groups.forEachIndexed { i, tools ->
             if (i > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            tools.forEach { (label, tool) ->
-                val active = tool != null && editor.tool == tool
+            tools.forEach { tool ->
+                val active = editor.tool == tool
                 TextButton(
-                    onClick = { if (tool != null) editor.tool = tool },
-                    enabled = tool != null,
+                    onClick = { editor.tool = tool },
                     modifier = Modifier.fillMaxWidth(),
                     colors = if (active) ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                     else ButtonDefaults.textButtonColors(),
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (tool != null) ToolIcon(tool, enabled = tool != null)
-                        Text(label)
+                        ToolIcon(tool)
+                        Text(tool.label)
                     }
                 }
             }

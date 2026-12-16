@@ -28,6 +28,10 @@ Inhalt:
   Änderungen wirken sofort und lassen sich mit **Strg+Z** zurücknehmen. Ist nichts ausgewählt, zeigt das Panel
   eine Übersicht des Diagramms und die wichtigsten Bedienhinweise.
 - **Statusleiste (unten):** Hinweis zum aktiven Werkzeug oder Meldung zur letzten Aktion.
+- **Sprache:** Die Oberfläche gibt es auf Deutsch und Englisch. Umstellen unter **Einstellungen → Sprache**:
+  „Systemsprache“ (Standard: Deutsch bei deutschem Betriebssystem, sonst Englisch), „Deutsch“ oder „English“. Die
+  Umstellung wirkt sofort und bleibt gespeichert. Sie gilt auch für Import-Hinweise, die Überschriften im erzeugten SQL
+  und Standardnamen wie „Kategorie 1“ / „Category 1“. Dieses Handbuch beschreibt die deutsche Oberfläche.
 
 ## Dateien
 

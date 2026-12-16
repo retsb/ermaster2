@@ -1,5 +1,6 @@
 package org.ermaster2.postgres
 
+import org.ermaster2.model.tr
 import net.sf.jsqlparser.JSQLParserException
 import net.sf.jsqlparser.expression.CastExpression
 import net.sf.jsqlparser.expression.DoubleValue
@@ -81,12 +82,12 @@ object ViewColumns {
 
     private fun analyze(d: Diagram, sql: String, visiting: Set<String>): ViewAnalysis {
         if (sql.isBlank()) return ViewAnalysis.Failed("Keine Abfrage.")
-        val select = parse(sql) ?: return ViewAnalysis.Failed("Die Abfrage lässt sich nicht auswerten (Syntax).")
+        val select = parse(sql) ?: return ViewAnalysis.Failed(tr("Die Abfrage lässt sich nicht auswerten (Syntax).", "The query cannot be analyzed (syntax)."))
         val hints = mutableListOf<String>()
         return try {
             val columns = Analyzer(d, visiting, hints).select(select, emptyMap())
             val duplicates = columns.groupBy { it.name.lowercase() }.filter { it.value.size > 1 }.keys
-            duplicates.forEach { hints += "Spalte $it kommt mehrfach vor; PostgreSQL lehnt die View so ab." }
+            duplicates.forEach { hints += tr("Spalte $it kommt mehrfach vor; PostgreSQL lehnt die View so ab.", "Column $it occurs more than once; PostgreSQL rejects the view like this.") }
             ViewAnalysis.Columns(columns, hints.distinct())
         } catch (e: Unresolvable) {
             ViewAnalysis.Failed(e.message!!)
@@ -114,7 +115,7 @@ object ViewColumns {
                 // UNION etc.: names and types come from the first branch
                 is SetOperationList -> select(s.selects.first(), ctes)
                 is ParenthesedSelect -> select(s.select, ctes)
-                else -> throw Unresolvable("Diese Art von Abfrage wird nicht ausgewertet.")
+                else -> throw Unresolvable(tr("Diese Art von Abfrage wird nicht ausgewertet.", "This kind of query is not analyzed."))
             }
         }
 
@@ -127,10 +128,10 @@ object ViewColumns {
                 when (val e = item.expression) {
                     is AllTableColumns -> {
                         val name = identifier(e.table.name)
-                        val source = sources.firstOrNull { it.alias == name } ?: throw Unresolvable("$name.* bezieht sich auf keine Quelle der Abfrage.")
-                        source.columns ?: throw Unresolvable("$name.*: Tabelle nicht im Diagramm, Spalten unbekannt.")
+                        val source = sources.firstOrNull { it.alias == name } ?: throw Unresolvable(tr("$name.* bezieht sich auf keine Quelle der Abfrage.", "$name.* refers to no source of the query."))
+                        source.columns ?: throw Unresolvable(tr("$name.*: Tabelle nicht im Diagramm, Spalten unbekannt.", "$name.*: table not in the diagram, columns unknown."))
                     }
-                    is AllColumns -> sources.flatMap { it.columns ?: throw Unresolvable("*: Tabelle ${it.alias} nicht im Diagramm, Spalten unbekannt.") }
+                    is AllColumns -> sources.flatMap { it.columns ?: throw Unresolvable(tr("*: Tabelle ${it.alias} nicht im Diagramm, Spalten unbekannt.", "*: table ${it.alias} not in the diagram, columns unknown.")) }
                     else -> listOf(DerivedColumn(item.alias?.name?.let(::identifier) ?: defaultName(e), type(e, sources)))
                 }
             }
@@ -153,7 +154,7 @@ object ViewColumns {
             val schema = t.schemaName?.let(::identifier)
             val match = d.tables.firstOrNull { it.name == name && (schema == null || (it.schema ?: "public") == schema) }
             if (match == null) {
-                hints += "Tabelle ${listOfNotNull(schema, name).joinToString(".")} ist nicht im Diagramm; Typen unbekannt."
+                hints += tr("Tabelle ${listOfNotNull(schema, name).joinToString(".")} ist nicht im Diagramm; Typen unbekannt.", "Table ${listOfNotNull(schema, name).joinToString(".")} is not in the diagram; types unknown.")
                 return null
             }
             if (match.isView && match.id !in visiting) {

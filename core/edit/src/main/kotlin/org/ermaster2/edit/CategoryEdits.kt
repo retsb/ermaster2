@@ -1,5 +1,6 @@
 package org.ermaster2.edit
 
+import org.ermaster2.model.tr
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Category
 import org.ermaster2.model.Diagram
@@ -16,7 +17,7 @@ object CategoryEdits {
      */
     fun add(d: Diagram, nodeIds: List<String>, area: Bounds): Pair<Diagram, String> {
         val taken = d.categories.map { it.name.lowercase() }.toSet()
-        val name = generateSequence(1) { it + 1 }.map { "Kategorie $it" }.first { it.lowercase() !in taken }
+        val name = generateSequence(1) { it + 1 }.map { tr("Kategorie $it", "Category $it") }.first { it.lowercase() !in taken }
         val existing = (d.tables.map { it.id } + d.notes.map { it.id }).toSet()
         val members = nodeIds.filter { it in existing }.distinct()
         val category = Category(DiagramEdits.newId("g"), name, members, bounds = if (members.isEmpty()) area else null)

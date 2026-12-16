@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import org.ermaster2.model.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,14 +31,14 @@ internal val SWATCHES = listOf(
 @Composable
 internal fun ColorRow(editor: EditorState, ids: Set<String>, current: Rgb?) {
     fun set(c: Rgb?) = editor.edit { DiagramEdits.setColor(it, ids, c) }
-    Labeled("Farbe") {
+    Labeled(tr("Farbe", "Color")) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Swatch(null, current == null, "Standard") { set(null) }
+            Swatch(null, current == null, tr("Standard", "Default")) { set(null) }
             SWATCHES.forEach { c -> Swatch(c, current == c, "#%02x%02x%02x".format(c.r, c.g, c.b)) { set(c) } }
             val custom = current != null && current !in SWATCHES
-            Swatch(if (custom) current else null, custom, "eigene", label = "…") {
+            Swatch(if (custom) current else null, custom, tr("eigene", "custom"), label = "…") {
                 val initial = current?.let { java.awt.Color(it.r, it.g, it.b) } ?: java.awt.Color.WHITE
-                JColorChooser.showDialog(null, "Farbe wählen", initial)?.let { set(Rgb(it.red, it.green, it.blue)) }
+                JColorChooser.showDialog(null, tr("Farbe wählen", "Choose color"), initial)?.let { set(Rgb(it.red, it.green, it.blue)) }
             }
         }
     }

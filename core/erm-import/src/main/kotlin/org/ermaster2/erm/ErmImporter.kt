@@ -1,5 +1,6 @@
 package org.ermaster2.erm
 
+import org.ermaster2.model.tr
 import org.ermaster2.model.Anchor
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
@@ -41,7 +42,7 @@ object ErmImporter {
 
     fun import(input: InputStream): ErmImportResult {
         val root = parse(input)
-        require(root.tagName == "diagram") { "Keine ERMaster-Datei: Wurzelelement ist <${root.tagName}>" }
+        require(root.tagName == "diagram") { tr("Keine ERMaster-Datei: Wurzelelement ist <${root.tagName}>", "Not an ERMaster file: root element is <${root.tagName}>") }
         return ErmReader(root).read()
     }
 
@@ -128,11 +129,11 @@ private class ErmReader(private val root: Element) {
     private fun reportIgnored() {
         val contents = root.child("contents")
         fun count(parent: Element?, tag: String) = parent?.children(tag)?.size ?: 0
-        count(contents, "image").takeIf { it > 0 }?.let { warn("$it eingefügte(s) Bild(er) nicht übernommen") }
-        count(root.child("sequence_set"), "sequence").takeIf { it > 0 }?.let { warn("$it Sequenz(en) nicht übernommen") }
-        count(root.child("trigger_set"), "trigger").takeIf { it > 0 }?.let { warn("$it Trigger nicht übernommen") }
-        count(root.child("tablespace_set"), "tablespace").takeIf { it > 0 }?.let { warn("$it Tablespace(s) nicht übernommen") }
-        count(root.child("test_data_list"), "test_data").takeIf { it > 0 }?.let { warn("$it Testdatensatz/-sätze nicht übernommen") }
+        count(contents, "image").takeIf { it > 0 }?.let { warn(tr("$it eingefügte(s) Bild(er) nicht übernommen", "$it inserted image(s) not imported")) }
+        count(root.child("sequence_set"), "sequence").takeIf { it > 0 }?.let { warn(tr("$it Sequenz(en) nicht übernommen", "$it sequence(s) not imported")) }
+        count(root.child("trigger_set"), "trigger").takeIf { it > 0 }?.let { warn(tr("$it Trigger nicht übernommen", "$it trigger(s) not imported")) }
+        count(root.child("tablespace_set"), "tablespace").takeIf { it > 0 }?.let { warn(tr("$it Tablespace(s) nicht übernommen", "$it tablespace(s) not imported")) }
+        count(root.child("test_data_list"), "test_data").takeIf { it > 0 }?.let { warn(tr("$it Testdatensatz/-sätze nicht übernommen", "$it test data set(s) not imported")) }
     }
 
     private fun readDictionary() {
@@ -156,10 +157,10 @@ private class ErmReader(private val root: Element) {
                 "column_group" -> {
                     val groupColumns = columnGroups[e.textContent.trim()]
                     if (groupColumns == null) {
-                        warn("Tabelle $tableName: unbekannte Spaltengruppe ${e.textContent.trim()}")
+                        warn(tr("Tabelle $tableName: unbekannte Spaltengruppe ${e.textContent.trim()}", "Table $tableName: unknown column group ${e.textContent.trim()}"))
                     } else {
                         groupColumns.forEach { addColumn(it, tableId, columns, expandedFromGroup = true) }
-                        warn("Tabelle $tableName: Spaltengruppe in normale Spalten aufgelöst")
+                        warn(tr("Tabelle $tableName: Spaltengruppe in normale Spalten aufgelöst", "Table $tableName: column group expanded into normal columns"))
                     }
                 }
             }
@@ -237,7 +238,7 @@ private class ErmReader(private val root: Element) {
 
     private fun buildTable(e: Element): Table {
         val tableId = tableId(e.text("id"))
-        val name = trimmed(e.text("physical_name"), "Tabelle")
+        val name = trimmed(e.text("physical_name"), tr("Tabelle", "Table"))
         val rawColumns = columnsByTable.getValue(tableId)
 
         val columns = rawColumns.values.map { buildColumn(it, name) }
@@ -250,7 +251,7 @@ private class ErmReader(private val root: Element) {
                 method = ie.text("type").trim().lowercase().ifBlank { null },
                 columns = ie.child("columns")?.children("column").orEmpty().mapNotNull { ce ->
                     val col = rawColumns[ce.text("id")]
-                    if (col == null) warn("Tabelle $name, Index ${ie.text("name")}: unbekannte Spalte ${ce.text("id")}")
+                    if (col == null) warn(tr("Tabelle $name, Index ${ie.text("name")}: unbekannte Spalte ${ce.text("id")}", "Table $name, index ${ie.text("name")}: unknown column ${ce.text("id")}"))
                     col?.let { IndexColumn(it.id, descending = ce.text("desc") == "true") }
                 },
                 comment = ie.text("description"),
@@ -269,7 +270,7 @@ private class ErmReader(private val root: Element) {
             name = name,
             bounds = e.bounds(),
             schema = e.child("table_properties")?.text("schema")?.ifBlank { null },
-            comment = comment(e.text("description"), e.text("logical_name"), name, "Tabelle $name"),
+            comment = comment(e.text("description"), e.text("logical_name"), name, tr("Tabelle $name", "Table $name")),
             columns = columns,
             primaryKeyName = e.text("primary_key_name").ifBlank { null },
             indexes = indexes,
@@ -304,14 +305,14 @@ private class ErmReader(private val root: Element) {
 
     private fun buildColumn(c: RawColumn, tableName: String): Column {
         val e = c.element
-        val name = trimmed(name(c), "Tabelle $tableName, Spalte")
+        val name = trimmed(name(c), tr("Tabelle $tableName, Spalte", "Table $tableName, column"))
         val typeWord = typeWord(c)
         val sqlType = ErmSqlTypes.byId(typeWord.typeId)
         return Column(
             id = c.id,
             name = name,
             type = with(typeWord) {
-                ErmTypes.format(typeId, length, decimal, array, arrayDimension, args, sqlType) { warn("Tabelle $tableName, Spalte $name: $it") }
+                ErmTypes.format(typeId, length, decimal, array, arrayDimension, args, sqlType) { warn(tr("Tabelle $tableName, Spalte $name: $it", "Table $tableName, column $name: $it")) }
             },
             notNull = e.text("not_null") == "true",
             primaryKey = e.text("primary_key") == "true",
@@ -320,14 +321,14 @@ private class ErmReader(private val root: Element) {
             default = ErmDefaults.convert(e.text("default_value"), typeWord.typeId, sqlType),
             rawConstraint = e.text("constraint"),
             collation = e.text("collation").ifBlank { null },
-            comment = comment(description(c), logicalName(c), name, "Tabelle $tableName, Spalte $name"),
+            comment = comment(description(c), logicalName(c), name, tr("Tabelle $tableName, Spalte $name", "Table $tableName, column $name")),
         )
     }
 
     /** Names with surrounding whitespace (typos in ERMaster) are cleaned up. */
     private fun trimmed(name: String, what: String): String {
         val result = name.trim()
-        if (result != name) warn("$what \"$result\": Leerzeichen am Namensrand entfernt")
+        if (result != name) warn(tr("$what \"$result\": Leerzeichen am Namensrand entfernt", "$what \"$result\": spaces at the edge of the name removed"))
         return result
     }
 
@@ -335,8 +336,8 @@ private class ErmReader(private val root: Element) {
     private fun comment(description: String, rawLogicalName: String, physicalName: String, where: String): String {
         val logicalName = rawLogicalName.trim()
         if (logicalName.isEmpty() || logicalName == physicalName.trim()) return description
-        warn("$where: logischer Name \"$logicalName\" in den Kommentar übernommen")
-        return if (description.isBlank()) logicalName else "$description\n(logischer Name: $logicalName)"
+        warn(tr("$where: logischer Name \"$logicalName\" in den Kommentar übernommen", "$where: logical name \"$logicalName\" moved into the comment"))
+        return if (description.isBlank()) logicalName else tr("$description\n(logischer Name: $logicalName)", "$description\n(logical name: $logicalName)")
     }
 
     private fun buildRelationship(r: RawRelation): Relationship? {
@@ -345,17 +346,17 @@ private class ErmReader(private val root: Element) {
         val childId = tableId(r.targetNodeErmId)
         val childColumns = columnsByTable[childId]
         if (parentId in viewIds || childId in viewIds) {
-            warn("Beziehung ${r.ermId} mit einer View weggelassen (Views haben keine Fremdschlüssel)")
+            warn(tr("Beziehung ${r.ermId} mit einer View weggelassen (Views haben keine Fremdschlüssel)", "Relationship ${r.ermId} with a view left out (views have no foreign keys)"))
             return null
         }
         if (columnsByTable[parentId] == null || childColumns == null) {
-            warn("Beziehung ${r.ermId}: Tabelle nicht gefunden, übersprungen")
+            warn(tr("Beziehung ${r.ermId}: Tabelle nicht gefunden, übersprungen", "Relationship ${r.ermId}: table not found, skipped"))
             return null
         }
         val pairs = childColumns.values
             .filter { r.ermId in it.relationErmIds }
             .mapNotNull { child -> referencedColumnFor(child, r)?.let { ColumnPair(child.id, it.id) } }
-        if (pairs.isEmpty()) warn("Beziehung ${r.ermId}: keine Fremdschlüsselspalten gefunden")
+        if (pairs.isEmpty()) warn(tr("Beziehung ${r.ermId}: keine Fremdschlüsselspalten gefunden", "Relationship ${r.ermId}: no foreign key columns found"))
 
         return Relationship(
             id = "r" + r.ermId,
@@ -406,7 +407,7 @@ private class ErmReader(private val root: Element) {
             if (!note.startsWith("n")) null else NoteConnection("nc${e.text("id")}", note, other)
         }.distinctBy { setOf(it.noteId, it.targetId) }
         val skipped = raw.size - connections.size
-        if (skipped > 0) warn("$skipped Notiz-Verbindung(en) zu nicht übernommenen Elementen weggelassen")
+        if (skipped > 0) warn(tr("$skipped Notiz-Verbindung(en) zu nicht übernommenen Elementen weggelassen", "$skipped note connection(s) to elements not imported left out"))
         return connections
     }
 
@@ -465,13 +466,13 @@ internal object ErmTypes {
         sqlType: ErmSqlType?, warn: (String) -> Unit,
     ): String {
         if (typeId.isBlank()) {
-            warn("kein Typ angegeben")
+            warn(tr("kein Typ angegeben", "no type given"))
             return ""
         }
         var type = when {
             sqlType == null -> typeId.trim() // e.g. jsonb from extended installations: keep unchanged
             sqlType.postgres == null -> {
-                warn("Typ \"$typeId\" hat keine PostgreSQL-Entsprechung, unverändert übernommen")
+                warn(tr("Typ \"$typeId\" hat keine PostgreSQL-Entsprechung, unverändert übernommen", "type \"$typeId\" has no PostgreSQL equivalent, taken over unchanged"))
                 typeId.trim()
             }
             else -> sqlType.postgres
@@ -484,7 +485,7 @@ internal object ErmTypes {
             type = type.replace(Regex("""\(.\)"""), "($length)")
         }
         if (placeholder.containsMatchIn(type)) {
-            warn("Typ \"$type\" ohne Länge, Platzhalter entfernt")
+            warn(tr("Typ \"$type\" ohne Länge, Platzhalter entfernt", "type \"$type\" without length, placeholder removed"))
             type = type.replace(placeholder, "")
         }
         if (array) type += "[]".repeat(arrayDimension ?: 1)

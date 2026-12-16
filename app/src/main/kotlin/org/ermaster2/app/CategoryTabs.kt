@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import org.ermaster2.model.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,14 +26,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.ermaster2.model.Rgb
 
-/** Tabs below the canvas: "Alle" and one per category. */
+/** Tabs below the canvas: tr("Alle", "All") and one per category. */
 @Composable
 fun CategoryTabs(editor: EditorState, modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp).testTag("category-tabs"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Tab("Alle", null, editor.activeCategoryId == null) { editor.showCategory(null) }
+        Tab(tr("Alle", "All"), null, editor.activeCategoryId == null) { editor.showCategory(null) }
         editor.diagram.categories.forEach { c ->
             Tab("${c.name} (${c.nodeIds.size})", c.color, editor.activeCategoryId == c.id) { editor.showCategory(c.id) }
         }

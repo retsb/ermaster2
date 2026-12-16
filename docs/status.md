@@ -1,6 +1,6 @@
 # Status and plan
 
-As of: 2026-12-16 (view columns derived from the query). Please keep this up to date after larger steps.
+As of: 2026-12-16 (German/English UI). Please keep this up to date after larger steps.
 
 **Next session:** all palette tools are done. Next is backlog item 2 (convenience), e.g. validation hints or SQL export
 for a category; ask the user for the order.
@@ -17,7 +17,8 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
   with modern features. V1 is PostgreSQL only.
 - V1 scope: open and edit a model, export SQL and images.
 - Usability modeled on ERMaster (palette on the left, canvas), but a properties panel on the right instead of modal dialogs.
-- The user interface is German; everything on GitHub (code comments, docs, commits) is English.
+- The user interface is German and English (`tr(de, en)` pairs, menu "Einstellungen → Sprache", default: system
+  language, stored in Java Preferences); everything on GitHub (code comments, docs, commits) is English.
 
 ## 2. Done
 
@@ -29,7 +30,7 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 | Properties panel | Table (name, schema, comment, column grid with details: default as value/SQL, identity, comment, order), indexes (expressions, operator classes, method, INCLUDE, WHERE, NULLS NOT DISTINCT), unique/check/free-text constraints, table options, relationship (name, ON UPDATE/DELETE, cardinalities, routing), note, color |
 | Files | New, open (`.erm2`, `.erm`), save, save as, confirmation on unsaved changes; native file dialogs starting in the folder of the current file, filtered by type |
 | Export | PostgreSQL DDL (tables, indexes, foreign keys, views and materialized views, comments) with options dialog (DROP first, schemas, FKs, indexes, comments, serial → IDENTITY; options remembered per user), live preview with highlighting, copy and save (Ctrl+Shift+E); PNG, SVG |
-| Quality | 214 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
+| Quality | 218 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
 | Documentation | German user manual `docs/manual.md` with screenshots from the UI tests (`docs/images/`); updated with every feature |
 | Distribution | CI on GitHub green; `.deb`/`.rpm` (about 57 MB each) and Windows packages as artifacts; app icon (source `app/icons/ermaster2.svg`, PNG/ICO generated from it) in windows and packages, Linux menu category "Development" |
 

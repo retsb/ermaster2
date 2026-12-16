@@ -10,9 +10,11 @@ and update it after larger steps.
   - Everything that ends up on GitHub is in **English**: commit messages, documentation (`docs/`, `README.md`,
     this file), code comments, test names and test messages, CI step names, issues, pull requests,
     the GitHub project (items, README, status updates).
-  - The app's **user interface stays German** (UI texts, status messages, import warnings, section headings in the
-    generated SQL). Tests that check these texts use them verbatim.
-  - Exception: the **user manual `docs/manual.md` is German**, because it describes the German UI (decision 2026-12-16).
+  - The app's **user interface is German and English** (UI texts, status messages, import warnings, section headings
+    in the generated SQL, default names): every user-visible text is written as a pair `tr("Deutsch", "English")`
+    (`core/model` `Texts.kt`). German is the default in tests; tests check the texts verbatim. The user picks the
+    language under "Einstellungen → Sprache" (default: system language).
+  - Exception: the **user manual `docs/manual.md` is German** and describes the German UI (decision 2026-12-16).
   - Conversation with the user: German with correct umlauts.
   - Older commits (up to `56c9c21`) have German messages; history is not rewritten.
 - Only newly created files go into the repository. `testdata/`, `legacy/` and the old manual

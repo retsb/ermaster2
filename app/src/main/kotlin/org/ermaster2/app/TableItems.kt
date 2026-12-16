@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import org.ermaster2.model.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -41,16 +42,16 @@ internal fun TableItems(editor: EditorState, table: Table) {
     }
     val focusedColumn = editor.focusedColumnId?.takeIf { table.column(it) != null }
 
-    SectionHeader("Indizes", "+ Index") { expandNew { DiagramEdits.addIndex(it, tid, listOfNotNull(focusedColumn)) } }
+    SectionHeader(tr("Indizes", "Indexes"), "+ Index") { expandNew { DiagramEdits.addIndex(it, tid, listOfNotNull(focusedColumn)) } }
     table.indexes.forEach { key(it.id) { IndexEditor(editor, table, it) } }
 
-    SectionHeader("Unique-Constraints", "+ Unique") { expandNew { DiagramEdits.addUniqueConstraint(it, tid, listOfNotNull(focusedColumn)) } }
+    SectionHeader(tr("Unique-Constraints", "Unique constraints"), "+ Unique") { expandNew { DiagramEdits.addUniqueConstraint(it, tid, listOfNotNull(focusedColumn)) } }
     table.uniqueConstraints.forEach { key(it.id) { UniqueEditor(editor, table, it) } }
 
-    SectionHeader("Check-Constraints", "+ Check") { expandNew { DiagramEdits.addCheckConstraint(it, tid) } }
+    SectionHeader(tr("Check-Constraints", "Check constraints"), "+ Check") { expandNew { DiagramEdits.addCheckConstraint(it, tid) } }
     table.checkConstraints.forEach { key(it.id) { CheckEditor(editor, table, it) } }
 
-    SectionHeader("Freitext-Constraints", "+ Freitext") {
+    SectionHeader(tr("Freitext-Constraints", "Free-text constraints"), tr("+ Freitext", "+ Free text")) {
         editor.edit { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints + "") } }
     }
     table.rawConstraints.forEachIndexed { i, text ->
@@ -59,7 +60,7 @@ internal fun TableItems(editor: EditorState, table: Table) {
                 CompactField(
                     text,
                     { v -> editor.edit("$tid.raw$i") { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints.toMutableList().apply { set(i, v) }) } } },
-                    Modifier.weight(1f), placeholder = "z. B. EXCLUDE USING gist (…)",
+                    Modifier.weight(1f), placeholder = tr("z. B. EXCLUDE USING gist (…)", "e.g. EXCLUDE USING gist (…)"),
                 )
                 TinyButton("✕") {
                     editor.edit { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints.filterIndexed { j, _ -> j != i }) } }
@@ -67,10 +68,10 @@ internal fun TableItems(editor: EditorState, table: Table) {
             }
         }
     }
-    Labeled("Tabellenoptionen") {
+    Labeled(tr("Tabellenoptionen", "Table options")) {
         CompactField(
             table.rawOptions, { v -> editor.edit("$tid.options") { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawOptions = v) } } },
-            Modifier.fillMaxWidth(), placeholder = "z. B. WITH (fillfactor = 90)",
+            Modifier.fillMaxWidth(), placeholder = tr("z. B. WITH (fillfactor = 90)", "e.g. WITH (fillfactor = 90)"),
         )
     }
 }
@@ -116,32 +117,32 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
     val elements = index.columns.joinToString(", ") { c ->
         (c.expression?.let { "($it)" } ?: table.columnName(c.columnId)) + (c.operatorClass?.let { " $it" } ?: "") + if (c.descending) " DESC" else ""
     }
-    val flags = listOfNotNull("UNIQUE".takeIf { index.unique }, index.method?.takeIf { it != "btree" }, "partiell".takeIf { !index.where.isNullOrBlank() })
-    Expandable(editor, index.id, "${index.name} (${elements.ifEmpty { "leer" }})" + if (flags.isEmpty()) "" else " – " + flags.joinToString(", ")) {
+    val flags = listOfNotNull("UNIQUE".takeIf { index.unique }, index.method?.takeIf { it != "btree" }, tr("partiell", "partial").takeIf { !index.where.isNullOrBlank() })
+    Expandable(editor, index.id, "${index.name} (${elements.ifEmpty { tr("leer", "empty") }})" + if (flags.isEmpty()) "" else " – " + flags.joinToString(", ")) {
         Labeled("Name") { CompactField(index.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth()) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
             SmallCheckbox(index.unique, Modifier.width(24.dp)) { v -> change("unique") { it.copy(unique = v) } }
             Text("UNIQUE", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.width(16.dp))
-            Text("Methode", style = MaterialTheme.typography.labelSmall)
+            Text(tr("Methode", "Method"), style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.width(6.dp))
             Dropdown(index.method ?: "btree", INDEX_METHODS, { it }, Modifier.width(100.dp)) { m ->
                 change("method") { it.copy(method = m.takeIf { m != "btree" }) }
             }
         }
 
-        Labeled("Elemente (Spalte oder Ausdruck, Operator-Klasse, DESC)") {}
+        Labeled(tr("Elemente (Spalte oder Ausdruck, Operator-Klasse, DESC)", "Elements (column or expression, operator class, DESC)")) {}
         index.columns.forEachIndexed { i, c ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 1.dp)) {
                 if (c.expression != null) {
-                    CompactField(c.expression.orEmpty(), { v -> changeElement(i, "expr") { it.copy(expression = v) } }, Modifier.weight(1.3f), placeholder = "Ausdruck, z. B. lower(name)")
+                    CompactField(c.expression.orEmpty(), { v -> changeElement(i, "expr") { it.copy(expression = v) } }, Modifier.weight(1.3f), placeholder = tr("Ausdruck, z. B. lower(name)", "Expression, e.g. lower(name)"))
                 } else {
                     Dropdown(table.columnName(c.columnId), table.columns, { it.name }, Modifier.weight(1.3f)) { col ->
                         changeElement(i, "col") { it.copy(columnId = col.id) }
                     }
                 }
                 Spacer(Modifier.width(4.dp))
-                CompactField(c.operatorClass.orEmpty(), { v -> changeElement(i, "opclass") { it.copy(operatorClass = v.ifBlank { null }) } }, Modifier.weight(1f), placeholder = "Op.-Klasse")
+                CompactField(c.operatorClass.orEmpty(), { v -> changeElement(i, "opclass") { it.copy(operatorClass = v.ifBlank { null }) } }, Modifier.weight(1f), placeholder = tr("Op.-Klasse", "Op. class"))
                 SmallCheckbox(c.descending, Modifier.width(24.dp)) { v -> changeElement(i, "desc") { it.copy(descending = v) } }
                 TinyButton("↑") { editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns.moved(i, -1)) } } }
                 TinyButton("✕") { editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns.filterIndexed { j, _ -> j != i }) } } }
@@ -151,13 +152,13 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
             TextButton(onClick = {
                 val unused = table.columns.firstOrNull { col -> index.columns.none { it.columnId == col.id } } ?: table.columns.firstOrNull()
                 if (unused != null) editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns + IndexColumn(unused.id)) } }
-            }) { Text("+ Spalte") }
+            }) { Text(tr("+ Spalte", "+ Column")) }
             TextButton(onClick = {
                 editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns + IndexColumn(null, expression = "")) } }
-            }) { Text("+ Ausdruck") }
+            }) { Text(tr("+ Ausdruck", "+ Expression")) }
         }
 
-        Labeled("INCLUDE (zusätzlich gespeicherte Spalten)") {
+        Labeled(tr("INCLUDE (zusätzlich gespeicherte Spalten)", "INCLUDE (additionally stored columns)")) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 index.includeColumnIds.forEach { id ->
                     Text(table.columnName(id), style = MaterialTheme.typography.bodySmall)
@@ -165,25 +166,25 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
                 }
                 val candidates = table.columns.filter { it.id !in index.includeColumnIds }
                 if (candidates.isNotEmpty()) {
-                    Dropdown("hinzufügen", candidates, { it.name }, Modifier.width(120.dp)) { col ->
+                    Dropdown(tr("hinzufügen", "add"), candidates, { it.name }, Modifier.width(120.dp)) { col ->
                         change("include") { it.copy(includeColumnIds = it.includeColumnIds + col.id) }
                     }
                 }
             }
         }
-        Labeled("WHERE (partieller Index)") {
-            CompactField(index.where.orEmpty(), { v -> change("where") { it.copy(where = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = "keine Bedingung: ganze Tabelle")
+        Labeled(tr("WHERE (partieller Index)", "WHERE (partial index)")) {
+            CompactField(index.where.orEmpty(), { v -> change("where") { it.copy(where = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = tr("keine Bedingung: ganze Tabelle", "no condition: whole table"))
         }
         if (index.unique) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                 SmallCheckbox(index.nullsNotDistinct, Modifier.width(24.dp)) { v -> change("nnd") { it.copy(nullsNotDistinct = v) } }
-                Text("NULLS NOT DISTINCT (NULL-Werte gelten als gleich)", style = MaterialTheme.typography.bodySmall)
+                Text(tr("NULLS NOT DISTINCT (NULL-Werte gelten als gleich)", "NULLS NOT DISTINCT (NULL values count as equal)"), style = MaterialTheme.typography.bodySmall)
             }
         }
-        Labeled("Kommentar") {
+        Labeled(tr("Kommentar", "Comment")) {
             CompactField(index.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth())
         }
-        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, index.id) } }) { Text("Index löschen") }
+        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, index.id) } }) { Text(tr("Index löschen", "Delete index")) }
     }
 }
 
@@ -199,9 +200,9 @@ private fun UniqueEditor(editor: EditorState, table: Table, u: UniqueConstraint)
         (if (u.deferrable) " DEFERRABLE" else "")
     Expandable(editor, u.id, summary) {
         Labeled("Name") {
-            CompactField(u.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = "von der Datenbank vergeben")
+            CompactField(u.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = tr("von der Datenbank vergeben", "assigned by the database"))
         }
-        Labeled("Spalten") {}
+        Labeled(tr("Spalten", "Columns")) {}
         u.columnIds.forEachIndexed { i, id ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 1.dp)) {
                 Dropdown(table.columnName(id), table.columns, { it.name }, Modifier.weight(1f)) { col ->
@@ -214,11 +215,11 @@ private fun UniqueEditor(editor: EditorState, table: Table, u: UniqueConstraint)
         TextButton(onClick = {
             val unused = table.columns.firstOrNull { it.id !in u.columnIds }
             if (unused != null) editor.edit { d -> DiagramEdits.updateUniqueConstraint(d, tid, u.id) { it.copy(columnIds = it.columnIds + unused.id) } }
-        }) { Text("+ Spalte") }
-        CheckRow("NULLS NOT DISTINCT (NULL-Werte gelten als gleich)", u.nullsNotDistinct) { v -> change("nnd") { it.copy(nullsNotDistinct = v) } }
+        }) { Text(tr("+ Spalte", "+ Column")) }
+        CheckRow(tr("NULLS NOT DISTINCT (NULL-Werte gelten als gleich)", "NULLS NOT DISTINCT (NULL values count as equal)"), u.nullsNotDistinct) { v -> change("nnd") { it.copy(nullsNotDistinct = v) } }
         CheckRow("DEFERRABLE", u.deferrable) { v -> change("def") { it.copy(deferrable = v, initiallyDeferred = v && it.initiallyDeferred) } }
-        if (u.deferrable) CheckRow("INITIALLY DEFERRED (erst am Ende der Transaktion prüfen)", u.initiallyDeferred) { v -> change("idef") { it.copy(initiallyDeferred = v) } }
-        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, u.id) } }) { Text("Constraint löschen") }
+        if (u.deferrable) CheckRow(tr("INITIALLY DEFERRED (erst am Ende der Transaktion prüfen)", "INITIALLY DEFERRED (check at the end of the transaction)"), u.initiallyDeferred) { v -> change("idef") { it.copy(initiallyDeferred = v) } }
+        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, u.id) } }) { Text(tr("Constraint löschen", "Delete constraint")) }
     }
 }
 
@@ -230,12 +231,12 @@ private fun CheckEditor(editor: EditorState, table: Table, c: CheckConstraint) {
 
     Expandable(editor, c.id, (c.name?.let { "$it: " } ?: "") + "CHECK (${c.expression.ifBlank { "…" }})") {
         Labeled("Name") {
-            CompactField(c.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = "von der Datenbank vergeben")
+            CompactField(c.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = tr("von der Datenbank vergeben", "assigned by the database"))
         }
-        Labeled("Bedingung") {
-            CompactField(c.expression, { v -> change("expr") { it.copy(expression = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2, placeholder = "z. B. price >= 0")
+        Labeled(tr("Bedingung", "Condition")) {
+            CompactField(c.expression, { v -> change("expr") { it.copy(expression = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2, placeholder = tr("z. B. price >= 0", "e.g. price >= 0"))
         }
-        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, c.id) } }) { Text("Constraint löschen") }
+        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, c.id) } }) { Text(tr("Constraint löschen", "Delete constraint")) }
     }
 }
 

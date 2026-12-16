@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import org.ermaster2.model.tr
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,17 +19,27 @@ import java.nio.file.Path
 private const val PASTE_OFFSET = 30
 
 /** Palette tools. */
-enum class Tool(val label: String, val hint: String) {
-    SELECT("Auswahl", "Klicken wählt aus, Ziehen verschiebt, Shift-Klick erweitert die Auswahl"),
-    TABLE("Tabelle", "Auf die Zeichenfläche klicken, um eine Tabelle anzulegen"),
-    VIEW("View", "Auf die Zeichenfläche klicken, um eine View anzulegen"),
-    NOTE("Notiz", "Auf die Zeichenfläche klicken, um eine Notiz anzulegen"),
-    RELATIONSHIP("1:N-Beziehung", "Von der Eltern- zur Kindtabelle ziehen"),
-    CATEGORY("Kategorie", "Rahmen um Tabellen und Notizen ziehen; daraus wird eine Kategorie"),
-    NOTE_CONNECTION("Notiz verbinden", "Von einer Notiz zu einer Tabelle oder Notiz ziehen"),
-    MANY_TO_MANY("N:M-Beziehung", "Von einer Tabelle zur anderen ziehen; dazwischen entsteht eine Verbindungstabelle"),
-    EXISTING_COLUMNS_RELATIONSHIP("Beziehung über Spalten", "Von der Eltern- zur Kindtabelle ziehen, dann vorhandene Spalten zuordnen"),
-    SELF_RELATIONSHIP("Selbstbeziehung", "Auf eine Tabelle klicken"),
+enum class Tool(private val labelDe: String, private val labelEn: String, private val hintDe: String, private val hintEn: String) {
+    SELECT("Auswahl", "Select", "Klicken wählt aus, Ziehen verschiebt, Shift-Klick erweitert die Auswahl",
+        "Click selects, drag moves, Shift+click extends the selection"),
+    TABLE("Tabelle", "Table", "Auf die Zeichenfläche klicken, um eine Tabelle anzulegen", "Click on the canvas to create a table"),
+    VIEW("View", "View", "Auf die Zeichenfläche klicken, um eine View anzulegen", "Click on the canvas to create a view"),
+    NOTE("Notiz", "Note", "Auf die Zeichenfläche klicken, um eine Notiz anzulegen", "Click on the canvas to create a note"),
+    RELATIONSHIP("1:N-Beziehung", "1:N relationship", "Von der Eltern- zur Kindtabelle ziehen", "Drag from the parent to the child table"),
+    CATEGORY("Kategorie", "Category", "Rahmen um Tabellen und Notizen ziehen; daraus wird eine Kategorie",
+        "Drag a frame around tables and notes; it becomes a category"),
+    NOTE_CONNECTION("Notiz verbinden", "Connect note", "Von einer Notiz zu einer Tabelle oder Notiz ziehen",
+        "Drag from a note to a table or note"),
+    MANY_TO_MANY("N:M-Beziehung", "N:M relationship", "Von einer Tabelle zur anderen ziehen; dazwischen entsteht eine Verbindungstabelle",
+        "Drag from one table to the other; a junction table is created between them"),
+    EXISTING_COLUMNS_RELATIONSHIP("Beziehung über Spalten", "Relationship over columns",
+        "Von der Eltern- zur Kindtabelle ziehen, dann vorhandene Spalten zuordnen",
+        "Drag from the parent to the child table, then assign existing columns"),
+    SELF_RELATIONSHIP("Selbstbeziehung", "Self relationship", "Auf eine Tabelle klicken", "Click on a table"),
+    ;
+
+    val label: String get() = tr(labelDe, labelEn)
+    val hint: String get() = tr(hintDe, hintEn)
 }
 
 /**
@@ -63,7 +74,7 @@ class EditorState(
     val dirty: Boolean get() = path == null && importedFrom != null || diagram != saved
 
     val name: String
-        get() = path?.fileName?.toString() ?: importedFrom?.fileName?.toString() ?: "Unbenannt"
+        get() = path?.fileName?.toString() ?: importedFrom?.fileName?.toString() ?: tr("Unbenannt", "Untitled")
 
     var selection by mutableStateOf(emptySet<String>())
     /** Column expanded in the properties panel. */
@@ -128,7 +139,7 @@ class EditorState(
         if (fragment.tables.isEmpty() && fragment.notes.isEmpty()) return false
         clipboard.text = NativeFormat.write(fragment)
         lastPasted = null
-        message = "${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) kopiert"
+        message = tr("${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) kopiert", "${fragment.tables.size} table(s), ${fragment.notes.size} note(s) copied")
         return true
     }
 
@@ -140,11 +151,11 @@ class EditorState(
     fun paste() {
         val text = clipboard.text ?: return
         if (!text.contains("\"${NativeFormat.FORMAT}\"")) {
-            message = "Die Zwischenablage enthält kein ERMaster2-Diagramm."
+            message = tr("Die Zwischenablage enthält kein ERMaster2-Diagramm.", "The clipboard contains no ERMaster2 diagram.")
             return
         }
         val fragment = runCatching { NativeFormat.read(text) }.getOrElse {
-            message = "Einfügen nicht möglich: ${it.message}"
+            message = tr("Einfügen nicht möglich: ${it.message}", "Cannot paste: ${it.message}")
             return
         }
         if (text != lastPasted) { lastPasted = text; pasteCount = 0 }
@@ -162,7 +173,7 @@ class EditorState(
         var ids = emptySet<String>()
         edit { d -> ClipboardEdits.paste(d, fragment, offset, offset).also { ids = it.second }.first }
         selection = ids
-        message = "${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) eingefügt"
+        message = tr("${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) eingefügt", "${fragment.tables.size} table(s), ${fragment.notes.size} note(s) pasted")
     }
 
     /** Orthogonal routing for a relationship between two different tables. */
@@ -185,7 +196,7 @@ class EditorState(
         selection = setOf(created!!)
         pendingRelationship = null
         tool = Tool.SELECT
-        message = "Beziehung über ${pairs.size} vorhandene Spalte(n) angelegt"
+        message = tr("Beziehung über ${pairs.size} vorhandene Spalte(n) angelegt", "Relationship over ${pairs.size} existing column(s) created")
     }
 
     fun cancelPendingRelationship() {

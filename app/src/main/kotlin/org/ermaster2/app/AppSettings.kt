@@ -1,11 +1,41 @@
 package org.ermaster2.app
 
+import org.ermaster2.model.Language
 import org.ermaster2.postgres.DdlOptions
+import java.util.Locale
 import java.util.prefs.Preferences
+
+/** The user's language choice; [SYSTEM] follows the language of the operating system. */
+enum class LanguageSetting(val key: String) {
+    SYSTEM("system"),
+    GERMAN("de"),
+    ENGLISH("en"),
+    ;
+
+    fun resolve(locale: Locale = Locale.getDefault()): Language = when (this) {
+        SYSTEM -> Language.of(locale)
+        GERMAN -> Language.GERMAN
+        ENGLISH -> Language.ENGLISH
+    }
+}
 
 /** User-wide app settings (Java Preferences: ~/.java on Linux, the registry on Windows). */
 object AppSettings {
     private val sqlExport: Preferences by lazy { Preferences.userRoot().node("org/ermaster2/sql-export") }
+    private val ui: Preferences by lazy { Preferences.userRoot().node("org/ermaster2/ui") }
+
+    fun loadLanguage(): LanguageSetting = runCatching {
+        val key = ui.get("language", LanguageSetting.SYSTEM.key)
+        LanguageSetting.entries.firstOrNull { it.key == key }
+    }.getOrNull() ?: LanguageSetting.SYSTEM
+
+    fun saveLanguage(setting: LanguageSetting) {
+        try {
+            ui.put("language", setting.key)
+            ui.flush()
+        } catch (_: Exception) {
+        }
+    }
 
     fun loadDdlOptions(): DdlOptions {
         val d = DdlOptions()

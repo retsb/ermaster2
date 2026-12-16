@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import org.ermaster2.model.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,14 +88,14 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
             noteConnection != null -> NoteConnectionProperties(editor, noteConnection)
             category != null -> CategoryProperties(editor, category)
             selection.size > 1 -> {
-                Title("${selection.size} Elemente markiert")
+                Title(tr("${selection.size} Elemente markiert", "${selection.size} elements selected"))
                 val colorable = selection.filter { id -> diagram.table(id) != null || diagram.notes.any { it.id == id } }.toSet()
                 if (colorable.isNotEmpty()) {
                     val colors = colorable.map { id -> diagram.table(id)?.let { it.color } ?: diagram.notes.firstOrNull { it.id == id }?.color }.toSet()
                     ColorRow(editor, colorable, colors.singleOrNull())
                     Spacer(Modifier.height(8.dp))
                 }
-                OutlinedButton(onClick = editor::deleteSelection) { Text("Löschen") }
+                OutlinedButton(onClick = editor::deleteSelection) { Text(tr("Löschen", "Delete")) }
             }
             else -> Overview(editor)
         } }
@@ -104,20 +105,20 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
 @Composable
 private fun Overview(editor: EditorState) {
     val d = editor.diagram
-    Title("Diagramm")
-    Text("Tabellen: ${d.tables.count { !it.isView }}")
+    Title(tr("Diagramm", "Diagram"))
+    Text(tr("Tabellen: ${d.tables.count { !it.isView }}", "Tables: ${d.tables.count { !it.isView }}"))
     if (d.tables.any { it.isView }) Text("Views: ${d.tables.count { it.isView }}")
-    Text("Beziehungen: ${d.relationships.size}")
-    Text("Notizen: ${d.notes.size}")
-    if (d.categories.isNotEmpty()) Text("Kategorien: ${d.categories.size}")
+    Text(tr("Beziehungen: ${d.relationships.size}", "Relationships: ${d.relationships.size}"))
+    Text(tr("Notizen: ${d.notes.size}", "Notes: ${d.notes.size}"))
+    if (d.categories.isNotEmpty()) Text(tr("Kategorien: ${d.categories.size}", "Categories: ${d.categories.size}"))
     Spacer(Modifier.height(16.dp))
     Text(
         editor.tool.hint + ".\n\n" +
-            "Ziehen auf freier Fläche: Rahmenauswahl\nMausrad: verschieben, Strg+Mausrad: zoomen\n" +
-            "Mittlere Maustaste: verschieben\nEntf: löschen, Pfeiltasten: verschieben\n" +
-            "Strg+C/X/V: kopieren, ausschneiden, einfügen; Strg+D: duplizieren\n" +
-            "Anfasser markierter Elemente: Größe ändern; an Linien Knickpunkte ziehen, Doppelklick entfernt sie\n" +
-            "Esc: Werkzeug und Auswahl zurücksetzen",
+            tr("Ziehen auf freier Fläche: Rahmenauswahl\nMausrad: verschieben, Strg+Mausrad: zoomen\n", "Drag on empty area: frame selection\nMouse wheel: scroll, Ctrl+mouse wheel: zoom\n") +
+            tr("Mittlere Maustaste: verschieben\nEntf: löschen, Pfeiltasten: verschieben\n", "Middle mouse button: pan\nDel: delete, arrow keys: move\n") +
+            tr("Strg+C/X/V: kopieren, ausschneiden, einfügen; Strg+D: duplizieren\n", "Ctrl+C/X/V: copy, cut, paste; Ctrl+D: duplicate\n") +
+            tr("Anfasser markierter Elemente: Größe ändern; an Linien Knickpunkte ziehen, Doppelklick entfernt sie\n", "Handles of selected elements: resize; drag bendpoints on lines, double-click removes them\n") +
+            tr("Esc: Werkzeug und Auswahl zurücksetzen", "Esc: reset tool and selection"),
         style = MaterialTheme.typography.bodySmall,
     )
 }
@@ -130,12 +131,12 @@ private fun TableProperties(editor: EditorState, table: Table) {
     fun change(key: String, f: (Table) -> Table) = editor.edit("$id.$key") { DiagramEdits.updateTable(it, id, f) }
     val fkColumns = editor.diagram.relationships.filter { it.childTableId == id }.flatMap { r -> r.columns.map { it.childColumnId } }.toSet()
 
-    Title("Tabelle")
+    Title(tr("Tabelle", "Table"))
     Labeled("Name") { CompactField(table.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth()) }
-    Labeled("Schema") {
-        CompactField(table.schema.orEmpty(), { v -> change("schema") { it.copy(schema = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = "Standard (public)")
+    Labeled(tr("Schema", "Schema")) {
+        CompactField(table.schema.orEmpty(), { v -> change("schema") { it.copy(schema = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = tr("Standard (public)", "Default (public)"))
     }
-    Labeled("Kommentar") {
+    Labeled(tr("Kommentar", "Comment")) {
         CompactField(table.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
     }
     ColorRow(editor, setOf(id), table.color)
@@ -143,17 +144,17 @@ private fun TableProperties(editor: EditorState, table: Table) {
 
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Spalten", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Text(tr("Spalten", "Columns"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         TextButton(onClick = {
             var newId: String? = null
             editor.edit { d -> DiagramEdits.addColumn(d, id, editor.focusedColumnId).also { newId = it.second }.first }
             editor.focusedColumnId = newId
-        }) { Text("+ Spalte") }
+        }) { Text(tr("+ Spalte", "+ Column")) }
     }
     Row(Modifier.padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         HeaderCell("PK", Modifier.width(24.dp))
         HeaderCell("Name", Modifier.weight(1f))
-        HeaderCell("Typ", Modifier.weight(1f))
+        HeaderCell(tr("Typ", "Type"), Modifier.weight(1f))
         HeaderCell("NN", Modifier.width(24.dp))
         HeaderCell("U", Modifier.width(24.dp))
     }
@@ -162,7 +163,7 @@ private fun TableProperties(editor: EditorState, table: Table) {
     TableItems(editor, table)
 
     Spacer(Modifier.height(16.dp))
-    OutlinedButton(onClick = editor::deleteSelection) { Text("Tabelle löschen") }
+    OutlinedButton(onClick = editor::deleteSelection) { Text(tr("Tabelle löschen", "Delete table")) }
 }
 
 @Composable
@@ -197,7 +198,7 @@ private fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: 
 @Composable
 private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignKey: Boolean, change: (String, (Column) -> Column) -> Unit) {
     Column(Modifier.padding(start = 24.dp, top = 4.dp, bottom = 4.dp)) {
-        if (foreignKey) Text("Fremdschlüsselspalte", style = MaterialTheme.typography.bodySmall, color = FK_COLOR)
+        if (foreignKey) Text(tr("Fremdschlüsselspalte", "Foreign key column"), style = MaterialTheme.typography.bodySmall, color = FK_COLOR)
         val expression = c.default is ColumnDefault.Expression
         val defaultText = when (val d = c.default) {
             is ColumnDefault.Literal -> d.value
@@ -212,25 +213,25 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
         Labeled("Default") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CompactField(defaultText, { v -> change("default") { it.copy(default = default(v, expression)) } }, Modifier.weight(1f),
-                    placeholder = "kein Default")
+                    placeholder = tr("kein Default", "no default"))
                 SmallCheckbox(expression, Modifier.width(24.dp)) { v -> change("defaultKind") { it.copy(default = default(defaultText, v)) } }
                 Text("SQL", style = MaterialTheme.typography.bodySmall)
             }
         }
-        Choice("Identity", c.identity, listOf(null) + Identity.entries, { it?.sql?.removePrefix("GENERATED ")?.removeSuffix(" AS IDENTITY") ?: "keine" }) { v ->
+        Choice("Identity", c.identity, listOf(null) + Identity.entries, { it?.sql?.removePrefix("GENERATED ")?.removeSuffix(" AS IDENTITY") ?: tr("keine", "none") }) { v ->
             change("identity") { it.copy(identity = v, notNull = v != null || it.notNull) }
         }
-        Labeled("Kommentar") {
+        Labeled(tr("Kommentar", "Comment")) {
             CompactField(c.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, -1) } }) { Text("↑ nach oben") }
-            TextButton(onClick = { editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, 1) } }) { Text("↓ nach unten") }
+            TextButton(onClick = { editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, -1) } }) { Text(tr("↑ nach oben", "↑ up")) }
+            TextButton(onClick = { editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, 1) } }) { Text(tr("↓ nach unten", "↓ down")) }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = {
                 editor.edit { DiagramEdits.deleteColumns(it, table.id, setOf(c.id)) }
                 editor.focusedColumnId = null
-            }) { Text("Löschen") }
+            }) { Text(tr("Löschen", "Delete")) }
         }
     }
 }
@@ -239,13 +240,13 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
 
 @Composable
 private fun NoteProperties(editor: EditorState, note: Note) {
-    Title("Notiz")
+    Title(tr("Notiz", "Note"))
     ColorRow(editor, setOf(note.id), note.color)
     Memberships(editor, note.id)
     CompactField(note.text, { v -> editor.edit("${note.id}.text") { DiagramEdits.updateNote(it, note.id) { n -> n.copy(text = v) } } },
         Modifier.fillMaxWidth(), singleLine = false, minLines = 6)
     Spacer(Modifier.height(16.dp))
-    OutlinedButton(onClick = editor::deleteSelection) { Text("Notiz löschen") }
+    OutlinedButton(onClick = editor::deleteSelection) { Text(tr("Notiz löschen", "Delete note")) }
 }
 
 @Composable
@@ -255,12 +256,12 @@ private fun ViewProperties(editor: EditorState, v: Table) {
     fun change(key: String, f: (Table) -> Table) = editor.edit("$id.$key") { DiagramEdits.updateTable(it, id, f) }
     fun column(c: Column, key: String, f: (Column) -> Column) = editor.edit("$id.${c.id}.$key") { DiagramEdits.updateColumn(it, id, c.id, f) }
 
-    Title(if (definition.materialized) "Materialisierte View" else "View")
+    Title(if (definition.materialized) tr("Materialisierte View", "Materialized view") else "View")
     Labeled("Name") { CompactField(v.name, { s -> change("name") { it.copy(name = s) } }, Modifier.fillMaxWidth()) }
-    Labeled("Schema") {
-        CompactField(v.schema.orEmpty(), { s -> change("schema") { it.copy(schema = s.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = "Standard (public)")
+    Labeled(tr("Schema", "Schema")) {
+        CompactField(v.schema.orEmpty(), { s -> change("schema") { it.copy(schema = s.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = tr("Standard (public)", "Default (public)"))
     }
-    Labeled("Kommentar") {
+    Labeled(tr("Kommentar", "Comment")) {
         CompactField(v.comment, { s -> change("comment") { it.copy(comment = s) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
     }
     ColorRow(editor, setOf(id), v.color)
@@ -270,9 +271,9 @@ private fun ViewProperties(editor: EditorState, v: Table) {
         modifier = Modifier.padding(top = 6.dp).clickable { change("mat") { it.copy(view = definition.copy(materialized = !definition.materialized)) } },
     ) {
         SmallCheckbox(definition.materialized, Modifier.width(24.dp)) { m -> change("mat") { it.copy(view = definition.copy(materialized = m)) } }
-        Text("Materialisiert (Ergebnis wird gespeichert)", style = MaterialTheme.typography.bodyMedium)
+        Text(tr("Materialisiert (Ergebnis wird gespeichert)", "Materialized (result is stored)"), style = MaterialTheme.typography.bodyMedium)
     }
-    Labeled("Abfrage (SQL nach AS)") {
+    Labeled(tr("Abfrage (SQL nach AS)", "Query (SQL after AS)")) {
         CompactField(
             definition.sql, { s -> change("sql") { it.copy(view = it.view!!.copy(sql = s)) } }, Modifier.fillMaxWidth().testTag("view-sql"),
             singleLine = false, minLines = 8, placeholder = "SELECT … FROM …",
@@ -284,23 +285,23 @@ private fun ViewProperties(editor: EditorState, v: Table) {
     val derived = (analysis as? ViewAnalysis.Columns)?.columns
     when (analysis) {
         is ViewAnalysis.Columns -> analysis.hints.forEach { Hint(it) }
-        is ViewAnalysis.Failed -> if (definition.sql.isNotBlank()) Hint("${analysis.message} Spalten bitte von Hand pflegen.")
+        is ViewAnalysis.Failed -> if (definition.sql.isNotBlank()) Hint(tr("${analysis.message} Spalten bitte von Hand pflegen.", "${analysis.message} Please maintain the columns by hand."))
     }
 
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Spalten", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        if (derived == null) TextButton(onClick = { editor.edit { d -> DiagramEdits.addColumn(d, id).first } }) { Text("+ Spalte") }
+        Text(tr("Spalten", "Columns"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        if (derived == null) TextButton(onClick = { editor.edit { d -> DiagramEdits.addColumn(d, id).first } }) { Text(tr("+ Spalte", "+ Column")) }
     }
     Text(
-        if (derived != null) "Aus der Abfrage ermittelt. Typ nur änderbar, wo er sich nicht ergibt."
-        else "Von Hand gepflegt, solange sich die Abfrage nicht auswerten lässt.",
+        if (derived != null) tr("Aus der Abfrage ermittelt. Typ nur änderbar, wo er sich nicht ergibt.", "Derived from the query. The type can only be changed where it cannot be derived.")
+        else tr("Von Hand gepflegt, solange sich die Abfrage nicht auswerten lässt.", "Maintained by hand as long as the query cannot be analyzed."),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     if (v.columns.isNotEmpty()) Row(Modifier.padding(top = 4.dp)) {
         HeaderCell("Name", Modifier.weight(1f))
-        HeaderCell("Typ", Modifier.weight(1f))
-        HeaderCell("Kommentar", Modifier.weight(1.3f))
+        HeaderCell(tr("Typ", "Type"), Modifier.weight(1f))
+        HeaderCell(tr("Kommentar", "Comment"), Modifier.weight(1.3f))
         if (derived == null) Spacer(Modifier.width(44.dp))
     }
     v.columns.forEachIndexed { i, c ->
@@ -324,36 +325,36 @@ private fun ViewProperties(editor: EditorState, v: Table) {
         }
     }
     Spacer(Modifier.height(16.dp))
-    OutlinedButton(onClick = editor::deleteSelection) { Text("View löschen") }
+    OutlinedButton(onClick = editor::deleteSelection) { Text(tr("View löschen", "Delete view")) }
 }
 
 @Composable
 private fun CategoryProperties(editor: EditorState, c: Category) {
     val d = editor.diagram
     fun change(key: String, f: (Category) -> Category) = editor.edit("${c.id}.$key") { CategoryEdits.update(it, c.id, f) }
-    Title("Kategorie")
+    Title(tr("Kategorie", "Category"))
     Labeled("Name") { CompactField(c.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth()) }
     ColorRow(editor, setOf(c.id), c.color)
     Spacer(Modifier.height(8.dp))
-    Text("Enthält ${c.nodeIds.size} Element(e)", style = MaterialTheme.typography.titleSmall)
+    Text(tr("Enthält ${c.nodeIds.size} Element(e)", "Contains ${c.nodeIds.size} element(s)"), style = MaterialTheme.typography.titleSmall)
     c.nodeIds.forEach { id ->
-        val label = d.table(id)?.name ?: d.notes.firstOrNull { it.id == id }?.text?.lineSequence()?.first()?.take(40)?.let { "Notiz „$it“" } ?: return@forEach
+        val label = d.table(id)?.name ?: d.notes.firstOrNull { it.id == id }?.text?.lineSequence()?.first()?.take(40)?.let { tr("Notiz „$it“", "Note “$it”") } ?: return@forEach
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             TinyButton("✕") { editor.edit { CategoryEdits.setMembership(it, c.id, listOf(id), member = false) } }
         }
     }
     Text(
-        "Tabellen und Notizen kommen über ihr Panel in die Kategorie, oder indem man sie im Reiter der Kategorie anlegt.",
+        tr("Tabellen und Notizen kommen über ihr Panel in die Kategorie, oder indem man sie im Reiter der Kategorie anlegt.", "Tables and notes join the category via their panel, or by creating them in the category's tab."),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(8.dp))
     if (c.bounds != null && c.nodeIds.isNotEmpty()) {
-        TinyButton("Bereich an Inhalt anpassen") { change("bounds") { it.copy(bounds = null) } }
+        TinyButton(tr("Bereich an Inhalt anpassen", "Fit area to content")) { change("bounds") { it.copy(bounds = null) } }
     }
     Spacer(Modifier.height(16.dp))
-    OutlinedButton(onClick = { editor.edit { DiagramEdits.delete(it, setOf(c.id)) } }) { Text("Kategorie löschen") }
-    Text("Die Tabellen und Notizen bleiben erhalten.", style = MaterialTheme.typography.bodySmall)
+    OutlinedButton(onClick = { editor.edit { DiagramEdits.delete(it, setOf(c.id)) } }) { Text(tr("Kategorie löschen", "Delete category")) }
+    Text(tr("Die Tabellen und Notizen bleiben erhalten.", "The tables and notes are kept."), style = MaterialTheme.typography.bodySmall)
 }
 
 /** Check boxes for the categories a table or note belongs to. */
@@ -361,7 +362,7 @@ private fun CategoryProperties(editor: EditorState, c: Category) {
 private fun Memberships(editor: EditorState, nodeId: String) {
     val categories = editor.diagram.categories
     if (categories.isEmpty()) return
-    Labeled("Kategorien") {
+    Labeled(tr("Kategorien", "Categories")) {
         categories.forEach { c ->
             val member = nodeId in c.nodeIds
             fun toggle() = editor.edit { CategoryEdits.setMembership(it, c.id, listOf(nodeId), !member) }
@@ -379,12 +380,12 @@ private fun Memberships(editor: EditorState, nodeId: String) {
 @Composable
 private fun NoteConnectionProperties(editor: EditorState, c: NoteConnection) {
     val d = editor.diagram
-    fun label(id: String) = d.table(id)?.let { "Tabelle ${it.name}" }
-        ?: d.notes.firstOrNull { it.id == id }?.let { "Notiz „${it.text.lineSequence().first().take(40)}“" } ?: "?"
-    Title("Notiz-Verbindung")
+    fun label(id: String) = d.table(id)?.let { tr("Tabelle ${it.name}", "Table ${it.name}") }
+        ?: d.notes.firstOrNull { it.id == id }?.let { tr("Notiz „${it.text.lineSequence().first().take(40)}“", "Note “${it.text.lineSequence().first().take(40)}”") } ?: "?"
+    Title(tr("Notiz-Verbindung", "Note connection"))
     Text("${label(c.noteId)} → ${label(c.targetId)}")
     Spacer(Modifier.height(16.dp))
-    OutlinedButton(onClick = editor::deleteSelection) { Text("Verbindung löschen") }
+    OutlinedButton(onClick = editor::deleteSelection) { Text(tr("Verbindung löschen", "Delete connection")) }
 }
 
 @Composable
@@ -394,26 +395,26 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
     val child = d.table(r.childTableId)
     fun change(key: String, f: (Relationship) -> Relationship) = editor.edit("${r.id}.$key") { DiagramEdits.updateRelationship(it, r.id, f) }
 
-    Title("Beziehung")
-    Text("${parent?.name} (Eltern) → ${child?.name} (Kind)")
+    Title(tr("Beziehung", "Relationship"))
+    Text(tr("${parent?.name} (Eltern) → ${child?.name} (Kind)", "${parent?.name} (parent) → ${child?.name} (child)"))
     r.columns.forEach { p ->
         Text("${child?.column(p.childColumnId)?.name} → ${parent?.column(p.parentColumnId)?.name}",
             style = MaterialTheme.typography.bodySmall, color = FK_COLOR)
     }
     Spacer(Modifier.height(8.dp))
-    Labeled("Constraint-Name") {
+    Labeled(tr("Constraint-Name", "Constraint name")) {
         CompactField(r.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(),
-            placeholder = "von der Datenbank vergeben")
+            placeholder = tr("von der Datenbank vergeben", "assigned by the database"))
     }
     val actions = listOf(null) + ReferentialAction.entries
-    Choice("ON UPDATE", r.onUpdate, actions, { it?.sql ?: "Standard (NO ACTION)" }) { v -> change("onUpdate") { it.copy(onUpdate = v) } }
-    Choice("ON DELETE", r.onDelete, actions, { it?.sql ?: "Standard (NO ACTION)" }) { v -> change("onDelete") { it.copy(onDelete = v) } }
-    Choice("Eltern", r.parentCardinality, Cardinality.entries, { it.notation }) { v -> change("pc") { it.copy(parentCardinality = v) } }
-    Choice("Kind", r.childCardinality, Cardinality.entries, { it.notation }) { v -> change("cc") { it.copy(childCardinality = v) } }
-    Labeled("Linie") {
+    Choice("ON UPDATE", r.onUpdate, actions, { it?.sql ?: tr("Standard (NO ACTION)", "Default (NO ACTION)") }) { v -> change("onUpdate") { it.copy(onUpdate = v) } }
+    Choice("ON DELETE", r.onDelete, actions, { it?.sql ?: tr("Standard (NO ACTION)", "Default (NO ACTION)") }) { v -> change("onDelete") { it.copy(onDelete = v) } }
+    Choice(tr("Eltern", "Parent"), r.parentCardinality, Cardinality.entries, { it.notation }) { v -> change("pc") { it.copy(parentCardinality = v) } }
+    Choice(tr("Kind", "Child"), r.childCardinality, Cardinality.entries, { it.notation }) { v -> change("cc") { it.copy(childCardinality = v) } }
+    Labeled(tr("Linie", "Line")) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TinyButton("Rechtwinklig") { editor.orthogonalize(r.id) }
-            TinyButton("Zurücksetzen") { editor.edit { DiagramEdits.resetRoute(it, r.id) } }
+            TinyButton(tr("Rechtwinklig", "Orthogonal")) { editor.orthogonalize(r.id) }
+            TinyButton(tr("Zurücksetzen", "Reset")) { editor.edit { DiagramEdits.resetRoute(it, r.id) } }
         }
     }
     Row(
@@ -421,12 +422,12 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
         modifier = Modifier.padding(top = 6.dp).clickable { change("owns") { it.copy(ownsColumns = !it.ownsColumns) } },
     ) {
         SmallCheckbox(r.ownsColumns, Modifier.width(24.dp)) { v -> change("owns") { it.copy(ownsColumns = v) } }
-        Text("FK-Spalten mit der Beziehung löschen", style = MaterialTheme.typography.bodyMedium)
+        Text(tr("FK-Spalten mit der Beziehung löschen", "Delete FK columns with the relationship"), style = MaterialTheme.typography.bodyMedium)
     }
     Spacer(Modifier.height(16.dp))
-    OutlinedButton(onClick = editor::deleteSelection) { Text("Beziehung löschen") }
+    OutlinedButton(onClick = editor::deleteSelection) { Text(tr("Beziehung löschen", "Delete relationship")) }
     Text(
-        if (r.ownsColumns) "Entfernt auch die zugehörigen FK-Spalten." else "Die FK-Spalten bleiben erhalten.",
+        if (r.ownsColumns) tr("Entfernt auch die zugehörigen FK-Spalten.", "Also removes the related FK columns.") else tr("Die FK-Spalten bleiben erhalten.", "The FK columns are kept."),
         style = MaterialTheme.typography.bodySmall,
     )
 }
