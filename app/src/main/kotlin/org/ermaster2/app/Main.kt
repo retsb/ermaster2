@@ -145,7 +145,8 @@ private const val MARGIN = 20f
 private fun DiagramCanvas(diagram: Diagram, modifier: Modifier) {
     val renderer = remember { DiagramRenderer() }
     // Beim Öffnen eines anderen Diagramms den Ausschnitt auf den Inhalt setzen
-    val start = remember(diagram) { renderer.contentBounds(diagram)?.let { Offset(MARGIN - it.left, MARGIN - it.top) } ?: Offset.Zero }
+    val layout = remember(diagram) { renderer.layout(diagram) }
+    val start = remember(layout) { layout.bounds?.let { Offset(MARGIN - it.left, MARGIN - it.top) } ?: Offset.Zero }
     var offset by remember(diagram) { mutableStateOf(start) }
     var zoom by remember(diagram) { mutableFloatStateOf(1f) }
 
@@ -168,7 +169,7 @@ private fun DiagramCanvas(diagram: Diagram, modifier: Modifier) {
             skia.save()
             skia.translate(offset.x, offset.y)
             skia.scale(zoom, zoom)
-            renderer.render(diagram, skia)
+            renderer.render(layout, skia)
             skia.restore()
         }
     }

@@ -1,5 +1,6 @@
 package org.ermaster2.erm
 
+import org.ermaster2.model.Anchor
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.Category
@@ -342,6 +343,8 @@ private class ErmReader(private val root: Element) {
             // Relative Knickpunkte (Selbstbeziehungen) berechnet die Darstellung selbst
             bendpoints = e.children("bendpoint").filter { it.text("relative") != "true" }
                 .map { Point(it.int("x") ?: 0, it.int("y") ?: 0) },
+            parentAnchor = e.anchor("source_xp", "source_yp"),
+            childAnchor = e.anchor("target_xp", "target_yp"),
         )
     }
 
@@ -357,7 +360,13 @@ private class ErmReader(private val root: Element) {
         }
         val categories = root.child("settings")?.child("category_settings")?.child("categories")
         return categories?.children("category").orEmpty().mapIndexed { i, ce ->
-            Category(id = "k$i", name = ce.text("name"), nodeIds = ce.texts("node_element").mapNotNull { nodeIds[it] })
+            Category(
+                id = "k$i",
+                name = ce.text("name"),
+                nodeIds = ce.texts("node_element").mapNotNull { nodeIds[it] }.distinct(),
+                bounds = ce.bounds().takeIf { it.width != null && it.height != null },
+                color = ce.color(),
+            )
         }
     }
 
@@ -384,6 +393,13 @@ private fun Element.bounds() = Bounds(
     width = int("width")?.takeIf { it > 0 },
     height = int("height")?.takeIf { it > 0 },
 )
+
+/** ERMaster speichert -1 für "automatisch". */
+private fun Element.anchor(xTag: String, yTag: String): Anchor? {
+    val x = int(xTag) ?: -1
+    val y = int(yTag) ?: -1
+    return if (x < 0 || y < 0) null else Anchor(x, y)
+}
 
 private fun Element.color(): Rgb? = child("color")?.let { Rgb(it.int("r") ?: 0, it.int("g") ?: 0, it.int("b") ?: 0) }
 

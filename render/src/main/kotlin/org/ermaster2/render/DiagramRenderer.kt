@@ -1,77 +1,186 @@
 package org.ermaster2.render
 
-import org.ermaster2.model.Bounds
+import org.ermaster2.model.Cardinality
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Rgb
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Color
-import org.jetbrains.skia.Font
-import org.jetbrains.skia.FontMgr
-import org.jetbrains.skia.FontStyle
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.PaintMode
+import org.jetbrains.skia.PathBuilder
+import org.jetbrains.skia.Point
 import org.jetbrains.skia.RRect
 import org.jetbrains.skia.Rect
+import kotlin.math.hypot
 
 /**
  * Zeichnet ein Diagramm auf einen Skia-Canvas. Wird vom Editor (Bildschirm) und
  * von den Exporten (PNG/SVG/PDF) gleichermaßen genutzt: ein Renderer für alles.
  *
- * Stand Projektgerüst: Tabellen als Kasten mit Kopfzeile, Notizen als Zettel.
+ * Notation der Beziehungen: IE (Krähenfuß) an der Kindtabelle.
  */
-class DiagramRenderer(private val theme: Theme = Theme()) {
+class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
 
-    data class Theme(
-        val tableFill: Int = Color.WHITE,
-        val tableHeader: Int = Color.makeRGB(0x5B, 0x6E, 0xC4),
-        val tableHeaderText: Int = Color.WHITE,
-        val border: Int = Color.makeRGB(0x3A, 0x47, 0x80),
-        val noteFill: Int = Color.makeRGB(0xFF, 0xF4, 0xB8),
-        val text: Int = Color.makeRGB(0x22, 0x22, 0x22),
-    )
+    private val colors get() = style.colors
 
-    private val typeface = FontMgr.default.matchFamilyStyle("sans-serif", FontStyle.NORMAL)
-    private val font = Font(typeface, 13f)
-    private val headerHeight = 24f
+    fun layout(diagram: Diagram): DiagramLayout = DiagramLayout.compute(diagram, style)
 
-    fun render(diagram: Diagram, canvas: Canvas) {
-        for (note in diagram.notes) {
-            val r = note.bounds.toRect(DEFAULT_NOTE_WIDTH, DEFAULT_NOTE_HEIGHT)
-            canvas.drawRect(r, fill(theme.noteFill))
-            canvas.drawRect(r, stroke(theme.border))
-            canvas.drawString(note.text.lineSequence().firstOrNull().orEmpty(), r.left + 6, r.top + 18, font, fill(theme.text))
-        }
-        for (table in diagram.tables) {
-            val r = table.bounds.toRect(DEFAULT_TABLE_WIDTH, DEFAULT_TABLE_HEIGHT)
-            val shape = RRect.makeLTRB(r.left, r.top, r.right, r.bottom, 6f)
-            canvas.drawRRect(shape, fill(theme.tableFill))
-            canvas.save()
-            canvas.clipRRect(shape, true)
-            canvas.drawRect(Rect.makeLTRB(r.left, r.top, r.right, r.top + headerHeight), fill(theme.tableHeader))
-            canvas.restore()
-            canvas.drawRRect(shape, stroke(theme.border))
-            canvas.drawString(table.name, r.left + 8, r.top + 17, font, fill(theme.tableHeaderText))
-        }
+    fun render(diagram: Diagram, canvas: Canvas) = render(layout(diagram), canvas)
+
+    fun render(layout: DiagramLayout, canvas: Canvas) {
+        layout.categories.forEach { drawCategory(it, canvas) }
+        layout.notes.forEach { drawNote(it, canvas) }
+        layout.relationships.forEach { drawRelationship(it, canvas) }
+        layout.tables.values.forEach { drawTable(it, canvas) }
     }
 
     /** Umschließendes Rechteck aller Elemente, für Export und "Alles anzeigen". */
-    fun contentBounds(diagram: Diagram): Rect? {
-        val rects = diagram.tables.map { it.bounds.toRect(DEFAULT_TABLE_WIDTH, DEFAULT_TABLE_HEIGHT) } +
-            diagram.notes.map { it.bounds.toRect(DEFAULT_NOTE_WIDTH, DEFAULT_NOTE_HEIGHT) }
-        if (rects.isEmpty()) return null
-        return Rect.makeLTRB(rects.minOf { it.left }, rects.minOf { it.top }, rects.maxOf { it.right }, rects.maxOf { it.bottom })
+    fun contentBounds(diagram: Diagram): Rect? = layout(diagram).bounds
+
+    // ------------------------------------------------------------ Tabellen
+
+    private fun drawTable(box: TableBox, canvas: Canvas) {
+        val r = box.rect
+        val headerColor = box.table.color?.toSkia() ?: colors.defaultHeader
+        val shape = RRect.makeLTRB(r.left, r.top, r.right, r.bottom, style.cornerRadius)
+
+        canvas.drawRRect(shape, fill(colors.tableFill))
+        canvas.save()
+        canvas.clipRRect(shape, true)
+        canvas.drawRect(box.header, fill(headerColor))
+        canvas.drawLine(r.left, box.header.bottom, r.right, box.header.bottom, stroke(colors.tableBorder, 1f))
+
+        drawText(canvas, box.table.name, r.left + style.padding, box.header, style.headerFont, contrastText(headerColor))
+        for (row in box.rows) {
+            val color = when (row.role) {
+                ColumnRole.PRIMARY_KEY, ColumnRole.PRIMARY_AND_FOREIGN_KEY -> colors.primaryKeyText
+                ColumnRole.FOREIGN_KEY -> colors.foreignKeyText
+                ColumnRole.NORMAL -> colors.text
+            }
+            when (row.role) {
+                ColumnRole.PRIMARY_KEY, ColumnRole.PRIMARY_AND_FOREIGN_KEY -> drawKey(canvas, row.rect, colors.primaryKeyIcon)
+                ColumnRole.FOREIGN_KEY -> drawKey(canvas, row.rect, colors.foreignKeyIcon)
+                ColumnRole.NORMAL -> Unit
+            }
+            drawText(canvas, row.text, row.rect.left + style.rowIndent, row.rect, style.font, color)
+        }
+        canvas.restore()
+        canvas.drawRRect(shape, stroke(colors.tableBorder, 1.2f))
     }
 
-    private fun Bounds.toRect(defaultWidth: Int, defaultHeight: Int) =
-        Rect.makeXYWH(x.toFloat(), y.toFloat(), (width ?: defaultWidth).toFloat(), (height ?: defaultHeight).toFloat())
+    /** Kleines Schlüsselsymbol: Ring mit Bart. */
+    private fun drawKey(canvas: Canvas, row: Rect, color: Int) {
+        val cx = row.left + 11f
+        val cy = (row.top + row.bottom) / 2
+        val paint = stroke(color, 2f)
+        canvas.drawCircle(cx - 2f, cy, 3.2f, paint)
+        canvas.drawLine(cx + 1.2f, cy, cx + 9f, cy, paint)
+        canvas.drawLine(cx + 6f, cy, cx + 6f, cy + 3f, paint)
+        canvas.drawLine(cx + 8.5f, cy, cx + 8.5f, cy + 3f, paint)
+    }
+
+    // ------------------------------------------------------------ Kategorien
+
+    private fun drawCategory(box: CategoryBox, canvas: Canvas) {
+        val base = box.category.color?.toSkia() ?: colors.defaultCategory
+        val r = box.rect
+        canvas.drawRect(r, fill(Color.withA(base, colors.categoryAlpha)))
+        canvas.drawRect(r, stroke(Color.withA(base, 0xC0), 1f))
+        val title = box.category.name
+        val width = style.font.measureTextWidth(title)
+        val titleRow = Rect.makeXYWH(r.left, r.top + 2f, r.width, style.headerHeight)
+        drawText(canvas, title, r.left + (r.width - width) / 2, titleRow, style.font, darker(base))
+    }
+
+    private fun darker(color: Int) =
+        Color.makeRGB(Color.getR(color) * 5 / 10, Color.getG(color) * 5 / 10, Color.getB(color) * 5 / 10)
+
+    // ------------------------------------------------------------ Notizen
+
+    private fun drawNote(box: NoteBox, canvas: Canvas) {
+        val r = box.rect
+        val f = style.noteFold
+        val outline = PathBuilder()
+            .moveTo(r.left, r.top).lineTo(r.right - f, r.top).lineTo(r.right, r.top + f)
+            .lineTo(r.right, r.bottom).lineTo(r.left, r.bottom).closePath()
+            .detach()
+        val fillColor = box.note.color?.toSkia() ?: colors.defaultNote
+        canvas.drawPath(outline, fill(fillColor))
+        canvas.drawPath(outline, stroke(colors.tableBorder, 1f))
+        canvas.drawLine(r.right - f, r.top, r.right - f, r.top + f, stroke(colors.tableBorder, 1f))
+        canvas.drawLine(r.right - f, r.top + f, r.right, r.top + f, stroke(colors.tableBorder, 1f))
+
+        canvas.save()
+        canvas.clipRect(r)
+        val textColor = contrastText(fillColor)
+        box.lines.forEachIndexed { i, line ->
+            val lineRect = Rect.makeXYWH(r.left, r.top + style.padding + i * style.noteLineHeight, r.width, style.noteLineHeight)
+            drawText(canvas, line, r.left + style.padding, lineRect, style.font, textColor)
+        }
+        canvas.restore()
+    }
+
+    // ------------------------------------------------------------ Beziehungen
+
+    private fun drawRelationship(line: RelationshipLine, canvas: Canvas) {
+        val pts = line.points
+        if (pts.size < 2) return
+        val paint = stroke(colors.line, 1.2f)
+        val path = PathBuilder().moveTo(pts.first()).apply { pts.drop(1).forEach { lineTo(it) } }.detach()
+        canvas.drawPath(path, paint)
+        // Richtung jeweils vom Tabellenrand weg, entlang der Linie
+        drawEnd(canvas, pts[0], pts[1], line.parentCardinality, paint)
+        drawEnd(canvas, pts[pts.size - 1], pts[pts.size - 2], line.childCardinality, paint)
+    }
+
+    /**
+     * IE-Notation am Linienende [at] (auf dem Tabellenrand), [toward] gibt die Richtung entlang der Linie an.
+     * Innen (am Tabellenrand) die Maximum-Angabe (Strich oder Krähenfuß), weiter außen die Minimum-Angabe (Strich oder Kreis).
+     */
+    private fun drawEnd(canvas: Canvas, at: Point, toward: Point, cardinality: Cardinality, paint: Paint) {
+        val len = hypot(toward.x - at.x, toward.y - at.y)
+        if (len == 0f) return
+        val ux = (toward.x - at.x) / len
+        val uy = (toward.y - at.y) / len
+        val px = -uy
+        val py = ux
+        fun p(along: Float, across: Float) = Point(at.x + ux * along + px * across, at.y + uy * along + py * across)
+        fun bar(along: Float) { val a = p(along, -7f); val b = p(along, 7f); canvas.drawLine(a.x, a.y, b.x, b.y, paint) }
+        fun circle(along: Float) {
+            val c = p(along, 0f)
+            canvas.drawCircle(c.x, c.y, 4.5f, fill(colors.background))
+            canvas.drawCircle(c.x, c.y, 4.5f, paint)
+        }
+        fun crowFoot() {
+            val tip = p(12f, 0f)
+            listOf(p(0f, -7f), p(0f, 0f), p(0f, 7f)).forEach { canvas.drawLine(tip.x, tip.y, it.x, it.y, paint) }
+        }
+        when (cardinality) {
+            Cardinality.ONE -> { bar(6f); bar(11f) }
+            Cardinality.ZERO_OR_ONE -> { bar(6f); circle(16f) }
+            Cardinality.ONE_OR_MANY -> { crowFoot(); bar(16f) }
+            Cardinality.ZERO_OR_MANY -> { crowFoot(); circle(18f) }
+        }
+    }
+
+    // ------------------------------------------------------------ Hilfen
+
+    /** Text vertikal zentriert in [box] ab x. */
+    private fun drawText(canvas: Canvas, text: String, x: Float, box: Rect, font: org.jetbrains.skia.Font, color: Int) {
+        val m = font.metrics
+        val baseline = box.top + (box.height - (m.descent - m.ascent)) / 2 - m.ascent
+        canvas.drawString(text, x, baseline, font, fill(color))
+    }
+
+    /** Schwarz oder Weiß, je nachdem, was auf [background] besser lesbar ist. */
+    private fun contrastText(background: Int): Int {
+        val luminance = 0.299 * Color.getR(background) + 0.587 * Color.getG(background) + 0.114 * Color.getB(background)
+        return if (luminance > 150) colors.text else Color.WHITE
+    }
+
+    private fun Rgb.toSkia() = Color.makeRGB(r, g, b)
 
     private fun fill(color: Int) = Paint().apply { this.color = color; isAntiAlias = true }
-    private fun stroke(color: Int) = Paint().apply { this.color = color; mode = PaintMode.STROKE; strokeWidth = 1.2f; isAntiAlias = true }
-
-    companion object {
-        // Bis Spalten gerendert werden, haben automatisch bemessene Elemente eine feste Größe.
-        const val DEFAULT_TABLE_WIDTH = 220
-        const val DEFAULT_TABLE_HEIGHT = 80
-        const val DEFAULT_NOTE_WIDTH = 160
-        const val DEFAULT_NOTE_HEIGHT = 60
-    }
+    private fun stroke(color: Int, width: Float) =
+        Paint().apply { this.color = color; mode = PaintMode.STROKE; strokeWidth = width; isAntiAlias = true }
 }

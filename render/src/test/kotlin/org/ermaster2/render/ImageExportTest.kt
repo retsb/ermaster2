@@ -33,4 +33,17 @@ class ImageExportTest {
         assertContains(svg, "task_container")
         Files.writeString(outDir.resolve("tasks.svg"), svg)
     }
+
+    @Test
+    fun `alle Testdateien lassen sich als PNG exportieren`() {
+        val testdata = Path.of(System.getProperty("ermaster2.testdata"))
+        assumeTrue(Files.isDirectory(testdata), "testdata/ nicht vorhanden")
+        val files = Files.walk(testdata).use { s -> s.filter { it.toString().endsWith(".erm") }.sorted().toList() }
+        val dir = Files.createDirectories(outDir.resolve("all"))
+        for (file in files) {
+            val png = ImageExport.png(ErmImporter.import(file).diagram)
+            assertTrue(png.size > 1000, "${file.fileName}: PNG zu klein")
+            Files.write(dir.resolve(file.fileName.toString().removeSuffix(".erm") + ".png"), png)
+        }
+    }
 }

@@ -101,7 +101,14 @@ data class Relationship(
     val parentCardinality: Cardinality = Cardinality.ONE,
     val childCardinality: Cardinality = Cardinality.ZERO_OR_MANY,
     val bendpoints: List<Point> = emptyList(),
+    /** Fester Andockpunkt an der Elterntabelle; `null` = automatisch (Richtung Mitte). */
+    val parentAnchor: Anchor? = null,
+    /** Fester Andockpunkt an der Kindtabelle; `null` = automatisch (Richtung Mitte). */
+    val childAnchor: Anchor? = null,
 )
+
+/** Andockpunkt relativ zur Kastengröße in Prozent (0 = links/oben, 100 = rechts/unten). */
+data class Anchor(val xPercent: Int, val yPercent: Int)
 
 data class ColumnPair(val childColumnId: String, val parentColumnId: String)
 
@@ -141,6 +148,9 @@ data class Category(
     val name: String,
     /** IDs der enthaltenen Tabellen und Notizen. */
     val nodeIds: List<String>,
+    /** Fläche im Diagramm; `null` = aus den enthaltenen Elementen berechnet. */
+    val bounds: Bounds? = null,
+    val color: Rgb? = null,
 )
 
 /** Position und Größe auf der Zeichenfläche. Breite/Höhe `null` = automatisch aus dem Inhalt. */
