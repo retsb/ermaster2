@@ -2,6 +2,9 @@ package org.ermaster2.app
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
@@ -23,6 +26,7 @@ import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
+import org.ermaster2.postgres.DdlOptions
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.imageio.ImageIO
@@ -170,5 +174,27 @@ class EditorUiTest {
         waitForIdle()
         val dir = Files.createDirectories(Path.of("build/test-output"))
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("index-editor.png").toFile())
+    }
+
+    @Test
+    fun `SQL-Export-Dialog zeigt Live-Vorschau zu den Optionen`() = runDesktopComposeUiTest(width = 1100, height = 760) {
+        var options by mutableStateOf(DdlOptions())
+        var saved: String? = null
+        val diagram = editor().diagram
+        setContent { MaterialTheme { Surface { SqlExportPanel(diagram, options, { options = it }, { saved = it }, {}) } } }
+
+        onNodeWithText("CREATE TABLE project", substring = true).assertExists()
+        onNodeWithText("DROP TABLE IF EXISTS project", substring = true).assertDoesNotExist()
+
+        onNodeWithText("Tabellen vorher löschen").performClick()
+        onNodeWithText("serial als IDENTITY").performClick()
+        waitForIdle()
+        assertTrue(options.dropTables && options.serialAsIdentity)
+        onNodeWithText("DROP TABLE IF EXISTS project CASCADE;", substring = true).assertExists()
+
+        onNodeWithText("Speichern…").performClick()
+        assertTrue(saved!!.startsWith("/* Tabellen löschen */"))
+        val dir = Files.createDirectories(Path.of("build/test-output"))
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("sql-export.png").toFile())
     }
 }

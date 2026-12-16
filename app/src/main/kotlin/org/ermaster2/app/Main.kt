@@ -32,7 +32,6 @@ import androidx.compose.ui.window.rememberWindowState
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.model.Diagram
-import org.ermaster2.postgres.PostgresDdlGenerator
 import org.ermaster2.render.ImageExport
 import java.awt.FileDialog
 import java.nio.file.Files
@@ -50,6 +49,9 @@ fun main(args: Array<String>) = application {
             } ?: EditorState()
         )
     }
+
+    var showSqlExport by remember { mutableStateOf(false) }
+    var sqlOptions by remember { mutableStateOf(AppSettings.loadDdlOptions()) }
 
     // Das Fenster ist erst im Inhalt bekannt, die Rückfrage beim Schließen braucht es aber schon hier
     val windowRef = remember { arrayOfNulls<FrameWindowScope>(1) }
@@ -88,8 +90,17 @@ fun main(args: Array<String>) = application {
             Menu("Export", enabled = editor.diagram.tables.isNotEmpty() || editor.diagram.notes.isNotEmpty()) {
                 Item("Bild (PNG)…") { window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
                 Item("Bild (SVG)…") { window.exportTo(editor, "svg") { ImageExport.svg(it) } }
-                Item("SQL (PostgreSQL)…") { window.exportTo(editor, "sql") { PostgresDdlGenerator.generate(it).encodeToByteArray() } }
+                Item("SQL (PostgreSQL)…", shortcut = KeyShortcut(Key.E, ctrl = true, shift = true)) { showSqlExport = true }
             }
+        }
+        if (showSqlExport) {
+            SqlExportDialog(
+                diagram = editor.diagram,
+                options = sqlOptions,
+                onOptionsChange = { sqlOptions = it; AppSettings.saveDdlOptions(it) },
+                onSave = { sql -> window.exportTo(editor, "sql") { sql.encodeToByteArray() } },
+                onClose = { showSqlExport = false },
+            )
         }
         MaterialTheme {
             Surface(Modifier.fillMaxSize()) {

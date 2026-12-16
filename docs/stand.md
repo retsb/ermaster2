@@ -23,8 +23,8 @@ Stand: 16.12.2026 (Commit `f778bf3`). Bitte nach größeren Schritten fortschrei
 | Bearbeiten | Auswahl, Rahmenauswahl, Verschieben (Maus, Pfeiltasten), Zoom/Scroll, Werkzeuge Tabelle, Notiz, 1:N, Selbstbeziehung; Löschen; Undo/Redo mit Zusammenfassen von Tipp-Folgen |
 | Eigenschaftenbereich | Tabelle (Name, Schema, Kommentar, Spalten-Grid mit Details: Default als Wert/SQL, Identity, Kommentar, Reihenfolge), Indizes (Ausdrücke, Operator-Klassen, Methode, INCLUDE, WHERE, NULLS NOT DISTINCT), Unique-/Check-/Freitext-Constraints, Tabellenoptionen, Beziehung (Name, ON UPDATE/DELETE, Kardinalitäten), Notiz |
 | Dateien | Neu, Öffnen (`.erm2`, `.erm`), Speichern, Speichern unter, Rückfrage bei ungespeicherten Änderungen |
-| Export | PostgreSQL-DDL, PNG, SVG |
-| Qualität | 163 Tests: Import gegen 14 ERMaster-Referenz-SQLs, DDL gegen dieselben und ausgeführt in PostgreSQL 18/19, Format-Roundtrip aller Testmodelle, UI-Tests |
+| Export | PostgreSQL-DDL mit Optionsdialog (DROP vorab, Schemas, FKs, Indizes, Kommentare, serial → IDENTITY; Optionen werden benutzerweit gemerkt), Live-Vorschau mit Hervorhebung, Kopieren und Speichern (Strg+Umschalt+E); PNG, SVG |
+| Qualität | 166 Tests: Import gegen 14 ERMaster-Referenz-SQLs, DDL gegen dieselben und ausgeführt in PostgreSQL 18/19, Format-Roundtrip aller Testmodelle, UI-Tests |
 | Auslieferung | CI auf GitHub grün; `.deb`/`.rpm` (je ca. 57 MB) und Windows-Pakete als Artefakte |
 
 ## 3. Bekannte Abweichungen und Probleme
@@ -40,14 +40,14 @@ Stand: 16.12.2026 (Commit `f778bf3`). Bitte nach größeren Schritten fortschrei
 
 ## 4. Backlog (Vorschlag zur Reihenfolge)
 
-1. **SQL-Export abrunden:** Optionsdialog (DROP vorab, serial → IDENTITY, Abschnitte), DDL-Vorschau mit Kopieren.
-2. **Bearbeiten ergänzen:** Kopieren/Einfügen, Farbe für Tabellen/Notizen, Größenänderung, Knickpunkte
+1. **Bearbeiten ergänzen:** Kopieren/Einfügen, Farbe für Tabellen/Notizen, Größenänderung, Knickpunkte
    (setzen, verschieben, rechtwinklig, zurücksetzen), Andockpunkte zurücksetzen.
-3. **Restliche Palettenwerkzeuge:** Beziehung über vorhandene Spalten, N:M (Zwischentabelle), Notiz verbinden,
+2. **Restliche Palettenwerkzeuge:** Beziehung über vorhandene Spalten, N:M (Zwischentabelle), Notiz verbinden,
    Kategorie und Kategorie-Tabs unter der Zeichenfläche, View.
-4. **Komfort:** Typ-Autovervollständigung aus dem PostgreSQL-Katalog, Quick Add (TSV aus der Zwischenablage),
-   Prüfhinweise (FK ohne Index, doppelte Namen, reservierte Wörter), Suche.
-5. **Darstellung:** Detailstufen, IDEF1X, Raster und Ausrichten, Hell/Dunkel.
-6. **Auslieferung:** App-Icon, Dateizuordnung `.erm2`, Versionierung (1.0.0 auch für macOS), Testergebnisse in der CI,
+3. **Komfort:** Typ-Autovervollständigung aus dem PostgreSQL-Katalog, Quick Add (TSV aus der Zwischenablage),
+   Prüfhinweise (FK ohne Index, doppelte Namen, reservierte Wörter), Suche; SQL-Export nur für markierte Tabellen
+   oder eine Kategorie.
+4. **Darstellung:** Detailstufen, IDEF1X, Raster und Ausrichten, Hell/Dunkel.
+5. **Auslieferung:** App-Icon, Dateizuordnung `.erm2`, Versionierung (1.0.0 auch für macOS), Testergebnisse in der CI,
    eventuell Releases mit Paketen.
-7. **Weitere Datenbanken:** MySQL, dann Oracle, SQL Server, SQLite, H2 (eigenes `dialect`-Modul je Datenbank).
+6. **Weitere Datenbanken:** MySQL, dann Oracle, SQL Server, SQLite, H2 (eigenes `dialect`-Modul je Datenbank).
