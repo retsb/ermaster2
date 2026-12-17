@@ -11,7 +11,7 @@ plugins {
 
 allprojects {
     group = "org.ermaster2"
-    version = "0.1.0-SNAPSHOT"
+    // version: from gradle.properties
 }
 
 // Common settings for all Kotlin modules: JVM modules and the JVM part of multiplatform modules

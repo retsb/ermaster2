@@ -10,7 +10,8 @@ As of: 2026-12-18 (preparing the first public release). Please keep this up to d
    - [x] Third-party notices file `THIRD-PARTY-NOTICES.md` (2026-12-18), linked from the README, shipped with `LICENSE` in every package (app resources).
    - [x] README: independent project, not affiliated with the original ERMaster (2026-12-18), plus a license section.
 2. Release
-   - [ ] Version 1.0.0 (also enables the macOS package, see known issues).
+   - [x] Version 1.0.0 (2026-12-18): single source `version` in `gradle.properties`; fixed Windows `upgradeUuid` and macOS
+     `bundleID`; CI now also builds the `.dmg` (unsigned, default icon until there is an `.icns`).
    - [ ] Release workflow: tag `v1.0.0` → GitHub release with `.deb`, `.rpm`, `.msi`, `.exe` (and `.dmg`) plus SHA-256 checksums.
    - [ ] `CHANGELOG.md`.
    - [ ] Code signing (Windows SmartScreen, macOS Gatekeeper) or a README note on how to confirm the warning.
@@ -35,7 +36,7 @@ naming of pasted tables (not decided yet).
 
 ## 1. Decisions
 
-- Standalone desktop app for Linux and Windows; macOS is built and tested but not packaged.
+- Standalone desktop app for Linux, Windows and macOS (packages for all three since 1.0.0; macOS unsigned).
 - Web (decision 2026-12-16): core modules are Kotlin Multiplatform (JVM + Wasm); a read-only web viewer (`web`,
   Kotlin/Wasm) opens `.erm2` files in the browser. A web editor comes later (backlog).
 - Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
@@ -77,7 +78,7 @@ naming of pasted tables (not decided yet).
   local files `testdata/known-differences-*.tsv` (they name parts of the corpus) and skipped by the reference tests.
 - `issue3.erm` and `issue4.erm` (old versions) contain a broken free-text constraint (`issue_type_id`).
   The database test expects exactly this error.
-- macOS package: jpackage requires a major version ≥ 1, the app is at 0.1.0. Hence no Mac package in CI.
+- macOS package: built since 1.0.0 (jpackage needs a major version ≥ 1), but unsigned and with the default icon (no `.icns` yet).
 - The ProGuard release build fails with JDK 25 (JDK classes not found, probably JEP 493 without jmods).
 - There is no proof that the Testcontainers tests actually run in CI: the log does not show them.
   Uploading test results as an artifact would help.
@@ -149,7 +150,7 @@ The same items are tracked in the GitHub project (https://github.com/users/retsb
    upload/download or the File System Access API, settings in `localStorage`, browser clipboard; view columns
    without JSqlParser (own small parser) and `.erm` import with a multiplatform XML parser; no file watching (AI
    stage 2 with its local MCP server stays desktop only).
-5. **Distribution:** `.erm2` file association, macOS icon (`.icns`), versioning (1.0.0, also for macOS), test results in CI,
+5. **Distribution:** `.erm2` file association, macOS icon (`.icns`), ~~versioning (1.0.0, also for macOS)~~ (done 2026-12-18), test results in CI,
    possibly releases with packages.
 6. **Database per model, SQLite** (decision 2026-12-16; phases 1–3 done, phase 4 open): every model is bound to one database
    (`Diagram.database`, required in `.erm2`, format version 2, no migration of version 1 files). Everything that can be

@@ -20,17 +20,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Build and tests
         run: ./gradlew build
-      # macOS: build and test only; packages are built for Linux and Windows
-      # (jpackage on macOS also requires a major version >= 1)
+      # .deb/.rpm on Linux, .msi/.exe on Windows, .dmg on macOS (unsigned)
       - name: Installer package for this operating system
-        if: runner.os != 'macOS'
         run: ./gradlew :app:packageDistributionForCurrentOS
       - name: jpackage logs on failure
         if: failure()
         shell: bash
         run: find app/build/compose/logs -name '*.txt' -exec sh -c 'echo "== $1"; cat "$1"' _ {} \; || true
       - uses: actions/upload-artifact@v7
-        if: runner.os != 'macOS'
         with:
           name: ermaster2-${{ matrix.os }}
           path: app/build/compose/binaries/main/*/*.*

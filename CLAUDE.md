@@ -97,6 +97,7 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
   created via REST with `hash_algorithm=sha256`; `gh repo create` makes SHA-1 repos, and the algorithm cannot be changed).
 - GitHub project: https://github.com/users/retsb/projects/2 (views "Board" and "Backlog", draft items with Status Todo/In Progress/Done;
   README/short description via GraphQL `updateProjectV2`, items via `addProjectV2DraftIssue`/`updateProjectV2ItemFieldValue`).
-- CI (`.github/workflows/build.yml`): build and tests on Linux, Windows, macOS; packages only for Linux (`.deb`, `.rpm`)
-  and Windows (`.msi`, `.exe`) as artifacts. Check results with `gh run list` / `gh run view <id> --log-failed`.
+- CI (`.github/workflows/build.yml`): build and tests on Linux, Windows, macOS; packages for Linux (`.deb`, `.rpm`),
+  Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts. The version lives in `gradle.properties` only;
+  the Windows `upgradeUuid` in `app/build.gradle.kts` must never change. Check results with `gh run list` / `gh run view <id> --log-failed`.
 - Packages are built with Temurin 25 (`javaHome` in `app/build.gradle.kts`), not with whatever JDK is installed locally.

@@ -39,7 +39,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
             packageName = "ermaster2"
-            packageVersion = "0.1.0"
+            packageVersion = project.version.toString()
             description = "ER-Diagramm-Editor"
             // JDBC (database import; drivers are fetched when needed over java.net.http) and XML (.erm import)
             modules("java.sql", "java.xml", "java.net.http")
@@ -52,7 +52,15 @@ compose.desktop {
                 menuGroup = "Development"
                 appCategory = "devel"
             }
-            windows { menu = true; shortcut = true; perUserInstall = true; iconFile = project.file("icons/ermaster2.ico") }
+            windows {
+                menu = true; shortcut = true; perUserInstall = true; iconFile = project.file("icons/ermaster2.ico")
+                // must never change: lets a newer .msi replace an installed older version
+                upgradeUuid = "7b87e530-8e39-4cd6-8325-8369fe38bcb8"
+            }
+            macOS {
+                bundleID = "org.ermaster2"
+                appCategory = "public.app-category.developer-tools"
+            }
         }
     }
 }

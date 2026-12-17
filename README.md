@@ -39,7 +39,8 @@ Requirement: JDK 25. Gradle comes with the wrapper.
 ```
 
 Installers have to be built on the respective operating system. The CI (`.github/workflows/build.yml`)
-builds and tests on Linux, Windows and macOS and produces packages for Linux and Windows, plus the web viewer.
+builds and tests on Linux, Windows and macOS and produces packages for all three (`.deb`/`.rpm`, `.msi`/`.exe`, `.dmg`), plus the web viewer. The version is set in
+`gradle.properties`.
 
 The **web viewer** is a read-only page for `.erm2` files that runs in the browser (Kotlin/Wasm, needs WebGL2). The
 static files can be served by any web server; `?file=<address>` opens a file right away.
