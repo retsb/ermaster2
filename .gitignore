@@ -9,8 +9,11 @@ local.properties
 *.iml
 .vscode/
 
-# Nur lokal: Material aus dem alten ERMaster und kopierte Testdateien (nicht versioniert)
+# Local only: material from the old ERMaster and copied test files (not versioned)
 /legacy/
 /testdata/
 /ER Master.html
 /ER Master_files/
+
+# Personal notes for Claude Code
+/CLAUDE.local.md
