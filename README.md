@@ -4,7 +4,11 @@
 
 Standalone ER diagram editor for Linux, Windows and macOS, inspired by
 [ERMaster](https://ermaster.sourceforge.net/) (Eclipse plugin, Apache 2.0).
-Rewritten from scratch in Kotlin with Compose Multiplatform Desktop. The user interface is in German.
+Rewritten from scratch in Kotlin with Compose Multiplatform Desktop. The user interface is in German and English.
+
+> ERMaster2 is an independent project. It is not affiliated with, endorsed by or maintained by the authors of the
+> original ERMaster, and it contains no code from it. ERMaster served only as a reference for the user experience and
+> for reading its `.erm` file format.
 
 **Status:** The version 1 scope is largely in place: import ERMaster `.erm` files, the schema of PostgreSQL, MySQL, MariaDB and SQLite databases, SQL (DDL) files and tables from a spreadsheet, edit the model
 (tables, columns, indexes, constraints, relationships, notes; undo/redo, copy/paste, colors, bendpoints),
@@ -63,3 +67,9 @@ Wasm); their tests run on the JVM. JVM only: file access, SVG export and derivin
 
 Tests with real `.erm` files use `testdata/`. The directory is not under version control and only exists locally;
 if it is missing, these tests are skipped.
+
+## License
+
+ERMaster2 is licensed under the [Apache License 2.0](LICENSE). Third-party components and their licenses are listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). "ERMaster" is the name of the original Eclipse plugin; it is used here
+only to describe compatibility and origin.

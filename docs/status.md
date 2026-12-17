@@ -10,7 +10,7 @@ with the user on 2026-12-17:
      backup bundles `../ermaster2-before-email-rewrite.bundle`, `../ermaster2-before-corpus-rewrite.bundle`).
    - [x] Secrets scan with gitleaks (2026-12-18: 47 commits, no leaks); test corpus origin removed from the history.
    - [x] Third-party notices file `THIRD-PARTY-NOTICES.md` (2026-12-18), linked from the README, shipped with `LICENSE` in every package (app resources).
-   - [ ] README: independent successor, not affiliated with the original ERMaster project.
+   - [x] README: independent project, not affiliated with the original ERMaster (2026-12-18), plus a license section.
 2. Release
    - [ ] Version 1.0.0 (also enables the macOS package, see known issues).
    - [ ] Release workflow: tag `v1.0.0` → GitHub release with `.deb`, `.rpm`, `.msi`, `.exe` (and `.dmg`) plus SHA-256 checksums.
