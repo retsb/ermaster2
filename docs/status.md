@@ -1,13 +1,11 @@
 # Status and plan
 
-As of: 2026-12-17 (SQLite and PostgreSQL import, automatic arrangement). Please keep this up to date after larger steps.
+As of: 2026-12-18 (preparing the first public release). Please keep this up to date after larger steps.
 
-**Next session (2026-12-18): prepare the first public release** (repo and GitHub project go public). Checklist agreed
-with the user on 2026-12-17:
+**Release checklist: first public release** (repository and GitHub project go public; checklist from 2026-12-17):
 
 1. Before going public (cannot be undone afterwards)
-   - [x] Author e-mail in the git history switched to the GitHub noreply address (history rewritten 2026-12-18,
-     backup bundles `../ermaster2-before-email-rewrite.bundle`, `../ermaster2-before-corpus-rewrite.bundle`).
+   - [x] Author e-mail in the git history switched to the GitHub noreply address (history rewritten 2026-12-18).
    - [x] Secrets scan with gitleaks (2026-12-18: 47 commits, no leaks); test corpus origin removed from the history.
    - [x] Third-party notices file `THIRD-PARTY-NOTICES.md` (2026-12-18), linked from the README, shipped with `LICENSE` in every package (app resources).
    - [x] README: independent project, not affiliated with the original ERMaster (2026-12-18), plus a license section.
@@ -25,13 +23,12 @@ with the user on 2026-12-17:
 4. Contributors
    - [ ] `CONTRIBUTING.md`, `SECURITY.md`, issue and pull request templates.
    - [ ] Dependabot (Gradle, GitHub Actions); branch protection for `main`.
-   - [ ] Review `CLAUDE.md`, `docs/status.md` and `ermaster2.code-workspace` for anything that should not be public.
+   - [x] Review `CLAUDE.md`, `docs/status.md` and `ermaster2.code-workspace` for anything that should not be public
+     (2026-12-18; personal notes moved to the ignored `CLAUDE.local.md`).
    - [ ] GitHub project: review the items, then switch it to public (separate from the repo).
 
-Small open point: the FK column of a second self relationship is named `parent_id1`; `parent_id_2` would match the
-naming of pasted tables (ask the user).
-SQL export for a selection/category has the lowest priority.
-The Windows packages of the icon commit were checked: the launcher in the `.msi` carries the new icon (16–256 px).
+Open question: the FK column of a second self relationship is named `parent_id1`; `parent_id_2` would match the
+naming of pasted tables (not decided yet).
 
 ## 1. Decisions
 
