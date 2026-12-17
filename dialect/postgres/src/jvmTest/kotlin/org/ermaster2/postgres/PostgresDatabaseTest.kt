@@ -25,6 +25,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.postgresql.PostgreSQLContainer
+import org.testcontainers.utility.DockerImageName
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
@@ -44,7 +45,8 @@ import kotlin.test.assertTrue
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PostgresDatabaseTest {
 
-    private val images = listOf("postgres:18-alpine", "postgres:19-alpine")
+    /** The official PostgreSQL images plus the pgvector extension. */
+    private val images = listOf("pgvector/pgvector:pg18", "pgvector/pgvector:pg19")
     private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
     private val containers = mutableListOf<PostgreSQLContainer>()
     private val outDir: Path = Path.of("build/test-output/sql")
@@ -70,7 +72,9 @@ class PostgresDatabaseTest {
         val files = if (!Files.isDirectory(testdata)) emptyList()
         else Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
         return images.map { image ->
-            val db by lazy { PostgreSQLContainer(image).also { it.start(); containers += it } }
+            val db by lazy {
+                PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres")).also { it.start(); containers += it }
+            }
             val features = DynamicTest.dynamicTest("index and constraint features") {
                 val diagram = Diagram(tables = listOf(featureTable))
                 db.createConnection("").use { conn ->
@@ -130,16 +134,78 @@ class PostgresDatabaseTest {
                     }
                 }
             }
-            val types = DynamicTest.dynamicTest("all suggested built-in types") {
-                // a type offered by the type completion must be valid as written
-                val table = Table(
-                    "types", "all_types", Bounds(0, 0),
-                    columns = PostgresDialect.config.types.builtIn.mapIndexed { i, type -> Column("c$i", "c$i", type) },
-                )
+            val types = DynamicTest.dynamicTest("all suggested built-in and extension types") {
+                // a type offered by the type completion must be valid as written; the export creates the extensions
+                val suggested = PostgresDialect.config.types.builtIn + PostgresDialect.config.extensions.flatMap { it.types }
+                val table = Table("types", "all_types", Bounds(0, 0), columns = suggested.mapIndexed { i, type -> Column("c$i", "c$i", type) })
                 db.createConnection("").use { conn ->
                     reset(conn)
                     conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(Diagram(tables = listOf(table)))) }
-                    assertEquals(PostgresDialect.config.types.builtIn.size, catalogColumns(conn, "all_types").size)
+                    assertEquals(suggested.size, catalogColumns(conn, "all_types").size)
+                }
+            }
+            val pgvector = DynamicTest.dynamicTest("pgvector") {
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(pgvectorDiagram)) }
+                    verifyCatalog(conn, pgvectorDiagram)
+                    verifyImport(db, conn, pgvectorDiagram)
+                    val definition = conn.createStatement().use { st ->
+                        st.executeQuery("SELECT indexdef FROM pg_indexes WHERE indexname = 'document_embedding_idx'").use { it.next(); it.getString(1) }
+                    }
+                    assertEquals("CREATE INDEX document_embedding_idx ON public.document USING hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64')", definition)
+                    // the operator classes of the configuration are those pgvector has, and only ivfflat has a default
+                    val actual = conn.createStatement().use { st ->
+                        st.executeQuery(
+                            "SELECT am.amname, format_type(o.opcintype, NULL), o.opcname, o.opcdefault FROM pg_opclass o JOIN pg_am am ON am.oid = o.opcmethod " +
+                                "WHERE am.amname IN ('hnsw', 'ivfflat') ORDER BY 1, 2, 3",
+                        ).use { rs -> buildList { while (rs.next()) add("${rs.getString(1)} ${rs.getString(2)} ${rs.getString(3)} ${rs.getBoolean(4)}") } }
+                    }
+                    val configured = listOf("hnsw", "ivfflat").flatMap { m ->
+                        PostgresDialect.config.indexMethods.rules.getValue(m).types.orEmpty().flatMap { (type, rule) ->
+                            rule.operatorClasses.map { "$m $type $it ${it == rule.defaultOperatorClass}" }
+                        }
+                    }.sorted()
+                    assertEquals(actual, configured)
+                }
+            }
+            val methodRules = DynamicTest.dynamicTest("index method rules and option ranges") {
+                // every method of the configuration: what its rules forbid fails, each option range ends where PostgreSQL's does
+                val rules = PostgresDialect.config.indexMethods.rules
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use {
+                        it.execute("CREATE EXTENSION vector; CREATE TABLE probe (n int, m int, a int[], p point, r int4range, e vector(3))")
+                    }
+                    /** An element each method indexes without an extra operator class. */
+                    val element = mapOf("btree" to "n", "hash" to "n", "gin" to "a", "gist" to "p", "brin" to "n", "spgist" to "p",
+                        "hnsw" to "e vector_l2_ops", "ivfflat" to "e")
+                    fun index(method: String, sql: String) = conn.createStatement().use { it.execute("CREATE INDEX ON probe USING $method $sql") }
+                    fun fails(method: String, sql: String) = assertFailsWith<SQLException>("$method $sql") { index(method, sql) }
+                    assertEquals(PostgresDialect.config.indexMethods.all.sorted(), element.keys.sorted())
+                    for ((method, r) in rules) {
+                        val e = element.getValue(method)
+                        index(method, "($e)")
+                        if (!r.unique) assertFailsWith<SQLException>(method) { conn.createStatement().use { it.execute("CREATE UNIQUE INDEX ON probe USING $method ($e)") } }
+                        if (!r.multiColumn) fails(method, "($e, $e)")
+                        if (!r.include) fails(method, "($e) INCLUDE (m)")
+                        if (!r.order) fails(method, "($e DESC)")
+                        fails(method, "($e) WITH (no_such_option = 1)")
+                        for ((option, range) in r.options.orEmpty()) {
+                            // hnsw: ef_construction has to be at least twice m (not part of the model check)
+                            val extra = when {
+                                method == "hnsw" && option == "m" -> ", ef_construction = 1000"
+                                method == "hnsw" && option == "ef_construction" -> ", m = 2"
+                                else -> ""
+                            }
+                            if (range == null) continue
+                            index(method, "($e) WITH ($option = ${range[0]}$extra)")
+                            index(method, "($e) WITH ($option = ${range[1]}$extra)")
+                            fails(method, "($e) WITH ($option = ${range[0] - 1L}$extra)")
+                            fails(method, "($e) WITH ($option = ${range[1] + 1L}$extra)")
+                        }
+                        r.example?.let { index(method, "($e) WITH ($it)") }
+                    }
                 }
             }
             val checkedTypes = DynamicTest.dynamicTest("types judged by the model check") {
@@ -147,6 +213,7 @@ class PostgresDatabaseTest {
                 val samples = ModelCheckTest()
                 db.createConnection("").use { conn ->
                     reset(conn)
+                    conn.createStatement().use { it.execute("CREATE EXTENSION vector") }
                     samples.validTypes.forEachIndexed { i, type -> conn.createStatement().use { it.execute("CREATE TABLE valid_$i (x $type)") } }
                     samples.invalidTypes.forEach { type ->
                         assertFailsWith<SQLException>(type) { conn.createStatement().use { it.execute("CREATE TABLE invalid (x $type)") } }
@@ -237,7 +304,7 @@ class PostgresDatabaseTest {
                     assertTrue(!itemRooms.view!!.materialized && "LEFT JOIN shop.room r ON r.id = i.id" in itemRooms.view!!.sql, itemRooms.view!!.sql)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets, views, derived, types, checkedTypes, handWritten) + files.map { file ->
+            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
                 DynamicTest.dynamicTest(file.name) {
                     val diagram = ErmImporter.import(file).diagram
                     Files.createDirectories(outDir)
@@ -319,7 +386,8 @@ class PostgresDatabaseTest {
                     t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
                         "index $name.${i.name} unique=${i.unique} ${i.method ?: "btree"} " +
                             i.columns.map { (it.columnId?.let(columns::getValue) ?: "(expression)") + (if (it.descending) " DESC" else "") + (it.operatorClass?.let { o -> " $o" } ?: "") } +
-                            " include=${i.includeColumnIds.map(columns::getValue)} where=${i.where != null} nnd=${i.nullsNotDistinct} -- ${flat(i.comment)}"
+                            " include=${i.includeColumnIds.map(columns::getValue)} where=${i.where != null} nnd=${i.nullsNotDistinct}" +
+                            " with=${i.options.replace(" ", "")} -- ${flat(i.comment)}"
                     }
         } + d.relationships.map { r ->
             "fk ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +

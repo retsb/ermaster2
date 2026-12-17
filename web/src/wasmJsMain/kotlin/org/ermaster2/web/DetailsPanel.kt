@@ -145,8 +145,13 @@ private fun TableDetails(d: Diagram, table: Table) {
         Spacer(Modifier.height(10.dp))
         Label(tr("Indizes", "Indexes"))
         table.indexes.forEach { i ->
-            val columns = i.columns.joinToString(", ") { ic -> ic.expression ?: ic.columnId?.let { table.column(it)?.name }.orEmpty() }
-            Small((if (i.unique) "UNIQUE " else "") + "${i.name} ($columns)")
+            val columns = i.columns.joinToString(", ") { ic ->
+                (ic.expression ?: ic.columnId?.let { table.column(it)?.name }.orEmpty()) + (ic.operatorClass?.let { " $it" } ?: "") + if (ic.descending) " DESC" else ""
+            }
+            Small(
+                (if (i.unique) "UNIQUE " else "") + i.name + (i.method?.let { " USING $it" } ?: "") + " ($columns)" +
+                    (i.options.trim().takeIf { it.isNotEmpty() }?.let { " WITH ($it)" } ?: ""),
+            )
         }
     }
 }

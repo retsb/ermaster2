@@ -55,6 +55,29 @@ class PostgresDdlGeneratorTest {
     private val diagram = Diagram(tables = listOf(child, parent), relationships = listOf(fk))
 
     @Test
+    fun `pgvector extension, operator classes and index options`() {
+        val ddl = PostgresDdlGenerator.generate(pgvectorDiagram)
+        assertTrue(ddl.startsWith("/* Erweiterungen */\n\nCREATE EXTENSION IF NOT EXISTS vector;\n\n/* Tabellen */"), ddl)
+        assertTrue("\tembedding vector(3),\n" in ddl && "\thistory vector(3)[],\n" in ddl, ddl)
+        listOf(
+            "CREATE INDEX document_bits_idx ON document USING hnsw (bits bit_hamming_ops);",
+            "CREATE INDEX document_content_idx ON document (content) WITH (fillfactor = 90);",
+            "CREATE INDEX document_embedding_idx ON document USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);",
+            "CREATE INDEX document_embedding_ivf ON document USING ivfflat (embedding) WITH (lists = 10);",
+            "CREATE INDEX document_half_idx ON document USING hnsw (half halfvec_l2_ops);",
+            "CREATE INDEX document_quantized_idx ON document USING hnsw ((embedding::halfvec(3)) halfvec_cosine_ops) WHERE content <> '';",
+            "CREATE INDEX document_sparse_idx ON document USING hnsw (sparse sparsevec_ip_ops);",
+        ).forEach { assertTrue(it in ddl, it) }
+        // switched off, or a model without pgvector: no extension
+        assertFalse("EXTENSION" in PostgresDdlGenerator.generate(pgvectorDiagram, DdlOptions(extensions = false)))
+        assertFalse("EXTENSION" in PostgresDdlGenerator.generate(diagram))
+        // an array of vectors or an HNSW index alone uses the extension too
+        val arrayOnly = Diagram(tables = listOf(Table("a", "a", Bounds(0, 0), columns = listOf(Column("a1", "v", "halfvec(2)[]")))))
+        assertTrue("CREATE EXTENSION IF NOT EXISTS vector;" in PostgresDdlGenerator.generate(arrayOnly))
+        assertEquals(emptyList(), PostgresDialect.config.extensionsUsed(Diagram(tables = listOf(Table("v", "v", Bounds(0, 0), view = ViewDefinition("SELECT 1"), columns = listOf(Column("c", "c", "vector(3)")))))))
+    }
+
+    @Test
     fun `identifiers are quoted only when needed`() {
         assertEquals("task", PostgresDdlGenerator.quoteIdentifier("task"))
         assertEquals("\"Task\"", PostgresDdlGenerator.quoteIdentifier("Task"))
@@ -289,5 +312,34 @@ internal val derivedColumnsDiagram = viewDiagram.copy(
             "SELECT s.mail FROM (SELECT email AS mail FROM account UNION SELECT account_email FROM invoice) s",
         )),
         Table("v6", "busy_star", Bounds(600, 600), view = ViewDefinition("SELECT * FROM busy_accounts b")),
+    ),
+)
+
+/** pgvector: vector types, HNSW and IVFFlat indexes with operator classes and options, an expression index, a B-tree with options. */
+internal val pgvectorDiagram = Diagram(
+    tables = listOf(
+        Table(
+            "pv", "document", Bounds(0, 0),
+            columns = listOf(
+                Column("v1", "id", "bigint", notNull = true, primaryKey = true),
+                Column("v2", "content", "text", notNull = true),
+                Column("v3", "embedding", "vector(3)", comment = "OpenAI, reduced"),
+                Column("v4", "half", "halfvec(3)"),
+                Column("v5", "sparse", "sparsevec(5)"),
+                Column("v6", "bits", "bit(3)"),
+                Column("v7", "history", "vector(3)[]"),
+            ),
+            indexes = listOf(
+                Index("x1", "document_embedding_idx", method = "hnsw", columns = listOf(IndexColumn("v3", operatorClass = "vector_cosine_ops")),
+                    options = "m = 16, ef_construction = 64", comment = "similarity search"),
+                Index("x2", "document_embedding_ivf", method = "ivfflat", columns = listOf(IndexColumn("v3")), options = "lists = 10"),
+                Index("x3", "document_half_idx", method = "hnsw", columns = listOf(IndexColumn("v4", operatorClass = "halfvec_l2_ops"))),
+                Index("x4", "document_sparse_idx", method = "hnsw", columns = listOf(IndexColumn("v5", operatorClass = "sparsevec_ip_ops"))),
+                Index("x5", "document_bits_idx", method = "hnsw", columns = listOf(IndexColumn("v6", operatorClass = "bit_hamming_ops"))),
+                Index("x6", "document_quantized_idx", method = "hnsw",
+                    columns = listOf(IndexColumn(null, expression = "embedding::halfvec(3)", operatorClass = "halfvec_cosine_ops")), where = "content <> ''"),
+                Index("x7", "document_content_idx", columns = listOf(IndexColumn("v2")), options = "fillfactor = 90"),
+            ),
+        ),
     ),
 )

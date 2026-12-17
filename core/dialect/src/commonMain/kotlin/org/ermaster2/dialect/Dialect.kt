@@ -6,6 +6,8 @@ import org.ermaster2.model.Diagram
 data class DdlOptions(
     /** Drop all tables and views first (`DROP … IF EXISTS`). */
     val dropTables: Boolean = false,
+    /** `CREATE EXTENSION IF NOT EXISTS` for the extensions the model uses ([DialectConfig.extensionsUsed]). */
+    val extensions: Boolean = true,
     /** `CREATE SCHEMA IF NOT EXISTS` for all schemas in use. */
     val createSchemas: Boolean = true,
     val foreignKeys: Boolean = true,

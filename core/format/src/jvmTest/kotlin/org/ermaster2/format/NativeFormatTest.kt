@@ -9,6 +9,8 @@ import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
+import org.ermaster2.model.Index
+import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Relationship
@@ -39,6 +41,11 @@ class NativeFormatTest {
                     Column("c1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.ALWAYS),
                     Column("c2", "status", "text", default = ColumnDefault.Literal("neu")),
                     Column("c3", "created", "timestamptz", default = ColumnDefault.Expression("now()")),
+                    Column("c4", "embedding", "vector(3)"),
+                ),
+                indexes = listOf(
+                    Index("i1", "project_embedding_idx", method = "hnsw", columns = listOf(IndexColumn("c4", operatorClass = "vector_cosine_ops")),
+                        options = "m = 16, ef_construction = 64"),
                 ),
             ),
         ),

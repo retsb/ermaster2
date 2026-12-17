@@ -27,7 +27,7 @@ import java.util.Properties
  *
  * Taken over: tables, views and materialized views with columns (types in the usual short spelling, defaults,
  * identity, serial, generated columns, collation, comments), primary, unique, check and exclusion constraints,
- * foreign keys, indexes (method, expressions, operator classes, DESC, INCLUDE, WHERE, NULLS NOT DISTINCT), table
+ * foreign keys, indexes (method, expressions, operator classes, DESC, INCLUDE, WHERE, NULLS NOT DISTINCT, WITH), table
  * options (`WITH (…)`, `PARTITION BY`). Names PostgreSQL chose itself (`orders_pkey`, `orders_customer_id_fkey` …)
  * stay unset in the model, so that the export leaves the choice to PostgreSQL again. Objects of extensions are
  * left out; triggers, functions, own types, sequences of their own and partitions are reported.
@@ -250,7 +250,8 @@ object PostgresImporter {
                 SELECT i.indexrelid, ic.relname, i.indisunique, am.amname, i.indnatts, i.indnkeyatts, i.indkey::int2[], i.indoption::int2[],
                        (SELECT array_agg(NOT o.opcdefault ORDER BY k.n) FROM unnest(i.indclass::oid[]) WITH ORDINALITY k(oid, n) JOIN pg_opclass o ON o.oid = k.oid),
                        (SELECT array_agg(o.opcname ORDER BY k.n) FROM unnest(i.indclass::oid[]) WITH ORDINALITY k(oid, n) JOIN pg_opclass o ON o.oid = k.oid),
-                       pg_get_expr(i.indpred, i.indrelid), coalesce(obj_description(i.indexrelid, 'pg_class'), ''), pg_get_indexdef(i.indexrelid)
+                       pg_get_expr(i.indpred, i.indrelid), coalesce(obj_description(i.indexrelid, 'pg_class'), ''), pg_get_indexdef(i.indexrelid),
+                       ic.reloptions
                 FROM pg_index i JOIN pg_class ic ON ic.oid = i.indexrelid JOIN pg_am am ON am.oid = ic.relam
                 WHERE i.indrelid = ? AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = i.indexrelid AND c.conrelid = i.indrelid AND c.contype IN ('p', 'u', 'x'))
                 ORDER BY ic.relname
@@ -280,6 +281,7 @@ object PostgresImporter {
                     where = rs.getString(11),
                     nullsNotDistinct = " NULLS NOT DISTINCT" in rs.getString(13),
                     comment = rs.getString(12),
+                    options = DdlImporter.indexOptions((rs.getArray(14)?.array as Array<*>?).orEmpty().map { it.toString() }),
                 )
             }
             return rows

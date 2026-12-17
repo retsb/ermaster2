@@ -29,6 +29,7 @@ class PostgresDdlImportTest {
             "foreign keys to unique keys" to uniqueTargetDiagram,
             "views" to viewDiagram,
             "derived view columns" to derivedColumnsDiagram,
+            "pgvector" to pgvectorDiagram,
         )
         val testdata = System.getProperty("ermaster2.testdata")?.let { Path.of(it) }?.takeIf { Files.isDirectory(it) } ?: return samples
         val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }

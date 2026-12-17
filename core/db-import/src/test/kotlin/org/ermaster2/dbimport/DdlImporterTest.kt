@@ -143,6 +143,32 @@ class DdlImporterTest {
     }
 
     @Test
+    fun `pgvector indexes as pg_dump writes them`() {
+        val sql = """
+            CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
+            COMMENT ON EXTENSION vector IS 'vector data type and ivfflat and hnsw access methods';
+            CREATE TABLE public.item (id bigint NOT NULL, embedding public.vector(3), note text);
+            CREATE INDEX item_embedding_idx ON public.item USING hnsw (embedding public.vector_cosine_ops) WITH (m='16', ef_construction='64');
+            CREATE INDEX item_ivf ON public.item USING ivfflat (embedding) WITH (lists = 100);
+            CREATE INDEX item_note_idx ON public.item USING btree (note) WITH (FillFactor=90, deduplicate_items='off', other='a b');
+        """.trimIndent()
+        val result = DdlImporter.import(sql, Database.POSTGRESQL)
+        assertEquals(emptyList(), result.warnings)
+        assertEquals(Database.POSTGRESQL, DdlImporter.guessDatabase(sql))
+        val item = result.diagram.tables.single()
+        assertEquals("vector(3)", item.columns[1].type)
+        val (hnsw, ivf, btree) = item.indexes
+        assertEquals("hnsw", hnsw.method)
+        assertEquals("vector_cosine_ops", hnsw.columns.single().operatorClass)
+        assertEquals("m = 16, ef_construction = 64", hnsw.options)
+        assertEquals("lists = 100", ivf.options)
+        assertNull(ivf.columns.single().operatorClass)
+        assertEquals("fillfactor = 90, deduplicate_items = off, other = 'a b'", btree.options)
+        // the database import reads reloptions like this
+        assertEquals("m = 16, ef_construction = 64", DdlImporter.indexOptions(listOf("m=16", "ef_construction=64")))
+    }
+
+    @Test
     fun `the database is guessed from typical words`() {
         assertEquals(Database.POSTGRESQL, DdlImporter.guessDatabase("CREATE TABLE t (id bigserial, data jsonb);"))
         assertEquals(Database.SQLITE, DdlImporter.guessDatabase("CREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT);"))

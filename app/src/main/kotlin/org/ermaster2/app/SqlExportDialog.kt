@@ -99,6 +99,14 @@ internal fun SqlExportPanel(
                 if (key in offered) Option(label, hints[key].orEmpty(), checked) { onOptionsChange(change(it)) }
             }
             offer("dropTables", tr("Tabellen vorher löschen", "Drop tables first"), options.dropTables) { options.copy(dropTables = it) }
+            // only when the model uses an extension; the hint names it
+            val extensions = remember(diagram) { dialect.config.extensionsUsed(diagram) }
+            if ("extensions" in offered && extensions.isNotEmpty()) {
+                Option(
+                    tr("Erweiterungen anlegen", "Create extensions") + " (" + extensions.joinToString { it.displayName } + ")",
+                    hints["extensions"].orEmpty() + " " + extensions.joinToString { it.name }, options.extensions,
+                ) { onOptionsChange(options.copy(extensions = it)) }
+            }
             offer("createSchemas", tr("Schemas anlegen", "Create schemas"), options.createSchemas) { options.copy(createSchemas = it) }
             offer("foreignKeys", tr("Fremdschlüssel", "Foreign keys"), options.foreignKeys) { options.copy(foreignKeys = it) }
             offer("indexes", tr("Indizes", "Indexes"), options.indexes) { options.copy(indexes = it) }

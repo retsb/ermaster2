@@ -157,6 +157,8 @@ private data class IndexDto(
     val where: String? = null,
     val nullsNotDistinct: Boolean = false,
     val comment: String = "",
+    /** Storage parameters, `WITH (…)`. */
+    val options: String = "",
 )
 
 @Serializable
@@ -238,7 +240,7 @@ private fun Table.toDto() = TableDto(
     indexes.map { i ->
         IndexDto(
             i.id, i.name, i.unique, i.method, i.columns.map { IndexColumnDto(it.columnId, it.expression, it.operatorClass, it.descending) },
-            i.includeColumnIds, i.where, i.nullsNotDistinct, i.comment,
+            i.includeColumnIds, i.where, i.nullsNotDistinct, i.comment, i.options,
         )
     },
     uniqueConstraints.map { UniqueDto(it.id, it.name, it.columnIds, it.nullsNotDistinct, it.deferrable, it.initiallyDeferred) },
@@ -252,7 +254,7 @@ private fun TableDto.toModel() = Table(
     indexes = indexes.map { i ->
         Index(
             i.id, i.name, i.unique, i.method, i.columns.map { IndexColumn(it.column, it.descending, it.expression, it.operatorClass) },
-            i.include, i.where, i.nullsNotDistinct, i.comment,
+            i.include, i.where, i.nullsNotDistinct, i.comment, i.options,
         )
     },
     uniqueConstraints = uniqueConstraints.map { UniqueConstraint(it.id, it.name, it.columns, it.nullsNotDistinct, it.deferrable, it.initiallyDeferred) },

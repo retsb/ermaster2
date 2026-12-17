@@ -16,7 +16,8 @@ import org.ermaster2.model.Table
  *
  * Structure as in ERMaster: tables (with primary keys and unique constraints), then
  * foreign keys via `ALTER TABLE` (so that the order of the tables does not matter),
- * indexes and comments. References to missing columns or tables are skipped.
+ * indexes and comments. Extensions the model uses (pgvector …) are created first.
+ * References to missing columns or tables are skipped.
  */
 object PostgresDdlGenerator {
 
@@ -35,6 +36,10 @@ object PostgresDdlGenerator {
             if (o.dropTables) section(tr("Tabellen löschen", "Drop tables")) {
                 views.asReversed().forEach { line("DROP ${it.viewKind()} IF EXISTS ${it.qualifiedName()} CASCADE;") }
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()} CASCADE;") }
+            }
+            val extensions = config.extensionsUsed(diagram)
+            if (o.extensions && extensions.isNotEmpty()) section(tr("Erweiterungen", "Extensions")) {
+                extensions.forEach { line("CREATE EXTENSION IF NOT EXISTS ${quoteIdentifier(it.name)};") }
             }
             val schemas = (tables + views).mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
             if (o.createSchemas && schemas.isNotEmpty()) section("Schemas") {
@@ -167,6 +172,7 @@ object PostgresDdlGenerator {
                 append(" (").append(elements.joinToString(", ")).append(")")
                 if (include.isNotEmpty()) append(" INCLUDE (").append(include.joinToString(", ") { quoteIdentifier(it) }).append(")")
                 if (i.unique && i.nullsNotDistinct) append(" NULLS NOT DISTINCT")
+                i.options.trim().takeIf { it.isNotEmpty() }?.let { append(" WITH (").append(it).append(")") }
                 i.where?.trim()?.takeIf { it.isNotEmpty() }?.let { append(" WHERE ").append(it) }
                 append(";")
             }

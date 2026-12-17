@@ -14,7 +14,9 @@ sealed interface TypeCheck {
 /** Column types of one database, driven by [DialectConfig.types]. */
 class TypeSystem(private val config: DialectConfig) {
     private val rules = config.types
-    private val builtIn = rules.builtIn.map { it.lowercase() }.toSet()
+    /** Built-in types and those of the known extensions. */
+    private val builtIn = (rules.builtIn + config.extensions.flatMap { it.types }).map { it.lowercase() }.toSet()
+    private val argumentRanges = rules.argumentRanges.entries.associate { it.key.lowercase() to it.value }
     private val aliases = rules.aliases.entries.associate { it.key.lowercase() to it.value.lowercase() }
     private val autoIncrement = rules.autoIncrement.entries.associate { it.key.lowercase() to it.value.lowercase() }
     private val identityTypes = rules.identityTypes.map { it.lowercase() }.toSet()
@@ -61,7 +63,7 @@ class TypeSystem(private val config: DialectConfig) {
         if (q.isEmpty()) return emptyList()
         val used = diagram.tables.flatMap { it.columns }.map { it.type.trim() }.filter { it.isNotEmpty() && it != "?" }
             .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
-        val all = (used + rules.builtIn).distinctBy { it.lowercase() }.filter { it.lowercase() != q }
+        val all = (used + rules.builtIn + config.extensions.flatMap { it.types }).distinctBy { it.lowercase() }.filter { it.lowercase() != q }
         val prefix = all.filter { it.lowercase().startsWith(q) }
         val inner = all.filter { q in it.lowercase() && it !in prefix }
         return (prefix + inner).take(limit)
@@ -85,6 +87,10 @@ class TypeSystem(private val config: DialectConfig) {
             }
             // built-in types take numbers only, e.g. varchar(128), numeric(10, 2), timestamp(3)
             if (args != null && (known in noArguments || args.any { !it.matches(NUMBER) })) return TypeCheck.Invalid
+            // one number in a range, e.g. vector(3)
+            argumentRanges[known]?.let { (min, max) ->
+                if (args != null && (args.size != 1 || args[0].toLongOrNull()?.let { it in min..max } != true)) return TypeCheck.Invalid
+            }
             return TypeCheck.Known(known)
         }
         if (parts.suffix != null) return TypeCheck.Invalid
@@ -139,6 +145,9 @@ class TypeSystem(private val config: DialectConfig) {
         val known = (classify(type) as? TypeCheck.Known)?.base ?: return false
         return known in lengthRequired && parts(type)?.args == null
     }
+
+    /** The single numeric modifier of a type, e.g. 3 for `vector(3)` or `bit(3)`; `null` without one. */
+    fun dimensions(type: String): Int? = parts(type)?.args?.singleOrNull()?.toIntOrNull()
 
     /** The type cannot be part of keys, unique constraints, plain indexes and foreign keys ([DialectConfig.TypeRules.notInKeys]). */
     fun notInKeys(type: String): Boolean = (classify(type) as? TypeCheck.Known)?.base in notInKeys

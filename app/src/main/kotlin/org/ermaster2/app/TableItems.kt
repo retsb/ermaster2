@@ -1,6 +1,7 @@
 package org.ermaster2.app
 
 import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.model.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +21,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.DiagramEdits.moved
@@ -108,6 +110,13 @@ private fun Table.columnName(id: String?) = id?.let { column(it)?.name } ?: "?"
 
 // ------------------------------------------------------------ Index
 
+/** Operator classes of [method] for a column of [type] (all of the method's for an expression, [type] `null`); empty without rules. */
+internal fun operatorClasses(config: DialectConfig, method: String?, type: String?): List<String> {
+    val types = config.indexMethods.rulesOf(method)?.types ?: return emptyList()
+    val base = type?.let { (config.typeSystem.classify(it) as? TypeCheck.Known)?.base }
+    return types[base]?.operatorClasses ?: types.values.flatMap { it.operatorClasses }.distinct()
+}
+
 @Composable
 private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
     val tid = table.id
@@ -153,7 +162,14 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
                 }
                 Spacer(Modifier.width(4.dp))
                 if (opClasses) {
-                    CompactField(c.operatorClass.orEmpty(), { v -> changeElement(i, "opclass") { it.copy(operatorClass = v.ifBlank { null }) } }, Modifier.weight(1f), placeholder = tr("Op.-Klasse", "Op. class"))
+                    // operator classes the method offers for the column's type (pgvector: vector_l2_ops …)
+                    val classes = operatorClasses(config, index.method, table.column(c.columnId ?: "")?.type?.takeIf { c.expression == null })
+                    CompactField(
+                        c.operatorClass.orEmpty(), { v -> changeElement(i, "opclass") { it.copy(operatorClass = v.ifBlank { null }) } }, Modifier.weight(1f),
+                        placeholder = tr("Op.-Klasse", "Op. class"),
+                        suggestions = if (classes.isEmpty()) null else { input -> classes.filter { input.trim().lowercase() in it && it != input.trim() } },
+                        tag = "opclass-${index.id}-$i",
+                    )
                 }
                 SmallCheckbox(c.descending, Modifier.width(24.dp)) { v -> changeElement(i, "desc") { it.copy(descending = v) } }
                 TinyButton("↑") { editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns.moved(i, -1)) } } }
@@ -186,6 +202,19 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
         }
         if (features.partialIndexes || !index.where.isNullOrBlank()) Labeled(tr("WHERE (partieller Index)", "WHERE (partial index)")) {
             CompactField(index.where.orEmpty(), { v -> change("where") { it.copy(where = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = tr("keine Bedingung: ganze Tabelle", "no condition: whole table"))
+        }
+        if (features.indexOptions || index.options.isNotBlank()) Labeled(tr("Optionen (WITH)", "Options (WITH)")) {
+            val example = config.indexMethods.rulesOf(index.method)?.example ?: config.examples.indexOptions
+            CompactField(index.options, { v -> change("options") { it.copy(options = v) } }, Modifier.fillMaxWidth(), placeholder = example?.let { tr("z. B. $it", "e.g. $it") }.orEmpty(), tag = "index-options-${index.id}")
+        }
+        // what the model check finds in this index, e.g. a pgvector index without operator class
+        val prefix = "Index ${index.name.ifBlank { "?" }} (${table.name}): "
+        editor.issues.filter { it.elementId == tid && it.message.startsWith(prefix) }.forEach { issue ->
+            Text(
+                (if (issue.isError) "✖ " else "⚠ ") + issue.message.removePrefix(prefix), style = MaterialTheme.typography.bodySmall,
+                color = if (issue.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp).testTag("index-issue"),
+            )
         }
         if (index.unique && (features.nullsNotDistinct || index.nullsNotDistinct)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {

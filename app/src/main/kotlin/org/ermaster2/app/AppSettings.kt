@@ -86,6 +86,7 @@ object AppSettings {
             val sqlExport = sqlExport(database)
             DdlOptions(
                 dropTables = sqlExport.getBoolean("dropTables", d.dropTables),
+                extensions = sqlExport.getBoolean("extensions", d.extensions),
                 createSchemas = sqlExport.getBoolean("createSchemas", d.createSchemas),
                 foreignKeys = sqlExport.getBoolean("foreignKeys", d.foreignKeys),
                 indexes = sqlExport.getBoolean("indexes", d.indexes),
@@ -100,6 +101,7 @@ object AppSettings {
         try {
             val sqlExport = sqlExport(database)
             sqlExport.putBoolean("dropTables", o.dropTables)
+            sqlExport.putBoolean("extensions", o.extensions)
             sqlExport.putBoolean("createSchemas", o.createSchemas)
             sqlExport.putBoolean("foreignKeys", o.foreignKeys)
             sqlExport.putBoolean("indexes", o.indexes)

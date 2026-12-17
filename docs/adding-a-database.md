@@ -41,6 +41,12 @@ The database test becomes an abstract base class with one subclass per member (`
       (literals double `\`), `autoIncrementKeyword`, `keyGenerationStartsKey`, `indexNamesPerTable`, `namedPrimaryKey`,
       `foreignKeyIndexes` (the database indexes FKs itself: no missing-index hints). MariaDB added
       `expressionIndexes`, `longTypeIndexes`, `checksExcludeForeignKeyActions` and `types.expressionDefaultOnly`.
+- [ ] Index methods: `indexMethods.rules` says per method what an index can do (UNIQUE, several elements, INCLUDE, DESC),
+      which storage parameters (`WITH`) it knows with their ranges, and, for methods tied to types (pgvector), the
+      column types, dimension limits and operator classes. Query the database for the method properties
+      (`pg_indexam_has_property`) and try each option range at both ends (see `PostgresDatabaseTest`).
+- [ ] Extensions (`extensions`): types and index methods a database gets from an extension count as known; the export
+      creates the extensions a model uses. `types.argumentRanges` limits a single numeric modifier (`vector(1..16000)`).
 - [ ] Check the combinations, not only single features: MySQL and MariaDB refuse a CHECK constraint on a column that a
       foreign key changes itself (ON UPDATE CASCADE/SET NULL, ON DELETE SET NULL).
 - [ ] `KEYWORDS`-like catalog tables may list operators (MariaDB: `<=>`, `&&`) and lack a "reserved" column: try every

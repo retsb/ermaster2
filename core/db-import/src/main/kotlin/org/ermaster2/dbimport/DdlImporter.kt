@@ -36,6 +36,21 @@ object DdlImporter {
 
     fun import(sql: String, database: Database): DbImportResult = Reader(sql, database).read()
 
+    /**
+     * Storage parameters of an index (`m='16'`, `m = 16` or `m=16` each) in the model's spelling `m = 16, ef_construction = 64`:
+     * name in lower case, simple values without quotes, so that the database import and the DDL import agree.
+     */
+    internal fun indexOptions(parameters: List<String>): String = parameters.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ") { p ->
+        if ('=' !in p) return@joinToString p.lowercase()
+        val name = p.substringBefore('=').trim().removeSurrounding("\"").lowercase()
+        var value = p.substringAfter('=').trim()
+        if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) value = value.substring(1, value.length - 1).replace("''", "'")
+        "$name = " + if (SIMPLE_VALUE.matches(value)) value else "'" + value.replace("'", "''") + "'"
+    }
+
+    private val SIMPLE_VALUE = Regex("""[A-Za-z0-9_.+-]+""")
+    private val QUALIFIED_IN_DUMP = Regex("""^(public|pg_catalog)\.""", RegexOption.IGNORE_CASE)
+
     /** The database a script is most likely written for (by the `ddlMarkers` of the configurations); `null` = no hint. */
     fun guessDatabase(sql: String): Database? = Database.entries
         .map { db -> db to DialectConfig.of(db).ddlMarkers.sumOf { Regex(it, RegexOption.IGNORE_CASE).findAll(sql).count() } }
@@ -909,6 +924,7 @@ object DdlImporter {
             var include = emptyList<String>()
             var nullsNotDistinct = false
             var where: String? = null
+            var options = ""
             var comment = if (inlineComments) leadingComment(s) else ""
             if (mysql) comment = mysqlIndexOptions(c)
             while (!c.done) {
@@ -916,7 +932,7 @@ object DdlImporter {
                     c.accept("INCLUDE") -> include = columnList(c.group()).map { holder.column(it)?.id ?: throw IllegalArgumentException("no column $it") }
                     c.accept("NULLS", "NOT", "DISTINCT") -> nullsNotDistinct = true
                     c.accept("NULLS", "DISTINCT") -> Unit
-                    c.accept("WITH") -> c.group()
+                    c.accept("WITH") -> options = indexOptions(SqlTokens.splitTopLevel(c.group()).map { SqlTokens.text(sql, it) })
                     c.accept("TABLESPACE") -> c.next()
                     c.accept("WHERE") -> { where = SqliteImporter.stripParentheses(c.restText()); c.k = c.t.size }
                     else -> throw IllegalArgumentException("index")
@@ -927,7 +943,7 @@ object DdlImporter {
                 id = id("i"),
                 name = name ?: (listOf(holder.table.name) + columnNames + "idx").joinToString("_"),
                 unique = unique, method = method ?: using, columns = elements, includeColumnIds = include, where = where,
-                nullsNotDistinct = nullsNotDistinct, comment = comment,
+                nullsNotDistinct = nullsNotDistinct, comment = comment, options = options,
             )
             holder.table = holder.table.copy(indexes = holder.table.indexes + index)
         }
@@ -971,7 +987,8 @@ object DdlImporter {
                         c.next()
                         while (c.acceptSymbol(".")) c.next()
                         if (c.isSymbol("(")) c.group()
-                        operatorClass = SqlTokens.text(sql, tokens.subList(start, c.k))
+                        // pg_dump qualifies operator classes of extensions: public.vector_l2_ops
+                        operatorClass = SqlTokens.text(sql, tokens.subList(start, c.k)).replace(QUALIFIED_IN_DUMP, "")
                     }
                 }
             }

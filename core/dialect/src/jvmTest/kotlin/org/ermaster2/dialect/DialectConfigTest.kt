@@ -42,6 +42,19 @@ class DialectConfigTest {
             assertTrue(c.indexMethods.default == null || c.indexMethods.default in c.indexMethods.all, "${c.id}: default index method is offered")
             assertTrue((c.identifiers.reserved + c.keywords).all { it == it.uppercase() }, "${c.id}: reserved words and keywords are upper case")
             assertTrue(c.typeSystem.classify(c.newTable.primaryKey.type) is TypeCheck.Known, "${c.id}: template type is known")
+            val extensionTypes = c.extensions.flatMap { it.types }
+            assertTrue(extensionTypes.none { it in known }, "${c.id}: extension types are not built in")
+            assertTrue(c.extensions.flatMap { it.indexMethods }.all { it in c.indexMethods.all }, "${c.id}: extension index methods are offered")
+            assertTrue(t.argumentRanges.keys.all { it in known || it in extensionTypes }, "${c.id}: argument ranges of known types")
+            assertTrue(t.argumentRanges.values.all { it.size == 2 && it[0] <= it[1] }, "${c.id}: argument ranges are min, max")
+            assertTrue(c.indexMethods.rules.keys.all { it in c.indexMethods.all }, "${c.id}: rules of offered methods")
+            c.indexMethods.rules.forEach { (method, rules) ->
+                rules.types.orEmpty().forEach { (type, rule) ->
+                    assertTrue(type in known || type in extensionTypes, "${c.id}: $method indexes a known type ($type)")
+                    assertTrue(rule.defaultOperatorClass == null || rule.defaultOperatorClass in rule.operatorClasses, "${c.id}: $method default operator class of $type is listed")
+                }
+                assertTrue(rules.options.orEmpty().values.all { it == null || (it.size == 2 && it[0] <= it[1]) }, "${c.id}: $method option ranges are min, max")
+            }
         }
     }
 }

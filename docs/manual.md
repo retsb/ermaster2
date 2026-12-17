@@ -99,14 +99,15 @@ es nach dem passenden JDBC-Treiber:
   Kurzform, z. B. `varchar(32)` statt `character varying(32)`), NOT NULL, Default, Identity, `serial`/`bigserial`
   (Spalten mit eigener Sequenz), generierten Spalten und Collation; Primärschlüssel, Unique-, Check- und
   Exclusion-Constraints (letztere als Freitext); Fremdschlüssel mit ON DELETE/ON UPDATE; Indizes mit Methode, Ausdrücken,
-  Operator-Klassen, DESC, INCLUDE, WHERE, NULLS NOT DISTINCT und Kommentar; `WITH (…)` und `PARTITION BY` als
-  Tabellenoptionen. Tabellen außerhalb von `public` behalten ihr Schema.
+  Operator-Klassen, DESC, INCLUDE, WHERE, NULLS NOT DISTINCT, Optionen (`WITH`) und Kommentar, auch hnsw- und
+  ivfflat-Indizes von [pgvector](#vektoren-pgvector); `WITH (…)` und `PARTITION BY` als Tabellenoptionen. Tabellen außerhalb von `public` behalten ihr Schema.
 - **Constraint-Namen**, die PostgreSQL selbst vergeben hat (`orders_pkey`, `orders_customer_id_fkey` …), bleiben im
   Modell leer; beim Export vergibt PostgreSQL sie dann wieder genauso. Selbst gewählte Namen werden übernommen.
 - **Nicht übernommen** (steht in den Import-Hinweisen): Trigger, Funktionen, eigene Typen (Spalten behalten den
   Typnamen, z. B. `shop.mood`), eigenständige Sequenzen, Partitionen (nur die partitionierte Tabelle), Vererbung
   (INHERITS), UNLOGGED, Fremdschlüssel auf Tabellen in nicht gewählten Schemas. Objekte von Erweiterungen (z. B.
-  PostGIS) werden still übergangen.
+  PostGIS) werden still übergangen; Spalten behalten deren Typen. Die Erweiterung selbst legt der Export nur für
+  pgvector wieder an.
 - PostgreSQL schreibt Ausdrücke in seiner eigenen Form zurück, z. B. `CHECK (price >= 0::numeric)` oder View-Abfragen
   mit voll ausgeschriebenen Joins. Das ist gleichbedeutend mit dem ursprünglichen Text.
 
@@ -401,6 +402,9 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | MySQL: Indexname in der Tabelle doppelt (Indizes und Unique-Constraints teilen sich die Namen) | zwei Indizes `by_name` |
 | MySQL und MariaDB: Spalte eines Fremdschlüssels mit ON UPDATE CASCADE/SET NULL oder ON DELETE SET NULL steht in einem Check-Constraint | `CHECK (kunde_id > 0)` bei ON DELETE SET NULL |
 | MariaDB: `text`, `blob` oder `json` im Primär- oder Fremdschlüssel; die übrigen MySQL-Fehler gelten auch | `text` als Primärschlüssel |
+| Index kann etwas nicht, was die Methode nicht kennt: UNIQUE, mehrere Elemente, INCLUDE, DESC | UNIQUE bei gin, zwei Spalten bei hash |
+| Index-Option unbekannt, außerhalb ihres Bereichs oder nicht in der Form `name = Wert` | `fillfactor = 5`, `lists` bei hnsw |
+| pgvector: Spaltentyp passt nicht zur Methode, fehlende oder zu große Dimension, fehlende oder unpassende Operator-Klasse | hnsw über `vector` ohne Dimension, `vector_l1_ops` bei ivfflat |
 
 | Warnung | Beispiel |
 |---|---|
@@ -409,10 +413,11 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | Name länger als 63 Byte (PostgreSQL kürzt ihn) | |
 | Element wird beim Export übersprungen | Index ohne Spalten, View ohne Abfrage, leerer Check-Constraint |
 | Fremdschlüsselspalte passt im Typ nicht zur referenzierten Spalte | `text` → `bigint` |
-| Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin` oder DEFERRABLE in einem SQLite-Modell, Index über `lower(email)` bei MariaDB |
+| Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin`, Index-Optionen oder DEFERRABLE in einem SQLite-Modell, Index über `lower(email)` bei MariaDB |
 
 Bekannte Typen (PostgreSQL) schließen die gängigen Schreibweisen ein: `int`, `int8`, `character varying(20)`,
-`timestamp(3) with time zone`, `double precision`, `interval day to second`, Arrays wie `text[]` oder `bigint ARRAY`.
+`timestamp(3) with time zone`, `double precision`, `interval day to second`, Arrays wie `text[]` oder `bigint ARRAY`,
+dazu die Typen von pgvector (`vector(n)`, `halfvec(n)`, `sparsevec(n)`).
 Views prüft ERMaster2 nur auf Namen; ihre Spalten werden aus der Abfrage ermittelt.
 
 Wo die Funde erscheinen:
@@ -456,15 +461,46 @@ Im Panel einer Tabelle:
 
 ![Index im Panel bearbeiten](images/index-editor.png)
 
-- **Indizes (+ Index):** Name, UNIQUE, Methode (btree, hash, gin, gist, brin, spgist), Elemente als Spalte oder
+- **Indizes (+ Index):** Name, UNIQUE, Methode (btree, hash, gin, gist, brin, spgist; mit
+  [pgvector](#vektoren-pgvector) auch hnsw und ivfflat), Elemente als Spalte oder
   Ausdruck (z. B. `lower(name)`) mit Operator-Klasse und DESC, **INCLUDE**-Spalten, **WHERE** für partielle Indizes,
-  **NULLS NOT DISTINCT** und Kommentar. Bei SQLite: Name, UNIQUE, Elemente mit DESC, WHERE und Kommentar. Bei MySQL:
+  **NULLS NOT DISTINCT**, **Optionen (WITH)** wie `fillfactor = 90` und Kommentar. Was die gewählte Methode nicht kann
+  (UNIQUE bei gin, mehrere Elemente bei hash, eine unbekannte Option …), meldet die [Prüfung](#prüfung-der-eingaben)
+  direkt unter dem Index. Bei SQLite: Name, UNIQUE, Elemente mit DESC, WHERE und Kommentar. Bei MySQL:
   Name, UNIQUE, Methode (btree, fulltext, spatial), Elemente mit DESC und Kommentar.
 - **Unique-Constraints (+ Unique):** über mehrere Spalten, optional benannt; bei PostgreSQL auch NULLS NOT DISTINCT
   und DEFERRABLE.
 - **Check-Constraints (+ Check):** Bedingung als SQL, z. B. `price >= 0`.
 - **Freitext-Constraints (+ Freitext):** beliebiger Constraint-Text, z. B. `EXCLUDE USING gist (…)`.
 - **Tabellenoptionen** (PostgreSQL): Text nach der schließenden Klammer von `CREATE TABLE`, z. B. `WITH (fillfactor = 90)`.
+
+### Vektoren (pgvector)
+
+![HNSW-Index mit Operator-Klasse und Optionen](images/pgvector-index.png)
+
+Für Ähnlichkeitssuche mit Embeddings kennt ERMaster2 die PostgreSQL-Erweiterung
+[pgvector](https://github.com/pgvector/pgvector):
+
+- **Typen:** `vector(n)` (bis 16000 Dimensionen), `halfvec(n)` (halbe Genauigkeit, bis 16000), `sparsevec(n)` (dünn
+  besetzt) und dazu `bit(n)` für binäre Vektoren. Die Typvervollständigung schlägt sie vor, auch als Array (`vector(3)[]`).
+- **Indizes:** Methode **hnsw** oder **ivfflat**, genau eine Spalte (oder ein Ausdruck wie `embedding::halfvec(1536)`),
+  dazu die **Operator-Klasse** für das Abstandsmaß: `vector_l2_ops` (euklidisch), `vector_ip_ops` (Skalarprodukt),
+  `vector_cosine_ops` (Kosinus), `vector_l1_ops`, entsprechend `halfvec_…` und `sparsevec_…`, für `bit` `bit_hamming_ops`
+  und `bit_jaccard_ops`. Beim Tippen ins Feld **Op.-Klasse** erscheinen die Klassen, die zur Methode und zum Typ der
+  Spalte passen. hnsw braucht immer eine Operator-Klasse, ivfflat nimmt ohne Angabe `vector_l2_ops`.
+- **Optionen (WITH):** hnsw `m` (2–100) und `ef_construction` (4–1000), ivfflat `lists` (1–32768), z. B.
+  `m = 16, ef_construction = 64`.
+- **Grenzen**, die die Prüfung meldet: die Spalte braucht eine Dimension (`vector(1536)`, nicht `vector`); hnsw und ivfflat
+  indizieren `vector` bis 2000, `halfvec` bis 4000 und `bit` bis 64000 Dimensionen; ivfflat kann kein `sparsevec`;
+  UNIQUE, DESC, INCLUDE und mehrere Elemente gibt es bei beiden nicht. Nicht geprüft wird, dass `ef_construction`
+  mindestens doppelt so groß wie `m` sein muss.
+- **Export:** Verwendet das Modell pgvector, beginnt das Skript mit `CREATE EXTENSION IF NOT EXISTS vector;` (Option
+  **Erweiterungen anlegen**). Die Erweiterung muss auf dem Server installiert sein, z. B. mit dem Docker-Image
+  `pgvector/pgvector`.
+
+  ![SQL-Export mit pgvector](images/sql-export-pgvector.png)
+- **Import** aus der Datenbank und aus `pg_dump`-Skripten übernimmt Vektor-Spalten, hnsw-/ivfflat-Indizes mit
+  Operator-Klasse und Optionen; `public.vector(3)` aus `pg_dump` wird zu `vector(3)`.
 
 ### Tabellen aus einer Tabellenkalkulation
 
@@ -661,13 +697,14 @@ einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und werden
 | Option (PostgreSQL) | Wirkung |
 |---|---|
 | Tabellen vorher löschen | `DROP VIEW` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` vor dem Anlegen |
+| Erweiterungen anlegen | `CREATE EXTENSION IF NOT EXISTS vector` am Anfang; nur angeboten, wenn das Modell [pgvector](#vektoren-pgvector) verwendet |
 | Schemas anlegen | `CREATE SCHEMA IF NOT EXISTS` für alle verwendeten Schemas |
 | Fremdschlüssel | `ALTER TABLE … ADD FOREIGN KEY` |
 | Indizes | `CREATE INDEX` |
 | Kommentare | `COMMENT ON` für Tabellen, Views, Spalten und Indizes |
 | serial als IDENTITY | `bigserial` wird zu `bigint GENERATED BY DEFAULT AS IDENTITY` |
 
-- Die Reihenfolge im Skript ist: Tabellen, Indizes, Fremdschlüssel, Views, Kommentare. Views stehen in der Reihenfolge
+- Die Reihenfolge im Skript ist: Erweiterungen, Schemas, Tabellen, Indizes, Fremdschlüssel, Views, Kommentare. Views stehen in der Reihenfolge
   des Diagramms, damit eine View auf eine vorher angelegte View zugreifen kann. Views ohne Abfrage werden mit einem
   Kommentar im Skript übersprungen. Indizes stehen vor den Fremdschlüsseln,
   weil ein Fremdschlüssel auf einen Unique-Index verweisen kann. Wer die Option **Indizes** abschaltet, muss solche Indizes

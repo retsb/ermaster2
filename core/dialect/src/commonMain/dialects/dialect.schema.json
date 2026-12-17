@@ -61,6 +61,7 @@
         "stringArguments": { "description": "Types whose modifier is a list of string values, e.g. enum('a', 'b') (MySQL).", "$ref": "#/$defs/words" },
         "notInKeys": { "description": "Types that cannot be part of a primary key, unique constraint, plain index or foreign key without a prefix length (MySQL TEXT, BLOB, JSON); with features.longTypeIndexes only of primary and foreign keys.", "$ref": "#/$defs/words" },
         "expressionDefaultOnly": { "description": "Types that take a default only as an expression in parentheses (MySQL TEXT, BLOB, JSON, geometry).", "$ref": "#/$defs/words" },
+        "argumentRanges": { "description": "Types with one numeric modifier → its smallest and largest value, e.g. vector(n) with 1 ≤ n ≤ 16000 (pgvector).", "type": "object", "additionalProperties": { "$ref": "#/$defs/range" } },
         "autoIncrement": { "description": "Types that generate keys → their base type (used for foreign key columns).", "$ref": "#/$defs/names" },
         "identityTypes": { "description": "Base types that allow key generation (keyGeneration).", "$ref": "#/$defs/words" },
         "compatible": { "description": "Groups of base types that may be compared in a foreign key.", "type": "array", "items": { "$ref": "#/$defs/words" } },
@@ -74,6 +75,19 @@
         },
         "defaultAffinity": { "description": "Affinity when no rule matches.", "type": "string" },
         "strictTypes": { "description": "Types allowed in STRICT tables (SQLite).", "$ref": "#/$defs/words" }
+      }
+    },
+    "extensions": {
+      "description": "Extensions the configuration knows (PostgreSQL CREATE EXTENSION): their types count as known, and the export creates an extension the model uses.",
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["name"],
+        "properties": {
+          "name": { "description": "Name in CREATE EXTENSION.", "type": "string" },
+          "label": { "description": "Display name, e.g. pgvector.", "type": "string" },
+          "types": { "description": "Column types the extension brings; a column of such a type (also as an array) uses the extension.", "$ref": "#/$defs/words" },
+          "indexMethods": { "description": "Index methods the extension brings (also listed in indexMethods.all); an index with such a method uses the extension.", "$ref": "#/$defs/words" }
+        }
       }
     },
     "keyGeneration": {
@@ -96,6 +110,7 @@
         "partialIndexes": { "description": "Indexes with WHERE.", "type": "boolean" },
         "nullsNotDistinct": { "type": "boolean" },
         "deferrableUnique": { "description": "Unique constraints may be DEFERRABLE (they cannot be foreign key targets then).", "type": "boolean" },
+        "indexOptions": { "description": "Storage parameters of an index, WITH (…).", "type": "boolean" },
         "strictTables": { "description": "STRICT tables (SQLite).", "type": "boolean" },
         "withoutRowid": { "description": "WITHOUT ROWID tables (SQLite).", "type": "boolean" },
         "keyGenerationOnPrimaryKeyOnly": { "description": "Key generation only on the single primary key column (SQLite AUTOINCREMENT).", "type": "boolean" },
@@ -123,6 +138,37 @@
         "foreignKey": {
           "description": "Methods whose index supports a foreign key: any = with any number of columns, single = only with one column.",
           "type": "object", "additionalProperties": { "enum": ["any", "single"] }
+        },
+        "rules": {
+          "description": "What an index of a method can do; checked by the model check. A missing property means the method allows it.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "unique": { "description": "UNIQUE indexes.", "type": "boolean" },
+              "multiColumn": { "description": "More than one element.", "type": "boolean" },
+              "include": { "description": "INCLUDE columns.", "type": "boolean" },
+              "order": { "description": "DESC on an element.", "type": "boolean" },
+              "options": {
+                "description": "Storage parameters (WITH) the method knows → range of a numeric value, null = any value. Missing = not checked.",
+                "type": "object", "additionalProperties": { "oneOf": [{ "$ref": "#/$defs/range" }, { "type": "null" }] }
+              },
+              "example": { "description": "Placeholder of the options field.", "type": "string" },
+              "types": {
+                "description": "Column types the method indexes (base names); missing = any type. An element on a column of another type is an error.",
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object", "additionalProperties": false, "required": ["operatorClasses"],
+                  "properties": {
+                    "needsDimensions": { "description": "The column type needs its modifier, e.g. vector(3).", "type": "boolean" },
+                    "maxDimensions": { "description": "Largest modifier the method indexes.", "type": "integer", "minimum": 1 },
+                    "operatorClasses": { "description": "Operator classes of the method for this type; one has to be named unless there is a default.", "$ref": "#/$defs/words" },
+                    "defaultOperatorClass": { "description": "Operator class used when none is named.", "type": "string" }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -152,12 +198,12 @@
         "options": {
           "description": "Options shown in the SQL export dialog.",
           "type": "array", "uniqueItems": true,
-          "items": { "enum": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"] }
+          "items": { "enum": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"] }
         },
         "hints": {
           "description": "Short SQL hint shown under each option (option → text).",
           "type": "object",
-          "propertyNames": { "enum": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"] },
+          "propertyNames": { "enum": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"] },
           "additionalProperties": { "type": "string" }
         }
       }
@@ -168,7 +214,8 @@
       "additionalProperties": false,
       "properties": {
         "tableOptions": { "description": "Free-text table options; missing = the field is only shown when a table has some.", "type": "string" },
-        "freeConstraint": { "description": "Free-text constraint.", "type": "string" }
+        "freeConstraint": { "description": "Free-text constraint.", "type": "string" },
+        "indexOptions": { "description": "Index storage parameters of a method without its own example (indexMethods.rules).", "type": "string" }
       }
     },
     "keywords": { "description": "Words highlighted in the DDL preview (upper case).", "$ref": "#/$defs/words" },
@@ -176,6 +223,7 @@
   },
   "$defs": {
     "words": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-    "names": { "type": "object", "additionalProperties": { "type": "string" } }
+    "names": { "type": "object", "additionalProperties": { "type": "string" } },
+    "range": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 }
   }
 }

@@ -113,7 +113,7 @@
         "id": { "$ref": "#/$defs/id" },
         "name": { "type": "string" },
         "unique": { "type": "boolean" },
-        "method": { "type": "string", "description": "btree (default), hash, gin, gist, brin, spgist" },
+        "method": { "type": "string", "description": "btree (default), hash, gin, gist, brin, spgist; with pgvector hnsw, ivfflat" },
         "columns": {
           "type": "array",
           "items": {
@@ -131,7 +131,8 @@
         "include": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Column IDs for INCLUDE." },
         "where": { "type": "string", "description": "Condition of a partial index." },
         "nullsNotDistinct": { "type": "boolean" },
-        "comment": { "type": "string" }
+        "comment": { "type": "string" },
+        "options": { "type": "string", "description": "Storage parameters as SQL, written as WITH (...), e.g. m = 16, ef_construction = 64." }
       }
     },
     "uniqueConstraint": {

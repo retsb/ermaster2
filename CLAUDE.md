@@ -64,8 +64,8 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 - Everything: `./gradlew build`; a single module e.g. `./gradlew :core:erm-import:test` (multiplatform modules: `:core:edit:jvmTest`).
 - App: `./gradlew :app:run --args="<path.erm or .erm2>"`.
 - Test data via the system property `ermaster2.testdata` (→ `testdata/`); without it the corpus tests are skipped.
-- `dialect/postgres` runs the DDL in PostgreSQL 18 and 19 via Testcontainers (requires Docker with Linux containers,
-  otherwise skipped) and reads it back with the PostgreSQL import. Generated scripts: `dialect/postgres/build/test-output/sql/`.
+- `dialect/postgres` runs the DDL in PostgreSQL 18 and 19 via Testcontainers (images `pgvector/pgvector:pg18`/`pg19`:
+  official PostgreSQL plus pgvector; requires Docker with Linux containers, otherwise skipped) and reads it back with the PostgreSQL import. Generated scripts: `dialect/postgres/build/test-output/sql/`.
 - `dialect/sqlite` runs the DDL in SQLite in-process (`sqlite-jdbc`, no Docker), also the whole test corpus switched to
   SQLite and read back with the SQLite import; the reserved words of `sqlite.json` are checked against SQLite itself. Scripts: `dialect/sqlite/build/test-output/sql/`.
 - `dialect/mysql` runs the DDL in MySQL 8.4 and 9.7 and in MariaDB 10.11 and 13.1 via Testcontainers (`GenericContainer`, Docker needed, otherwise skipped),

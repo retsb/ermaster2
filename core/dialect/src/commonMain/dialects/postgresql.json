@@ -42,6 +42,7 @@
     "patterns": {
       "interval": "interval( (year|month|day|hour|minute|second)( to (month|hour|minute|second))?)?"
     },
+    "argumentRanges": { "vector": [1, 16000], "halfvec": [1, 16000], "sparsevec": [1, 1000000000] },
     "arrays": true,
     "freeNames": false,
     "autoIncrement": { "smallserial": "smallint", "serial": "integer", "bigserial": "bigint" },
@@ -51,6 +52,9 @@
       ["text", "varchar", "char"]
     ]
   },
+  "extensions": [
+    { "name": "vector", "label": "pgvector", "types": ["vector", "halfvec", "sparsevec"], "indexMethods": ["hnsw", "ivfflat"] }
+  ],
   "keyGeneration": ["ALWAYS", "BY_DEFAULT"],
   "features": {
     "schemas": true,
@@ -62,19 +66,73 @@
     "partialIndexes": true,
     "nullsNotDistinct": true,
     "deferrableUnique": true,
+    "indexOptions": true,
     "referentialActions": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL", "SET_DEFAULT"]
   },
   "indexMethods": {
     "default": "btree",
-    "all": ["btree", "hash", "gin", "gist", "brin", "spgist"],
-    "foreignKey": { "btree": "any", "hash": "single" }
+    "all": ["btree", "hash", "gin", "gist", "brin", "spgist", "hnsw", "ivfflat"],
+    "foreignKey": { "btree": "any", "hash": "single" },
+    "rules": {
+      "btree": {
+        "options": { "fillfactor": [10, 100], "deduplicate_items": null },
+        "example": "fillfactor = 90"
+      },
+      "hash": {
+        "unique": false, "multiColumn": false, "include": false, "order": false,
+        "options": { "fillfactor": [10, 100] },
+        "example": "fillfactor = 90"
+      },
+      "gin": {
+        "unique": false, "include": false, "order": false,
+        "options": { "fastupdate": null, "gin_pending_list_limit": [64, 2147483647] },
+        "example": "fastupdate = off"
+      },
+      "gist": {
+        "unique": false, "order": false,
+        "options": { "fillfactor": [10, 100], "buffering": null },
+        "example": "fillfactor = 90"
+      },
+      "brin": {
+        "unique": false, "include": false, "order": false,
+        "options": { "pages_per_range": [1, 131072], "autosummarize": null },
+        "example": "pages_per_range = 32"
+      },
+      "spgist": {
+        "unique": false, "multiColumn": false, "order": false,
+        "options": { "fillfactor": [10, 100] },
+        "example": "fillfactor = 90"
+      },
+      "hnsw": {
+        "unique": false, "multiColumn": false, "include": false, "order": false,
+        "options": { "m": [2, 100], "ef_construction": [4, 1000] },
+        "example": "m = 16, ef_construction = 64",
+        "types": {
+          "vector": { "needsDimensions": true, "maxDimensions": 2000, "operatorClasses": ["vector_l2_ops", "vector_ip_ops", "vector_cosine_ops", "vector_l1_ops"] },
+          "halfvec": { "needsDimensions": true, "maxDimensions": 4000, "operatorClasses": ["halfvec_l2_ops", "halfvec_ip_ops", "halfvec_cosine_ops", "halfvec_l1_ops"] },
+          "sparsevec": { "needsDimensions": true, "operatorClasses": ["sparsevec_l2_ops", "sparsevec_ip_ops", "sparsevec_cosine_ops", "sparsevec_l1_ops"] },
+          "bit": { "maxDimensions": 64000, "operatorClasses": ["bit_hamming_ops", "bit_jaccard_ops"] }
+        }
+      },
+      "ivfflat": {
+        "unique": false, "multiColumn": false, "include": false, "order": false,
+        "options": { "lists": [1, 32768] },
+        "example": "lists = 100",
+        "types": {
+          "vector": { "needsDimensions": true, "maxDimensions": 2000, "operatorClasses": ["vector_l2_ops", "vector_ip_ops", "vector_cosine_ops"], "defaultOperatorClass": "vector_l2_ops" },
+          "halfvec": { "needsDimensions": true, "maxDimensions": 4000, "operatorClasses": ["halfvec_l2_ops", "halfvec_ip_ops", "halfvec_cosine_ops"] },
+          "bit": { "maxDimensions": 64000, "operatorClasses": ["bit_hamming_ops"] }
+        }
+      }
+    }
   },
   "newTable": {
     "primaryKey": { "name": "id", "type": "bigint", "keyGeneration": "BY_DEFAULT" }
   },
   "export": {
-    "options": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"],
+    "options": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"],
     "hints": {
+      "extensions": "CREATE EXTENSION IF NOT EXISTS",
       "dropTables": "DROP TABLE IF EXISTS … CASCADE",
       "createSchemas": "CREATE SCHEMA IF NOT EXISTS",
       "foreignKeys": "ALTER TABLE … FOREIGN KEY",
@@ -89,10 +147,10 @@
   },
   "keywords": [
     "ACTION", "ADD", "ALTER", "ALWAYS", "AS", "ASC", "BY", "CASCADE", "CHECK", "COLLATE", "COLUMN", "COMMENT",
-    "CONSTRAINT", "CREATE", "DEFAULT", "DEFERRABLE", "DEFERRED", "DELETE", "DESC", "DISTINCT", "DROP", "EXISTS",
+    "CONSTRAINT", "CREATE", "DEFAULT", "DEFERRABLE", "DEFERRED", "DELETE", "DESC", "DISTINCT", "DROP", "EXISTS", "EXTENSION",
     "FOREIGN", "GENERATED", "IDENTITY", "IF", "IMMEDIATE", "INCLUDE", "INDEX", "INITIALLY", "IS", "KEY", "NO", "NOT",
     "NULL", "NULLS", "ON", "PRIMARY", "REFERENCES", "RESTRICT", "SCHEMA", "SET", "TABLE", "UNIQUE", "UPDATE", "USING",
     "WHERE", "WITH"
   ],
-  "ddlMarkers": ["::", "\\bbigserial\\b|\\bserial\\b", "\\bCOMMENT ON\\b", "\\$\\$", "\\bSET search_path\\b", "\\bCREATE EXTENSION\\b", "\\bjsonb\\b", "\\btimestamptz\\b|\\bwith time zone\\b", "\\bOWNER TO\\b", "\\bUSING (btree|gin|gist|hash|brin)\\b", "\\bpg_catalog\\b", "\\bAS IDENTITY\\b", "\\bcharacter varying\\b"]
+  "ddlMarkers": ["::", "\\bbigserial\\b|\\bserial\\b", "\\bCOMMENT ON\\b", "\\$\\$", "\\bSET search_path\\b", "\\bCREATE EXTENSION\\b", "\\bjsonb\\b", "\\btimestamptz\\b|\\bwith time zone\\b", "\\bOWNER TO\\b", "\\bUSING (btree|gin|gist|hash|brin|hnsw|ivfflat)\\b", "\\bpg_catalog\\b", "\\bAS IDENTITY\\b", "\\bcharacter varying\\b"]
 }

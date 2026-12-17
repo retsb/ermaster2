@@ -15,7 +15,8 @@ Details and backlog: [docs/status.md](docs/status.md). User manual (German): [do
 
 - Load existing ERMaster files (`.erm`, read-only)
 - Edit the model, own file format
-- Up-to-date PostgreSQL (identity, GIN/GiST/BRIN, partial and expression indexes, INCLUDE, NULLS NOT DISTINCT, …)
+- Up-to-date PostgreSQL (identity, GIN/GiST/BRIN, partial and expression indexes, INCLUDE, NULLS NOT DISTINCT,
+  pgvector with HNSW/IVFFlat indexes, …)
 - Export: SQL (DDL) and images (PNG/SVG)
 
 Background: [docs/analysis.md](docs/analysis.md) (analysis of the original), [docs/gui-concept.md](docs/gui-concept.md) (UI concept).

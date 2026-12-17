@@ -115,7 +115,7 @@ data class Index(
     val id: String,
     val name: String,
     val unique: Boolean = false,
-    /** Access method (btree, hash, gin, gist, brin, spgist); `null` = database default (btree). */
+    /** Access method (btree, hash, gin, gist, brin, spgist; pgvector: hnsw, ivfflat); `null` = database default (btree). */
     val method: String? = null,
     val columns: List<IndexColumn> = emptyList(),
     /** Additional columns stored in the index (`INCLUDE`), only for index-only scans. */
@@ -125,6 +125,8 @@ data class Index(
     /** For UNIQUE: NULL values count as equal (`NULLS NOT DISTINCT`, PostgreSQL 15 and later). */
     val nullsNotDistinct: Boolean = false,
     val comment: String = "",
+    /** Storage parameters of the method as SQL, written as `WITH (…)`, e.g. `m = 16, ef_construction = 64`; empty = none. */
+    val options: String = "",
 )
 
 /** Element of an index: a column or an expression (e.g. `lower(name)`). */

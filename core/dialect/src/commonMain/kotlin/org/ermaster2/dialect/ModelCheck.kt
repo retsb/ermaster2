@@ -3,6 +3,7 @@ package org.ermaster2.dialect
 import org.ermaster2.model.Column
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
+import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.ermaster2.model.tr
@@ -174,6 +175,10 @@ object ModelCheck {
                 if (i.includeColumnIds.isNotEmpty() && !features.indexInclude) unsupported(t.id, what, "INCLUDE")
                 if (!i.where.isNullOrBlank() && !features.partialIndexes) unsupported(t.id, what, "WHERE")
                 if (i.unique && i.nullsNotDistinct && !features.nullsNotDistinct) unsupported(t.id, what, "NULLS NOT DISTINCT")
+                if (i.options.isNotBlank() && !features.indexOptions) unsupported(t.id, what, tr("Index-Optionen (WITH)", "index options (WITH)"))
+                if (method == null || method in config.indexMethods.all) config.indexMethods.rulesOf(method)?.let { rules ->
+                    methodRules(t, i, method ?: config.indexMethods.default.orEmpty(), rules, what, types, features.indexOptions).forEach { error(t.id, it) }
+                }
             }
             t.uniqueConstraints.forEach { u ->
                 val what = tr("Unique-Constraint ${u.name ?: ""} in ${t.name}", "Unique constraint ${u.name ?: ""} in ${t.name}").replace("  ", " ")
@@ -223,6 +228,66 @@ object ModelCheck {
     }
 
     private val CHECK = Regex("""(?i)\bCHECK\b""")
+
+    /** What [i] asks of its method [method] beyond [rules]: one message per problem. */
+    private fun methodRules(t: Table, i: Index, method: String, rules: DialectConfig.MethodRules, what: String, types: TypeSystem, options: Boolean): List<String> = buildList {
+        fun add(de: String, en: String) = add(tr("$what: $de", "$what: $en"))
+        val elements = i.columns.filter { ic -> !ic.expression.isNullOrBlank() || ic.columnId?.let { t.column(it) } != null }
+        if (i.unique && !rules.unique) add("Methode $method kann keine Unique-Indizes", "method $method cannot build unique indexes")
+        if (elements.size > 1 && !rules.multiColumn) add("Methode $method kann nur ein Element indizieren", "method $method can index only one element")
+        if (i.includeColumnIds.isNotEmpty() && !rules.include) add("Methode $method kann kein INCLUDE", "method $method cannot INCLUDE columns")
+        if (elements.any { it.descending } && !rules.order) add("Methode $method kennt kein DESC", "method $method has no DESC")
+        if (options) rules.options?.let { known ->
+            for (option in i.options.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
+                val name = option.substringBefore('=').trim().lowercase()
+                val value = option.substringAfter('=', "").trim().removeSurrounding("'")
+                when {
+                    '=' !in option || name.isEmpty() || value.isEmpty() ->
+                        add("Option „$option“ nicht in der Form name = Wert", "option “$option” is not of the form name = value")
+                    name !in known -> add("Methode $method kennt die Option $name nicht (${known.keys.joinToString()})",
+                        "method $method has no option $name (${known.keys.joinToString()})")
+                    else -> known[name]?.let { (min, max) ->
+                        if (value.toLongOrNull()?.let { it in min..max } != true) add("Option $name: Wert von $min bis $max", "option $name: value from $min to $max")
+                    }
+                }
+            }
+        }
+        val typeRules = rules.types ?: return@buildList
+        val allClasses = typeRules.values.flatMap { it.operatorClasses }.toSet()
+        for (ic in elements) {
+            val opclass = ic.operatorClass?.trim()?.ifEmpty { null }
+            val column = ic.columnId?.let { t.column(it) }
+            if (column == null || !ic.expression.isNullOrBlank()) {
+                // the type of an expression is unknown: only the operator class can be checked
+                when {
+                    opclass == null && typeRules.values.none { it.defaultOperatorClass != null } ->
+                        add("Methode $method braucht eine Operator-Klasse (${allClasses.joinToString()})", "method $method needs an operator class (${allClasses.joinToString()})")
+                    opclass != null && opclass.lowercase() !in allClasses ->
+                        add("Operator-Klasse $opclass gibt es für $method nicht (${allClasses.joinToString()})", "method $method has no operator class $opclass (${allClasses.joinToString()})")
+                }
+                continue
+            }
+            val base = (types.classify(column.type) as? TypeCheck.Known)?.base
+            val rule = base?.let { typeRules[it] }
+            if (rule == null || types.isArray(column.type)) {
+                add("Spalte ${column.name} (${column.type.trim()}): Methode $method indiziert nur ${typeRules.keys.joinToString()}",
+                    "column ${column.name} (${column.type.trim()}): method $method indexes only ${typeRules.keys.joinToString()}")
+                continue
+            }
+            val dimensions = types.dimensions(column.type)
+            if (rule.needsDimensions && dimensions == null) add("Spalte ${column.name}: $base braucht für $method eine Dimension, z. B. $base(1536)",
+                "column ${column.name}: $base needs a dimension for $method, e.g. $base(1536)")
+            if (rule.maxDimensions != null && dimensions != null && dimensions > rule.maxDimensions) add(
+                "Spalte ${column.name}: $method indiziert $base nur bis ${rule.maxDimensions} Dimensionen",
+                "column ${column.name}: $method indexes $base only up to ${rule.maxDimensions} dimensions")
+            when {
+                opclass == null && rule.defaultOperatorClass == null -> add("Spalte ${column.name}: Methode $method braucht eine Operator-Klasse (${rule.operatorClasses.joinToString()})",
+                    "column ${column.name}: method $method needs an operator class (${rule.operatorClasses.joinToString()})")
+                opclass != null && opclass.lowercase() !in rule.operatorClasses -> add("Spalte ${column.name}: Operator-Klasse $opclass passt nicht zu $base und $method (${rule.operatorClasses.joinToString()})",
+                    "column ${column.name}: operator class $opclass does not fit $base and $method (${rule.operatorClasses.joinToString()})")
+            }
+        }
+    }
 
     /** [sql] names the column [name] (plain or quoted, case ignored); words inside strings count too. */
     private fun mentions(sql: String, name: String): Boolean =

@@ -3,6 +3,7 @@ package org.ermaster2.dialect
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.ermaster2.model.Database
+import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.ReferentialAction
 
@@ -23,6 +24,8 @@ data class DialectConfig(
     val identifiers: IdentifierRules,
     val types: TypeRules,
     val strings: StringRules = StringRules(),
+    /** Extensions (PostgreSQL `CREATE EXTENSION`) whose types and index methods the configuration knows. */
+    val extensions: List<Extension> = emptyList(),
     /** Kinds of generated keys; empty = the database has no identity columns. */
     val keyGeneration: List<Identity> = emptyList(),
     /** How the DDL writes [Identity.AUTOINCREMENT]. */
@@ -41,6 +44,28 @@ data class DialectConfig(
     val typeSystem: TypeSystem by lazy { TypeSystem(this) }
     /** Quoting of names and literals. */
     val naming: Naming by lazy { Naming(this) }
+
+    /**
+     * Extensions [diagram] uses, in configuration order: a table column has one of their types (also as an array),
+     * or an index one of their methods. View columns do not count, they are not part of the DDL.
+     */
+    fun extensionsUsed(diagram: Diagram): List<Extension> {
+        val tables = diagram.tables.filter { !it.isView }
+        val types = tables.flatMap { t -> t.columns.mapNotNull { (typeSystem.classify(it.type) as? TypeCheck.Known)?.base } }.toSet()
+        val methods = tables.flatMap { t -> t.indexes.mapNotNull { it.method?.trim()?.lowercase() } }.toSet()
+        return extensions.filter { e -> e.types.any { it.lowercase() in types } || e.indexMethods.any { it.lowercase() in methods } }
+    }
+
+    /** An extension: [name] as in `CREATE EXTENSION`, [label] for display (pgvector for `vector`). */
+    @Serializable
+    data class Extension(
+        val name: String,
+        val label: String? = null,
+        val types: List<String> = emptyList(),
+        val indexMethods: List<String> = emptyList(),
+    ) {
+        val displayName: String get() = label ?: name
+    }
 
     @Serializable
     data class IdentifierRules(
@@ -104,6 +129,8 @@ data class DialectConfig(
         val defaultAffinity: String? = null,
         /** Types allowed in STRICT tables. */
         val strictTypes: List<String> = emptyList(),
+        /** Types with one numeric modifier → smallest and largest value, e.g. `vector` → 1, 16000. */
+        val argumentRanges: Map<String, List<Int>> = emptyMap(),
     )
 
     @Serializable
@@ -124,6 +151,8 @@ data class DialectConfig(
         val partialIndexes: Boolean = false,
         val nullsNotDistinct: Boolean = false,
         val deferrableUnique: Boolean = false,
+        /** Storage parameters of an index (`WITH (…)`). */
+        val indexOptions: Boolean = false,
         /** STRICT tables (SQLite). */
         val strictTables: Boolean = false,
         /** WITHOUT ROWID tables (SQLite). */
@@ -159,6 +188,38 @@ data class DialectConfig(
         val all: List<String>,
         /** Method → `any` (any number of columns) or `single` (one column only) for supporting a foreign key. */
         val foreignKey: Map<String, String> = emptyMap(),
+        /** What an index of a method can do; methods without rules can do everything. */
+        val rules: Map<String, MethodRules> = emptyMap(),
+    ) {
+        /** Rules of [method] (`null` = the default method), if the configuration has some. */
+        fun rulesOf(method: String?): MethodRules? = rules[method?.trim()?.lowercase()?.ifEmpty { null } ?: default]
+    }
+
+    /** What an index of one method can do; `false` = the method refuses it. */
+    @Serializable
+    data class MethodRules(
+        val unique: Boolean = true,
+        val multiColumn: Boolean = true,
+        val include: Boolean = true,
+        /** `DESC` on an element. */
+        val order: Boolean = true,
+        /** Storage parameters → range of a numeric value (`null` = any value); `null` = not checked. */
+        val options: Map<String, List<Int>?>? = null,
+        /** Placeholder of the options field. */
+        val example: String? = null,
+        /** Column types the method indexes (base names); `null` = any. */
+        val types: Map<String, TypeRule>? = null,
+    )
+
+    /** How a method indexes one column type. */
+    @Serializable
+    data class TypeRule(
+        /** The column type needs its modifier, e.g. `vector(3)`. */
+        val needsDimensions: Boolean = false,
+        val maxDimensions: Int? = null,
+        val operatorClasses: List<String>,
+        /** Used when an element names no operator class; `null` = one has to be named. */
+        val defaultOperatorClass: String? = null,
     )
 
     @Serializable
@@ -176,7 +237,7 @@ data class DialectConfig(
 
     /** SQL examples for placeholders; [tableOptions] `null` = free-text table options are unusual (field hidden when empty). */
     @Serializable
-    data class Examples(val tableOptions: String? = null, val freeConstraint: String? = null)
+    data class Examples(val tableOptions: String? = null, val freeConstraint: String? = null, val indexOptions: String? = null)
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

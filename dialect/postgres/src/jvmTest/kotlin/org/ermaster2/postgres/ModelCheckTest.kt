@@ -7,6 +7,7 @@ import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
+import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
@@ -33,10 +34,13 @@ class ModelCheckTest {
         "bigint", "INTEGER", "int", "int8", "varchar(128)", "character varying(20)", "numeric(10, 2)", "numeric(5,-2)", "text[]",
         "integer[][]", "bigint ARRAY", "timestamp(3) with time zone", "time without time zone", "double precision", "bit varying(8)",
         "interval day to second", "interval(6)", "char(3)", "float8", "decimal(12,4)", "bool", "jsonb", "int4range",
+        // pgvector
+        "vector", "vector(1)", "vector(16000)", "halfvec(16000)", "sparsevec(1000000000)", "VECTOR(3)[]",
     )
 
     /** Malformed types, each rejected by PostgreSQL. */
-    val invalidTypes = listOf("varchar(", "varchar(abc)", "numeric(1)(2)", "big int", "integer]", "text[", "123", "a-b", "varchar(1.5)")
+    val invalidTypes = listOf("varchar(", "varchar(abc)", "numeric(1)(2)", "big int", "integer]", "text[", "123", "a-b", "varchar(1.5)",
+        "vector(0)", "vector(16001)", "halfvec(0)", "halfvec(16001)", "sparsevec(1000000001)", "vector(3,4)")
 
     @Test
     fun `types are classified as known, unknown, invalid or missing`() {
@@ -108,6 +112,72 @@ class ModelCheckTest {
         val unknown = files.flatMap { f -> ErmImporter.import(f).diagram.tables.flatMap { it.columns }.map { it.type } }
             .filter { types.classify(it) == TypeCheck.Unknown }.toSet()
         assertEquals(emptySet(), unknown)
+    }
+
+    @Test
+    fun `the pgvector sample has no findings`() {
+        assertEquals(emptyList(), ModelCheck.check(pgvectorDiagram))
+    }
+
+    @Test
+    fun `index methods are checked against their rules`() {
+        val t = Table(
+            "t", "doc", Bounds(0, 0),
+            columns = listOf(
+                Column("e", "e", "vector(3)"), Column("u", "u", "vector"), Column("b", "big", "vector(2001)"), Column("h", "h", "halfvec(4001)"),
+                Column("s", "s", "sparsevec(5)"), Column("x", "x", "text"), Column("a", "a", "vector(3)[]"), Column("i", "id", "bigint"),
+            ),
+            indexes = listOf(
+                Index("1", "no_opclass", method = "hnsw", columns = listOf(IndexColumn("e"))),
+                Index("2", "no_dims", method = "hnsw", columns = listOf(IndexColumn("u", operatorClass = "vector_l2_ops"))),
+                Index("3", "too_big", method = "hnsw", columns = listOf(IndexColumn("b", operatorClass = "vector_l2_ops"), IndexColumn("h", operatorClass = "halfvec_l2_ops"))),
+                Index("4", "wrong_type", method = "ivfflat", columns = listOf(IndexColumn("s", operatorClass = "sparsevec_l2_ops"))),
+                Index("5", "wrong_opclass", method = "ivfflat", columns = listOf(IndexColumn("e", operatorClass = "vector_l1_ops"))),
+                Index("6", "text", method = "hnsw", unique = true, columns = listOf(IndexColumn("x", descending = true)), includeColumnIds = listOf("i")),
+                Index("7", "array", method = "hnsw", columns = listOf(IndexColumn("a", operatorClass = "vector_l2_ops"))),
+                Index("8", "options", method = "hnsw", columns = listOf(IndexColumn("e", operatorClass = "vector_l2_ops")), options = "m = 1, lists = 5, ef_construction='64', fast"),
+                Index("9", "expression", method = "hnsw", columns = listOf(IndexColumn(null, expression = "e::halfvec(3)"), IndexColumn(null, expression = "e", operatorClass = "gist_ops"))),
+                Index("10", "default_opclass", method = "ivfflat", columns = listOf(IndexColumn("e")), options = "lists = 32768"),
+                Index("11", "btree", columns = listOf(IndexColumn("e")), options = "fillfactor = 5, deduplicate_items = off"),
+                Index("12", "hash", method = "hash", unique = true, columns = listOf(IndexColumn("i"), IndexColumn("x"))),
+                Index("13", "gin_free", method = "gin", columns = listOf(IndexColumn("x", operatorClass = "gin_trgm_ops")), options = "fastupdate = off"),
+            ),
+        )
+        assertEquals(
+            listOf(
+                "Index no_opclass (doc): Spalte e: Methode hnsw braucht eine Operator-Klasse (vector_l2_ops, vector_ip_ops, vector_cosine_ops, vector_l1_ops)",
+                "Index no_dims (doc): Spalte u: vector braucht für hnsw eine Dimension, z. B. vector(1536)",
+                "Index too_big (doc): Methode hnsw kann nur ein Element indizieren",
+                "Index too_big (doc): Spalte big: hnsw indiziert vector nur bis 2000 Dimensionen",
+                "Index too_big (doc): Spalte h: hnsw indiziert halfvec nur bis 4000 Dimensionen",
+                "Index wrong_type (doc): Spalte s (sparsevec(5)): Methode ivfflat indiziert nur vector, halfvec, bit",
+                "Index wrong_opclass (doc): Spalte e: Operator-Klasse vector_l1_ops passt nicht zu vector und ivfflat (vector_l2_ops, vector_ip_ops, vector_cosine_ops)",
+                "Index text (doc): Methode hnsw kann keine Unique-Indizes",
+                "Index text (doc): Methode hnsw kann kein INCLUDE",
+                "Index text (doc): Methode hnsw kennt kein DESC",
+                "Index text (doc): Spalte x (text): Methode hnsw indiziert nur vector, halfvec, sparsevec, bit",
+                "Index array (doc): Spalte a (vector(3)[]): Methode hnsw indiziert nur vector, halfvec, sparsevec, bit",
+                "Index options (doc): Option m: Wert von 2 bis 100",
+                "Index options (doc): Methode hnsw kennt die Option lists nicht (m, ef_construction)",
+                "Index options (doc): Option „fast“ nicht in der Form name = Wert",
+                "Index expression (doc): Methode hnsw kann nur ein Element indizieren",
+                "Index expression (doc): Methode hnsw braucht eine Operator-Klasse (vector_l2_ops, vector_ip_ops, vector_cosine_ops, vector_l1_ops, halfvec_l2_ops, halfvec_ip_ops, halfvec_cosine_ops, halfvec_l1_ops, sparsevec_l2_ops, sparsevec_ip_ops, sparsevec_cosine_ops, sparsevec_l1_ops, bit_hamming_ops, bit_jaccard_ops)",
+                "Index expression (doc): Operator-Klasse gist_ops gibt es für hnsw nicht (vector_l2_ops, vector_ip_ops, vector_cosine_ops, vector_l1_ops, halfvec_l2_ops, halfvec_ip_ops, halfvec_cosine_ops, halfvec_l1_ops, sparsevec_l2_ops, sparsevec_ip_ops, sparsevec_cosine_ops, sparsevec_l1_ops, bit_hamming_ops, bit_jaccard_ops)",
+                "Index btree (doc): Option fillfactor: Wert von 10 bis 100",
+                "Index hash (doc): Methode hash kann keine Unique-Indizes",
+                "Index hash (doc): Methode hash kann nur ein Element indizieren",
+            ),
+            ModelCheck.check(Diagram(tables = listOf(t))).filter { it.isError }.map { it.message },
+        )
+        // other databases have neither the methods nor the options
+        val sqlite = ModelCheck.check(Diagram(tables = listOf(t.copy(indexes = t.indexes.take(1).map { it.copy(options = "m = 16") })), database = Database.SQLITE))
+        assertEquals(
+            listOf(
+                "Index no_opclass (doc): die Methode hnsw gibt es in SQLite nicht, wird beim Export ignoriert",
+                "Index no_opclass (doc): Index-Optionen (WITH) gibt es in SQLite nicht, wird beim Export ignoriert",
+            ),
+            sqlite.map { it.message }.filter { it.startsWith("Index") },
+        )
     }
 
     @Test
