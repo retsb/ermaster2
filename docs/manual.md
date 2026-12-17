@@ -4,6 +4,8 @@ ERMaster2 ist ein eigenständiger Editor für ER-Diagramme, angelehnt an das Ecl
 Er öffnet bestehende ERMaster-Modelle (`.erm`), liest das Schema von PostgreSQL-, MySQL-, MariaDB- und SQLite-Datenbanken ein, speichert im eigenen Format `.erm2` und erzeugt
 DDL für PostgreSQL, MySQL, MariaDB oder SQLite sowie Bilder (PNG, SVG).
 
+English version: [manual.en.md](manual.en.md).
+
 Inhalt:
 [Oberfläche](#oberfläche) ·
 [Dateien](#dateien) ·

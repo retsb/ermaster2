@@ -1,0 +1,818 @@
+# ERMaster2 – User manual
+
+ERMaster2 is a standalone editor for ER diagrams, modeled on the Eclipse plugin ERMaster.
+It opens existing ERMaster models (`.erm`), reads the schema of PostgreSQL, MySQL, MariaDB and SQLite databases, saves in
+its own format `.erm2` and generates DDL for PostgreSQL, MySQL, MariaDB or SQLite as well as images (PNG, SVG).
+
+This is the English translation of the German manual [manual.md](manual.md). It names the menus and buttons of the
+English user interface. Apart from the first one, the screenshots show the German user interface; the layout is the same.
+
+Contents:
+[User interface](#user-interface) ·
+[Files](#files) ·
+[Database](#database) ·
+[Selecting and editing](#selecting-and-editing) ·
+[Tables and columns](#tables-and-columns) ·
+[Views](#views) ·
+[Relationships](#relationships) ·
+[Notes](#notes) ·
+[Categories](#categories) ·
+[Export](#export) ·
+[Web viewer](#web-viewer) ·
+[Keyboard shortcuts](#keyboard-shortcuts)
+
+## User interface
+
+![Editor with a selected table](images/editor-en.png)
+
+- **Palette (left):** tools for creating tables, views, relationships, notes and categories, each with an icon in the
+  style of the old ERMaster. After creating an element the palette switches back to **Select**; **Esc** cancels a tool.
+- **Canvas (center):** the diagram. **Scrollbars** on the right and at the bottom show where the visible part lies in
+  the diagram and whether there is more outside; they can be dragged. Below them are the **tabs** "All" and one per
+  category.
+- **Properties (right):** shows and edits the selected element. There are no modal dialogs; changes take effect at once
+  and can be undone with **Ctrl+Z**. With nothing selected, the panel shows an overview of the diagram and the most
+  important usage hints.
+- **Status bar (bottom):** hint for the active tool or message about the last action; on the right the database of the
+  model.
+- **Language:** The user interface is available in German and English. Switch it under **Settings → Language**:
+  "System language" (default: German on a German operating system, otherwise English), "Deutsch" or "English". The
+  switch takes effect at once and is remembered. It also applies to import notes, the headings in the generated SQL and
+  default names such as "Kategorie 1" / "Category 1".
+- **Light and dark:** **Settings → Appearance** offers "Like the system" (default), "Light" and "Dark". The item "Like
+  the system" names in brackets what the operating system currently prefers. The switch takes effect at once in all
+  windows and is remembered. In the dark scheme, tables, lines and notes without a color of their own get dark tones;
+  colors chosen for tables, notes and categories stay as they are. Exported images (PNG, SVG) are always light. The menu
+  bar and the system dialogs (file chooser, color chooser, questions) stay light.
+
+  ![Dark appearance](images/editor-dark.png)
+
+## Files
+
+| Menu **File** | Effect |
+|---|---|
+| **New…** (Ctrl+N) | empty model; asks for the [database](#database) |
+| **Open…** (Ctrl+O) | open an `.erm2` file or import an ERMaster file (`.erm`) |
+| **Import → PostgreSQL database…** | read the schema of a PostgreSQL database as a new model, see [Import from a database](#import-from-a-database) |
+| **Import → MySQL database…** | read the schema of a MySQL database as a new model |
+| **Import → MariaDB database…** | read the schema of a MariaDB database as a new model |
+| **Import → SQLite database…** | read the schema of a SQLite database file as a new model |
+| **Import → SQL file (DDL)…** | read an SQL script with `CREATE TABLE` etc. as a new model, see [Import from an SQL file](#import-from-an-sql-file) |
+| **Save** (Ctrl+S) | saves as `.erm2` |
+| **Save As…** (Ctrl+Shift+S) | new file name |
+
+- **`.erm` is only read.** After the import, **Save** asks for a new `.erm2` file; the `.erm` stays unchanged.
+- What the import cannot take over (sequences, triggers, inserted images, relationships with views …) or had to
+  reinterpret (e.g. differing logical names, which move into the comment) is listed under **import notes** on the right
+  of the status bar.
+- Before closing or opening another file, ERMaster2 asks about unsaved changes.
+- **Errors in the model** (see [Input checks](#input-checks)): saving shows the errors and asks: **Save anyway**,
+  **Go to first error** (shows the place, does not save) or **Cancel**. Warnings do not ask; after saving, the status
+  bar names their number.
+- The file dialogs start in the folder of the current file and show only matching file types (all files for the SQLite
+  import, because database files can have any extension).
+- ERMaster2 no longer opens `.erm2` files from early versions without a [database](#database): please import the
+  original `.erm` again and save it.
+
+### Import from a database
+
+The imports create a new model for the database in question. Only tables, views, keys and indexes are read, no data;
+the database is never changed. The tables are arranged automatically (see below), and **Save** asks for a new `.erm2`
+file.
+
+#### Database driver
+
+ERMaster2 ships no database drivers; this keeps the program small. On the first import from a database it asks for the
+matching JDBC driver:
+
+![Database driver](images/driver-dialog.png)
+
+- **Download** fetches the matching driver version from Maven Central (PostgreSQL about 1 MB, MySQL about 1 MB, SQLite
+  about 12 MB) and checks it against its checksum. A proxy from the system settings is used.
+- **Local jar file …** takes a driver from disk, e.g. without internet access; it must contain the usual driver class
+  (`org.postgresql.Driver`, `org.mariadb.jdbc.Driver` or `org.sqlite.JDBC`).
+- The driver stays loaded until the program ends; further imports do not ask again. It is not stored: after a restart
+  ERMaster2 asks again.
+
+#### PostgreSQL
+
+**File → Import → PostgreSQL database…** asks for the connection.
+
+![PostgreSQL import: connection](images/postgres-import.png)
+
+- **Host, port, database, user, password** as in any other tool. The password is not stored; ERMaster2 remembers the
+  other values for the next time. The connection is read-only; ERMaster2 only needs read access to the system catalog
+  (which every user who can log in has).
+- **Schemas:** separated by commas, e.g. `public, sales`; empty means all except the system schemas.
+- If the connection fails (wrong password, server not reachable …), the message appears in the window; ERMaster2 gives
+  up after 10 seconds without an answer. PostgreSQL 12 or later is supported.
+- **Taken over** are tables, views and materialized views with comments; columns with type (in the usual short form,
+  e.g. `varchar(32)` instead of `character varying(32)`), NOT NULL, default, identity, `serial`/`bigserial` (columns
+  with their own sequence), generated columns and collation; primary keys, unique, check and exclusion constraints (the
+  latter as free text); foreign keys with ON DELETE/ON UPDATE; indexes with method, expressions, operator classes, DESC,
+  INCLUDE, WHERE, NULLS NOT DISTINCT, options (`WITH`) and comment, also hnsw and ivfflat indexes of
+  [pgvector](#vectors-pgvector); `WITH (…)` and `PARTITION BY` as table options. Tables outside `public` keep their
+  schema.
+- **Constraint names** that PostgreSQL generated itself (`orders_pkey`, `orders_customer_id_fkey` …) stay empty in the
+  model; on export PostgreSQL generates them the same way again. Names chosen by hand are taken over.
+- **Not taken over** (listed in the import notes): triggers, functions, own types (columns keep the type name, e.g.
+  `shop.mood`), standalone sequences, partitions (only the partitioned table), inheritance (INHERITS), UNLOGGED, foreign
+  keys to tables in schemas that were not chosen. Objects of extensions (e.g. PostGIS) are skipped silently; columns
+  keep their types. The export creates the extension itself again only for pgvector.
+- PostgreSQL writes expressions back in its own form, e.g. `CHECK (price >= 0::numeric)` or view queries with fully
+  written-out joins. This means the same as the original text.
+
+#### MySQL
+
+**File → Import → MySQL database…** asks for the connection as the PostgreSQL import does, only without schemas: a
+MySQL database is itself a schema, and the given database is read.
+
+![MySQL import: connection](images/mysql-import.png)
+
+- The driver is MariaDB Connector/J (LGPL); it talks to MySQL too. The connection is encrypted, but the server's
+  certificate is not checked (MySQL creates a self-signed one by itself). Read access to the tables of the database is
+  needed, because `information_schema` only shows what the user has rights on.
+- MySQL 8 or later is supported (tested with 8.4 and 9.7). If the server is really a MariaDB server (or, for the MariaDB
+  import, a MySQL server), ERMaster2 reads it anyway; the model then belongs to the database the server really is, and a
+  note says so.
+- **Taken over** are tables and views with comments; columns with type (as MySQL writes it, `tinyint(1)` as `boolean`),
+  `unsigned`/`zerofill`, NOT NULL, default, `AUTO_INCREMENT`, collation (if it differs from the table's), generated
+  columns, `ON UPDATE CURRENT_TIMESTAMP` and `INVISIBLE` (as free text); primary keys, unique keys (as UNIQUE or unique
+  constraint), check constraints (`NOT ENFORCED` as free text), foreign keys with ON DELETE/ON UPDATE; indexes with
+  FULLTEXT/SPATIAL, expressions, DESC and comment; engine, collation and further options as table options if they differ
+  from the default (InnoDB, collation of the database).
+- **Names** that MySQL generated itself (`orders_ibfk_1`, `orders_chk_1`, the index MySQL creates for a foreign key)
+  stay empty in the model or are left out; on export they come into being the same way again.
+- **Not taken over** (listed in the import notes): triggers, procedures and functions, events, partitions (the table is
+  taken over), prefix lengths in indexes (`name(10)`: the index then covers the whole column).
+
+#### MariaDB
+
+**File → Import → MariaDB database…** works like the MySQL import (same driver, default port 3306). MariaDB 10.11 or
+later is supported (tested with 10.11 and 13.1). The connection is encrypted if the server offers TLS, otherwise
+unencrypted (the official Docker image of MariaDB 10.11 has no TLS).
+
+- **Taken over** is the same as for MySQL, plus: `json` columns (MariaDB stores them as `longtext` with a `json_valid`
+  check; ERMaster2 turns them back into `json`), types such as `uuid`, `inet4`, `inet6` and `vector(n)`, check
+  constraints on single columns (as free text `CHECK (…)`), unique keys over `text` columns and `WITH SYSTEM VERSIONING`
+  (as a table option).
+- The **display widths** that MariaDB writes on integer types (`int(11)`, `bigint(20) unsigned`) are dropped; only with
+  `zerofill` do they stay.
+- **Names** that MariaDB generated itself (foreign keys `orders_ibfk_1` or, from 11.x, `1`, `2` …, check constraints
+  `CONSTRAINT_1` …) stay empty in the model.
+- **ON DELETE/ON UPDATE:** MariaDB reports an action that was not given as `RESTRICT`. ERMaster2 therefore reads
+  `RESTRICT` as "not given"; for the database this is the same.
+- **Not taken over**, in addition to MySQL: sequences (`CREATE SEQUENCE`; they are listed in the import notes).
+
+#### SQLite
+
+**File → Import → SQLite database…** reads the schema of a SQLite file (`.db`, `.sqlite` …) as a new SQLite model. The
+file is only read, never changed; data (rows) are not taken over.
+
+![Imported SQLite database](images/sqlite-import.png)
+
+- **Taken over** are tables and views with columns (type as written, NOT NULL, default, collation, autoincrement, CHECK
+  and generated columns as free text), primary keys, unique constraints, check constraints, indexes (also with
+  expressions, DESC and WHERE), foreign keys as relationships with ON DELETE/ON UPDATE, STRICT and WITHOUT ROWID, and
+  constraint names.
+- **Comments:** SQLite stores the `CREATE TABLE` text with its `--` comments. A comment after a column (on the same
+  line) becomes the column comment, a comment on its own line the comment of the column below, before the first column
+  the table comment. This also brings back the comments that ERMaster2 writes in the SQL export.
+- **Not taken over** (listed in the import notes): triggers, virtual tables (e.g. FTS), foreign keys to tables that do
+  not exist, the column list after a view name.
+
+### Import from an SQL file
+
+**File → Import → SQL file (DDL)…** reads an SQL script (`.sql`, `.ddl`) as a new model, without a database connection
+and without a driver. This can be an SQL export of ERMaster2, the output of `pg_dump --schema-only`,
+`mysqldump --no-data`, `mariadb-dump --no-data` or `sqlite3 … .schema`, or a hand-written script. The file is only read.
+
+![Import an SQL file](images/sql-import.png)
+
+- After choosing the file, ERMaster2 asks **which database** the script is written for. Preselected is the database that
+  typical keywords in the file point to (e.g. `bigserial`, `COMMENT ON` or `::` for PostgreSQL, `` `name` ``,
+  `AUTO_INCREMENT` or `ENGINE=` for MySQL, the same plus `/*M!`, `WITH SYSTEM VERSIONING` or `json_valid` for MariaDB,
+  `AUTOINCREMENT` or `WITHOUT ROWID` for SQLite).
+  It decides how names are read: PostgreSQL turns names without quotes into lower case (`CREATE TABLE Customer` gives
+  `customer`), MySQL, MariaDB and SQLite keep them as written.
+- **Taken over** is what the database imports take over: `CREATE TABLE` with columns, keys, unique, check and foreign
+  key constraints, `ALTER TABLE … ADD CONSTRAINT`, `ALTER TABLE … ALTER COLUMN` (default, NOT NULL, identity),
+  `CREATE INDEX`, `CREATE VIEW` and `CREATE MATERIALIZED VIEW`, comments (PostgreSQL: `COMMENT ON`; MySQL:
+  `COMMENT '…'`; SQLite: `--` comments as in the SQLite import, for views and indexes on the lines right before them).
+  For MySQL also keys and indexes inside `CREATE TABLE`, table options such as `ENGINE=…`, mysqldump's executable
+  comments `/*!50001 … */` (for mariadb-dump also `/*M!… */`) and `DELIMITER`. For MariaDB, `longtext` with
+  `CHECK (json_valid(…))` becomes `json` again, and display widths such as `int(11)` are dropped. `DROP TABLE` and
+  `DROP VIEW` remove objects created before (mysqldump first creates views as placeholders).
+  An `integer`/`bigint` column whose default is its own sequence becomes `serial`/`bigserial`.
+- **Not taken over** (listed in the import notes, with line number): triggers, functions, own types, standalone
+  sequences, partitions, data (`INSERT`, `COPY`), unknown statements and parts that ERMaster2 does not understand. The
+  other statements are read anyway. Statements without effect on the diagram (`SET`, `GRANT`, `DROP`, `OWNER TO` …) and
+  psql commands such as `\connect` are skipped silently.
+- The file may be UTF-8 or Windows-1252.
+
+#### Arranging automatically
+
+After an import the tables are **arranged automatically**: parent tables on the left, their child tables to the right
+of them, tables without relationships and views on the far right. Then the view shows the whole diagram.
+
+**Edit → Arrange all automatically** arranges the tables of any model anew in the same way, e.g. after an import or when
+a diagram has become cluttered. Bendpoints and fixed anchor points of lines are removed; notes stay where they are.
+**Ctrl+Z** undoes it.
+
+### Database
+
+Every model belongs to exactly one database: **PostgreSQL**, **SQLite**, **MySQL** or **MariaDB**. It decides which
+types are suggested and checked, which fields the panel shows, how names are quoted and which SQL the export generates.
+The status bar shows it at the bottom right, the overview (nothing selected) under **Database**.
+
+![New model: choose the database](images/new-model.png)
+
+- **File → New…** asks for the database; the one chosen last is preselected. A program start without a file also
+  begins an empty model with this database.
+- As long as the model has **no tables and views**, the database can still be switched in the overview (e.g. after a
+  wrong click); with tables it is only shown. Switching a model with content to another database (as a second `.erm2`)
+  is planned.
+- When **importing** an `.erm`, ERMaster2 takes over the database set there. Databases other than PostgreSQL, SQLite and
+  MySQL are imported as PostgreSQL; the import notes say so. For MySQL models, the types come from the MySQL column of
+  ERMaster's type table, plus `AUTO_INCREMENT`, `unsigned`/`zerofill` and engine, character set and collation as table
+  options.
+
+Differences with **SQLite**:
+
+![SQLite table in the panel](images/sqlite-table.png)
+
+- **New tables** get `id INTEGER` as primary key; SQLite generates its keys itself. **Autoincrement** (column details)
+  also prevents keys of deleted rows from being used again; it is only possible on the single primary key of type
+  `INTEGER`.
+- **Types:** any type name is allowed; suggested are `INTEGER`, `TEXT`, `REAL`, `BLOB`, `NUMERIC` and some common
+  names. For foreign keys the type affinity counts (`BIGINT` matches `INTEGER`). There are no array types.
+- **STRICT** (check box in the table panel): SQLite enforces the types; only `INT`, `INTEGER`, `REAL`, `TEXT`, `BLOB` and
+  `ANY` are allowed then. **WITHOUT ROWID** stores the table by its primary key, which is then required.
+- **Not available** and therefore hidden in the panel: schemas, index methods, operator classes, INCLUDE,
+  NULLS NOT DISTINCT, DEFERRABLE on unique constraints, materialized views, table options as free text. If a model does
+  contain such things (e.g. after an import), the field stays visible and the check warns that the export ignores it.
+- **Names** do not distinguish upper and lower case: `Item` and `item` are the same name.
+
+Differences with **MySQL**:
+
+![MySQL table in the panel](images/mysql-table.png)
+
+- **New tables** get `id bigint` with **Autoincrement** (`AUTO_INCREMENT`). MySQL allows it on one column per table,
+  only on integer types, without a default and only if the column is the first of a key or index.
+- **Types:** only MySQL's built-in types (there are no own types), with `unsigned`/`zerofill` for numbers and
+  `CHARACTER SET`/`COLLATE` for texts, e.g. `int unsigned`, `enum('new', 'old')`. `varchar` needs a length. `text`,
+  `blob` and `json` columns cannot be part of keys, unique constraints, foreign keys and normal indexes (there are
+  FULLTEXT indexes or indexes on expressions for that). For foreign keys, `unsigned` must match too.
+- **Names** are put in backticks (`` `order` ``), are at most 64 characters long and do not distinguish upper and lower
+  case for columns and indexes. Index names are per table, not per database.
+- **Not available** and therefore hidden in the panel: schemas (the database is the schema), partial indexes (WHERE),
+  INCLUDE, operator classes, NULLS NOT DISTINCT, DEFERRABLE, materialized views, arrays, ON DELETE/ON UPDATE
+  `SET DEFAULT` (MySQL accepts it but does not apply it). Index methods: btree, fulltext, spatial.
+- A name for the primary key is not lost, but it is not exported: MySQL always calls it `PRIMARY`. MySQL cannot store
+  view comments; the export leaves them out.
+- Columns that a foreign key changes itself (ON UPDATE CASCADE, ON UPDATE SET NULL, ON DELETE SET NULL) must not appear
+  in any check constraint of the table; otherwise MySQL refuses the table. ON DELETE CASCADE is allowed.
+
+Differences with **MariaDB**: MariaDB grew out of MySQL; the panel and the export are as for MySQL, with these
+differences:
+
+- **Types:** additionally `uuid`, `inet4`, `inet6` and (from MariaDB 11.7) `vector(n)`. In MariaDB, `json` is another
+  name for `longtext` with a check for valid JSON.
+- **Keys:** `text`, `blob` and `json` columns cannot be part of primary and foreign keys, but they can be part of unique
+  constraints (MariaDB creates a hash index for them) and normal indexes (MariaDB then indexes only the beginning).
+- **Indexes on expressions** (e.g. `lower(email)`) do not exist; the check warns, the export leaves them out.
+- **Defaults** are written without brackets for all types, also for `text` and `json` (`DEFAULT 'none'`).
+- **AUTO_INCREMENT** as in MySQL; foreign keys and check constraints too (the rule about ON UPDATE CASCADE applies
+  here as well).
+- **Reserved words** differ a little: e.g. `offset` and `returning` are reserved, `function` and `row` are not.
+
+### Changes from outside, e.g. by an AI
+
+Another program may edit an open `.erm2` file at the same time, for example an AI such as Claude Code, a text editor or
+`git pull`. The structure of the file is described in [docs/format.md](format.md) (also meant as a guide for the AI).
+
+![External change with highlighting](images/external-change.png)
+
+- ERMaster2 notices the change after about a second and takes it over at once as **one undo step**.
+- New and changed tables, relationships and notes are **highlighted in green**. The bar above the canvas summarizes the
+  change, e.g. "+2 table(s), 1 table(s) changed, +2 relationship(s)".
+- **Keep** ends the highlighting. **Discard** restores the state before; **Save** then overwrites the file. Going on
+  with editing or Ctrl+Z also ends the highlighting.
+- **Save** confirms the change in the file, including positions set automatically and repairs.
+- Tables and notes without a position (`bounds`) are placed below the existing content.
+- The file is checked: references to missing tables or columns are removed and named in red in the bar. Duplicate IDs
+  or names are only reported. The same check runs when opening a file; findings are then listed under **notes** in the
+  status bar.
+- ERMaster2's own saving does not count as a change from outside.
+
+## Selecting and editing
+
+- **Click** selects an element, **Shift+click** or **Ctrl+click** extends the selection. **Dragging on an empty area**
+  draws a selection frame.
+- **Moving:** drag selected tables and notes with the mouse or move them with the **arrow keys** (with Shift in steps of
+  10).
+- **View:** the mouse wheel scrolls, **Shift+mouse wheel** scrolls horizontally, **Ctrl+mouse wheel** zooms; holding the
+  **middle mouse button** drags the canvas; the scrollbars can be dragged too. Menu **View → Show everything**
+  (**Ctrl+0**) zooms so that the whole diagram (or the whole category tab) is visible; **View → Actual size**
+  (**Ctrl+1**) restores 100 %.
+
+  ![Scrollbars](images/scrollbars.png)
+- **Context menu:** a **right click** opens a menu for the element under the mouse; an element that is not selected yet
+  is selected first.
+  - on a **table, view or note** (or the selection): Cut, Copy, Duplicate, Delete, **Align ▸** (from two elements),
+    **Fit size to content** (drops the stored width/height), **Categories ▸** (toggles the membership of the selected
+    elements, ✓ = all belong to it) and **Create missing FK indexes** if foreign keys of the table have no index;
+  - on a **relationship:** Orthogonal, Reset line, Create index (if it is missing), Delete;
+  - on the **empty area:** **Paste here** (the copy lands at the clicked place), **New table / New view / New note
+    here**, Select all, Show everything;
+  - everywhere: Undo, Redo.
+
+  ![Context menu](images/context-menu.png)
+- **Delete:** **Del** or **Backspace**. When a table is deleted, its relationships, the FK columns created for them in
+  other tables and its note connections go with it.
+- **Copy, cut, paste, duplicate:** Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D. Copied are the selected tables and notes with the
+  relationships and note connections between them. Pasted elements get new IDs; duplicate names get `_2`, `_3` …
+  appended. Pasting several times offsets each copy further. The clipboard holds the diagram fragment as `.erm2` JSON;
+  this also allows copying between two running ERMaster2 instances.
+- **Undo/redo:** Ctrl+Z, Ctrl+Y. Typing in a field counts as one step.
+- **Color:** choose one of the colors in the panel; **…** opens the free color choice. With several elements selected,
+  the color applies to all of them.
+- **Size:** selected tables have a handle on the right for the width, notes one at the bottom right for width and
+  height. Tables cannot be dragged narrower than their content.
+
+### Aligning
+
+![Align in the panel of a multiple selection](images/align.png)
+
+**Snapping while dragging:** when moving, the left edge, the center and the right edge (likewise top, middle, bottom)
+snap to the corresponding places of other tables and views as soon as they are within 6 screen points (notes are no
+snap targets, but they can snap to tables themselves). Dashed guides show what they snap to. **Ctrl while dragging**
+(press it only after starting to drag) suspends snapping; switch it off and on permanently under **Settings → Snap
+while dragging**.
+
+**Align buttons:** with at least two tables or notes selected, the panel shows the section **Align** (the same commands
+are under **Edit → Align**):
+
+- **Left, Center, Right, Top, Middle, Bottom** align all selected elements at an edge or center.
+- **Same width** gives all of them the width of the reference. Tables do not become narrower than their content.
+- **Distribute ↔ / ↕** (from three elements): the two outer elements stay where they are; the others are placed in
+  their order between them so that all gaps are equal.
+
+The **reference** is the element clicked last (also with Shift+ or Ctrl+click); it has a double selection frame on the
+canvas, and the panel names it. After a selection by frame there is no clicked element; then the whole selection is the
+reference: **Left** aligns at the leftmost edge, **Center** at the center of the selection, **Same width** takes the
+widest. Each command is one undo step.
+
+### Finding
+
+![Find bar with a match outside the visible area](images/search.png)
+
+**Edit → Find…** (Ctrl+F) opens a find bar above the canvas. It searches while you type, ignoring upper and lower case,
+in
+
+- names, schemas and comments of tables and views, and the queries of views,
+- names and comments of columns,
+- names of indexes, unique and check constraints (for check constraints also in the condition),
+- texts of notes and names of relationships.
+
+All matches are highlighted in yellow. The current match is selected and, if needed, brought to the center of the
+canvas; for a column match the panel expands the column. The bar shows which match it is, e.g. "3 of 4: Column
+invoice.customer_ref".
+
+- **Enter** or **↓**: next match; **Shift+Enter** or **↑**: previous. After the last one it continues with the first.
+- **Esc** or **✕** closes the find bar.
+- If a match is not in the open category, the view switches to **All**.
+
+## Input checks
+
+![Errors and warnings in the panel of a table](images/model-check.png)
+
+ERMaster2 checks the model continuously against its [database](#database). **Errors** (✖, red) would make the SQL fail;
+saving and export then ask whether to save or export anyway. **Warnings** (⚠, orange) do not ask, but point to a
+probable mistake.
+
+| Error | Example |
+|---|---|
+| Name missing (table, view, column, index) | column without a name |
+| Space at the start or end, control character in the name | `order ` |
+| Duplicate name: tables and views in the same schema, columns of a table | two tables `public.item` |
+| Index name already taken (indexes, tables and views share the names of a schema) | index `item` next to table `item` |
+| Type missing | empty field **Type** |
+| Type invalid | `varchar(x)`, `big int`, `numeric(1)(2)`, `text[` |
+| Identity with a type other than smallint, integer, bigint | `text` with identity |
+| SQLite: autoincrement not on the single `INTEGER` primary key | autoincrement on `BIGINT` |
+| SQLite: type not allowed in a STRICT table, array type, WITHOUT ROWID without primary key | `DATETIME` in STRICT |
+| MySQL: unknown type (MySQL has no own types), `varchar` without length, name longer than 64 characters | `uuid`, `varchar` |
+| MySQL: `text`, `blob` or `json` in a key, unique constraint, foreign key or normal index | `text` as primary key |
+| MySQL: AUTO_INCREMENT on several columns, not as the first column of a key, or together with a default | |
+| MySQL: duplicate index name in the table (indexes and unique constraints share the names) | two indexes `by_name` |
+| MySQL and MariaDB: a column of a foreign key with ON UPDATE CASCADE/SET NULL or ON DELETE SET NULL appears in a check constraint | `CHECK (customer_id > 0)` with ON DELETE SET NULL |
+| MariaDB: `text`, `blob` or `json` in the primary or a foreign key; the other MySQL errors apply too | `text` as primary key |
+| Index uses something its method does not support: UNIQUE, several elements, INCLUDE, DESC | UNIQUE with gin, two columns with hash |
+| Index option unknown, out of its range or not in the form `name = value` | `fillfactor = 5`, `lists` with hnsw |
+| pgvector: column type does not match the method, missing or too large dimension, missing or unsuitable operator class | hnsw on `vector` without dimension, `vector_l1_ops` with ivfflat |
+
+| Warning | Example |
+|---|---|
+| unknown type (own type or extension?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
+| name needs quotes in SQL (upper case, special characters, reserved word) | `Mail Address`, `order` |
+| name longer than 63 bytes (PostgreSQL truncates it) | |
+| element is skipped on export | index without columns, view without query, empty check constraint |
+| foreign key column does not match the type of the referenced column | `text` → `bigint` |
+| the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB |
+
+Known types (PostgreSQL) include the common spellings: `int`, `int8`, `character varying(20)`,
+`timestamp(3) with time zone`, `double precision`, `interval day to second`, arrays such as `text[]` or `bigint ARRAY`,
+plus the types of pgvector (`vector(n)`, `halfvec(n)`, `sparsevec(n)`).
+ERMaster2 checks views only for their names; their columns are derived from the query.
+
+Where the findings appear:
+
+- in the panel of the table or relationship concerned; the input field with the error has a red border,
+- in the overview (nothing selected) under **Hints**, together with the [foreign keys without an index](#hint-foreign-keys-without-an-index);
+  a click shows the place and expands the column,
+- in the question when saving and exporting, and in the SQL export window.
+
+## Tables and columns
+
+The tool **Table** creates a table `table1`, `table2` … with a primary key `id` by a click on the canvas (PostgreSQL:
+`bigint`, identity; MySQL: `bigint`, `AUTO_INCREMENT`; SQLite: `INTEGER`).
+
+In the panel of a table:
+
+- **Name, Schema, Comment, Color.** An empty schema means `public`. SQLite has no schema, but the check boxes
+  **STRICT** and **WITHOUT ROWID** (see [Database](#database)).
+- **Categories:** a check box for each category the table belongs to (only visible if there are categories).
+- **Columns:** per row **PK**, **Name**, **Type** (as written in the database, e.g. `varchar(128)`, `bigint[]`,
+  `jsonb`), **NN** (NOT NULL) and **U** (UNIQUE). Primary key columns appear in red, foreign key columns in green.
+  **+ Column** inserts a new column after the expanded one and puts the cursor into its name field.
+- **Default names** such as `table1`, `view2`, `column3` or `Category 1` are fully selected when you click into them
+  (and after **+ Column**): typing replaces them. For names of your own, a click just places the cursor as usual.
+- **Type completion:** while typing in the field **Type**, a list of matching types appears: first the types already used
+  in the diagram (the most frequent on top, including the length such as `varchar(128)`), then the built-in types of the
+  database. Names that start with the text come before names that only contain it (`tz` finds `timestamptz`). **↑/↓**
+  choose, **Enter** or **Tab** take the type, a **click** takes it too, **Esc** closes the list. Own types can still be
+  typed freely.
+
+![Type completion](images/type-completion.png)
+- **Column details:** a click on a row expands it:
+  - **Default** as a value (written as a literal, e.g. `medium` → `'medium'`) or, with the check box **SQL**, as an
+    expression (e.g. `now()`, `'{}'::jsonb`).
+  - **Identity** (PostgreSQL): `ALWAYS` or `BY DEFAULT`. Only available for `smallint`, `integer` and `bigint` (also
+    `int`, `int8` …), not for arrays and not for `serial` types, which count by themselves. If the type of an identity
+    column is changed later, the identity stays and the check reports an error; the choice can then be set to **none**.
+  - **Autoincrement** (SQLite): `AUTOINCREMENT` on the single `INTEGER` primary key. (MySQL, MariaDB): `AUTO_INCREMENT`
+    on one integer column per table, which must be the first column of a key or index.
+  - **Comment**, **↑ up**, **↓ down**, **Delete**.
+
+![Editing an index in the panel](images/index-editor.png)
+
+- **Indexes (+ Index):** name, UNIQUE, method (btree, hash, gin, gist, brin, spgist; with
+  [pgvector](#vectors-pgvector) also hnsw and ivfflat), elements as a column or an expression (e.g. `lower(name)`) with
+  operator class and DESC, **INCLUDE** columns, **WHERE** for partial indexes, **NULLS NOT DISTINCT**, **Options
+  (WITH)** such as `fillfactor = 90`, and comment. What the chosen method cannot do (UNIQUE with gin, several elements
+  with hash, an unknown option …) is reported by the [check](#input-checks) right below the index. For SQLite: name,
+  UNIQUE, elements with DESC, WHERE and comment. For MySQL: name, UNIQUE, method (btree, fulltext, spatial), elements
+  with DESC and comment.
+- **Unique constraints (+ Unique):** over several columns, optionally named; for PostgreSQL also NULLS NOT DISTINCT and
+  DEFERRABLE.
+- **Check constraints (+ Check):** condition as SQL, e.g. `price >= 0`.
+- **Free-text constraints (+ Free text):** any constraint text, e.g. `EXCLUDE USING gist (…)`.
+- **Table options** (PostgreSQL): text after the closing bracket of `CREATE TABLE`, e.g. `WITH (fillfactor = 90)`.
+
+### Vectors (pgvector)
+
+![HNSW index with operator class and options](images/pgvector-index.png)
+
+For similarity search with embeddings, ERMaster2 knows the PostgreSQL extension
+[pgvector](https://github.com/pgvector/pgvector):
+
+- **Types:** `vector(n)` (up to 16000 dimensions), `halfvec(n)` (half precision, up to 16000), `sparsevec(n)` (sparse)
+  and `bit(n)` for binary vectors. Type completion suggests them, also as arrays (`vector(3)[]`).
+- **Indexes:** method **hnsw** or **ivfflat**, exactly one column (or an expression such as
+  `embedding::halfvec(1536)`), plus the **operator class** for the distance measure: `vector_l2_ops` (Euclidean),
+  `vector_ip_ops` (inner product), `vector_cosine_ops` (cosine), `vector_l1_ops`, likewise `halfvec_…` and
+  `sparsevec_…`, for `bit` `bit_hamming_ops` and `bit_jaccard_ops`. Typing in the field **Op. class** shows the classes
+  that match the method and the column's type. hnsw always needs an operator class; ivfflat takes `vector_l2_ops`
+  without one.
+- **Options (WITH):** hnsw `m` (2–100) and `ef_construction` (4–1000), ivfflat `lists` (1–32768), e.g.
+  `m = 16, ef_construction = 64`.
+- **Limits** that the check reports: the column needs a dimension (`vector(1536)`, not `vector`); hnsw and ivfflat index
+  `vector` up to 2000, `halfvec` up to 4000 and `bit` up to 64000 dimensions; ivfflat cannot index `sparsevec`; UNIQUE,
+  DESC, INCLUDE and several elements are not available for either. Not checked is that `ef_construction` must be at
+  least twice `m`.
+- **Export:** if the model uses pgvector, the script starts with `CREATE EXTENSION IF NOT EXISTS vector;` (option
+  **Create extensions**). The extension must be installed on the server, e.g. with the Docker image `pgvector/pgvector`.
+
+  ![SQL export with pgvector](images/sql-export-pgvector.png)
+- **Import** from the database and from `pg_dump` scripts takes over vector columns and hnsw/ivfflat indexes with
+  operator class and options; `public.vector(3)` from `pg_dump` becomes `vector(3)`.
+
+### Tables from a spreadsheet
+
+**Edit → Insert tables from a spreadsheet…** creates tables and columns from cells copied in Excel or LibreOffice,
+e.g. from a data catalog. One row describes one column.
+
+![Tables from a spreadsheet](images/tsv-insert.png)
+
+- **Pasting:** copy the cells, open the dialog, paste into the text field with Ctrl+V. If the clipboard already holds
+  copied cells when the dialog opens, they are in the field already. Cell borders (tabs) appear as `→`.
+- **Header row:** if the first row names at least two fields, it counts as a header row; the order is then free, and
+  unknown columns are ignored. Recognized are (German or English, case does not matter): **Table**, **Schema**,
+  **Column** (also *Name*, *Field*), **Logical name**, **Type** (*Data type*), **Length**, **Scale**, **NN**
+  (*NOT NULL*, *Required*) or **Nullable**, **PK** (*Primary key*), **Unique**, **Default** and **Comment**
+  (*Description*). Without a header row the order is table, column, type, NOT NULL, primary key, default, comment.
+- **Table name:** an empty table cell means "the same table as in the row above". Rows before the first table name go
+  into the table in the field **Table for rows without a table name**; if exactly one table is selected when the dialog
+  opens, it is there already. This way, columns can also be added to an existing table. `schema.table` is allowed for
+  PostgreSQL.
+- **Values:** length and scale are appended to the type (`varchar` + `200` → `varchar(200)`). Yes/no fields understand
+  `x`, `ja`, `yes`, `1`, `✓` and empty, `nein`, `no`, `0`. A default in `'…'` or as a word becomes a value; numbers,
+  function calls, `true`/`false` and `CURRENT_…` become an expression. Logical name and comment together make the
+  comment.
+- **Preview:** below the text field it says which fields were recognized, which tables are created and which get new
+  columns. Rows with problems (no table, no column name, column exists already, unclear yes/no value, view as target)
+  are marked with their row number. **Existing columns stay unchanged.**
+- **Insert** creates everything in one step (Ctrl+Z undoes it). New tables appear below the diagram, new columns at the
+  end of their table; the tables concerned are selected afterwards.
+
+### Hint: foreign keys without an index
+
+![Hint about a foreign key without an index](images/fk-index-hint.png)
+
+PostgreSQL and SQLite create no index for foreign key columns (MySQL does, so there is no such hint there). Without an
+index, every delete or change of a key in the parent table scans the whole child table, and joins over the foreign key
+become slow. ERMaster2 points this out:
+
+- in the panel of the child table and of the relationship, e.g. "orders(customer_id) → customer: no index on the
+  foreign key columns",
+- in the overview (nothing selected) under **Hints** with all foreign keys concerned; a click on a hint shows the table.
+
+**Create index** creates a B-tree index `<table>_<columns>_idx` on the foreign key columns and expands it in the panel;
+**Create all indexes** in the overview does this for all hints in one step (undo with Ctrl+Z).
+
+What counts as an index is anything that starts with exactly the foreign key columns (in any order): the primary key, a
+unique constraint, a UNIQUE column or an index with method btree (or hash for one column). Partial indexes (**WHERE**)
+and expressions do not count.
+
+## Views
+
+The tool **View** creates an empty view `view1`, `view2` … by a click. Views look like tables, but with a teal header
+and the label "view". Tables and views share their names, as in PostgreSQL.
+
+![View in the panel](images/view.png)
+
+In the panel of a view:
+
+- **Name, Schema, Comment, Color, Categories** as for tables.
+- **Materialized:** generates `CREATE MATERIALIZED VIEW`. The result is stored and updated with
+  `REFRESH MATERIALIZED VIEW`.
+- **Query (SQL after AS):** the view's query, e.g. `SELECT … FROM … WHERE …`. A final semicolon is allowed.
+- **Columns:** are **derived from the query automatically** and updated while you type, and also when a table read by
+  the query changes:
+  - **Names** as in PostgreSQL: the alias (`AS …`), otherwise the column name, for functions their name (`count`),
+    otherwise `?column?`.
+  - **Types** from the tables and views of the diagram that the query reads (`FROM`, `JOIN`, subqueries, `WITH`); `*`
+    and `t.*` are resolved. Casts (`::date`), `count`, texts and numbers give a type too. Where no type follows (e.g.
+    `sum(…)`, `CASE`), the type field stays free for entering one.
+  - **Comments** are entered per column; they are kept by column name, even when the query changes.
+  - Hints appear in red below, e.g. about tables that are not in the diagram, or duplicate column names.
+  - If the query cannot be analyzed (syntax error, `*` on an unknown table), the columns stay unchanged and can be
+    maintained by hand (**+ Column**).
+  - In the SQL export, only the column comments produce statements of their own (`COMMENT ON COLUMN`).
+- Views **cannot take part in relationships**, because views have no foreign keys. The relationship tools refuse them
+  with a message. Note connections and categories work as for tables.
+- When importing from `.erm`, views are taken over with name, comment, query, columns and position; the columns are
+  derived from the query right away.
+
+## Relationships
+
+Relationships are foreign keys: the **child table** references the **parent table**. They are drawn in IE notation
+(crow's foot on the child side).
+
+**Connecting with the mouse** (applies to all relationship tools and to **Connect note**): either **click** the parent
+table first and then the child table – after the first click a line follows the mouse – or **drag** from one to the
+other. **Esc**, switching the tool or a click on an empty area cancels. A second click on the same table does not
+create a self relationship; there is the tool **Self relationship** for that.
+
+### 1:N relationship
+
+Connect the parent and the child table with **1:N relationship**. For each primary key column of the parent table, the
+child table gets an FK column `<parent>_<column>` (e.g. `project_id`) right after its primary key, NOT NULL and with the
+base type (`bigserial` → `bigint`). The parent table needs a primary key.
+
+### Self relationship
+
+Click on a table with **Self relationship**. The FK column is called `parent_<column>`, may be NULL, and the parent side
+is `0..1` (e.g. for tree structures).
+
+![Two self relationships, one of them enlarged](images/self-relationship.png)
+
+- The line is a rectangular loop, by default at the bottom right of the table. Several self relationships of the same
+  table lie inside one another, each further one a little further out; each can be clicked on its own.
+- A selected loop has a handle at its outer corner. Dragging makes the loop larger or smaller; dragging the corner to
+  another side of the table (e.g. to the top left) puts the loop around that corner. A double click on the handle or
+  **Reset** restores the standard loop. When the table is moved, the loop moves along.
+
+### Relationship over existing columns
+
+For foreign keys on columns that already exist in the child table. Connect the parent and the child table with
+**Relationship over columns**; then a dialog opens:
+
+![Assigning columns](images/existing-columns-dialog.png)
+
+- **References:** primary key, unique constraint, unique column or unique index of the parent table. Offered is only
+  what PostgreSQL accepts as the target of a foreign key (no `DEFERRABLE` constraints, no indexes with expressions or
+  WHERE).
+- **Assignment:** choose a column of the child table for each referenced column. ERMaster2 suggests matching columns
+  (`<parent>_<column>`, also without an underscore such as `customerId`, otherwise the same name outside the table's own
+  primary key).
+- **Checks:** incomplete assignments, columns used twice and an identical relationship that already exists prevent
+  creating it. Differing types are only shown as a hint.
+- **Cardinality:** parent `1` if all FK columns are NOT NULL, otherwise `0..1`; child `0..1` if the FK columns are
+  unique in the child table (e.g. 1:1 over the primary key), otherwise `0..n`.
+- Such relationships **create no columns** and leave the columns in place when deleted.
+
+### N:M relationship
+
+Connect the two tables with **N:M relationship**. In the middle between them the junction table `<a>_<b>` (e.g.
+`project_task`) is created, with a 1:N relationship from each of the two tables.
+
+![N:M with junction table](images/many-to-many.png)
+
+- The FK columns together form the **primary key** of the junction table, so each pair occurs only once.
+- Both foreign keys have **ON DELETE CASCADE**: when a row on one side is deleted, its assignments disappear.
+- A table with itself is possible too (e.g. `person_person` with `person_id` and `person_id1`).
+- Both tables need a primary key. Ctrl+Z undoes everything in one step.
+
+### Editing a relationship
+
+![Selected relationship with an orthogonal line](images/orthogonal.png)
+
+- A selected relationship highlights the columns involved: referenced ones in red, FK columns in green.
+- **Constraint name** (empty: assigned by the database), **ON UPDATE**, **ON DELETE**, cardinality **Parent** and
+  **Child**.
+- **Delete FK columns with the relationship:** decides whether deleting the relationship also removes its FK columns.
+  The check box is set for 1:N, self and N:M relationships, not for relationships over existing columns.
+- **Routing:** small circles on the segment midpoints pull out a new bendpoint; bendpoints can be moved, and a double
+  click removes them. **Orthogonal** squares the line as it is drawn: each piece becomes horizontal or vertical,
+  whichever it is closer to, and the bendpoints move only as far as the nearest right angle. So a line can be drawn
+  roughly at right angles and then aligned neatly with **Orthogonal**. Without bendpoints, **Orthogonal** computes a
+  route from the position of the tables (straight or with two bends). **Reset** restores the straight connection.
+
+## Notes
+
+- The tool **Note** creates a note by a click. Text, color and categories are in the panel; the size can be changed with
+  the handle at the bottom right.
+- **Connect note:** connect a note with a table or another note (click or drag, in either direction). A dashed line is
+  created. Table to table, an element with itself and duplicate connections are refused. The line can be clicked and
+  removed with **Del** or **Delete connection**; it also disappears when one of its ends is deleted. Note connections
+  have no effect on the SQL.
+
+![Note connected to a table](images/note-connection.png)
+
+## Categories
+
+Categories are named partial views of the diagram, e.g. for subject areas.
+
+![Category in the overall view](images/category-all.png)
+
+- **Creating:** draw a frame with the tool **Category**. This creates "Category 1" with all tables and notes that lie
+  completely inside the frame. The area of the category then follows its content.
+- **Selecting and moving:** via the title strip of the category in the tab "All". Dragging the title strip moves the
+  category together with its content. The rest of the area stays free for frame selection.
+- **Changing membership:** set the check boxes under **Categories** in the panel of a table or note, or remove an element
+  with **✕** in the panel of the category. An element can belong to several categories.
+- **Panel of the category:** name, color, list of members. **Fit area to content** is available for categories with a
+  fixed area (e.g. from imported `.erm` files). **Delete category** removes only the category; its content stays.
+
+![Tab of a category](images/category-tab.png)
+
+- **Tabs:** below the canvas are "All" and one tab per category with its color and number of elements. A category tab
+  shows only its tables and notes. With nothing selected there, the panel shows the category. If the content of the tab
+  is not completely within the visible part when switching, the view jumps to its beginning (top left).
+- **Working in the tab:** whatever is created, pasted or duplicated in the tab of a category (also the junction table of
+  an N:M relationship) belongs to this category automatically.
+- Relationships to tables outside the category are not drawn in the tab; the FK columns stay marked in green, though.
+
+## Export
+
+Before every export the model must be **saved**: with unsaved changes ERMaster2 asks **Save and export** or **Cancel**.
+If the model has errors, ERMaster2 asks once: when saving (**Save anyway**) or, if the model is saved already (e.g. a
+file just opened), with **Export anyway**.
+
+### SQL
+
+**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…** or **SQL (SQLite)…** (Ctrl+Shift+E) opens a window
+with options on the left and a live preview on the right. The options depend on the database and are remembered per
+database.
+
+![SQL export with preview](images/sql-export.png)
+
+| Option (PostgreSQL) | Effect |
+|---|---|
+| Drop tables first | `DROP VIEW` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` before creating |
+| Create extensions | `CREATE EXTENSION IF NOT EXISTS vector` at the beginning; only offered if the model uses [pgvector](#vectors-pgvector) |
+| Create schemas | `CREATE SCHEMA IF NOT EXISTS` for all schemas used |
+| Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` |
+| Indexes | `CREATE INDEX` |
+| Comments | `COMMENT ON` for tables, views, columns and indexes |
+| serial as IDENTITY | `bigserial` becomes `bigint GENERATED BY DEFAULT AS IDENTITY` |
+
+- The order in the script is: extensions, schemas, tables, indexes, foreign keys, views, comments. Views are in the
+  order of the diagram, so that a view can use a view created before it. Views without a query are skipped with a
+  comment in the script. Indexes come before the foreign keys, because a foreign key may reference a unique index.
+  Whoever switches off the option **Indexes** has to create such indexes beforehand.
+- **Save…** writes the script to a file, **Copy to clipboard** copies it.
+- The window stays open while you go on working and shows all errors and warnings on the left; a click closes the
+  window and shows the place. As long as the model has **unsaved changes**, **Save…** and **Copy to clipboard** are
+  disabled; **Save model** catches up on saving (asking first if there are errors).
+
+![SQL export with an error](images/sql-export-errors.png)
+- ERMaster2 remembers the chosen options for the next time, separately per database.
+
+**SQLite:**
+
+![SQL export for SQLite](images/sql-export-sqlite.png)
+
+| Option (SQLite) | Effect |
+|---|---|
+| Drop tables first | `DROP VIEW` / `DROP TABLE IF EXISTS` before creating, child tables before their parent tables |
+| Foreign keys | `FOREIGN KEY … REFERENCES …` inside `CREATE TABLE` (SQLite cannot add them later) |
+| Indexes | `CREATE INDEX` |
+| Comments | `--` comments: in `CREATE TABLE` after the column (SQLite stores them with it), before views and indexes |
+
+- With foreign keys the script starts with `PRAGMA foreign_keys = ON;`: SQLite only checks foreign keys when this is
+  switched on for the connection in question.
+- The tables may be in any order, because SQLite checks references only when data is written.
+- Expressions as defaults are in brackets (`DEFAULT (CURRENT_TIMESTAMP)`), as SQLite requires.
+
+**MySQL:**
+
+![SQL export for MySQL](images/sql-export-mysql.png)
+
+| Option (MySQL) | Effect |
+|---|---|
+| Drop tables first | `DROP VIEW IF EXISTS` / `DROP TABLE IF EXISTS`, framed by `SET FOREIGN_KEY_CHECKS = 0/1` |
+| Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` (MySQL creates an index for it itself if none fits) |
+| Indexes | `CREATE INDEX`, `CREATE FULLTEXT INDEX`, `CREATE SPATIAL INDEX` |
+| Comments | `COMMENT '…'` on columns, tables (`COMMENT = '…'`) and indexes; views have no comments in MySQL |
+
+- The order is as for PostgreSQL: tables, indexes, foreign keys, views.
+- A default value becomes a literal (`DEFAULT 'new'`); for `text`, `blob` and `json` it is in brackets
+  (`DEFAULT ('new')`), because MySQL only allows expressions there. Expressions such as `CURRENT_TIMESTAMP` for
+  `datetime`, and numbers, stay as they are; other expressions go into brackets.
+- Backslashes in texts are doubled (`'C:\\data'`), because MySQL reads `\` in strings as an escape character.
+
+**MariaDB:** options and structure as for MySQL. Defaults are written without brackets also for `text` and `json`;
+indexes on expressions are missing (MariaDB has none).
+
+### Images
+
+**Export → Image (PNG)…** or **Image (SVG)…** saves the diagram as an image. Exported is what the active tab shows: the
+whole diagram or a category. PNG is generated at double resolution. Images are always light, even if the app is shown
+dark, so that they look the same in documentation.
+
+## Web viewer
+
+The web viewer shows `.erm2` files in the browser, without installation. It is **for viewing only**: changing and saving
+is only possible in the desktop app. It does not open `.erm` files; please open them in the app and save them as
+`.erm2`.
+
+![Web viewer](images/web-viewer.png)
+
+- **Open:** the button **Open …** or drop the file onto the page. With `?file=<address>` in the page's address, a file
+  is opened right when the page loads, e.g. one that lies next to the viewer on the same server.
+- **Viewing:** dragging with the mouse or the mouse wheel pans, **Ctrl+mouse wheel** zooms. **Show everything** fits
+  the diagram (this also happens when opening and when switching tabs), **100 %** restores the actual size. The tabs at
+  the bottom show the whole diagram or a category.
+- **Details:** a click on a table, a view, a note, a relationship or the title of a category shows its properties on
+  the right: for tables all columns with type, NOT NULL, UNIQUE, identity, default and comment, plus the indexes; for
+  views the query; for relationships the columns and ON DELETE/ON UPDATE.
+- **Download:** **Image (PNG)** saves the tab shown at double resolution, **SQL (PostgreSQL)**, **SQL (MySQL)**,
+  **SQL (MariaDB)** or **SQL (SQLite)** the DDL of the whole model with the default options. The overview names the
+  database.
+- **Language:** like the browser's language (German, otherwise English).
+- **Appearance:** the button **Appearance** offers "Like the browser" (default), "Light" and "Dark". The browser
+  remembers the choice. The PNG download is always light.
+- **Requirement:** a current browser with WebAssembly (including garbage collection) and WebGL2; tested with Chromium.
+  The page consists of static files only and can be served by any web server; it is built with
+  `./gradlew :web:wasmJsBrowserDistribution` into `web/build/dist/wasmJs/productionExecutable/` and is also attached to
+  every CI run as the artifact `ermaster2-viewer`.
+
+## Keyboard shortcuts
+
+| Key | Effect |
+|---|---|
+| Ctrl+N, Ctrl+O | new, open |
+| Ctrl+S, Ctrl+Shift+S | save, save as |
+| Ctrl+Z, Ctrl+Y | undo, redo |
+| Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D | copy, cut, paste, duplicate |
+| Ctrl+A | select all (in a category tab: everything in the category) |
+| Ctrl+F | find (Enter: next match, Shift+Enter: previous, Esc: close) |
+| Del | delete the selection |
+| Arrow keys (with Shift) | move the selection by 1 (10) points |
+| Esc | reset tool and selection |
+| Ctrl+Shift+E | SQL export |
+| Mouse wheel, Shift+mouse wheel, Ctrl+mouse wheel | scroll, scroll horizontally, zoom |
+| Ctrl+0, Ctrl+1 | show everything, actual size (100 %) |

@@ -18,7 +18,7 @@ As of: 2026-12-18 (preparing the first public release). Please keep this up to d
    - [ ] README top: large screenshot (light and dark) or short GIF, short feature summary, download links, CI badge.
    - [ ] Web viewer as live demo on GitHub Pages with a sample model via `?file=`.
    - [x] Sample `.erm2` model in the repo: `samples/shop.erm2` (checked by `NativeFormatTest`), also used for the web viewer screenshot in the manual.
-   - [ ] README: the manual is German only (English quick guide later).
+   - [x] English manual `docs/manual.en.md` (2026-12-18, full translation), linked from the README and the German manual.
    - [ ] Repo settings: description, topics (`erd`, `database-design`, `postgresql`, `kotlin`, `compose-multiplatform` …), social preview image.
 4. Contributors
    - [ ] `CONTRIBUTING.md`, `SECURITY.md`, issue and pull request templates.

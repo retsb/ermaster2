@@ -16,7 +16,8 @@ and update it after larger steps.
     in the generated SQL, default names): every user-visible text is written as a pair `tr("Deutsch", "English")`
     (`core/model` `Texts.kt`). German is the default in tests; tests check the texts verbatim. The user picks the
     language under "Einstellungen → Sprache" (default: system language).
-  - Exception: the **user manual `docs/manual.md` is German** and describes the German UI (decision 2026-12-16).
+  - The **user manual** exists twice: `docs/manual.md` (German, describes the German UI; the original) and
+    `docs/manual.en.md` (English translation with the English UI labels from the `tr()` pairs). Keep both in step.
   - Older commits (up to `06fcbc1`) have German messages; history is not rewritten for that.
 - Only newly created files go into the repository. `testdata/`, `legacy/` and the old manual
   (`ER Master.html`, `ER Master_files/`) are local only and are never committed.
@@ -26,7 +27,7 @@ and update it after larger steps.
 - The old ERMaster is a reference only; no code is taken over.
 - `.erm` is only read, never written. Saving uses the native format `.erm2`.
 - When a backlog item is finished, also move the matching item in the GitHub project to "Done".
-- Every user-visible feature or behavior change also updates `docs/manual.md` in the same commit. Screenshots for it
+- Every user-visible feature or behavior change also updates `docs/manual.md` and `docs/manual.en.md` in the same commit. Screenshots for it
   live in `docs/images/` and are copied from the UI test output (`app/build/test-output/`).
 
 ## Architecture

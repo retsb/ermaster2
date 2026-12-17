@@ -13,7 +13,7 @@ Rewritten from scratch in Kotlin with Compose Multiplatform Desktop. The user in
 **Status:** The version 1 scope is largely in place: import ERMaster `.erm` files, the schema of PostgreSQL, MySQL, MariaDB and SQLite databases, SQL (DDL) files and tables from a spreadsheet, edit the model
 (tables, columns, indexes, constraints, relationships, notes; undo/redo, copy/paste, colors, bendpoints),
 save in the native `.erm2` format, and export PostgreSQL, MySQL, MariaDB or SQLite DDL (options dialog with live preview) as well as PNG and SVG.
-Sample model to try: [samples/shop.erm2](samples/shop.erm2). Third-party components and their licenses: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Details and backlog: [docs/status.md](docs/status.md). User manual (German): [docs/manual.md](docs/manual.md). File format, also as a guide for editing models with an AI: [docs/format.md](docs/format.md) and [docs/erm2.schema.json](docs/erm2.schema.json).
+Sample model to try: [samples/shop.erm2](samples/shop.erm2). Third-party components and their licenses: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Details and backlog: [docs/status.md](docs/status.md). User manual: [English](docs/manual.en.md), [German](docs/manual.md). File format, also as a guide for editing models with an AI: [docs/format.md](docs/format.md) and [docs/erm2.schema.json](docs/erm2.schema.json).
 
 ## Goals for version 1
 
