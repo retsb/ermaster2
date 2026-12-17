@@ -116,7 +116,13 @@ class DiagramLayout(
         }
         for (line in relationships) {
             val r = line.relationship
-            if (r.id !in selection || r.parentTableId == r.childTableId) continue
+            if (r.id !in selection) continue
+            if (r.parentTableId == r.childTableId) {
+                // one handle at the loop's outer corner: dragging sets the corner, a double click resets the loop
+                val corner = line.points[2]
+                add(HandleSpot(if (r.bendpoints.isEmpty()) Handle.NewBendpoint(r.id, 0) else Handle.Bendpoint(r.id, 0), corner.x, corner.y))
+                continue
+            }
             line.points.zipWithNext().forEachIndexed { i, (a, b) -> add(HandleSpot(Handle.NewBendpoint(r.id, i), (a.x + b.x) / 2, (a.y + b.y) / 2)) }
             r.bendpoints.indices.forEach { i -> add(HandleSpot(Handle.Bendpoint(r.id, i), line.points[i + 1].x, line.points[i + 1].y)) }
         }
@@ -246,10 +252,13 @@ class DiagramLayout(
             val fkColumnIds = diagram.relationships.flatMap { r -> r.columns.map { it.childColumnId } }.toSet()
             val tables = diagram.tables.associate { it.id to tableBox(it, fkColumnIds, style) }
             val notes = diagram.notes.map { noteBox(it, style) }
+            // several self relationships of one table are nested: the n-th lies further out
+            val selfCount = mutableMapOf<String, Int>()
             val lines = diagram.relationships.mapNotNull { r ->
                 val parent = tables[r.parentTableId]?.rect ?: return@mapNotNull null
                 val child = tables[r.childTableId]?.rect ?: return@mapNotNull null
-                RelationshipLine(r, route(r, parent, child, style))
+                val nesting = if (r.parentTableId == r.childTableId) selfCount.merge(r.parentTableId, 1, Int::plus)!! - 1 else 0
+                RelationshipLine(r, route(r, parent, child, style, nesting))
             }
             val nodeRects = tables.mapValues { it.value.rect } + notes.associate { it.note.id to it.rect }
             val categories = diagram.categories.mapNotNull { c ->
@@ -346,8 +355,10 @@ class DiagramLayout(
          * Routing as in ERMaster: from anchor to anchor, via bendpoints. Without a fixed
          * anchor, the line aims at the center and is clipped at the box border.
          */
-        private fun route(r: Relationship, parent: Rect, child: Rect, style: DiagramStyle): List<Point> {
-            if (r.parentTableId == r.childTableId) return selfLoop(parent, style)
+        private fun route(r: Relationship, parent: Rect, child: Rect, style: DiagramStyle, nesting: Int = 0): List<Point> {
+            if (r.parentTableId == r.childTableId) {
+                return selfLoop(parent, style, nesting, r.bendpoints.firstOrNull()?.let { Point(it.x.toFloat(), it.y.toFloat()) })
+            }
             val inner = r.bendpoints.map { Point(it.x.toFloat(), it.y.toFloat()) }
             val parentAnchor = r.parentAnchor?.let { anchorPoint(parent, it) }
             val childAnchor = r.childAnchor?.let { anchorPoint(child, it) }
@@ -359,18 +370,37 @@ class DiagramLayout(
         private fun anchorPoint(rect: Rect, anchor: Anchor) =
             Point(rect.left + rect.width * (anchor.xPercent / 100).toFloat(), rect.top + rect.height * (anchor.yPercent / 100).toFloat())
 
-        /** Self relationship: out of the table on the right, back in at the bottom (as in ERMaster). */
-        private fun selfLoop(rect: Rect, style: DiagramStyle): List<Point> {
+        /**
+         * Self relationship: a rectangular loop around one corner of the table. Without [corner] it goes out on the right
+         * and back in at the bottom (as in ERMaster). [corner] (the relationship's first bendpoint, set by dragging the
+         * loop's handle) is the outer corner of the loop; it also picks the table corner the loop goes around.
+         * [nesting] > 0 puts further self relationships of the same table outside the earlier ones.
+         */
+        private fun selfLoop(rect: Rect, style: DiagramStyle, nesting: Int, corner: Point?): List<Point> {
             val d = style.selfLoopDistance
-            val startY = rect.bottom - min(style.selfLoopDistance, rect.height / 3)
-            val endX = rect.right - min(2 * d, rect.width / 3)
-            return listOf(
-                Point(rect.right, startY),
-                Point(rect.right + d, startY),
-                Point(rect.right + d, rect.bottom + d),
-                Point(endX, rect.bottom + d),
-                Point(endX, rect.bottom),
-            )
+            val gap = style.selfLoopSpacing * nesting
+            val c = center(rect)
+            val right = corner?.let { it.x >= c.x } ?: true
+            val down = corner?.let { it.y >= c.y } ?: true
+            // where the legs leave and enter the table: near the corner, nested loops further inside along the border
+            val insetY = (min(d, rect.height / 3) + gap).coerceAtMost(rect.height - 4f)
+            val insetX = (min(2 * d, rect.width / 3) + gap).coerceAtMost(rect.width - 4f)
+            val sideX = if (right) rect.right else rect.left
+            val sideY = if (down) rect.bottom - insetY else rect.top + insetY
+            val edgeX = if (right) rect.right - insetX else rect.left + insetX
+            val edgeY = if (down) rect.bottom else rect.top
+            val min = style.selfLoopSpacing
+            val cx = when {
+                corner == null -> rect.right + d + gap
+                right -> max(corner.x, rect.right + min)
+                else -> min(corner.x, rect.left - min)
+            }
+            val cy = when {
+                corner == null -> rect.bottom + d + gap
+                down -> max(corner.y, rect.bottom + min)
+                else -> min(corner.y, rect.top - min)
+            }
+            return listOf(Point(sideX, sideY), Point(cx, sideY), Point(cx, cy), Point(edgeX, cy), Point(edgeX, edgeY))
         }
 
         private fun center(r: Rect) = Point((r.left + r.right) / 2, (r.top + r.bottom) / 2)

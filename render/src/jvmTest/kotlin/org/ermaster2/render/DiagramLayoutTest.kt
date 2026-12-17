@@ -86,6 +86,50 @@ class DiagramLayoutTest {
     }
 
     @Test
+    fun `several self relationships are nested and can be told apart`() {
+        val first = fk.copy(childTableId = "t1")
+        val second = fk.copy(id = "r2", childTableId = "t1")
+        val l = layout(first, second)
+        val (a, b) = l.relationships.map { it.points }
+        val r = l.tables.getValue("t1").rect
+        // the second loop lies outside the first: further right and further down, legs further inside along the border
+        assertTrue(b[2].x > a[2].x && b[2].y > a[2].y)
+        assertTrue(b[0].y < a[0].y && b.last().x < a.last().x)
+        assertTrue(b.all { p -> a.none { it == p } })
+        // each one is hit on its own outer leg
+        assertEquals("r1", l.relationshipAt(a[2].x, (a[1].y + a[2].y) / 2, 3f))
+        assertEquals("r2", l.relationshipAt(b[2].x, (b[1].y + b[2].y) / 2, 3f))
+        assertEquals(r.right, b.first().x)
+    }
+
+    @Test
+    fun `the corner of a self relationship loop is dragged and picks the table corner`() {
+        val loop = fk.copy(childTableId = "t1")
+        // unselected: no handle; selected without bendpoint: a new-bendpoint handle at the outer corner
+        val plain = layout(loop)
+        val corner = plain.relationships.single().points[2]
+        assertEquals(emptyList(), plain.handles(emptySet()))
+        assertEquals(Handle.NewBendpoint("r1", 0), plain.handleAt(corner.x, corner.y, setOf("r1"), 4f))
+
+        // a bendpoint further out makes the loop larger; the handle moves along
+        val larger = layout(loop.copy(bendpoints = listOf(org.ermaster2.model.Point(400, 150))))
+        val pts = larger.relationships.single().points
+        assertEquals(Point(400f, 150f), pts[2])
+        assertEquals(Handle.Bendpoint("r1", 0), larger.handleAt(400f, 150f, setOf("r1"), 4f))
+
+        // up and to the left of the table: the loop goes around the top left corner
+        val r = plain.tables.getValue("t1").rect
+        val topLeft = layout(loop.copy(bendpoints = listOf(org.ermaster2.model.Point(-60, -40)))).relationships.single().points
+        assertEquals(r.left, topLeft.first().x)
+        assertEquals(r.top, topLeft.last().y)
+        assertEquals(Point(-60f, -40f), topLeft[2])
+
+        // a corner inside the table is pushed out so that the loop stays visible
+        val inside = layout(loop.copy(bendpoints = listOf(org.ermaster2.model.Point((r.right - 5).toInt(), (r.bottom - 5).toInt())))).relationships.single().points
+        assertTrue(inside[2].x > r.right && inside[2].y > r.bottom)
+    }
+
+    @Test
     fun `border point lies on the line to the center`() {
         val rect = Rect.makeXYWH(0f, 0f, 100f, 50f)
         assertEquals(Point(100f, 25f), DiagramLayout.borderPoint(rect, Point(300f, 25f)))

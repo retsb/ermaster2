@@ -533,7 +533,8 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
     Choice(tr("Kind", "Child"), r.childCardinality, Cardinality.entries, { it.notation }) { v -> change("cc") { it.copy(childCardinality = v) } }
     Labeled(tr("Linie", "Line")) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TinyButton(tr("Rechtwinklig", "Orthogonal")) { editor.orthogonalize(r.id) }
+            // a self relationship's loop is always rectangular; its corner is dragged on the canvas
+            if (r.parentTableId != r.childTableId) TinyButton(tr("Rechtwinklig", "Orthogonal")) { editor.orthogonalize(r.id) }
             TinyButton(tr("Zurücksetzen", "Reset")) { editor.edit { DiagramEdits.resetRoute(it, r.id) } }
         }
     }

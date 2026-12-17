@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import androidx.compose.material3.Surface
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
@@ -56,7 +57,7 @@ class EditingUiTest {
     @Test
     fun `copy and paste twice, then duplicate`() = runComposeUiTest {
         val editor = editor()
-        setContent { AppTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
 
         editor.selection = setOf("t1", "t2")
         val diagram = onNodeWithTag("diagram")
@@ -87,7 +88,7 @@ class EditingUiTest {
     @Test
     fun `color via the properties panel`() = runComposeUiTest {
         val editor = editor()
-        setContent { AppTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         editor.selection = setOf("t1", "n1")
         waitForIdle()
         onNodeWithTag("color-#b3ccff").performClick()
@@ -102,7 +103,7 @@ class EditingUiTest {
     @Test
     fun `resize with the handles`() = runComposeUiTest {
         val editor = editor()
-        setContent { AppTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         val t = layout(editor).tables.getValue("t1").rect
         editor.selection = setOf("t1")
         waitForIdle()
@@ -128,7 +129,7 @@ class EditingUiTest {
     @Test
     fun `drag, move and double-click-remove a bendpoint, orthogonal routing`() = runDesktopComposeUiTest(width = 1300, height = 800) {
         val editor = editor()
-        setContent { AppTheme { MainLayout(editor) {} } }
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         val rid = editor.diagram.relationships.single().id
         editor.selection = setOf(rid)
         waitForIdle()
@@ -164,5 +165,42 @@ class EditingUiTest {
         onNodeWithText("Zurücksetzen").performClick()
         waitForIdle()
         assertEquals(2, layout(editor).relationships.single().points.size)
+    }
+
+    @Test
+    fun `drag the corner of a self relationship loop, two loops of one table`() = runDesktopComposeUiTest(width = 1300, height = 800) {
+        val base = Diagram(
+            tables = listOf(Table("t1", "employee", Bounds(0, 0), columns = listOf(Column("c1", "id", "bigint", notNull = true, primaryKey = true)))),
+        )
+        val (one, first) = DiagramEdits.addRelationship(base, "t1", "t1")!!
+        val (two, second) = DiagramEdits.addRelationship(one, "t1", "t1")!!
+        val editor = EditorState(two)
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        val diagram = onNodeWithTag("diagram")
+
+        // the two loops are nested: a click on the outer one selects the second relationship
+        val (inner, outer) = layout(editor).relationships.map { it.points }
+        diagram.performMouseInput { click(screen(outer[2].x, (outer[1].y + outer[2].y) / 2)) }
+        waitForIdle()
+        assertEquals(setOf(second), editor.selection)
+        diagram.performMouseInput { click(screen(inner[2].x, (inner[1].y + inner[2].y) / 2)) }
+        waitForIdle()
+        assertEquals(setOf(first), editor.selection)
+
+        // drag its corner further out: the loop becomes larger
+        val c = inner[2]
+        diagram.performMouseInput { moveTo(screen(c.x, c.y)); press(); moveTo(screen(c.x + 20, c.y + 20)); moveTo(screen(c.x + 80f, c.y + 60f)); release() }
+        waitForIdle()
+        val corner = Point((c.x + 80f).toInt(), (c.y + 60f).toInt())
+        assertEquals(listOf(corner), editor.diagram.relationships.first { it.id == first }.bendpoints)
+        assertEquals(corner.x.toFloat(), layout(editor).relationships.first { it.relationship.id == first }.points[2].x)
+        val dir = Files.createDirectories(Path.of("build/test-output"))
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("self-relationship.png").toFile())
+
+        // a double click on the corner restores the standard loop
+        diagram.performMouseInput { doubleClick(screen(corner.x.toFloat(), corner.y.toFloat())) }
+        waitForIdle()
+        assertEquals(emptyList(), editor.diagram.relationships.first { it.id == first }.bendpoints)
+        onNodeWithText("Rechtwinklig").assertDoesNotExist()
     }
 }

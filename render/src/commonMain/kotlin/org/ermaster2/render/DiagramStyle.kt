@@ -30,6 +30,8 @@ class DiagramStyle(
     val noteLineHeight: Float = 18f,
     val noteFold: Float = 12f,
     val selfLoopDistance: Float = 24f,
+    /** Distance between nested self relationship loops of one table; also the least distance of a loop from its table. */
+    val selfLoopSpacing: Float = 16f,
     /** Distance of a computed category area from its elements. */
     val categoryMargin: Float = 16f,
     val colors: Colors = Colors(),

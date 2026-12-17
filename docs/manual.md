@@ -608,6 +608,15 @@ Primärschlüssel, NOT NULL und mit dem Basistyp (`bigserial` → `bigint`). Die
 Mit **Selbstbeziehung** auf eine Tabelle klicken. Die FK-Spalte heißt `parent_<spalte>`, darf NULL sein
 und die Elternseite ist `0..1` (z. B. für Baumstrukturen).
 
+![Zwei Selbstbeziehungen, eine davon vergrößert](images/self-relationship.png)
+
+- Die Linie ist eine rechteckige Schleife, standardmäßig rechts unten an der Tabelle. Mehrere Selbstbeziehungen
+  derselben Tabelle liegen ineinander, jede weitere etwas weiter außen; jede lässt sich einzeln anklicken.
+- Eine ausgewählte Schleife hat einen Anfasser an ihrer äußeren Ecke. Ziehen macht die Schleife größer oder kleiner;
+  zieht man die Ecke auf eine andere Seite der Tabelle (z. B. nach links oben), legt sich die Schleife um diese Ecke.
+  Ein Doppelklick auf den Anfasser oder **Zurücksetzen** stellt die Standardschleife wieder her. Beim Verschieben der
+  Tabelle wandert die Schleife mit.
+
 ### Beziehung über vorhandene Spalten
 
 Für Fremdschlüssel auf Spalten, die es in der Kindtabelle schon gibt. Mit **Beziehung über Spalten** Eltern- und
