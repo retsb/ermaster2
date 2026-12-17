@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +61,7 @@ import org.jetbrains.skia.FontMgr
 fun main() {
     Texts.language = Language.of(browserLanguage())
     val state = ViewerState()
+    val appearance = ViewerAppearance()
     onFileDropped { name, text -> state.open(name, text) }
     // ?file=<address> opens a file right away, e.g. one published next to the viewer
     queryParameter("file")?.let { url ->
@@ -66,14 +71,14 @@ fun main() {
             onError = { state.message = tr("„$url“ lässt sich nicht laden: $it", "Cannot load “$url”: $it") },
         )
     }
-    ComposeViewport("viewer") { ViewerApp(state) }
+    ComposeViewport("viewer") { ViewerApp(state, appearance) }
 }
 
 /** The browser has no system fonts: text in the UI and in the diagram uses the bundled Noto Sans. */
 private class Fonts(val regular: ByteArray, val bold: ByteArray)
 
 @Composable
-fun ViewerApp(state: ViewerState) {
+fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearance()) {
     var fonts by remember { mutableStateOf<Fonts?>(null) }
     LaunchedEffect(Unit) {
         fonts = Fonts(Res.readBytes("files/NotoSans-Regular.ttf"), Res.readBytes("files/NotoSans-Bold.ttf"))
@@ -83,7 +88,8 @@ fun ViewerApp(state: ViewerState) {
     val family = remember(loaded) {
         FontFamily(Font("NotoSans-Regular", loaded.regular, FontWeight.Normal), Font("NotoSans-Bold", loaded.bold, FontWeight.Bold))
     }
-    val renderer = remember(loaded) {
+    // the light renderer draws the PNG download; the screen follows the theme
+    val exportRenderer = remember(loaded) {
         // the browser has no system fonts: the typefaces are made from the bundled font data
         DiagramRenderer(
             DiagramStyle(
@@ -92,43 +98,49 @@ fun ViewerApp(state: ViewerState) {
             ),
         )
     }
-    MaterialTheme(colorScheme = ViewerColors, typography = remember(family) { typography(family) }) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                Toolbar(state, renderer)
-                HorizontalDivider()
-                Row(Modifier.weight(1f)) {
-                    Box(Modifier.weight(1f).fillMaxHeight()) {
-                        ViewerCanvas(state, renderer, Modifier.fillMaxSize())
-                        if (state.fileName == null) {
-                            Text(
-                                tr("Eine .erm2-Datei öffnen oder hierher ziehen.", "Open an .erm2 file or drop it here."),
-                                Modifier.align(Alignment.Center),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    VerticalDivider()
-                    DetailsPanel(state, Modifier.width(340.dp).fillMaxHeight())
-                }
-                if (state.diagram.categories.isNotEmpty()) {
+    val dark = appearance.dark
+    val renderer = remember(exportRenderer, dark) {
+        if (dark) DiagramRenderer(exportRenderer.style, DiagramStyle.Colors.DARK) else exportRenderer
+    }
+    CompositionLocalProvider(LocalViewerExtras provides if (dark) DarkViewerExtras else LightViewerExtras) {
+        MaterialTheme(colorScheme = if (dark) ViewerDarkColors else ViewerColors, typography = remember(family) { typography(family) }) {
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    Toolbar(state, exportRenderer, appearance)
                     HorizontalDivider()
-                    CategoryTabs(state)
+                    Row(Modifier.weight(1f)) {
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            ViewerCanvas(state, renderer, Modifier.fillMaxSize())
+                            if (state.fileName == null) {
+                                Text(
+                                    tr("Eine .erm2-Datei öffnen oder hierher ziehen.", "Open an .erm2 file or drop it here."),
+                                    Modifier.align(Alignment.Center),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        VerticalDivider()
+                        DetailsPanel(state, Modifier.width(340.dp).fillMaxHeight())
+                    }
+                    if (state.diagram.categories.isNotEmpty()) {
+                        HorizontalDivider()
+                        CategoryTabs(state)
+                    }
+                    HorizontalDivider()
+                    Text(
+                        state.message.orEmpty(),
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp).testTag("status"),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
-                HorizontalDivider()
-                Text(
-                    state.message.orEmpty(),
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp).testTag("status"),
-                    style = MaterialTheme.typography.bodySmall,
-                )
             }
         }
     }
 }
 
 @Composable
-private fun Toolbar(state: ViewerState, renderer: DiagramRenderer) {
+private fun Toolbar(state: ViewerState, renderer: DiagramRenderer, appearance: ViewerAppearance) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -152,6 +164,31 @@ private fun Toolbar(state: ViewerState, renderer: DiagramRenderer) {
             enabled = open,
             onClick = { downloadText("${state.baseName}.sql", Dialects.of(state.diagram.database).generate(state.diagram)) },
         ) { Text("SQL (${Dialects.of(state.diagram.database).config.name})") }
+        AppearanceMenu(appearance)
+    }
+}
+
+/** Light, dark or like the browser. */
+@Composable
+private fun AppearanceMenu(appearance: ViewerAppearance) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }, Modifier.testTag("appearance")) { Text(tr("Darstellung", "Appearance")) }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            val browser = if (appearance.browserDark) tr("dunkel", "dark") else tr("hell", "light")
+            listOf(
+                ViewerTheme.SYSTEM to tr("Wie der Browser ($browser)", "Like the browser ($browser)"),
+                ViewerTheme.LIGHT to tr("Hell", "Light"),
+                ViewerTheme.DARK to tr("Dunkel", "Dark"),
+            ).forEach { (theme, label) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    leadingIcon = { RadioButton(appearance.setting == theme, onClick = null) },
+                    onClick = { appearance.choose(theme); open = false },
+                    modifier = Modifier.testTag("appearance-${theme.key}"),
+                )
+            }
+        }
     }
 }
 

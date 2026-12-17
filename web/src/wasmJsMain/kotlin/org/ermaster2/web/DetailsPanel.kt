@@ -25,9 +25,6 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
 import org.ermaster2.model.tr
 
-private val PK_COLOR = Color(0xFFC62828)
-private val FK_COLOR = Color(0xFF2E7D32)
-
 /** Read-only details of the clicked element; without a selection an overview of the diagram. */
 @Composable
 fun DetailsPanel(state: ViewerState, modifier: Modifier = Modifier) {
@@ -117,7 +114,7 @@ private fun TableDetails(d: Diagram, table: Table) {
             else -> ""
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 2.dp)) {
-            Text(key, Modifier.width(24.dp), style = MaterialTheme.typography.labelSmall, color = if (c.primaryKey) PK_COLOR else FK_COLOR)
+            Text(key, Modifier.width(24.dp), style = MaterialTheme.typography.labelSmall, color = if (c.primaryKey) LocalViewerExtras.current.primaryKey else LocalViewerExtras.current.foreignKey)
             Column {
                 Text(
                     c.name,

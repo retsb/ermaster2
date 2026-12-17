@@ -71,7 +71,7 @@ fun ViewerCanvas(state: ViewerState, renderer: DiagramRenderer, modifier: Modifi
             .testTag("viewer-canvas")
             .onSizeChanged { size = it }
             .clipToBounds()
-            .background(Color(0xFFF7F8FC))
+            .background(LocalViewerExtras.current.canvas)
             .onPointerEvent(PointerEventType.Scroll) { event ->
                 val change = event.changes.first()
                 val delta = change.scrollDelta

@@ -89,7 +89,7 @@ internal fun ExistingColumnsPanel(
             if (pair in mismatches && childColumn != null) {
                 Text(
                     tr("Typ weicht ab: ${childColumn.type} statt ${parentColumn.type}", "Type differs: ${childColumn.type} instead of ${parentColumn.type}"),
-                    style = MaterialTheme.typography.bodySmall, color = WARNING_COLOR,
+                    style = MaterialTheme.typography.bodySmall, color = extraColors.warning,
                     modifier = Modifier.padding(start = 4.dp),
                 )
             }

@@ -1,9 +1,19 @@
 package org.ermaster2.app
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import org.ermaster2.render.DiagramStyle
+import java.util.concurrent.TimeUnit
 
 /**
  * Calm light scheme: neutral grey surfaces without a tint, dark grey text and blue as the only accent, matching the
@@ -43,5 +53,154 @@ val AppColors = lightColorScheme(
     surfaceContainerHighest = Color(0xFFE4E7EA),
 )
 
+/** The dark counterpart: neutral dark grey surfaces, light grey text, a lighter blue as the accent. */
+val AppDarkColors = darkColorScheme(
+    primary = Color(0xFF8AB8F2),
+    onPrimary = Color(0xFF0A2F5C),
+    primaryContainer = Color(0xFF1F4A7E),
+    onPrimaryContainer = Color(0xFFD9E7F8),
+    inversePrimary = Color(0xFF1565C0),
+    secondary = Color(0xFFB4BEC9),
+    onSecondary = Color(0xFF242A31),
+    secondaryContainer = Color(0xFF2C3F55),
+    onSecondaryContainer = Color(0xFFD9E7F8),
+    tertiary = Color(0xFF7FD1C4),
+    onTertiary = Color(0xFF00382F),
+    tertiaryContainer = Color(0xFF1C4F47),
+    onTertiaryContainer = Color(0xFFD3EEEA),
+    background = Color(0xFF1E2024),
+    onBackground = Color(0xFFE1E4E8),
+    surface = Color(0xFF1E2024),
+    onSurface = Color(0xFFE1E4E8),
+    surfaceVariant = Color(0xFF33373D),
+    onSurfaceVariant = Color(0xFFB9C0C8),
+    surfaceTint = Color(0xFF8AB8F2),
+    inverseSurface = Color(0xFFE1E4E8),
+    inverseOnSurface = Color(0xFF2E3237),
+    error = Color(0xFFFF8A80),
+    onError = Color(0xFF5C0E0A),
+    errorContainer = Color(0xFF7A1F1A),
+    onErrorContainer = Color(0xFFFFDAD6),
+    outline = Color(0xFF6C747E),
+    outlineVariant = Color(0xFF3E434A),
+    surfaceBright = Color(0xFF3A3E44),
+    surfaceDim = Color(0xFF1E2024),
+    surfaceContainerLowest = Color(0xFF17191C),
+    surfaceContainerLow = Color(0xFF23262A),
+    surfaceContainer = Color(0xFF282B30),
+    surfaceContainerHigh = Color(0xFF2E3237),
+    surfaceContainerHighest = Color(0xFF353940),
+)
+
+/** Colors outside the Material scheme: key columns, warnings, SQL highlighting, tool icons and the diagram. */
+@Immutable
+data class ExtraColors(
+    val primaryKey: Color,
+    val foreignKey: Color,
+    val warning: Color,
+    /** Background of the drawing area. */
+    val canvas: Color,
+    val sqlKeyword: Color,
+    val sqlString: Color,
+    val sqlComment: Color,
+    val sqlIdentifier: Color,
+    /** Outlines in the tool icons. */
+    val iconInk: Color,
+    /** Body of tables and the select arrow in the tool icons. */
+    val iconFill: Color,
+    val iconRowLine: Color,
+    val iconNoteFill: Color,
+    /** Neutral border of the color swatches. */
+    val swatchBorder: Color,
+    val diagram: DiagramStyle.Colors,
+)
+
+val LightExtraColors = ExtraColors(
+    primaryKey = Color(0xFFC62828),
+    foreignKey = Color(0xFF2E7D32),
+    warning = Color(0xFFB26A00),
+    canvas = Color(0xFFF7F8FC),
+    sqlKeyword = Color(0xFF1A4FA0),
+    sqlString = Color(0xFF2E7D32),
+    sqlComment = Color(0xFF8A8A8A),
+    sqlIdentifier = Color(0xFF6A1B9A),
+    iconInk = Color(0xFF3C4150),
+    iconFill = Color.White,
+    iconRowLine = Color(0xFFB8BED0),
+    iconNoteFill = Color(0xFFFFFBE6),
+    swatchBorder = Color(0xFF9E9E9E),
+    diagram = DiagramStyle.Colors.LIGHT,
+)
+
+val DarkExtraColors = ExtraColors(
+    primaryKey = Color(0xFFFF8A80),
+    foreignKey = Color(0xFF81C784),
+    warning = Color(0xFFFFB74D),
+    canvas = Color(0xFF1B1D21),
+    sqlKeyword = Color(0xFF8AB8F2),
+    sqlString = Color(0xFF9CD69F),
+    sqlComment = Color(0xFF8D949C),
+    sqlIdentifier = Color(0xFFD3A6F0),
+    iconInk = Color(0xFFC9CED6),
+    iconFill = Color(0xFF2A2D33),
+    iconRowLine = Color(0xFF5E6573),
+    iconNoteFill = Color(0xFF5A5230),
+    swatchBorder = Color(0xFF7A828C),
+    diagram = DiagramStyle.Colors.DARK,
+)
+
+val LocalExtraColors = staticCompositionLocalOf { LightExtraColors }
+
+/** The extra colors of the current theme. */
+val extraColors: ExtraColors @Composable get() = LocalExtraColors.current
+
+/** The user's choice of light or dark; [SYSTEM] follows the operating system. */
+enum class ThemeSetting(val key: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark"),
+}
+
+/** Whether the windows are drawn dark: one state for the main window and every dialog window. */
+object Appearance {
+    var dark by mutableStateOf(false)
+}
+
+/**
+ * Wraps every window's content. [dark] defaults to the app-wide [Appearance]; the main window sets it from the
+ * setting, dialog windows simply follow.
+ */
 @Composable
-fun AppTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = AppColors, content = content)
+fun AppTheme(dark: Boolean = Appearance.dark, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalExtraColors provides if (dark) DarkExtraColors else LightExtraColors) {
+        MaterialTheme(colorScheme = if (dark) AppDarkColors else AppColors, content = content)
+    }
+
+/**
+ * Whether the operating system prefers a dark appearance. On Linux Compose does not know it: the desktop portal
+ * (`org.freedesktop.appearance color-scheme`, 1 = dark) answers for GNOME, KDE, Cinnamon and others; without it the
+ * GNOME setting `color-scheme`. Windows and macOS: Compose's own answer.
+ */
+@Composable
+fun systemPrefersDark(): Boolean {
+    val composeAnswer = isSystemInDarkTheme()
+    return if (System.getProperty("os.name").orEmpty().lowercase().startsWith("linux")) linuxPrefersDark ?: composeAnswer else composeAnswer
+}
+
+private val linuxPrefersDark: Boolean? by lazy {
+    command(
+        "gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop",
+        "--method", "org.freedesktop.portal.Settings.ReadOne", "org.freedesktop.appearance", "color-scheme",
+    )?.let { Regex("""uint32 (\d)""").find(it)?.groupValues?.get(1) }?.let { if (it == "0") null else it == "1" }
+        ?: command("gsettings", "get", "org.gnome.desktop.interface", "color-scheme")?.let { if ("dark" in it) true else null }
+}
+
+/** Output of a short command, `null` if it is missing, fails or takes too long. */
+private fun command(vararg args: String): String? = runCatching {
+    val process = ProcessBuilder(*args).redirectErrorStream(true).start()
+    if (!process.waitFor(2, TimeUnit.SECONDS)) {
+        process.destroy()
+        return null
+    }
+    process.inputStream.bufferedReader().readText().takeIf { process.exitValue() == 0 }
+}.getOrNull()

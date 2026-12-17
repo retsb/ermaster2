@@ -41,6 +41,16 @@ object AppSettings {
         }
     }
 
+    /** Light, dark or like the system (default). */
+    fun loadTheme(): ThemeSetting = runCatching {
+        val key = ui.get("theme", ThemeSetting.SYSTEM.key)
+        ThemeSetting.entries.firstOrNull { it.key == key }
+    }.getOrNull() ?: ThemeSetting.SYSTEM
+
+    fun saveTheme(setting: ThemeSetting) {
+        runCatching { ui.put("theme", setting.key); ui.flush() }
+    }
+
     /** Snapping to other tables and notes while dragging (default: on). */
     fun loadSnapping(): Boolean = runCatching { ui.getBoolean("snapping", true) }.getOrDefault(true)
 

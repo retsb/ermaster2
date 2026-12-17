@@ -22,24 +22,27 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun ToolIcon(tool: Tool, modifier: Modifier = Modifier, size: Dp = 20.dp, enabled: Boolean = true) {
+    val colors = extraColors
     Canvas(modifier.size(size)) {
         scale(this.size.width / 16f, this.size.height / 16f, pivot = Offset.Zero) {
             val alpha = if (enabled) 1f else 0.35f
-            with(IconPainter(this, alpha)) { draw(tool) }
+            with(IconPainter(this, alpha, colors)) { draw(tool) }
         }
     }
 }
 
-private val INK = Color(0xFF3C4150)
 private val TABLE_HEADER = Color(0xFF5B6EC4)
 private val VIEW_HEADER = Color(0xFF2F8C86)
-private val ROW_LINE = Color(0xFFB8BED0)
 private val KEY = Color(0xFFE0A800)
 private val PLUS = Color(0xFF2E9E4F)
-private val NOTE_FILL = Color(0xFFFFFBE6)
 private val CATEGORY = Color(0xFF3FA34D)
 
-private class IconPainter(val s: DrawScope, val alpha: Float) {
+private class IconPainter(val s: DrawScope, val alpha: Float, colors: ExtraColors) {
+    private val INK = colors.iconInk
+    private val ROW_LINE = colors.iconRowLine
+    private val NOTE_FILL = colors.iconNoteFill
+    private val FILL = colors.iconFill
+
     private val line = Stroke(width = 1f)
 
     fun draw(tool: Tool) = when (tool) {
@@ -106,14 +109,14 @@ private class IconPainter(val s: DrawScope, val alpha: Float) {
             moveTo(3f, 0.8f); lineTo(3f, 13.2f); lineTo(6.1f, 10.3f); lineTo(8.4f, 15.2f)
             lineTo(10.4f, 14.3f); lineTo(8.2f, 9.6f); lineTo(12.4f, 9.6f); close()
         }
-        s.drawPath(p, Color.White.a())
+        s.drawPath(p, FILL.a())
         s.drawPath(p, INK.a(), style = line)
     }
 
-    /** Small table: colored header, white body with row lines, dark border. */
+    /** Small table: colored header, light (dark theme: dark) body with row lines, dark border. */
     private fun table(x: Float, y: Float, w: Float, h: Float, header: Color, rows: Int) {
         val headerHeight = minOf(3f, h / 2.5f)
-        s.drawRect(Color.White.a(), Offset(x, y), Size(w, h))
+        s.drawRect(FILL.a(), Offset(x, y), Size(w, h))
         s.drawRect(header.a(), Offset(x, y), Size(w, headerHeight))
         val body = h - headerHeight
         for (i in 1..rows) {
@@ -124,13 +127,13 @@ private class IconPainter(val s: DrawScope, val alpha: Float) {
     }
 
     private fun plus(cx: Float, cy: Float) {
-        s.drawCircle(Color.White.a(), 3f, Offset(cx, cy))
+        s.drawCircle(FILL.a(), 3f, Offset(cx, cy))
         s.drawLine(PLUS.a(), Offset(cx - 2.2f, cy), Offset(cx + 2.2f, cy), strokeWidth = 1.6f)
         s.drawLine(PLUS.a(), Offset(cx, cy - 2.2f), Offset(cx, cy + 2.2f), strokeWidth = 1.6f)
     }
 
     private fun magnifier(cx: Float, cy: Float) {
-        s.drawCircle(Color.White.copy(alpha = 0.85f * alpha), 3f, Offset(cx, cy))
+        s.drawCircle(FILL.copy(alpha = 0.85f * alpha), 3f, Offset(cx, cy))
         s.drawCircle(INK.a(), 3f, Offset(cx, cy), style = Stroke(1.2f))
         s.drawLine(INK.a(), Offset(cx + 2.2f, cy + 2.2f), Offset(cx + 4.4f, cy + 4.4f), strokeWidth = 1.8f)
     }

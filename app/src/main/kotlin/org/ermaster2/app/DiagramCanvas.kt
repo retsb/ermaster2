@@ -98,7 +98,9 @@ private class Viewport(offset: Offset) {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
-    val renderer = sharedRenderer
+    // same layout as everyone else, drawn in the colors of the theme
+    val diagramColors = extraColors.diagram
+    val renderer = remember(diagramColors) { if (diagramColors == sharedRenderer.colors) sharedRenderer else DiagramRenderer(sharedRenderer.style, diagramColors) }
     val clicks = remember { ClickTracker() }
     // preview while dragging; only on release does it become an undo step
     var preview by remember(editor) { mutableStateOf<Diagram?>(null) }
@@ -173,7 +175,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 .testTag("diagram")
                 .onSizeChanged { canvasSize = it }
                 .clipToBounds()
-                .background(Color(0xFFF7F8FC))
+                .background(extraColors.canvas)
                 .pointerHoverIcon(if (editor.tool == Tool.SELECT) PointerIcon.Default else PointerIcon.Crosshair)
                 .focusRequester(focus)
                 .focusable()

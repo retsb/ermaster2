@@ -20,9 +20,11 @@ import kotlin.math.hypot
  *
  * Relationship notation: IE (crow's foot) at the child table.
  */
-class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
-
-    private val colors get() = style.colors
+class DiagramRenderer(
+    val style: DiagramStyle = DiagramStyle(),
+    /** Colors to draw with; layout and hit tests do not depend on them (the editor's dark scheme). */
+    val colors: DiagramStyle.Colors = style.colors,
+) {
 
     fun layout(diagram: Diagram): DiagramLayout = DiagramLayout.compute(diagram, style)
 
@@ -166,12 +168,15 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         val title = box.category.name
         val width = style.font.textWidth(title)
         val titleRow = Rect.makeXYWH(r.left, r.top + 2f, r.width, style.headerHeight)
-        drawText(canvas, title, r.left + (r.width - width) / 2, titleRow, style.font, darker(base))
+        drawText(canvas, title, r.left + (r.width - width) / 2, titleRow, style.font, if (colors.isDark) lighter(base) else darker(base))
         if (selected) drawSelection(canvas, r, 0f)
     }
 
     private fun darker(color: Int) =
         Color.makeRGB(Color.getR(color) * 5 / 10, Color.getG(color) * 5 / 10, Color.getB(color) * 5 / 10)
+
+    private fun lighter(color: Int) =
+        Color.makeRGB(255 - (255 - Color.getR(color)) * 4 / 10, 255 - (255 - Color.getG(color)) * 4 / 10, 255 - (255 - Color.getB(color)) * 4 / 10)
 
     // ------------------------------------------------------------ Notes
 
@@ -257,11 +262,9 @@ class DiagramRenderer(val style: DiagramStyle = DiagramStyle()) {
         canvas.text(text, x, baseline, font, fill(color))
     }
 
-    /** Black or white, whichever is more readable on [background]. */
-    private fun contrastText(background: Int): Int {
-        val luminance = 0.299 * Color.getR(background) + 0.587 * Color.getG(background) + 0.114 * Color.getB(background)
-        return if (luminance > 150) colors.text else Color.WHITE
-    }
+    /** Dark or white text, whichever is more readable on [background]. */
+    private fun contrastText(background: Int): Int =
+        if (DiagramStyle.Colors.luminance(background) > 150) colors.darkText else Color.WHITE
 
     private fun Rgb.toSkia() = Color.makeRGB(r, g, b)
 

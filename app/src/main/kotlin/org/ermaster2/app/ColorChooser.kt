@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -49,8 +50,8 @@ private fun Swatch(color: Rgb?, selected: Boolean, tag: String, label: String? =
     val shape = RoundedCornerShape(3.dp)
     Box(
         Modifier.size(20.dp)
-            .background(color?.let { Color(it.r, it.g, it.b) } ?: Color.White, shape)
-            .border(if (selected) 2.dp else 1.dp, if (selected) Color(0xFF1E88E5) else Color(0xFF9E9E9E), shape)
+            .background(color?.let { Color(it.r, it.g, it.b) } ?: MaterialTheme.colorScheme.surface, shape)
+            .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else extraColors.swatchBorder, shape)
             .clickable(onClick = onClick)
             .testTag("color-$tag"),
         contentAlignment = Alignment.Center,

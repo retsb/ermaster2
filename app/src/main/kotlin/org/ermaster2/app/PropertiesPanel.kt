@@ -90,11 +90,6 @@ import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 
-private val FK_COLOR = Color(0xFF2E7D32)
-private val PK_COLOR = Color(0xFFC62828)
-/** Warnings of the model check (errors use the theme's error color). */
-internal val WARNING_COLOR = Color(0xFFB26A00)
-
 /** Properties panel on the right: shows and edits the selected element (non-modal). */
 @Composable
 fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
@@ -276,8 +271,8 @@ private fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: 
         Row(verticalAlignment = Alignment.CenterVertically) {
             SmallCheckbox(c.primaryKey, Modifier.width(24.dp)) { v -> change("pk") { it.copy(primaryKey = v, notNull = v || it.notNull) } }
             val nameColor = when {
-                c.primaryKey -> PK_COLOR
-                foreignKey -> FK_COLOR
+                c.primaryKey -> extraColors.primaryKey
+                foreignKey -> extraColors.foreignKey
                 else -> MaterialTheme.colorScheme.onSurface
             }
             CompactField(c.name, { v -> change("name") { it.copy(name = v) } }, Modifier.weight(1f), color = nameColor,
@@ -296,7 +291,7 @@ private fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: 
 @Composable
 private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignKey: Boolean, change: (String, (Column) -> Column) -> Unit) {
     Column(Modifier.padding(start = 24.dp, top = 4.dp, bottom = 4.dp)) {
-        if (foreignKey) Text(tr("Fremdschlüsselspalte", "Foreign key column"), style = MaterialTheme.typography.bodySmall, color = FK_COLOR)
+        if (foreignKey) Text(tr("Fremdschlüsselspalte", "Foreign key column"), style = MaterialTheme.typography.bodySmall, color = extraColors.foreignKey)
         val expression = c.default is ColumnDefault.Expression
         val defaultText = when (val d = c.default) {
             is ColumnDefault.Literal -> d.value
@@ -521,7 +516,7 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
     Text(tr("${parent?.name} (Eltern) → ${child?.name} (Kind)", "${parent?.name} (parent) → ${child?.name} (child)"))
     r.columns.forEach { p ->
         Text("${child?.column(p.childColumnId)?.name} → ${parent?.column(p.parentColumnId)?.name}",
-            style = MaterialTheme.typography.bodySmall, color = FK_COLOR)
+            style = MaterialTheme.typography.bodySmall, color = extraColors.foreignKey)
     }
     IssueList(editor, editor.issues.filter { it.elementId == r.id })
     if (ForeignKeyIndexes.missing(d).any { it.id == r.id }) ForeignKeyIndexHints(editor, listOf(r))
@@ -826,7 +821,7 @@ private fun ForeignKeyIndexHints(editor: EditorState, relationships: List<Relati
 @Composable
 private fun IssueList(editor: EditorState, issues: List<ModelCheck.Issue>, clickable: Boolean = false) {
     issues.forEach { issue ->
-        val color = if (issue.isError) MaterialTheme.colorScheme.error else WARNING_COLOR
+        val color = if (issue.isError) MaterialTheme.colorScheme.error else extraColors.warning
         Text(
             (if (issue.isError) "✖ " else "⚠ ") + issue.message,
             Modifier.fillMaxWidth().padding(top = 4.dp)

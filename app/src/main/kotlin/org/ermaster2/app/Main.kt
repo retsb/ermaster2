@@ -74,6 +74,7 @@ private fun app(args: Array<String>) = application {
     var languageSetting by remember { mutableStateOf(AppSettings.loadLanguage()) }
     val language = languageSetting.resolve()
     Texts.language = language
+    var themeSetting by remember { mutableStateOf(AppSettings.loadTheme()) }
 
     var editor by remember {
         mutableStateOf(
@@ -108,6 +109,13 @@ private fun app(args: Array<String>) = application {
     ) {
         val window = this
         windowRef[0] = this
+        // the system's answer is only known inside a window; dialog windows follow Appearance
+        val systemDark = systemPrefersDark()
+        Appearance.dark = when (themeSetting) {
+            ThemeSetting.SYSTEM -> systemDark
+            ThemeSetting.LIGHT -> false
+            ThemeSetting.DARK -> true
+        }
         // changes of the open file from outside (e.g. by an AI) appear as a highlighted undo step
         val watchedPath = editor.path
         DisposableEffect(editor, watchedPath) {
@@ -230,6 +238,18 @@ private fun app(args: Array<String>) = application {
                         // language names in their own language, so that they can be found in either UI language
                         RadioButtonItem("Deutsch", selected = languageSetting == LanguageSetting.GERMAN) { choose(LanguageSetting.GERMAN) }
                         RadioButtonItem("English", selected = languageSetting == LanguageSetting.ENGLISH) { choose(LanguageSetting.ENGLISH) }
+                    }
+                    Menu(tr("Darstellung", "Appearance")) {
+                        fun choose(setting: ThemeSetting) {
+                            themeSetting = setting
+                            AppSettings.saveTheme(setting)
+                        }
+                        val system = if (systemDark) tr("dunkel", "dark") else tr("hell", "light")
+                        RadioButtonItem(tr("Wie das System ($system)", "Like the system ($system)"), selected = themeSetting == ThemeSetting.SYSTEM) {
+                            choose(ThemeSetting.SYSTEM)
+                        }
+                        RadioButtonItem(tr("Hell", "Light"), selected = themeSetting == ThemeSetting.LIGHT) { choose(ThemeSetting.LIGHT) }
+                        RadioButtonItem(tr("Dunkel", "Dark"), selected = themeSetting == ThemeSetting.DARK) { choose(ThemeSetting.DARK) }
                     }
                 }
             }

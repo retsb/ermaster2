@@ -74,3 +74,16 @@ fun downloadBytes(name: String, bytes: ByteArray, type: String) = downloadUrl(na
 
 /** Hides the loading text of the page once the viewer runs. */
 fun hideLoadingText(): Unit = js("{ const e = document.getElementById('loading'); if (e) e.remove(); }")
+
+/** Whether the browser (or the system behind it) prefers a dark appearance. */
+fun browserPrefersDark(): Boolean = js("window.matchMedia('(prefers-color-scheme: dark)').matches")
+
+/** Calls [onChange] when the browser's preference for dark changes. */
+fun onBrowserThemeChanged(onChange: (Boolean) -> Unit): Unit = js(
+    "window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => onChange(e.matches))",
+)
+
+/** A value of the viewer kept in the browser's local storage; `null` if missing or storage is blocked. */
+fun storedValue(key: String): String? = js("{ try { return localStorage.getItem('ermaster2.' + key); } catch (e) { return null; } }")
+
+fun storeValue(key: String, value: String): Unit = js("{ try { localStorage.setItem('ermaster2.' + key, value); } catch (e) { } }")

@@ -84,7 +84,8 @@ internal fun SqlExportPanel(
     val dialect = Dialects.of(diagram.database)
     val sql = remember(diagram, options) { dialect.generate(diagram, options) }
     // expand tabs only for display; saving and copying keep them
-    val highlighted = remember(sql) { SqlHighlighter.highlight(sql.replace("\t", "    "), dialect.config.keywords) }
+    val colors = extraColors
+    val highlighted = remember(sql, colors) { SqlHighlighter.highlight(sql.replace("\t", "    "), dialect.config.keywords, colors) }
     val offered = dialect.config.export.options
     var copied by remember(sql) { mutableStateOf(false) }
 
@@ -130,15 +131,15 @@ internal fun SqlExportPanel(
                 if (warnings.isNotEmpty()) {
                     Text(
                         tr("${warnings.size} Warnung(en)", "${warnings.size} warning(s)"),
-                        style = MaterialTheme.typography.labelMedium, color = WARNING_COLOR, modifier = Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.labelMedium, color = extraColors.warning, modifier = Modifier.padding(top = 6.dp),
                     )
-                    warnings.forEach { IssueLine(it, WARNING_COLOR) { onShowIssue(it) } }
+                    warnings.forEach { IssueLine(it, extraColors.warning) { onShowIssue(it) } }
                 }
             }
             if (unsaved) {
                 Text(
                     tr("Das Modell hat ungespeicherte Änderungen. Vor dem Exportieren speichern.", "The model has unsaved changes. Save before exporting."),
-                    style = MaterialTheme.typography.bodySmall, color = WARNING_COLOR,
+                    style = MaterialTheme.typography.bodySmall, color = extraColors.warning,
                 )
                 OutlinedButton(onClick = onSaveModel, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text(tr("Modell speichern", "Save model")) }
             }

@@ -64,5 +64,42 @@ class DiagramStyle(
         val defaultCategory: Int = Color.makeRGB(0xB0, 0xB8, 0xD0),
         /** Opacity of the category areas (0–255). */
         val categoryAlpha: Int = 0x70,
-    )
+        /** Text on light backgrounds (notes, light headers) in both schemes. */
+        val darkText: Int = Color.makeRGB(0x22, 0x22, 0x22),
+    ) {
+        /** True if the scheme draws on a dark background. */
+        val isDark: Boolean get() = luminance(background) < 128
+
+        companion object {
+            /** The light scheme: exports (PNG, SVG) always use it. */
+            val LIGHT = Colors()
+
+            /** Dark scheme for the screen; colors of the model's own (tables, notes, categories) stay as they are. */
+            val DARK = Colors(
+                background = Color.makeRGB(0x1B, 0x1D, 0x21),
+                defaultHeader = Color.makeRGB(0x4A, 0x5C, 0xB0),
+                defaultViewHeader = Color.makeRGB(0x23, 0x76, 0x70),
+                tableFill = Color.makeRGB(0x2A, 0x2D, 0x33),
+                tableBorder = Color.makeRGB(0x80, 0x89, 0x9A),
+                text = Color.makeRGB(0xE1, 0xE4, 0xE8),
+                primaryKeyText = Color.makeRGB(0xFF, 0x8A, 0x80),
+                foreignKeyText = Color.makeRGB(0x81, 0xC7, 0x84),
+                primaryKeyIcon = Color.makeRGB(0xE8, 0xB4, 0x1C),
+                foreignKeyIcon = Color.makeRGB(0x9A, 0xA0, 0xA8),
+                line = Color.makeRGB(0xB8, 0xBE, 0xC8),
+                defaultNote = Color.makeRGB(0x5A, 0x52, 0x30),
+                selection = Color.makeRGB(0x5A, 0xA9, 0xF5),
+                changeHighlight = Color.makeARGB(0x90, 0x43, 0xC0, 0x5A),
+                searchHighlight = Color.makeARGB(0xB0, 0xFF, 0xB3, 0x00),
+                referencedHighlight = Color.makeRGB(0x5C, 0x2B, 0x2B),
+                referencingHighlight = Color.makeRGB(0x26, 0x4D, 0x2B),
+                defaultCategory = Color.makeRGB(0x8C, 0x96, 0xB4),
+                categoryAlpha = 0x48,
+            )
+
+            /** Perceived brightness 0–255. */
+            fun luminance(color: Int): Double =
+                0.299 * Color.getR(color) + 0.587 * Color.getG(color) + 0.114 * Color.getB(color)
+        }
+    }
 }

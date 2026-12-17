@@ -36,6 +36,13 @@ Inhalt:
   „Systemsprache“ (Standard: Deutsch bei deutschem Betriebssystem, sonst Englisch), „Deutsch“ oder „English“. Die
   Umstellung wirkt sofort und bleibt gespeichert. Sie gilt auch für Import-Hinweise, die Überschriften im erzeugten SQL
   und Standardnamen wie „Kategorie 1“ / „Category 1“. Dieses Handbuch beschreibt die deutsche Oberfläche.
+- **Hell und dunkel:** Unter **Einstellungen → Darstellung** gibt es „Wie das System“ (Standard), „Hell“ und „Dunkel“.
+  Der Menüpunkt „Wie das System“ nennt in Klammern, was das Betriebssystem gerade vorgibt. Die Umstellung wirkt sofort
+  in allen Fenstern und bleibt gespeichert. Im dunklen Schema bekommen Tabellen, Linien und Notizen ohne eigene Farbe
+  dunkle Töne; eigene Farben von Tabellen, Notizen und Kategorien bleiben, wie sie sind. Exportierte Bilder (PNG, SVG)
+  sind immer hell. Die Menüleiste und die Dialoge des Systems (Dateiauswahl, Farbauswahl, Rückfragen) bleiben hell.
+
+  ![Dunkle Darstellung](images/editor-dark.png)
 
 ## Dateien
 
@@ -756,7 +763,8 @@ Ausdrücke fehlen (MariaDB kennt sie nicht).
 ### Bilder
 
 **Export → Bild (PNG)…** oder **Bild (SVG)…** speichert das Diagramm als Bild. Exportiert wird, was der aktive
-Reiter zeigt: das ganze Diagramm oder eine Kategorie. PNG wird in doppelter Auflösung erzeugt.
+Reiter zeigt: das ganze Diagramm oder eine Kategorie. PNG wird in doppelter Auflösung erzeugt. Bilder sind immer
+hell, auch wenn die App dunkel dargestellt wird, damit sie in Dokumentationen einheitlich aussehen.
 
 ## Web-Viewer
 
@@ -777,6 +785,8 @@ speichern.
 - **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**,
   **SQL (MySQL)**, **SQL (MariaDB)** bzw. **SQL (SQLite)** das DDL des ganzen Modells mit den Standardoptionen. Die Übersicht nennt die Datenbank.
 - **Sprache:** wie die Sprache des Browsers (Deutsch, sonst Englisch).
+- **Darstellung:** Die Schaltfläche **Darstellung** bietet „Wie der Browser“ (Standard), „Hell“ und „Dunkel“. Die Wahl
+  merkt sich der Browser. Der PNG-Download ist immer hell.
 - **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; getestet mit Chromium. Die Seite besteht nur aus
   statischen Dateien und lässt sich von jedem Webserver ausliefern; sie entsteht mit
   `./gradlew :web:wasmJsBrowserDistribution` in `web/build/dist/wasmJs/productionExecutable/` und liegt auch jedem
