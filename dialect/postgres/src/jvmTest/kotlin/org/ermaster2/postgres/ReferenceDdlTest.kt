@@ -1,6 +1,7 @@
 package org.ermaster2.postgres
 
 import org.ermaster2.erm.ErmImporter
+import org.ermaster2.erm.KnownDifferences
 import org.ermaster2.erm.ReferenceSql
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicTest
@@ -22,19 +23,10 @@ class ReferenceDdlTest {
     private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
 
     /**
-     * dim.sql is older than dim.erm (index replaced afterwards), see ReferenceSqlTest in the importer.
-     * In dtoa.erm, a column has a differing logical name; the import deliberately keeps it as a comment.
+     * Expected differences, e.g. a reference SQL file older than its model, or a differing logical name that the import
+     * deliberately keeps as a comment. They name parts of the test corpus, so they are kept in a local file.
      */
-    private val knownDifferences = mapOf(
-        "dtoa.sql" to setOf(
-            "rating_point.only_for_test_environment_type_ids: comment: expected <null>, actual <only_for_these_test_environment_ids>",
-        ),
-        "dim.sql" to setOf(
-            "Index missing: SqlIndex(name=ix_test_1, table=test, unique=false, columns=[dim_container_id], method=null)",
-            "Index extra: SqlIndex(name=test_dim_container_id_external_reference_idx, table=test, unique=true, " +
-                "columns=[dim_container_id, external_reference], method=null)",
-        ),
-    )
+    private val knownDifferences by lazy { KnownDifferences.read(testdata.resolve("known-differences-ddl.tsv")) }
 
     @TestFactory
     fun `generated DDL matches ERMaster's`(): List<DynamicTest> {

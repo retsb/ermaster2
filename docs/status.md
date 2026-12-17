@@ -19,7 +19,7 @@ with the user on 2026-12-17:
 3. First impression
    - [ ] README top: large screenshot (light and dark) or short GIF, short feature summary, download links, CI badge.
    - [ ] Web viewer as live demo on GitHub Pages with a sample model via `?file=`.
-   - [ ] Sample `.erm2` model in the repo.
+   - [x] Sample `.erm2` model in the repo: `samples/shop.erm2` (checked by `NativeFormatTest`), also used for the web viewer screenshot in the manual.
    - [ ] README: the manual is German only (English quick guide later).
    - [ ] Repo settings: description, topics (`erd`, `database-design`, `postgresql`, `kotlin`, `compose-multiplatform` …), social preview image.
 4. Contributors
@@ -73,7 +73,8 @@ The Windows packages of the icon commit were checked: the launcher in the `.msi`
 
 ## 3. Known differences and issues
 
-- `testdata/…/dim.sql` is older than `dim.erm` (index replaced). This difference is registered in the reference tests.
+- Some reference SQL files in `testdata/` are older than their models; the expected differences are listed in the
+  local files `testdata/known-differences-*.tsv` (they name parts of the corpus) and skipped by the reference tests.
 - `issue3.erm` and `issue4.erm` (old versions) contain a broken free-text constraint (`issue_type_id`).
   The database test expects exactly this error.
 - macOS package: jpackage requires a major version ≥ 1, the app is at 0.1.0. Hence no Mac package in CI.
