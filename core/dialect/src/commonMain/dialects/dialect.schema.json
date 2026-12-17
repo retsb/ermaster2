@@ -15,13 +15,21 @@
       "additionalProperties": false,
       "required": ["plain", "quote", "reserved"],
       "properties": {
-        "maxBytes": { "description": "Longer names are truncated or refused by the database (UTF-8 bytes). Missing = no limit.", "type": "integer", "minimum": 1 },
+        "maxBytes": { "description": "Longer names are truncated by the database (UTF-8 bytes). Missing = no limit.", "type": "integer", "minimum": 1 },
+        "maxChars": { "description": "Longer names are refused by the database (characters). Missing = no limit.", "type": "integer", "minimum": 1 },
         "plain": { "description": "Regular expression for names that need no quotes (reserved words aside).", "type": "string" },
         "quote": { "description": "Quote character for identifiers; doubled inside a name.", "type": "string", "minLength": 1, "maxLength": 1 },
         "defaultSchema": { "description": "Schema of tables without a schema. Missing = the database has no schemas.", "type": "string" },
-        "caseInsensitive": { "description": "Names differing only in case are the same name, even quoted (SQLite).", "type": "boolean" },
+        "caseInsensitive": { "description": "Names differing only in case are the same name, even quoted (SQLite; MySQL columns and indexes, and tables on Windows and macOS).", "type": "boolean" },
         "unquotedCase": { "description": "How the database stores unquoted names (CREATE TABLE Foo creates foo in PostgreSQL). Missing = as written.", "enum": ["lower", "upper"] },
         "reserved": { "description": "Reserved words (upper case); such names are quoted.", "$ref": "#/$defs/words" }
+      }
+    },
+    "strings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backslashEscapes": { "description": "A backslash in a string literal starts an escape sequence and is doubled to stand for itself (MySQL).", "type": "boolean" }
       }
     },
     "types": {
@@ -34,6 +42,23 @@
         "patterns": { "description": "Built-in type → regular expression for spellings with extra words (e.g. interval fields).", "$ref": "#/$defs/names" },
         "arrays": { "description": "Array types (type[]) are allowed.", "type": "boolean" },
         "freeNames": { "description": "Any type name is accepted without a warning (e.g. SQLite).", "type": "boolean" },
+        "onlyBuiltIn": { "description": "The database has no own types: an unknown type name is an error, not a warning (MySQL).", "type": "boolean" },
+        "suffixes": {
+          "description": "Words a type may carry after its name and modifier (MySQL UNSIGNED, CHARACTER SET …), only for the listed types.",
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["pattern", "types"],
+            "properties": {
+              "pattern": { "description": "Regular expression for the words, matched at the end of the lower-case type with single spaces.", "type": "string" },
+              "types": { "description": "Built-in types that take these words.", "$ref": "#/$defs/words" },
+              "significant": { "description": "Foreign key columns and their parent columns must agree on these words (MySQL: signedness).", "type": "boolean" }
+            }
+          }
+        },
+        "lengthRequired": { "description": "Types that need a length, e.g. varchar(255) (MySQL).", "$ref": "#/$defs/words" },
+        "noArguments": { "description": "Types that take no modifier in parentheses, e.g. date (MySQL; others accept any numbers).", "$ref": "#/$defs/words" },
+        "stringArguments": { "description": "Types whose modifier is a list of string values, e.g. enum('a', 'b') (MySQL).", "$ref": "#/$defs/words" },
+        "notInKeys": { "description": "Types that cannot be part of a primary key, unique constraint, plain index or foreign key without a prefix length (MySQL TEXT, BLOB, JSON).", "$ref": "#/$defs/words" },
         "autoIncrement": { "description": "Types that generate keys → their base type (used for foreign key columns).", "$ref": "#/$defs/names" },
         "identityTypes": { "description": "Base types that allow key generation (keyGeneration).", "$ref": "#/$defs/words" },
         "compatible": { "description": "Groups of base types that may be compared in a foreign key.", "type": "array", "items": { "$ref": "#/$defs/words" } },
@@ -54,6 +79,7 @@
       "type": "array", "uniqueItems": true,
       "items": { "enum": ["ALWAYS", "BY_DEFAULT", "AUTOINCREMENT"] }
     },
+    "autoIncrementKeyword": { "description": "How the DDL writes key generation AUTOINCREMENT (default AUTOINCREMENT; MySQL AUTO_INCREMENT).", "type": "string" },
     "features": {
       "type": "object",
       "additionalProperties": false,
@@ -71,6 +97,10 @@
         "strictTables": { "description": "STRICT tables (SQLite).", "type": "boolean" },
         "withoutRowid": { "description": "WITHOUT ROWID tables (SQLite).", "type": "boolean" },
         "keyGenerationOnPrimaryKeyOnly": { "description": "Key generation only on the single primary key column (SQLite AUTOINCREMENT).", "type": "boolean" },
+        "keyGenerationStartsKey": { "description": "Key generation on at most one column per table, which has to be the first column of a key or index (MySQL AUTO_INCREMENT).", "type": "boolean" },
+        "foreignKeyIndexes": { "description": "The database creates an index for a foreign key that has none (MySQL InnoDB); no hints on missing indexes.", "type": "boolean" },
+        "indexNamesPerTable": { "description": "Index names only have to be unique within their table (MySQL); otherwise indexes share the names of tables and views.", "type": "boolean" },
+        "namedPrimaryKey": { "description": "The primary key constraint can be named (default true; MySQL always calls it PRIMARY).", "type": "boolean" },
         "referentialActions": {
           "description": "Actions for ON DELETE / ON UPDATE.",
           "type": "array", "uniqueItems": true,

@@ -22,17 +22,6 @@ import java.sql.Driver
 import java.sql.ResultSet
 import java.util.Properties
 
-/** Where to connect to; the password is never stored. */
-data class PostgresConnection(
-    val host: String = "localhost",
-    val port: Int = 5432,
-    val database: String = "",
-    val user: String = "",
-    val password: String = "",
-) {
-    val url: String get() = "jdbc:postgresql://${if (':' in host) "[$host]" else host}:$port/$database"
-}
-
 /**
  * Reads the schema of a PostgreSQL database (version 12 or later) from the system catalog into a model for PostgreSQL.
  *
@@ -46,15 +35,19 @@ data class PostgresConnection(
  */
 object PostgresImporter {
 
+    const val DEFAULT_PORT = 5432
+
+    fun url(c: ServerConnection): String = "jdbc:postgresql://${c.urlHost}:${c.port}/${c.database}"
+
     /** Connects with [driver] (10 s timeout), reads [schemas] (empty: all but the system schemas) and disconnects. */
-    fun import(connection: PostgresConnection, driver: Driver, schemas: List<String> = emptyList()): DbImportResult {
+    fun import(connection: ServerConnection, driver: Driver, schemas: List<String> = emptyList()): DbImportResult {
         val properties = Properties().apply {
             setProperty("user", connection.user)
             setProperty("password", connection.password)
             setProperty("connectTimeout", "10")
             setProperty("ApplicationName", "ERMaster2")
         }
-        val jdbc = driver.connect(connection.url, properties) ?: error("${driver.javaClass.name}: no PostgreSQL driver")
+        val jdbc = driver.connect(url(connection), properties) ?: error("${driver.javaClass.name}: no PostgreSQL driver")
         return jdbc.use { import(it, schemas) }
     }
 

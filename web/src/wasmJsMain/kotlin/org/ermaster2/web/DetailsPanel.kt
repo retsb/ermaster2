@@ -18,7 +18,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.Identity
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
 import org.ermaster2.model.tr
@@ -126,7 +128,7 @@ private fun TableDetails(d: Diagram, table: Table) {
                     c.type,
                     "NOT NULL".takeIf { c.notNull && !c.primaryKey },
                     "UNIQUE".takeIf { c.unique },
-                    c.identity?.sql,
+                    c.identity?.let { if (it == Identity.AUTOINCREMENT) DialectConfig.of(d.database).autoIncrementKeyword else it.sql },
                     c.default?.let { "DEFAULT " + (if (it is ColumnDefault.Literal) "'${it.value}'" else (it as ColumnDefault.Expression).sql) },
                 )
                 Small(details.joinToString(" · "))

@@ -1,0 +1,119 @@
+{
+  "$schema": "./dialect.schema.json",
+  "id": "mysql",
+  "name": "MySQL",
+  "identifiers": {
+    "maxChars": 64,
+    "plain": "[A-Za-z_][A-Za-z0-9_$]*",
+    "quote": "`",
+    "caseInsensitive": true,
+    "reserved": [
+      "ACCESSIBLE", "ADD", "ALL", "ALTER", "ANALYZE", "AND", "AS", "ASC", "ASENSITIVE", "BEFORE", "BETWEEN",
+      "BIGINT", "BINARY", "BLOB", "BOTH", "BY", "CALL", "CASCADE", "CASE", "CHANGE", "CHAR", "CHARACTER", "CHECK",
+      "COLLATE", "COLUMN", "CONDITION", "CONSTRAINT", "CONTINUE", "CONVERT", "CREATE", "CROSS", "CUBE", "CUME_DIST",
+      "CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP", "CURRENT_USER", "CURSOR", "DATABASE", "DATABASES",
+      "DAY_HOUR", "DAY_MICROSECOND", "DAY_MINUTE", "DAY_SECOND", "DEC", "DECIMAL", "DECLARE", "DEFAULT", "DELAYED",
+      "DELETE", "DENSE_RANK", "DESC", "DESCRIBE", "DETERMINISTIC", "DISTINCT", "DISTINCTROW", "DIV", "DOUBLE",
+      "DROP", "DUAL", "EACH", "ELSE", "ELSEIF", "EMPTY", "ENCLOSED", "ESCAPED", "EXCEPT", "EXISTS", "EXIT",
+      "EXPLAIN", "EXTERNAL", "FALSE", "FETCH", "FIRST_VALUE", "FLOAT", "FLOAT4", "FLOAT8", "FOR", "FORCE", "FOREIGN",
+      "FROM", "FULLTEXT", "FUNCTION", "GENERATED", "GET", "GRANT", "GROUP", "GROUPING", "GROUPS", "HAVING",
+      "HIGH_PRIORITY", "HOUR_MICROSECOND", "HOUR_MINUTE", "HOUR_SECOND", "IF", "IGNORE", "IN", "INDEX", "INFILE",
+      "INNER", "INOUT", "INSENSITIVE", "INSERT", "INT", "INT1", "INT2", "INT3", "INT4", "INT8", "INTEGER",
+      "INTERSECT", "INTERVAL", "INTO", "IO_AFTER_GTIDS", "IO_BEFORE_GTIDS", "IS", "ITERATE", "JOIN", "JSON_TABLE",
+      "KEY", "KEYS", "KILL", "LAG", "LAST_VALUE", "LATERAL", "LEAD", "LEADING", "LEAVE", "LEFT", "LIBRARY", "LIKE",
+      "LIMIT", "LINEAR", "LINES", "LOAD", "LOCALTIME", "LOCALTIMESTAMP", "LOCK", "LONG", "LONGBLOB", "LONGTEXT",
+      "LOOP", "LOW_PRIORITY", "MATCH", "MAXVALUE", "MEDIUMBLOB", "MEDIUMINT", "MEDIUMTEXT", "MIDDLEINT",
+      "MINUTE_MICROSECOND", "MINUTE_SECOND", "MOD", "MODIFIES", "NATURAL", "NOT", "NO_WRITE_TO_BINLOG", "NTH_VALUE",
+      "NTILE", "NULL", "NUMERIC", "OF", "ON", "OPTIMIZE", "OPTIMIZER_COSTS", "OPTION", "OPTIONALLY", "OR", "ORDER",
+      "OUT", "OUTER", "OUTFILE", "OVER", "PARTITION", "PERCENT_RANK", "PRECISION", "PRIMARY", "PROCEDURE", "PURGE",
+      "QUALIFY", "RANGE", "RANK", "READ", "READS", "READ_WRITE", "REAL", "RECURSIVE", "REFERENCES", "REGEXP",
+      "RELEASE", "RENAME", "REPEAT", "REPLACE", "REQUIRE", "RESIGNAL", "RESTRICT", "RETURN", "REVOKE", "RIGHT",
+      "RLIKE", "ROW", "ROW_NUMBER", "ROWS", "SCHEMA", "SCHEMAS", "SECOND_MICROSECOND", "SELECT", "SENSITIVE",
+      "SEPARATOR", "SET", "SHOW", "SIGNAL", "SMALLINT", "SPATIAL", "SPECIFIC", "SQL", "SQL_BIG_RESULT",
+      "SQL_CALC_FOUND_ROWS", "SQLEXCEPTION", "SQL_SMALL_RESULT", "SQLSTATE", "SQLWARNING", "SSL", "STARTING",
+      "STORED", "STRAIGHT_JOIN", "SYSTEM", "TABLE", "TABLESAMPLE", "TERMINATED", "THEN", "TINYBLOB", "TINYINT",
+      "TINYTEXT", "TO", "TRAILING", "TRIGGER", "TRUE", "UNDO", "UNION", "UNIQUE", "UNLOCK", "UNSIGNED", "UPDATE",
+      "USAGE", "USE", "USING", "UTC_DATE", "UTC_TIME", "UTC_TIMESTAMP", "VALUES", "VARBINARY", "VARCHAR",
+      "VARCHARACTER", "VARYING", "VIRTUAL", "WHEN", "WHERE", "WHILE", "WINDOW", "WITH", "WRITE", "XOR", "YEAR_MONTH",
+      "ZEROFILL"
+    ]
+  },
+  "strings": { "backslashEscapes": true },
+  "types": {
+    "builtIn": [
+      "int", "bigint", "varchar", "text", "datetime", "timestamp", "date", "decimal", "boolean", "tinyint", "smallint",
+      "mediumint", "char", "double", "float", "time", "year", "json", "binary", "varbinary", "blob", "mediumtext",
+      "longtext", "tinytext", "mediumblob", "longblob", "tinyblob", "bit", "enum", "set", "geometry", "point",
+      "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geometrycollection"
+    ],
+    "aliases": {
+      "integer": "int", "int1": "tinyint", "int2": "smallint", "int3": "mediumint", "int4": "int", "int8": "bigint",
+      "middleint": "mediumint", "bool": "boolean", "numeric": "decimal", "dec": "decimal", "fixed": "decimal",
+      "real": "double", "double precision": "double", "float4": "float", "float8": "double",
+      "character": "char", "nchar": "char", "national char": "char", "character varying": "varchar", "nvarchar": "varchar",
+      "national varchar": "varchar", "long varchar": "mediumtext", "long": "mediumtext", "long varbinary": "mediumblob"
+    },
+    "onlyBuiltIn": true,
+    "suffixes": [
+      {
+        "pattern": " (unsigned|signed)( zerofill)?| zerofill",
+        "types": ["tinyint", "smallint", "mediumint", "int", "bigint", "decimal", "float", "double"],
+        "significant": true
+      },
+      {
+        "pattern": "( (character set|charset) [a-z0-9_]+)?( collate [a-z0-9_]+)?| binary",
+        "types": ["char", "varchar", "text", "tinytext", "mediumtext", "longtext", "enum", "set"]
+      }
+    ],
+    "lengthRequired": ["varchar", "varbinary"],
+    "stringArguments": ["enum", "set"],
+    "noArguments": [
+      "date", "boolean", "json", "tinytext", "mediumtext", "longtext", "tinyblob", "mediumblob", "longblob", "geometry", "point",
+      "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geometrycollection"
+    ],
+    "notInKeys": ["text", "tinytext", "mediumtext", "longtext", "blob", "tinyblob", "mediumblob", "longblob", "json"],
+    "identityTypes": ["tinyint", "smallint", "mediumint", "int", "bigint"],
+    "compatible": [
+      ["char", "varchar"]
+    ]
+  },
+  "keyGeneration": ["AUTOINCREMENT"],
+  "autoIncrementKeyword": "AUTO_INCREMENT",
+  "features": {
+    "comments": true,
+    "collation": true,
+    "indexNamesPerTable": true,
+    "foreignKeyIndexes": true,
+    "namedPrimaryKey": false,
+    "keyGenerationStartsKey": true,
+    "referentialActions": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL"]
+  },
+  "indexMethods": {
+    "default": "btree",
+    "all": ["btree", "fulltext", "spatial"],
+    "foreignKey": { "btree": "any" }
+  },
+  "newTable": {
+    "primaryKey": { "name": "id", "type": "bigint", "keyGeneration": "AUTOINCREMENT" }
+  },
+  "export": {
+    "options": ["dropTables", "foreignKeys", "indexes", "comments"],
+    "hints": {
+      "dropTables": "DROP TABLE IF EXISTS",
+      "foreignKeys": "ALTER TABLE … FOREIGN KEY",
+      "indexes": "CREATE INDEX",
+      "comments": "COMMENT '…'"
+    }
+  },
+  "examples": {
+    "tableOptions": "ENGINE = InnoDB DEFAULT CHARSET = utf8mb4",
+    "freeConstraint": "CHECK (start_date <= end_date)"
+  },
+  "keywords": [
+    "ACTION", "ADD", "ALTER", "AS", "ASC", "AUTO_INCREMENT", "BY", "CASCADE", "CHARSET", "CHECK", "COLLATE", "COMMENT",
+    "CONSTRAINT", "CREATE", "DEFAULT", "DELETE", "DESC", "DROP", "ENGINE", "EXISTS", "FOREIGN", "FOREIGN_KEY_CHECKS",
+    "FULLTEXT", "IF", "INDEX", "KEY", "NO", "NOT", "NULL", "ON", "PRIMARY", "REFERENCES", "RESTRICT", "SET", "SPATIAL",
+    "TABLE", "UNIQUE", "UNSIGNED", "UPDATE", "USING", "VIEW"
+  ],
+  "ddlMarkers": ["`", "\\bAUTO_INCREMENT\\b", "\\bENGINE\\s*=", "\\bDEFAULT CHARSET\\b", "/\\*!\\d{5}", "\\bUNSIGNED\\b", "\\bLOCK TABLES\\b", "\\bFOREIGN_KEY_CHECKS\\b"]
+}

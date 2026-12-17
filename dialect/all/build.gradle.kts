@@ -11,6 +11,7 @@ kotlin {
             api(project(":core:dialect"))
             api(project(":dialect:postgres"))
             api(project(":dialect:sqlite"))
+            api(project(":dialect:mysql"))
         }
     }
 }

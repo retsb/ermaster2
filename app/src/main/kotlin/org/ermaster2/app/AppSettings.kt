@@ -3,7 +3,7 @@ package org.ermaster2.app
 import org.ermaster2.model.Language
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.model.Database
-import org.ermaster2.dbimport.PostgresConnection
+import org.ermaster2.dbimport.ServerConnection
 import java.util.Locale
 import java.util.prefs.Preferences
 
@@ -55,24 +55,28 @@ object AppSettings {
         runCatching { ui.put("database", database.id); ui.flush() }
     }
 
-    private val pgImport: Preferences by lazy { Preferences.userRoot().node("org/ermaster2/postgres-import") }
+    /** Import settings per database; PostgreSQL keeps its node of earlier versions. */
+    private fun serverImport(database: Database): Preferences =
+        Preferences.userRoot().node(if (database == Database.POSTGRESQL) "org/ermaster2/postgres-import" else "org/ermaster2/${database.id}-import")
 
-    /** Last PostgreSQL connection of the import, without password, and the schemas (comma-separated). */
-    fun loadPostgresImport(): Pair<PostgresConnection, String> = runCatching {
-        PostgresConnection(
-            host = pgImport.get("host", "localhost"), port = pgImport.getInt("port", 5432),
-            database = pgImport.get("database", ""), user = pgImport.get("user", System.getProperty("user.name").orEmpty()),
-        ) to pgImport.get("schemas", "")
-    }.getOrDefault(PostgresConnection() to "")
+    /** Last server connection of the import from [database], without password, and the schemas (comma-separated). */
+    fun loadServerImport(database: Database): Pair<ServerConnection, String> = runCatching {
+        val p = serverImport(database)
+        ServerConnection(
+            host = p.get("host", "localhost"), port = p.getInt("port", defaultPort(database)),
+            database = p.get("database", ""), user = p.get("user", System.getProperty("user.name").orEmpty()),
+        ) to p.get("schemas", "")
+    }.getOrDefault(ServerConnection(port = defaultPort(database)) to "")
 
-    fun savePostgresImport(connection: PostgresConnection, schemas: String) {
+    fun saveServerImport(database: Database, connection: ServerConnection, schemas: String) {
         runCatching {
-            pgImport.put("host", connection.host)
-            pgImport.putInt("port", connection.port)
-            pgImport.put("database", connection.database)
-            pgImport.put("user", connection.user)
-            pgImport.put("schemas", schemas)
-            pgImport.flush()
+            val p = serverImport(database)
+            p.put("host", connection.host)
+            p.putInt("port", connection.port)
+            p.put("database", connection.database)
+            p.put("user", connection.user)
+            p.put("schemas", schemas)
+            p.flush()
         }
     }
 

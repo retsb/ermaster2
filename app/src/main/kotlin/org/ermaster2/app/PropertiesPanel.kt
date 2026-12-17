@@ -322,15 +322,19 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
         val kinds = (config.keyGeneration + listOfNotNull(c.identity)).distinct()
         if (kinds.isNotEmpty()) Choice(
             if (Identity.AUTOINCREMENT in kinds) "Autoincrement" else "Identity", c.identity, listOf(null) + kinds,
-            { it?.sql?.removePrefix("GENERATED ")?.removeSuffix(" AS IDENTITY") ?: tr("keine", "none") },
+            { v -> v?.let { if (it == Identity.AUTOINCREMENT) config.autoIncrementKeyword else it.sql.removePrefix("GENERATED ").removeSuffix(" AS IDENTITY") } ?: tr("keine", "none") },
             enabled = identityPossible || c.identity != null,
         ) { v ->
             change("identity") { it.copy(identity = v, notNull = v != null || it.notNull) }
         }
         if (kinds.isNotEmpty() && !identityPossible && c.identity == null) {
             Text(
-                if (Identity.AUTOINCREMENT in kinds) tr("AUTOINCREMENT nur beim INTEGER-Primärschlüssel; INTEGER PRIMARY KEY vergibt Schlüssel auch ohne",
+                if (Identity.AUTOINCREMENT in kinds && !config.features.keyGenerationStartsKey) tr("AUTOINCREMENT nur beim INTEGER-Primärschlüssel; INTEGER PRIMARY KEY vergibt Schlüssel auch ohne",
                     "AUTOINCREMENT only on the INTEGER primary key; INTEGER PRIMARY KEY generates keys without it too")
+                else if (Identity.AUTOINCREMENT in kinds) tr(
+                    "${config.autoIncrementKeyword} nur bei ${config.types.identityTypes.joinToString()}; eine Spalte je Tabelle, die erste eines Schlüssels",
+                    "${config.autoIncrementKeyword} only with ${config.types.identityTypes.joinToString()}; one column per table, the first of a key",
+                )
                 else tr("Identity nur bei ${config.types.identityTypes.joinToString()}", "Identity only with ${config.types.identityTypes.joinToString()}"),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 96.dp),

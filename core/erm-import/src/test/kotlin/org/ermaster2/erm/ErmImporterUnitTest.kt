@@ -5,6 +5,7 @@ import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
@@ -69,9 +70,28 @@ class ErmImporterUnitTest {
     fun `the database of the ERMaster file is taken over, unsupported ones become PostgreSQL with a warning`() {
         assertEquals(Database.POSTGRESQL, import(erm()).diagram.database)
         assertEquals(Database.SQLITE, import(erm(database = "SQLite")).diagram.database)
-        val mysql = import(erm(database = "MySQL"))
-        assertEquals(Database.POSTGRESQL, mysql.diagram.database)
-        assertEquals(listOf("Datenbank „MySQL“ wird noch nicht unterstützt; das Modell wird als PostgreSQL importiert."), mysql.warnings)
+        assertEquals(Database.MYSQL, import(erm(database = "MySQL")).diagram.database)
+        val oracle = import(erm(database = "Oracle"))
+        assertEquals(Database.POSTGRESQL, oracle.diagram.database)
+        assertEquals(listOf("Datenbank „Oracle“ wird noch nicht unterstützt; das Modell wird als PostgreSQL importiert."), oracle.warnings)
+    }
+
+    @Test
+    fun `a MySQL model gets MySQL types, AUTO_INCREMENT, unsigned and its table properties`() {
+        val unsigned = word(2, "amount", "integer").replace("<unsigned>false</unsigned>", "<unsigned>true</unsigned>")
+        val result = import(erm(
+            database = "MySQL",
+            words = word(1, "id", "bigserial") + unsigned + word(3, "photo", "blob") + word(4, "since", "timestamp with time zone") + word(5, "born", "year(4)"),
+            tables = table(1, "item", column(10, wordId = 1, pk = true, notNull = true).replace("<auto_increment>false", "<auto_increment>true") +
+                column(11, wordId = 2) + column(12, wordId = 3) + column(13, wordId = 4) + column(14, wordId = 5))
+                .replace("<table_properties><schema></schema></table_properties>",
+                    "<table_properties><schema></schema><storage_engine>InnoDB</storage_engine><character_set>utf8mb4</character_set><collation></collation></table_properties>"),
+        ))
+        val item = result.diagram.t("item")
+        assertEquals(listOf("bigint", "int unsigned", "blob", "timestamp", "year"), item.columns.map { it.type })
+        assertEquals(listOf(Identity.AUTOINCREMENT, null, null, null, null), item.columns.map { it.identity })
+        assertEquals("ENGINE = InnoDB DEFAULT CHARSET = utf8mb4", item.rawOptions)
+        assertEquals(emptyList(), result.warnings)
     }
 
     @Test

@@ -2,6 +2,7 @@ package org.ermaster2.dialects
 
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.model.Database
+import org.ermaster2.mysql.MysqlDialect
 import org.ermaster2.postgres.PostgresDialect
 import org.ermaster2.sqlite.SqliteDialect
 
@@ -10,5 +11,6 @@ object Dialects {
     fun of(database: Database): Dialect = when (database) {
         Database.POSTGRESQL -> PostgresDialect
         Database.SQLITE -> SqliteDialect
+        Database.MYSQL -> MysqlDialect
     }
 }

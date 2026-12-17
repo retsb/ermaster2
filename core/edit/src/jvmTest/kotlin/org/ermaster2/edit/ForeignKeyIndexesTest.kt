@@ -3,6 +3,7 @@ package org.ermaster2.edit
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
@@ -31,6 +32,11 @@ class ForeignKeyIndexesTest {
         assertEquals(listOf("r1"), ForeignKeyIndexes.missing(d, "t2").map { it.id })
         assertEquals(emptyList(), ForeignKeyIndexes.missing(d, "t1"))
         assertEquals("order(customer_id) → customer: kein Index auf den Fremdschlüsselspalten", ForeignKeyIndexes.message(d, fk))
+    }
+
+    @Test
+    fun `MySQL indexes foreign keys itself, so nothing is reported there`() {
+        assertEquals(emptyList(), ForeignKeyIndexes.missing(diagram(order).copy(database = Database.MYSQL)))
     }
 
     @Test

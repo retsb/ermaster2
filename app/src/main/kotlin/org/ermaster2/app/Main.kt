@@ -87,7 +87,7 @@ private fun app(args: Array<String>) = application {
     /** SQL file waiting for the choice of its database. */
     var sqlImport by remember { mutableStateOf<SqlFile?>(null) }
     /** Driver for the PostgreSQL import dialog; `null` = dialog closed. */
-    var postgresDriver by remember { mutableStateOf<java.sql.Driver?>(null) }
+    var serverImport by remember { mutableStateOf<Pair<Database, java.sql.Driver>?>(null) }
     /** A database import waiting for its JDBC driver. */
     var driverRequest by remember { mutableStateOf<Pair<JdbcDriver, (java.sql.Driver) -> Unit>?>(null) }
 
@@ -153,8 +153,11 @@ private fun app(args: Array<String>) = application {
                                 load { window.window.chooseSqlite(editor)?.let { importSqlite(it, driver) } }
                             }
                         }
-                        Item(tr("PostgreSQL-Datenbank…", "PostgreSQL database…")) {
-                            if (window.confirmDiscard(editor)) withDriver(JdbcDriver.POSTGRESQL) { postgresDriver = it }
+                        SERVER_IMPORTS.forEach { (database, driver) ->
+                            val name = DialectConfig.of(database).name
+                            Item(tr("$name-Datenbank…", "$name database…")) {
+                                if (window.confirmDiscard(editor)) withDriver(driver) { serverImport = database to it }
+                            }
                         }
                         Item(tr("SQL-Datei (DDL)…", "SQL file (DDL)…")) {
                             if (window.confirmDiscard(editor)) load { window.window.chooseSql(editor)?.let { sqlImport = SqlFile.read(it) }; null }
@@ -246,14 +249,14 @@ private fun app(args: Array<String>) = application {
             driverRequest?.let { (driver, then) ->
                 DriverDialog(driver, onReady = { driverRequest = null; then(it) }, onClose = { driverRequest = null })
             }
-            postgresDriver?.let { driver ->
-                PostgresImportDialog(
-                    driver,
+            serverImport?.let { (database, driver) ->
+                ServerImportDialog(
+                    database, driver,
                     onImported = { connection, result ->
                         editor = importedEditor(result, connection.database, "${connection.database}@${connection.host}")
-                        postgresDriver = null
+                        serverImport = null
                     },
-                    onClose = { postgresDriver = null },
+                    onClose = { serverImport = null },
                 )
             }
             if (showTsv) {

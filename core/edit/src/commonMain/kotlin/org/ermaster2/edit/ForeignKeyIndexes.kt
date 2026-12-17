@@ -8,12 +8,13 @@ import org.ermaster2.model.tr
 
 /**
  * Foreign keys without a supporting index. PostgreSQL and SQLite do not index FK columns by themselves; without an index,
- * every delete or key change in the parent table scans the whole child table, and joins over the FK are slow.
+ * every delete or key change in the parent table scans the whole child table, and joins over the FK are slow. MySQL
+ * creates the index itself (`features.foreignKeyIndexes`): no hints there.
  */
 object ForeignKeyIndexes {
 
     /** Relationships whose FK columns are not the leading columns of an index, the primary key or a unique constraint. */
-    fun missing(d: Diagram): List<Relationship> = d.relationships.filter { r ->
+    fun missing(d: Diagram): List<Relationship> = if (DialectConfig.of(d.database).features.foreignKeyIndexes) emptyList() else d.relationships.filter { r ->
         val child = d.table(r.childTableId) ?: return@filter false
         val columns = r.columns.map { it.childColumnId }.toSet()
         columns.isNotEmpty() && !child.isView && !covered(d, child, columns)

@@ -31,6 +31,8 @@ enum class JdbcDriver(
 ) {
     POSTGRESQL("PostgreSQL", "org.postgresql", "postgresql", "42.7.15", "9776fca62dfc84f312d5c1aff9791f6f3cf56d518a8eca4a3a8dca7a95ef8881", "org.postgresql.Driver", 1),
     SQLITE("SQLite", "org.xerial", "sqlite-jdbc", "3.55.0.0", "e3c658125a6faf6399baa84bb4418c739f4eab8266be9648c0c1a0df97ec2c0f", "org.sqlite.JDBC", 12),
+    /** For MySQL: the MariaDB connector (LGPL) speaks to MySQL too; MySQL's own Connector/J is GPL. */
+    MARIADB("MariaDB", "org.mariadb.jdbc", "mariadb-java-client", "4.0.0", "bb1211dac59ef4c54b7a8ad4755a913d36d2e81b34ca1d4cb9ffa9d5633df01f", "org.mariadb.jdbc.Driver", 1),
     ;
 
     val fileName: String get() = "$artifact-$version.jar"

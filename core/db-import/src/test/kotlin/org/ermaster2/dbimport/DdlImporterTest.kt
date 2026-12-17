@@ -145,6 +145,97 @@ class DdlImporterTest {
     fun `the database is guessed from typical words`() {
         assertEquals(Database.POSTGRESQL, DdlImporter.guessDatabase("CREATE TABLE t (id bigserial, data jsonb);"))
         assertEquals(Database.SQLITE, DdlImporter.guessDatabase("CREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT);"))
+        assertEquals(Database.MYSQL, DdlImporter.guessDatabase("CREATE TABLE `t` (`id` int unsigned NOT NULL AUTO_INCREMENT) ENGINE=InnoDB;"))
         assertNull(DdlImporter.guessDatabase("CREATE TABLE t (id int);"))
+    }
+
+    @Test
+    fun `a hand-written MySQL dump with executable comments, keys inside CREATE TABLE, views twice and a trigger`() {
+        val sql = """
+            -- MySQL dump 10.13
+            /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
+            /*!50503 SET NAMES utf8mb4 */;
+            DROP TABLE IF EXISTS `customer`;
+            CREATE TABLE `customer` (
+              `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+              `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 'login, C:\\path''s',
+              `active` tinyint(1) NOT NULL DEFAULT '1',
+              `score` decimal(10,2) DEFAULT '0.00',
+              `note` text DEFAULT (_utf8mb4'none'),
+              `changed` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `email` (`email`),
+              UNIQUE KEY `customer_name` (`email`,`score`),
+              KEY `by_score` (`score` DESC) COMMENT 'ranking',
+              KEY `by_mail` (`email`(10)),
+              FULLTEXT KEY `note_text` (`note`),
+              CONSTRAINT `customer_chk_1` CHECK ((`score` >= 0)),
+              CONSTRAINT `known` CHECK ((`email` <> _utf8mb4'x')) /*!80016 NOT ENFORCED */
+            ) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='People';
+            CREATE TABLE `purchase` (
+              `id` int NOT NULL,
+              `customer_id` bigint unsigned NOT NULL,
+              PRIMARY KEY (`id`),
+              KEY `customer_id` (`customer_id`),
+              CONSTRAINT `purchase_ibfk_1` FOREIGN KEY (`customer_id`) REFERENCES `customer` (`id`) ON DELETE CASCADE
+            ) ENGINE=InnoDB;
+            LOCK TABLES `purchase` WRITE;
+            INSERT INTO `purchase` VALUES (1,7);
+            UNLOCK TABLES;
+            /*!50001 DROP VIEW IF EXISTS `active_customer`*/;
+            /*!50001 CREATE VIEW `active_customer` AS SELECT 1 AS `id`*/;
+            DELIMITER ;;
+            /*!50003 CREATE*/ /*!50017 DEFINER=`root`@`%`*/ /*!50003 TRIGGER `touch` BEFORE UPDATE ON `purchase` FOR EACH ROW BEGIN
+              SET NEW.id = NEW.id; END */;;
+            DELIMITER ;
+            /*!50001 DROP VIEW IF EXISTS `active_customer`*/;
+            /*!50001 CREATE ALGORITHM=UNDEFINED */
+            /*!50013 DEFINER=`root`@`%` SQL SECURITY DEFINER */
+            /*!50001 VIEW `active_customer` AS select `c`.`id` AS `id`,`c`.`email` AS `email` from `customer` `c` where (`c`.`active` = 1) */;
+        """.trimIndent()
+        val result = DdlImporter.import(sql, Database.MYSQL)
+        assertEquals(
+            listOf(
+                "Zeile 16: „customer“: Präfixlänge bei „email“ nicht übernommen.",
+                "1 Trigger nicht übernommen: touch (purchase)",
+                "Daten nicht übernommen (1 Anweisung(en) wie INSERT oder COPY).",
+            ),
+            result.warnings,
+        )
+        val d = result.diagram
+        assertEquals(listOf("customer", "purchase", "active_customer"), d.tables.map { it.name })
+        val customer = d.tables[0]
+        assertEquals("People", customer.comment)
+        assertEquals("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci", customer.rawOptions)
+        assertEquals(
+            listOf(
+                "id bigint unsigned AUTOINCREMENT pk",
+                "email varchar(255) 'login, C:\\path's' unique utf8mb4_bin",
+                "active boolean 1",
+                "score decimal(10,2) 0.00",
+                "note text 'none'",
+                "changed datetime CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
+            ),
+            customer.columns.map { c ->
+                listOfNotNull(
+                    c.name, c.type, c.identity?.name, (c.default as? ColumnDefault.Expression)?.sql ?: (c.default as? ColumnDefault.Literal)?.let { "'${it.value}'" },
+                    c.uniqueName, c.comment.takeIf { it.isNotEmpty() }?.let { "'$it'" }, "unique".takeIf { c.unique }, c.collation, "pk".takeIf { c.primaryKey },
+                    c.rawConstraint.ifEmpty { null },
+                ).joinToString(" ")
+            },
+        )
+        assertEquals(listOf("customer_name"), customer.uniqueConstraints.map { it.name })
+        assertEquals(listOf("by_score DESC ranking", "by_mail null", "note_text fulltext"), customer.indexes.map { i ->
+            listOfNotNull(i.name, "DESC".takeIf { i.columns.single().descending }, i.method, i.comment.ifEmpty { null }).joinToString(" ").let { if (i.name == "by_mail") "$it null" else it }
+        })
+        assertEquals(listOf(null to "score >= 0"), customer.checkConstraints.map { it.name to it.expression })
+        assertEquals(listOf("CONSTRAINT known CHECK (email <> 'x') NOT ENFORCED"), customer.rawConstraints)
+        // the index MySQL added for the foreign key and its generated name stay out
+        val purchase = d.tables[1]
+        assertEquals(emptyList(), purchase.indexes)
+        val fk = d.relationships.single()
+        assertEquals(listOf(null, ReferentialAction.CASCADE), listOf(fk.name, fk.onDelete))
+        // the second view definition replaces the placeholder
+        assertEquals("select c.id AS id,c.email AS email from customer c where (c.active = 1)", d.tables[2].view!!.sql)
     }
 }

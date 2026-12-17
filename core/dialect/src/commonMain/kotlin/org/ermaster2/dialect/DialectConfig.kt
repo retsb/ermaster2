@@ -17,8 +17,11 @@ data class DialectConfig(
     val name: String,
     val identifiers: IdentifierRules,
     val types: TypeRules,
+    val strings: StringRules = StringRules(),
     /** Kinds of generated keys; empty = the database has no identity columns. */
     val keyGeneration: List<Identity> = emptyList(),
+    /** How the DDL writes [Identity.AUTOINCREMENT]. */
+    val autoIncrementKeyword: String = "AUTOINCREMENT",
     val features: Features,
     val indexMethods: IndexMethods,
     val newTable: NewTable,
@@ -36,8 +39,10 @@ data class DialectConfig(
 
     @Serializable
     data class IdentifierRules(
-        /** Longer names are truncated by the database; `null` = no limit. */
+        /** Longer names are truncated by the database (UTF-8 bytes); `null` = no limit. */
         val maxBytes: Int? = null,
+        /** Longer names are refused by the database (characters); `null` = no limit. */
+        val maxChars: Int? = null,
         /** Regular expression for names that need no quotes. */
         val plain: String,
         val quote: String,
@@ -51,6 +56,12 @@ data class DialectConfig(
     )
 
     @Serializable
+    data class StringRules(
+        /** A backslash starts an escape sequence in string literals (MySQL); it is doubled to stand for itself. */
+        val backslashEscapes: Boolean = false,
+    )
+
+    @Serializable
     data class TypeRules(
         val builtIn: List<String>,
         val aliases: Map<String, String> = emptyMap(),
@@ -59,6 +70,18 @@ data class DialectConfig(
         val arrays: Boolean = false,
         /** Every type name is accepted. */
         val freeNames: Boolean = false,
+        /** No own types: an unknown type is an error. */
+        val onlyBuiltIn: Boolean = false,
+        /** Words after the type name and modifier, e.g. `unsigned`, allowed for some types. */
+        val suffixes: List<SuffixRule> = emptyList(),
+        /** Types that need a length, e.g. `varchar(255)`. */
+        val lengthRequired: List<String> = emptyList(),
+        /** Types that take no modifier in parentheses, e.g. `date`. */
+        val noArguments: List<String> = emptyList(),
+        /** Types whose modifier lists string values, e.g. `enum('a', 'b')`. */
+        val stringArguments: List<String> = emptyList(),
+        /** Types that cannot be in keys, unique constraints, plain indexes and foreign keys (MySQL TEXT, BLOB, JSON). */
+        val notInKeys: List<String> = emptyList(),
         /** Key-generating type → base type. */
         val autoIncrement: Map<String, String> = emptyMap(),
         val identityTypes: List<String> = emptyList(),
@@ -75,6 +98,10 @@ data class DialectConfig(
 
     @Serializable
     data class AffinityRule(val contains: String, val affinity: String)
+
+    /** [pattern] (regular expression on the end of the lower-case type) is allowed after [types]; [significant]: FK columns must agree on it. */
+    @Serializable
+    data class SuffixRule(val pattern: String, val types: List<String>, val significant: Boolean = false)
 
     @Serializable
     data class Features(
@@ -93,6 +120,14 @@ data class DialectConfig(
         val withoutRowid: Boolean = false,
         /** Key generation only on the single primary key column (SQLite AUTOINCREMENT). */
         val keyGenerationOnPrimaryKeyOnly: Boolean = false,
+        /** Key generation on at most one column per table, the first column of a key or index (MySQL AUTO_INCREMENT). */
+        val keyGenerationStartsKey: Boolean = false,
+        /** The database creates an index for a foreign key without one (MySQL). */
+        val foreignKeyIndexes: Boolean = false,
+        /** Index names are unique per table only (MySQL); otherwise they share the names of tables and views. */
+        val indexNamesPerTable: Boolean = false,
+        /** The primary key constraint can have a name of its own. */
+        val namedPrimaryKey: Boolean = true,
         val referentialActions: List<ReferentialAction>,
     )
 

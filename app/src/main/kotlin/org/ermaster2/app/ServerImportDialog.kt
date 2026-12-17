@@ -37,21 +37,42 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.ermaster2.dbimport.DbImportResult
-import org.ermaster2.dbimport.PostgresConnection
+import org.ermaster2.dbimport.JdbcDriver
+import org.ermaster2.dbimport.MysqlImporter
+import org.ermaster2.dbimport.PostgresImporter
+import org.ermaster2.dbimport.ServerConnection
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.model.Database
 import org.ermaster2.model.tr
 
-/** "Import → PostgreSQL database": connection data, then the schema is read in the background. */
+/** The databases read over a server connection, with their JDBC driver. */
+internal val SERVER_IMPORTS: Map<Database, JdbcDriver> = linkedMapOf(Database.POSTGRESQL to JdbcDriver.POSTGRESQL, Database.MYSQL to JdbcDriver.MARIADB)
+
+/** Default port of the database server. */
+internal fun defaultPort(database: Database): Int = when (database) {
+    Database.MYSQL -> MysqlImporter.DEFAULT_PORT
+    else -> PostgresImporter.DEFAULT_PORT
+}
+
+/** Reads the schema of a server database; [schemas] only for databases with schemas. */
+private fun readServer(database: Database, c: ServerConnection, driver: java.sql.Driver, schemas: List<String>): DbImportResult = when (database) {
+    Database.MYSQL -> MysqlImporter.import(c, driver)
+    else -> PostgresImporter.import(c, driver, schemas)
+}
+
+/** "Import → PostgreSQL/MySQL database": connection data, then the schema is read in the background. */
 @Composable
-fun PostgresImportDialog(driver: java.sql.Driver, onImported: (PostgresConnection, DbImportResult) -> Unit, onClose: () -> Unit) {
+fun ServerImportDialog(database: Database, driver: java.sql.Driver, onImported: (ServerConnection, DbImportResult) -> Unit, onClose: () -> Unit) {
+    val name = DialectConfig.of(database).name
     DialogWindow(
-        onCloseRequest = onClose, title = tr("Aus PostgreSQL importieren", "Import from PostgreSQL"), icon = AppIcon.painter,
+        onCloseRequest = onClose, title = tr("Aus $name importieren", "Import from $name"), icon = AppIcon.painter,
         state = rememberDialogState(width = 480.dp, height = 640.dp),
     ) {
         AppTheme {
             Surface(Modifier.fillMaxSize()) {
-                val (connection, schemas) = remember { AppSettings.loadPostgresImport() }
-                PostgresImportPanel(connection, schemas, read = { c, s -> org.ermaster2.dbimport.PostgresImporter.import(c, driver, s) }, onImported = { c, s, result ->
-                    AppSettings.savePostgresImport(c, s)
+                val (connection, schemas) = remember { AppSettings.loadServerImport(database) }
+                ServerImportPanel(database, connection, schemas, read = { c, s -> readServer(database, c, driver, s) }, onImported = { c, s, result ->
+                    AppSettings.saveServerImport(database, c, s)
                     onImported(c, result)
                 }, onCancel = onClose)
             }
@@ -59,18 +80,21 @@ fun PostgresImportDialog(driver: java.sql.Driver, onImported: (PostgresConnectio
     }
 }
 
-/** The form; [read] runs in the background (replaced in tests). */
+/** The form; [read] runs in the background (replaced in tests). The schema field only for databases with schemas. */
 @Composable
-internal fun PostgresImportPanel(
-    initial: PostgresConnection,
+internal fun ServerImportPanel(
+    database: Database,
+    initial: ServerConnection,
     initialSchemas: String,
-    read: (PostgresConnection, List<String>) -> DbImportResult,
-    onImported: (PostgresConnection, String, DbImportResult) -> Unit,
+    read: (ServerConnection, List<String>) -> DbImportResult,
+    onImported: (ServerConnection, String, DbImportResult) -> Unit,
     onCancel: () -> Unit,
 ) {
+    val config = DialectConfig.of(database)
+    val withSchemas = config.features.schemas
     var host by remember { mutableStateOf(initial.host) }
     var port by remember { mutableStateOf(initial.port.toString()) }
-    var database by remember { mutableStateOf(initial.database) }
+    var name by remember { mutableStateOf(initial.database) }
     var user by remember { mutableStateOf(initial.user) }
     var password by remember { mutableStateOf("") }
     var schemas by remember { mutableStateOf(initialSchemas) }
@@ -78,23 +102,23 @@ internal fun PostgresImportPanel(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val portNumber = port.trim().toIntOrNull()?.takeIf { it in 1..65535 }
-    val ready = !busy && host.isNotBlank() && database.isNotBlank() && user.isNotBlank() && portNumber != null
+    val ready = !busy && host.isNotBlank() && name.isNotBlank() && user.isNotBlank() && portNumber != null
 
     fun start() {
         if (!ready) return
-        val connection = PostgresConnection(host.trim(), portNumber!!, database.trim(), user.trim(), password)
+        val connection = ServerConnection(host.trim(), portNumber!!, name.trim(), user.trim(), password)
         busy = true
         error = null
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { read(connection, schemas.split(',').map { it.trim() }.filter { it.isNotEmpty() }) } }
+            val result = withContext(Dispatchers.IO) { runCatching { read(connection, if (withSchemas) schemas.split(',').map { it.trim() }.filter { it.isNotEmpty() } else emptyList()) } }
             busy = false
             result.onSuccess { onImported(connection.copy(password = ""), schemas.trim(), it) }
                 .onFailure { error = it.message ?: it.javaClass.simpleName }
         }
     }
 
-    Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()).testTag("postgres-import")) {
-        Text(tr("Schema einer PostgreSQL-Datenbank einlesen", "Read the schema of a PostgreSQL database"), style = MaterialTheme.typography.titleMedium)
+    Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()).testTag("server-import")) {
+        Text(tr("Schema einer ${config.name}-Datenbank einlesen", "Read the schema of a ${config.name} database"), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
             tr("Gelesen werden nur Tabellen, Views, Schlüssel und Indizes (keine Daten); die Verbindung ist schreibgeschützt. Das Passwort wird nicht gespeichert.",
@@ -103,25 +127,25 @@ internal fun PostgresImportPanel(
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(host, { host = it }, Modifier.weight(1f).testTag("pg-host"), label = { Text("Host") }, singleLine = true, enabled = !busy)
+            OutlinedTextField(host, { host = it }, Modifier.weight(1f).testTag("db-host"), label = { Text("Host") }, singleLine = true, enabled = !busy)
             OutlinedTextField(
-                port, { port = it }, Modifier.width(100.dp).testTag("pg-port"), label = { Text("Port") }, singleLine = true, enabled = !busy,
+                port, { port = it }, Modifier.width(100.dp).testTag("db-port"), label = { Text("Port") }, singleLine = true, enabled = !busy,
                 isError = portNumber == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
         }
-        OutlinedTextField(database, { database = it }, Modifier.fillMaxWidth().testTag("pg-database"), label = { Text(tr("Datenbank", "Database")) }, singleLine = true, enabled = !busy)
-        OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth().testTag("pg-user"), label = { Text(tr("Benutzer", "User")) }, singleLine = true, enabled = !busy)
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("db-database"), label = { Text(tr("Datenbank", "Database")) }, singleLine = true, enabled = !busy)
+        OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth().testTag("db-user"), label = { Text(tr("Benutzer", "User")) }, singleLine = true, enabled = !busy)
         OutlinedTextField(
-            password, { password = it }, Modifier.fillMaxWidth().testTag("pg-password"), label = { Text(tr("Passwort", "Password")) }, singleLine = true,
+            password, { password = it }, Modifier.fillMaxWidth().testTag("db-password"), label = { Text(tr("Passwort", "Password")) }, singleLine = true,
             enabled = !busy, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
-        OutlinedTextField(
-            schemas, { schemas = it }, Modifier.fillMaxWidth().testTag("pg-schemas"), label = { Text(tr("Schemas (leer: alle)", "Schemas (empty: all)")) },
+        if (withSchemas) OutlinedTextField(
+            schemas, { schemas = it }, Modifier.fillMaxWidth().testTag("db-schemas"), label = { Text(tr("Schemas (leer: alle)", "Schemas (empty: all)")) },
             placeholder = { Text("public, sales") }, singleLine = true, enabled = !busy,
         )
         error?.let {
             Spacer(Modifier.height(8.dp))
-            Text(tr("Import fehlgeschlagen: $it", "Import failed: $it"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("pg-error"))
+            Text(tr("Import fehlgeschlagen: $it", "Import failed: $it"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("db-error"))
         }
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

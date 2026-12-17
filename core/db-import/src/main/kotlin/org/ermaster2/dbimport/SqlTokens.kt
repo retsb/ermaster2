@@ -1,7 +1,11 @@
 package org.ermaster2.dbimport
 
 /** A token of SQL text, with its position in the text and its line (comments are tokens too). */
-internal data class Token(val kind: Kind, val text: String, val start: Int, val end: Int, val line: Int) {
+internal data class Token(
+    val kind: Kind, val text: String, val start: Int, val end: Int, val line: Int,
+    /** A string in which a backslash starts an escape sequence (MySQL). */
+    val escapes: Boolean = false,
+) {
     enum class Kind { WORD, QUOTED, STRING, NUMBER, SYMBOL, COMMENT }
 
     val isComment get() = kind == Kind.COMMENT
@@ -23,6 +27,7 @@ internal data class Token(val kind: Kind, val text: String, val start: Int, val 
                 text.startsWith("$") -> text.indexOf('$', 1).let { tag -> text.substring(tag + 1, text.length - tag - 1) }
                 // PostgreSQL escape string E'…'
                 text[0] == 'E' || text[0] == 'e' -> unescape(text.substring(2, text.length - 1))
+                escapes -> unescape(text.substring(1, text.length - 1))
                 else -> text.substring(1, text.length - 1).replace("''", "'")
             }
             else -> text
@@ -46,17 +51,20 @@ internal data class Token(val kind: Kind, val text: String, val start: Int, val 
         get() = if (text.startsWith("--")) text.removePrefix("--").trim() else text.removePrefix("/*").removeSuffix("*/").trim()
 }
 
-/** Splits SQL text into tokens (SQLite and PostgreSQL syntax for names, strings, numbers and comments). */
+/**
+ * Splits SQL text into tokens (SQLite and PostgreSQL syntax for names, strings, numbers and comments). With [mysql]:
+ * backslash escapes in strings and `#` comments.
+ */
 internal object SqlTokens {
 
     private val DOLLAR = Regex("""\$([A-Za-z_][A-Za-z0-9_]*)?\$""")
 
-    fun tokenize(sql: String): List<Token> {
+    fun tokenize(sql: String, mysql: Boolean = false): List<Token> {
         val tokens = mutableListOf<Token>()
         var i = 0
         var line = 1
-        fun add(kind: Token.Kind, end: Int) {
-            tokens += Token(kind, sql.substring(i, end), i, end, line)
+        fun add(kind: Token.Kind, end: Int, escapes: Boolean = false) {
+            tokens += Token(kind, sql.substring(i, end), i, end, line, escapes)
             line += sql.substring(i, end).count { it == '\n' }
             i = end
         }
@@ -77,8 +85,21 @@ internal object SqlTokens {
                 c.isWhitespace() -> i++
                 sql.startsWith("--", i) -> add(Token.Kind.COMMENT, sql.indexOf('\n', i).let { if (it < 0) sql.length else it })
                 sql.startsWith("/*", i) -> add(Token.Kind.COMMENT, sql.indexOf("*/", i + 2).let { if (it < 0) sql.length else it + 2 })
+                mysql && c == '#' -> add(Token.Kind.COMMENT, sql.indexOf('\n', i).let { if (it < 0) sql.length else it })
+                mysql && c == '\'' -> {
+                    var j = i + 1
+                    while (j < sql.length) {
+                        when {
+                            sql[j] == '\\' -> j += 2
+                            sql[j] == '\'' && j + 1 < sql.length && sql[j + 1] == '\'' -> j += 2
+                            sql[j] == '\'' -> { j++; break }
+                            else -> j++
+                        }
+                    }
+                    add(Token.Kind.STRING, minOf(j, sql.length), escapes = true)
+                }
                 c == '\'' -> add(Token.Kind.STRING, quoted(i, '\''))
-                (c == 'E' || c == 'e') && i + 1 < sql.length && sql[i + 1] == '\'' -> {
+                !mysql && (c == 'E' || c == 'e') && i + 1 < sql.length && sql[i + 1] == '\'' -> {
                     var j = i + 2
                     while (j < sql.length) {
                         when {

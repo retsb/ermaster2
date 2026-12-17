@@ -81,7 +81,12 @@ class JdbcDriversTest {
         val postgres = JdbcDrivers.download(JdbcDriver.POSTGRESQL, repository)
         assertEquals("org.postgresql.Driver", postgres.javaClass.name)
         assertNotSame<Class<*>>(org.postgresql.Driver::class.java, postgres.javaClass)
-        assertTrue(postgres.acceptsURL(PostgresConnection(database = "shop").url))
+        assertTrue(postgres.acceptsURL(PostgresImporter.url(ServerConnection(port = PostgresImporter.DEFAULT_PORT, database = "shop"))))
+
+        val mariadb = JdbcDrivers.download(JdbcDriver.MARIADB, repository)
+        assertEquals("org.mariadb.jdbc.Driver", mariadb.javaClass.name)
+        assertNotSame<Class<*>>(org.mariadb.jdbc.Driver::class.java, mariadb.javaClass)
+        assertTrue(mariadb.acceptsURL(MysqlImporter.url(ServerConnection(port = MysqlImporter.DEFAULT_PORT, database = "shop"))))
     }
 
     @Test

@@ -1,8 +1,8 @@
 # Adding a database
 
 Checklist of every place a new database (e.g. MySQL) touches. Database knowledge that is data belongs in the
-configuration file, not in code; code asks `DialectConfig.of(diagram.database)`. Written after PostgreSQL and SQLite;
-extend it with whatever the next database teaches.
+configuration file, not in code; code asks `DialectConfig.of(diagram.database)`. Written after PostgreSQL and SQLite,
+tried out and extended with MySQL; extend it with whatever the next database teaches.
 
 ## 1. Model and file format
 
@@ -23,15 +23,29 @@ extend it with whatever the next database teaches.
   - export: offered options with hints, `examples` (placeholders), `keywords` for highlighting
 - [ ] New settings in the JSON need fields in `DialectConfig.kt` and in `dialect.schema.json`.
 - [ ] **Reserved words are checked against the real database** (see `SqliteDatabaseTest`: every keyword is tried as a
-      plain name); do not copy lists from documentation unchecked.
+      plain name); do not copy lists from documentation unchecked. If the database lists its keywords itself (MySQL:
+      `information_schema.KEYWORDS`), take the union over the tested versions and still try each one: MySQL's
+      `PREPARE s FROM 'CREATE TABLE …'` parses without running and reports syntax errors.
+- [ ] Type rules that MySQL brought in and other databases may need too (all in `types`): `onlyBuiltIn` (no own types),
+      `suffixes` (`unsigned`, `CHARACTER SET` …; `significant` ones must match for foreign keys), `lengthRequired`
+      (`varchar`), `noArguments` (types that refuse `(n)`, e.g. `date`, `json`), `stringArguments` (`enum('a','b')`),
+      `notInKeys` (`text`/`blob` need a prefix length in keys). Check every built-in type against the server: does it
+      take `(5)`, may it stand in a key, does it take AUTO_INCREMENT/identity.
+- [ ] Features MySQL added: `identifiers.maxChars` (refused) next to `maxBytes` (truncated), `strings.backslashEscapes`
+      (literals double `\`), `autoIncrementKeyword`, `keyGenerationStartsKey`, `indexNamesPerTable`, `namedPrimaryKey`,
+      `foreignKeyIndexes` (the database indexes FKs itself: no missing-index hints).
+- [ ] Try every referential action for real: MySQL accepts `SET DEFAULT` but does not apply it, so it is left out of
+      `referentialActions`.
 
 ## 3. Model check and view columns
 
 - [ ] `core/dialect` `ModelCheck.kt`: rules that are not data (e.g. SQLite: AUTOINCREMENT only on the single INTEGER
       primary key, STRICT types). What the database lacks is reported by the generic `unsupported()` warnings driven
       by the features of the configuration.
-- [ ] `core/dialect` jvmMain `ViewColumns.kt`: naming of unnamed expressions and which result types can be derived
-      (branches on `d.database`).
+- [ ] `core/dialect` jvmMain `ViewColumns.kt`: naming of unnamed expressions (MySQL: the expression text) and which
+      result types can be derived (branches on `d.database`).
+- [ ] A Docker-free unit test of the new rules (`MysqlModelCheckTest`): the database test does not run in CI on
+      Windows and macOS.
 
 ## 4. DDL generation
 
@@ -40,23 +54,37 @@ extend it with whatever the next database teaches.
 - [ ] `dialect/all` `Dialects.kt`: map the new `Database` entry; api dependency in its build file.
 - [ ] Tests in `dialect/<id>/src/jvmTest`: generator samples, and a database test that **runs the DDL in the real
       database** (Testcontainers like PostgreSQL, or in-process like SQLite) and checks what the database stores.
+      Run the script twice (with "drop tables") so the drop section is tested too. Test the oldest and the newest
+      supported version (MySQL 8.4 LTS and 9.7): they differ (MySQL 9.7 does not check a foreign key whose supporting
+      composite index holds a NULL in a later column; 8.4 does).
+- [ ] When the test JDBC driver is not the database vendor's (MariaDB connector for MySQL), Testcontainers'
+      database modules do not fit: use a `GenericContainer` with a log wait strategy and connect with the driver yourself.
 - [ ] Corpus test: all models of `testdata/` switched to the new database must have no model check errors and must run.
 - [ ] Generated scripts to `dialect/<id>/build/test-output/sql/`.
 
 ## 5. Import
 
 - [ ] `core/erm-import` `ErmImporter.readDatabase()`: map the ERMaster name of the database (`<settings><database>`).
+      Types: add the database's column of `legacy/sqltypes.csv` to `ErmSqlTypes` and read database-specific fields
+      (MySQL: `auto_increment`, `unsigned`, `zerofill`, `table_properties` with engine and character set).
 - [ ] Optional: schema import from the database in `core/db-import`, with a round trip test export → database → import.
 - [ ] SQL file import (`DdlImporter`): add the database's `ddlMarkers` to the configuration (words that preselect it)
   and `identifiers.unquotedCase` if it folds unquoted names; extend the parser for syntax the generator writes and
   add a round trip test export → DDL import → export (same script) and, if the database has a dump tool, its output
   against the database import (see `PostgresDdlImportTest`, `PostgresDatabaseTest`, `SqliteDatabaseTest`).
+  mysqldump writes executable comments (`/*!50001 … */`), keys inside `CREATE TABLE`, `DELIMITER` around triggers and
+  every view twice (a placeholder, then `DROP VIEW` and the real one): the parser handles `DROP` generically.
+- [ ] Catalog quirks: MySQL's `information_schema` escapes `COLUMN_DEFAULT` of expressions, `CHECK_CLAUSE`,
+  `GENERATION_EXPRESSION` and index expressions a second time (`_utf8mb4\'x\'`), adds charset introducers and backticks,
+  and generates names (`<table>_ibfk_N`, `<table>_chk_N`, the index for a FK) that should stay empty in the model.
 - [ ] JDBC driver: the app ships none. Add an entry to `JdbcDriver` (Maven coordinates, version, SHA-256 of the jar on
   Maven Central, driver class, approximate size); the app downloads it on the first import and keeps it only until it
   ends, or the user picks a local jar. The driver itself goes in as `testImplementation` only; `JdbcDriversTest` checks
   that version and checksum match the test dependency. The importer takes a `java.sql.Driver` and calls
   `driver.connect(url, properties)`, never `DriverManager` (the driver lives in a class loader of its own).
-  The jar has to work alone (no runtime dependencies other than optional ones).
+  The jar has to work alone (no runtime dependencies other than optional ones). Check the connection options against
+  the server's defaults: MariaDB Connector/J 4 refuses MySQL's `caching_sha2_password` with the self-signed certificate
+  unless `sslMode=trust`.
 - [ ] **License of the driver**: the app only downloads it on request and does not redistribute it, but check anyway
   that the user may use it freely and that it is on Maven Central. PostgreSQL (BSD-2) and sqlite-jdbc (Apache 2.0) are
   unproblematic; MySQL Connector/J is GPL with the FOSS exception (prefer the MariaDB connector, LGPL, which also speaks
@@ -68,9 +96,14 @@ extend it with whatever the next database teaches.
 
 - [ ] `app` `NewModelDialog.kt`: description of the database in the choice.
 - [ ] `app` `AppSettings.kt`: export options are stored per database automatically (`sql-export/<id>`).
+- [ ] Server databases: add the database to `SERVER_IMPORTS` in `ServerImportDialog.kt` (driver, default port, read
+      function); the menu item and the stored connection (`<id>-import`) follow from it. The schema field shows only
+      with `features.schemas`.
 - [ ] Panels show fields depending on the configuration; check `PropertiesPanel.kt` and `TableItems.kt` for anything new.
 - [ ] UI tests (`DatabaseUiTest`): new model, panel, export dialog of the database.
-- [ ] Web viewer (`web`): uses `Dialects.of`; check `DetailsPanel.kt` for new model fields.
+- [ ] Web viewer (`web`): uses `Dialects.of`; check `DetailsPanel.kt` for new model fields and keywords
+      (`autoIncrementKeyword`).
+- [ ] Dialog sizes: one more database makes the database choice (new model, SQL import) taller.
 
 ## 7. Documentation and project
 

@@ -8,6 +8,7 @@ import org.ermaster2.model.Category
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
+import org.ermaster2.model.Identity
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
@@ -69,6 +70,8 @@ private data class RawWord(
     val arrayDimension: Int?,
     val args: String,
     val description: String,
+    val unsigned: Boolean = false,
+    val zerofill: Boolean = false,
 )
 
 private class RawColumn(
@@ -98,8 +101,12 @@ private class ErmReader(private val root: Element) {
     private val columnsByErmId = mutableMapOf<String, RawColumn>()
     private val relations = mutableMapOf<String, RawRelation>()
 
+    /** Read first: column types depend on it. */
+    private lateinit var database: Database
+
     fun read(): ErmImportResult {
         val contents = root.child("contents")
+        database = readDatabase()
         reportIgnored()
         readDictionary()
         readColumnGroups()
@@ -121,19 +128,20 @@ private class ErmReader(private val root: Element) {
             notes = notes,
             categories = readCategories(),
             noteConnections = readNoteConnections(),
-            database = readDatabase(),
+            database = database,
         )
         return ErmImportResult(diagram, warnings.distinct())
     }
 
     // ---------------------------------------------------------------- Reading
 
-    /** `<settings><database>`: PostgreSQL and SQLite are taken over, other databases become PostgreSQL with a warning. */
+    /** `<settings><database>`: PostgreSQL, SQLite and MySQL are taken over, other databases become PostgreSQL with a warning. */
     private fun readDatabase(): Database {
         val name = root.child("settings")?.text("database")?.trim().orEmpty()
         return when (name.lowercase()) {
             "postgresql", "" -> Database.POSTGRESQL
             "sqlite" -> Database.SQLITE
+            "mysql" -> Database.MYSQL
             else -> Database.POSTGRESQL.also {
                 warn(tr("Datenbank „$name“ wird noch nicht unterstützt; das Modell wird als PostgreSQL importiert.",
                     "Database “$name” is not supported yet; the model is imported as PostgreSQL."))
@@ -291,9 +299,19 @@ private class ErmReader(private val root: Element) {
             indexes = indexes,
             uniqueConstraints = uniqueConstraints,
             rawConstraints = listOf(e.text("constraint")).filter { it.isNotBlank() },
-            rawOptions = e.text("option"),
+            rawOptions = listOf(mysqlOptions(e.child("table_properties")), e.text("option").trim()).filter { it.isNotEmpty() }.joinToString(" "),
             color = e.color(),
         )
+    }
+
+    /** MySQL table properties of ERMaster (storage engine, character set, collation) as table options. */
+    private fun mysqlOptions(properties: Element?): String {
+        if (database != Database.MYSQL || properties == null) return ""
+        return listOfNotNull(
+            properties.text("storage_engine").trim().ifEmpty { null }?.let { "ENGINE = $it" },
+            properties.text("character_set").trim().ifEmpty { null }?.let { "DEFAULT CHARSET = $it" },
+            properties.text("collation").trim().ifEmpty { null }?.let { "COLLATE = $it" },
+        ).joinToString(" ")
     }
 
     /**
@@ -327,7 +345,9 @@ private class ErmReader(private val root: Element) {
             id = c.id,
             name = name,
             type = with(typeWord) {
-                ErmTypes.format(typeId, length, decimal, array, arrayDimension, args, sqlType) { warn(tr("Tabelle $tableName, Spalte $name: $it", "Table $tableName, column $name: $it")) }
+                ErmTypes.format(typeId, length, decimal, array, arrayDimension, args, sqlType, database) { warn(tr("Tabelle $tableName, Spalte $name: $it", "Table $tableName, column $name: $it")) } +
+                    // MySQL: unsigned and zerofill of number types (ERMaster's dictionary)
+                    if (database == Database.MYSQL && sqlType?.kind == ErmTypeKind.NUMBER) (if (unsigned) " unsigned" else "") + (if (zerofill) " zerofill" else "") else ""
             },
             notNull = e.text("not_null") == "true",
             primaryKey = e.text("primary_key") == "true",
@@ -337,6 +357,7 @@ private class ErmReader(private val root: Element) {
             rawConstraint = e.text("constraint"),
             collation = e.text("collation").ifBlank { null },
             comment = comment(description(c), logicalName(c), name, tr("Tabelle $tableName, Spalte $name", "Table $tableName, column $name")),
+            identity = Identity.AUTOINCREMENT.takeIf { database == Database.MYSQL && e.text("auto_increment") == "true" },
         )
     }
 
@@ -453,6 +474,8 @@ private fun Element.toWord() = RawWord(
     arrayDimension = int("array_dimension"),
     args = text("args"),
     description = text("description"),
+    unsigned = text("unsigned") == "true",
+    zerofill = text("zerofill") == "true",
 )
 
 private fun Element.bounds() = Bounds(
@@ -472,25 +495,27 @@ private fun Element.anchor(xTag: String, yTag: String): Anchor? {
 
 private fun Element.color(): Rgb? = child("color")?.let { Rgb(it.int("r") ?: 0, it.int("g") ?: 0, it.int("b") ?: 0) }
 
-/** Formats types like ERMaster's Format.formatType for PostgreSQL. */
+/** Formats types like ERMaster's Format.formatType for PostgreSQL (and MySQL). */
 internal object ErmTypes {
     private val placeholder = Regex("""\([a-z](,[a-z])?\)""")
 
     fun format(
         typeId: String, length: Int?, decimal: Int?, array: Boolean, arrayDimension: Int?, args: String,
-        sqlType: ErmSqlType?, warn: (String) -> Unit,
+        sqlType: ErmSqlType?, database: Database = Database.POSTGRESQL, warn: (String) -> Unit,
     ): String {
+        val mysql = database == Database.MYSQL
         if (typeId.isBlank()) {
             warn(tr("kein Typ angegeben", "no type given"))
             return ""
         }
         var type = when {
             sqlType == null -> typeId.trim() // e.g. jsonb from extended installations: keep unchanged
-            sqlType.postgres == null -> {
-                warn(tr("Typ \"$typeId\" hat keine PostgreSQL-Entsprechung, unverändert übernommen", "type \"$typeId\" has no PostgreSQL equivalent, taken over unchanged"))
+            (if (mysql) sqlType.mysql else sqlType.postgres) == null -> {
+                val db = if (mysql) "MySQL" else "PostgreSQL"
+                warn(tr("Typ \"$typeId\" hat keine $db-Entsprechung, unverändert übernommen", "type \"$typeId\" has no $db equivalent, taken over unchanged"))
                 typeId.trim()
             }
-            else -> sqlType.postgres
+            else -> if (mysql) sqlType.mysql!! else sqlType.postgres!!
         }
         if (length != null && decimal != null) {
             type = type.replace(Regex("""\(.,.\)"""), "($length,$decimal)")

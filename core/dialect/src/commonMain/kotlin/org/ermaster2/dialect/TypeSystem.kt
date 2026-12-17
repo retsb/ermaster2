@@ -21,6 +21,35 @@ class TypeSystem(private val config: DialectConfig) {
     private val compatibleGroups = rules.compatible.map { g -> g.map { it.lowercase() }.toSet() }
     private val strictTypes = rules.strictTypes.map { it.lowercase() }.toSet()
     private val patterns = rules.patterns.mapValues { Regex(it.value) }
+    private val suffixes = rules.suffixes.map { r -> Suffix(Regex("(?:${r.pattern})$"), r.types.map { it.lowercase() }.toSet(), r.significant) }
+    private val lengthRequired = rules.lengthRequired.map { it.lowercase() }.toSet()
+    private val stringArguments = rules.stringArguments.map { it.lowercase() }.toSet()
+    private val noArguments = rules.noArguments.map { it.lowercase() }.toSet()
+    private val notInKeys = rules.notInKeys.map { it.lowercase() }.toSet()
+
+    private class Suffix(val regex: Regex, val types: Set<String>, val significant: Boolean)
+
+    /** A type split into base name, modifier arguments and suffix words (`int(10) unsigned` → `int`, `[10]`, ` unsigned`). */
+    private class Parts(val base: String, val argumentText: String?, val suffix: Suffix?, val suffixText: String) {
+        val args: List<String>? get() = argumentText?.split(",")?.map { it.trim() }
+    }
+
+    /** `null` = more than one modifier. */
+    private fun parts(type: String): Parts? {
+        var t = type.trim().lowercase().replace(WHITESPACE, " ")
+        if (rules.arrays) t = t.replace(ARRAY_SUFFIX, "").trim()
+        val modifiers = MODIFIER.findAll(t).toList()
+        if (modifiers.size > 1) return null
+        val args = modifiers.firstOrNull()?.groupValues?.get(1)
+        var base = t.replace(MODIFIER, " ").replace(WHITESPACE, " ").trim()
+        for (s in suffixes) {
+            val m = s.regex.find(base) ?: continue
+            if (m.value.isBlank()) continue
+            base = base.substring(0, m.range.first).trim()
+            return Parts(base, args, s, m.value.trim())
+        }
+        return Parts(base, args, null, "")
+    }
 
     /**
      * Suggestions for [input]: matches at the start first, then matches inside the name; within each group types used
@@ -39,21 +68,26 @@ class TypeSystem(private val config: DialectConfig) {
     }
 
     fun classify(type: String): TypeCheck {
-        var t = type.trim().lowercase().replace(WHITESPACE, " ")
+        val t = type.trim()
         if (t.isEmpty() || t == "?") return TypeCheck.Missing
-        if (rules.arrays) t = t.replace(ARRAY_SUFFIX, "").trim()
-        val modifiers = MODIFIER.findAll(t).toList()
-        if (modifiers.size > 1) return TypeCheck.Invalid
-        val args = modifiers.firstOrNull()?.groupValues?.get(1)?.split(",")?.map { it.trim() }
-        val base = t.replace(MODIFIER, " ").replace(WHITESPACE, " ").trim()
+        val parts = parts(t) ?: return TypeCheck.Invalid
+        val (base, args) = parts.base to parts.args
         if ('(' in base || ')' in base || '[' in base || ']' in base || base.isEmpty()) return TypeCheck.Invalid
         val canonical = aliases[base] ?: base
         val pattern = patterns.entries.firstOrNull { it.value.matches(canonical) }?.key
         if (canonical in builtIn || pattern != null) {
+            val known = pattern ?: canonical
+            if (parts.suffix != null && known !in parts.suffix.types) return TypeCheck.Invalid
+            if (known in stringArguments) {
+                // enum('a', 'b'): string values
+                if (parts.argumentText == null || !STRING_ARGUMENTS.matches(parts.argumentText.trim())) return TypeCheck.Invalid
+                return TypeCheck.Known(known)
+            }
             // built-in types take numbers only, e.g. varchar(128), numeric(10, 2), timestamp(3)
-            if (args != null && args.any { !it.matches(NUMBER) }) return TypeCheck.Invalid
-            return TypeCheck.Known(pattern ?: canonical)
+            if (args != null && (known in noArguments || args.any { !it.matches(NUMBER) })) return TypeCheck.Invalid
+            return TypeCheck.Known(known)
         }
+        if (parts.suffix != null) return TypeCheck.Invalid
         if (!TYPE_NAME.matches(base) && !rules.freeNames) return TypeCheck.Invalid
         // own types and extensions may take other modifiers, e.g. geometry(Point, 4326)
         if (args != null && args.any { !it.matches(MODIFIER_ARGUMENT) }) return TypeCheck.Invalid
@@ -89,7 +123,7 @@ class TypeSystem(private val config: DialectConfig) {
         fun base(type: String) = (classify(type) as? TypeCheck.Known)?.base?.let { autoIncrement[it] ?: it }
         val a = base(child) ?: return true
         val b = base(parent) ?: return true
-        return a == b || compatibleGroups.any { a in it && b in it }
+        return (a == b || compatibleGroups.any { a in it && b in it }) && significantSuffix(child) == significantSuffix(parent)
     }
 
     /** Type affinity by the rules of the configuration (SQLite); `null` without rules. */
@@ -100,12 +134,26 @@ class TypeSystem(private val config: DialectConfig) {
         return rules.affinity.firstOrNull { if (it.contains.isEmpty()) t.isEmpty() else it.contains.lowercase() in t }?.affinity ?: rules.defaultAffinity
     }
 
+    /** A built-in type of [DialectConfig.TypeRules.lengthRequired] written without length, e.g. `varchar`. */
+    fun missingLength(type: String): Boolean {
+        val known = (classify(type) as? TypeCheck.Known)?.base ?: return false
+        return known in lengthRequired && parts(type)?.args == null
+    }
+
+    /** The type cannot be part of keys, unique constraints, plain indexes and foreign keys ([DialectConfig.TypeRules.notInKeys]). */
+    fun notInKeys(type: String): Boolean = (classify(type) as? TypeCheck.Known)?.base in notInKeys
+
+    /** Suffix words that foreign key columns must share with their parent column, e.g. `unsigned`; empty = none. */
+    private fun significantSuffix(type: String): String = parts(type)?.takeIf { it.suffix?.significant == true }?.suffixText.orEmpty()
+
     /** The type is allowed in a STRICT table (base name without modifiers, any case). */
     fun allowedInStrictTable(type: String): Boolean = type.trim().lowercase() in strictTypes
 
     private companion object {
         val WHITESPACE = Regex("""\s+""")
         val NUMBER = Regex("-?\\d+")
+        private const val STRING = """'([^'\\]|''|\\.)*'"""
+        val STRING_ARGUMENTS = Regex("""$STRING(\s*,\s*$STRING)*""")
         val MODIFIER_ARGUMENT = Regex("""-?\d+|[a-z_][a-z0-9_]*""")
         val ARRAY_SUFFIX = Regex("""(\s*\[\s*\d*\s*])+$|\s+array(\s*\[\s*\d*\s*])?$""")
         val MODIFIER = Regex("""\(([^()]*)\)""")
@@ -127,6 +175,9 @@ class Naming(config: DialectConfig) {
     /** `schema.name` with both parts quoted as needed; without schema just the name. */
     fun qualify(schema: String?, name: String): String = if (schema.isNullOrBlank()) quote(name) else quote(schema) + "." + quote(name)
 
-    /** SQL string literal; quotes doubled. */
-    fun literal(text: String): String = "'" + text.replace("'", "''") + "'"
+    private val backslashEscapes = config.strings.backslashEscapes
+
+    /** SQL string literal; quotes doubled, and backslashes where they start escape sequences (MySQL). */
+    fun literal(text: String): String =
+        "'" + (if (backslashEscapes) text.replace("\\", "\\\\") else text).replace("'", "''") + "'"
 }

@@ -3,7 +3,7 @@ package org.ermaster2.app
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
-import org.ermaster2.dbimport.PostgresConnection
+import org.ermaster2.dbimport.ServerConnection
 import org.ermaster2.dbimport.DbImportResult
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.edit.TsvTables
@@ -26,6 +26,7 @@ import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Table
@@ -51,12 +52,13 @@ class DatabaseUiTest {
     )
 
     @Test
-    fun `a new model asks for its database`() = runDesktopComposeUiTest(width = 520, height = 340) {
+    fun `a new model asks for its database`() = runDesktopComposeUiTest(width = 520, height = 380) {
         var created: Database? = null
         var cancelled = false
         setContent { AppTheme { Surface { NewModelPanel(Database.POSTGRESQL, { created = it }, { cancelled = true }) } } }
         onNodeWithText("Für welche Datenbank ist das Modell?").assertExists()
         onNodeWithText("PostgreSQL").assertExists()
+        onNodeWithText("MySQL").assertExists()
         onNodeWithTag("database-sqlite").performClick()
         waitForIdle()
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("new-model.png").toFile())
@@ -193,15 +195,15 @@ class DatabaseUiTest {
 
     @Test
     fun `the PostgreSQL import asks for the connection and reports failures in place`() = runDesktopComposeUiTest(width = 480, height = 640) {
-        var asked: Pair<PostgresConnection, List<String>>? = null
-        var imported: Triple<PostgresConnection, String, DbImportResult>? = null
+        var asked: Pair<ServerConnection, List<String>>? = null
+        var imported: Triple<ServerConnection, String, DbImportResult>? = null
         val result = DbImportResult(Diagram(tables = listOf(liteTable)), emptyList())
         var fail = true
         setContent {
             AppTheme {
                 Surface {
-                    PostgresImportPanel(
-                        PostgresConnection(database = "", user = "shop_reader"), "",
+                    ServerImportPanel(
+                        Database.POSTGRESQL, ServerConnection(port = 5432, database = "", user = "shop_reader"), "",
                         read = { c, s -> asked = c to s; if (fail) error("FATAL: password authentication failed for user \"shop_reader\"") else result },
                         onImported = { c, s, r -> imported = Triple(c, s, r) },
                         onCancel = {},
@@ -211,22 +213,81 @@ class DatabaseUiTest {
         }
         // a database is needed
         onNodeWithText("Importieren").assertIsNotEnabled()
-        onNodeWithTag("pg-database").performTextInput("shop")
-        onNodeWithTag("pg-password").performTextInput("secret")
-        onNodeWithTag("pg-schemas").performTextInput("public, sales ,")
+        onNodeWithTag("db-database").performTextInput("shop")
+        onNodeWithTag("db-password").performTextInput("secret")
+        onNodeWithTag("db-schemas").performTextInput("public, sales ,")
         onNodeWithText("Importieren").assertIsEnabled().performClick()
-        waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("pg-error")).fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithTag("pg-error").assertTextEquals("Import fehlgeschlagen: FATAL: password authentication failed for user \"shop_reader\"")
-        assertEquals(PostgresConnection("localhost", 5432, "shop", "shop_reader", "secret") to listOf("public", "sales"), asked)
+        waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("db-error")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("db-error").assertTextEquals("Import fehlgeschlagen: FATAL: password authentication failed for user \"shop_reader\"")
+        assertEquals(ServerConnection("localhost", 5432, "shop", "shop_reader", "secret") to listOf("public", "sales"), asked)
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("postgres-import.png").toFile())
         fail = false
         onNodeWithText("Importieren").performClick()
         waitUntil(timeoutMillis = 5000) { imported != null }
         // the password is not passed on (and so never stored)
-        assertEquals(PostgresConnection("localhost", 5432, "shop", "shop_reader", ""), imported!!.first)
+        assertEquals(ServerConnection("localhost", 5432, "shop", "shop_reader", ""), imported!!.first)
         assertEquals("public, sales ,", imported!!.second)
-        onNodeWithTag("pg-port").performTextReplacement("x")
+        onNodeWithTag("db-port").performTextReplacement("x")
         onNodeWithText("Importieren").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `the MySQL import has no schema field`() = runDesktopComposeUiTest(width = 480, height = 640) {
+        var asked: Pair<ServerConnection, List<String>>? = null
+        setContent {
+            AppTheme {
+                Surface {
+                    ServerImportPanel(
+                        Database.MYSQL, ServerConnection(port = 3306, database = "shop", user = "shop_reader"), "",
+                        read = { c, s -> asked = c to s; error("Access denied for user 'shop_reader'@'172.17.0.1' (using password: YES)") },
+                        onImported = { _, _, _ -> }, onCancel = {},
+                    )
+                }
+            }
+        }
+        onNodeWithText("Schema einer MySQL-Datenbank einlesen").assertExists()
+        onNodeWithTag("db-schemas").assertDoesNotExist()
+        onNodeWithTag("db-password").performTextInput("secret")
+        onNodeWithText("Importieren").performClick()
+        waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("db-error")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(ServerConnection("localhost", 3306, "shop", "shop_reader", "secret") to emptyList<String>(), asked)
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("mysql-import.png").toFile())
+    }
+
+    @Test
+    fun `a MySQL column offers AUTO_INCREMENT and the table has no schema`() = runDesktopComposeUiTest(width = 1400, height = 900) {
+        val table = Table(
+            "t1", "tag", Bounds(40, 40),
+            columns = listOf(
+                Column("c1", "id", "int unsigned", notNull = true, primaryKey = true, identity = Identity.AUTOINCREMENT),
+                Column("c2", "name", "varchar(100)", notNull = true),
+            ),
+        )
+        val editor = EditorState(Diagram(tables = listOf(table), database = Database.MYSQL))
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        editor.selection = setOf("t1")
+        waitForIdle()
+        onNodeWithTag("status-database").assertTextEquals("MySQL")
+        onNodeWithText("Schema").assertDoesNotExist()
+        onNodeWithTag("strict").assertDoesNotExist()
+        editor.focusedColumnId = "c1"
+        waitForIdle()
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("mysql-table.png").toFile())
+        onNodeWithText("AUTO_INCREMENT ▾").assertExists()
+    }
+
+    @Test
+    fun `the MySQL export writes MySQL`() = runDesktopComposeUiTest(width = 1100, height = 700) {
+        val diagram = Diagram(
+            tables = listOf(Table("t1", "tag", Bounds(40, 40), columns = listOf(Column("c1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.AUTOINCREMENT)))),
+            database = Database.MYSQL,
+        )
+        setContent { AppTheme { Surface { SqlExportPanel(diagram, DdlOptions(), {}, {}, {}) } } }
+        onNodeWithText("Schemas anlegen").assertDoesNotExist()
+        onNodeWithText("FOREIGN KEY in CREATE TABLE").assertDoesNotExist()
+        onNodeWithText("AUTO_INCREMENT", substring = true).assertExists()
+        val image: BufferedImage = onAllNodes(isRoot())[0].captureToImage().toAwtImage()
+        ImageIO.write(image, "png", dir.resolve("sql-export-mysql.png").toFile())
     }
 
     @Test
@@ -275,7 +336,7 @@ class DatabaseUiTest {
     }
 
     @Test
-    fun `an SQL file is imported for the database chosen in the dialog`() = runDesktopComposeUiTest(width = 520, height = 400) {
+    fun `an SQL file is imported for the database chosen in the dialog`() = runDesktopComposeUiTest(width = 520, height = 420) {
         val file = Files.createTempDirectory("ui-sql").resolve("shop.sql")
         // Windows-1252 with umlauts, as old scripts often are
         Files.write(

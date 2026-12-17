@@ -1,5 +1,6 @@
 package org.ermaster2.dialect
 
+import org.ermaster2.model.Column
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Table
@@ -30,6 +31,8 @@ object ModelCheck {
         val config = DialectConfig.of(d.database)
         val types = config.typeSystem
         val maxBytes = config.identifiers.maxBytes
+        val maxChars = config.identifiers.maxChars
+        fun keyLabel(kind: Identity) = keyLabel(kind, config)
         val defaultSchema = config.identifiers.defaultSchema.orEmpty()
         val issues = mutableListOf<Issue>()
         fun error(id: String, message: String, column: String? = null, field: Field? = null) { issues += Issue(Severity.ERROR, id, message, column, field) }
@@ -44,6 +47,8 @@ object ModelCheck {
                 name.isBlank() -> error(id, tr("$what: Name fehlt", "$what: name missing"), column)
                 name != name.trim() -> error(id, tr("$what: Leerzeichen am Anfang oder Ende des Namens", "$what: space at the start or end of the name"), column)
                 name.any { it.isISOControl() } -> error(id, tr("$what: Steuerzeichen im Namen", "$what: control character in the name"), column)
+                maxChars != null && name.count { !it.isLowSurrogate() } > maxChars ->
+                    error(id, tr("$what: Name länger als $maxChars Zeichen, ${config.name} lehnt ihn ab", "$what: name longer than $maxChars characters, ${config.name} refuses it"), column)
                 maxBytes != null && name.encodeToByteArray().size > maxBytes ->
                     warning(id, tr("$what: Name länger als $maxBytes Byte, ${config.name} kürzt ihn", "$what: name longer than $maxBytes bytes, ${config.name} truncates it"), column)
                 config.naming.quote(name) != name ->
@@ -87,10 +92,17 @@ object ModelCheck {
                 else when (types.classify(c.type)) {
                     TypeCheck.Missing -> error(t.id, tr("$what: Typ fehlt", "$what: type missing"), c.id, Field.TYPE)
                     TypeCheck.Invalid -> error(t.id, tr("$what: ungültiger Typ „${c.type}“", "$what: invalid type “${c.type}”"), c.id, Field.TYPE)
-                    TypeCheck.Unknown -> if (!config.types.freeNames) warning(t.id, tr("$what: unbekannter Typ „${c.type.trim()}“ (eigener Typ oder Erweiterung?)",
-                        "$what: unknown type “${c.type.trim()}” (own type or extension?)"), c.id, Field.TYPE)
-                    is TypeCheck.Known -> if (c.identity != null && c.identity in config.keyGeneration && !types.identityAllowed(c.type)) {
-                        error(t.id, tr("$what: ${keyLabel(c.identity!!)} nur bei ${identityTypes(config, "oder")}", "$what: ${keyLabel(c.identity!!)} only with ${identityTypes(config, "or")}"), c.id, Field.TYPE)
+                    TypeCheck.Unknown -> when {
+                        config.types.onlyBuiltIn -> error(t.id, tr("$what: unbekannter Typ „${c.type.trim()}“ (${config.name} hat keine eigenen Typen)",
+                            "$what: unknown type “${c.type.trim()}” (${config.name} has no own types)"), c.id, Field.TYPE)
+                        !config.types.freeNames -> warning(t.id, tr("$what: unbekannter Typ „${c.type.trim()}“ (eigener Typ oder Erweiterung?)",
+                            "$what: unknown type “${c.type.trim()}” (own type or extension?)"), c.id, Field.TYPE)
+                    }
+                    is TypeCheck.Known -> when {
+                        c.identity != null && c.identity in config.keyGeneration && !types.identityAllowed(c.type) ->
+                            error(t.id, tr("$what: ${keyLabel(c.identity!!)} nur bei ${identityTypes(config, "oder")}", "$what: ${keyLabel(c.identity!!)} only with ${identityTypes(config, "or")}"), c.id, Field.TYPE)
+                        types.missingLength(c.type) -> error(t.id, tr("$what: ${c.type.trim()} braucht eine Länge, z. B. ${c.type.trim()}(255)",
+                            "$what: ${c.type.trim()} needs a length, e.g. ${c.type.trim()}(255)"), c.id, Field.TYPE)
                     }
                 }
                 c.identity?.let { kind ->
@@ -100,6 +112,13 @@ object ModelCheck {
                             tr("$what: ${keyLabel(kind)} nur beim einzigen Primärschlüssel", "$what: ${keyLabel(kind)} only on the single primary key"), c.id)
                         features.withoutRowid && t.withoutRowid -> error(t.id,
                             tr("$what: ${keyLabel(kind)} nicht in WITHOUT-ROWID-Tabellen", "$what: ${keyLabel(kind)} not in WITHOUT ROWID tables"), c.id)
+                        features.keyGenerationStartsKey && t.columns.count { it.identity in config.keyGeneration } > 1 -> error(t.id,
+                            tr("$what: ${keyLabel(kind)} nur bei einer Spalte je Tabelle", "$what: ${keyLabel(kind)} only on one column per table"), c.id)
+                        features.keyGenerationStartsKey && !startsKey(t, c.id) -> error(t.id,
+                            tr("$what: ${keyLabel(kind)} nur bei der ersten Spalte des Primärschlüssels, eines Unique-Constraints oder eines Index",
+                                "$what: ${keyLabel(kind)} only on the first column of the primary key, a unique constraint or an index"), c.id)
+                        features.keyGenerationStartsKey && c.default != null -> error(t.id,
+                            tr("$what: ${keyLabel(kind)} und Default schließen sich aus", "$what: ${keyLabel(kind)} and a default exclude each other"), c.id)
                     }
                 }
                 if (!c.collation.isNullOrBlank() && !features.collation) unsupported(t.id, what, "COLLATE", c.id)
@@ -112,6 +131,13 @@ object ModelCheck {
                     "${t.label()}: ${config.name} has no materialized views, exported as a normal view"))
             }
             if (!t.isView) {
+                if (!t.primaryKeyName.isNullOrBlank() && !features.namedPrimaryKey) {
+                    unsupported(t.id, t.label(), tr("einen Namen für den Primärschlüssel (${t.primaryKeyName})", "name for the primary key (${t.primaryKeyName})"))
+                }
+                keyColumns(d, t, config.indexMethods.default).filter { types.notInKeys(it.type) }.forEach { c ->
+                    error(t.id, tr("Spalte ${t.name}.${c.name}: Typ ${c.type.trim()} geht in ${config.name} nicht in Schlüssel, Unique-Constraints, Indizes und Fremdschlüssel (varchar verwenden oder einen Index über einen Ausdruck)",
+                        "Column ${t.name}.${c.name}: type ${c.type.trim()} cannot be part of keys, unique constraints, indexes and foreign keys in ${config.name} (use varchar or an index on an expression)"), c.id, Field.TYPE)
+                }
                 if (t.strict && !features.strictTables) unsupported(t.id, t.label(), "STRICT")
                 if (t.withoutRowid && !features.withoutRowid) unsupported(t.id, t.label(), "WITHOUT ROWID")
                 if (t.withoutRowid && features.withoutRowid && t.primaryKey.isEmpty()) {
@@ -125,7 +151,13 @@ object ModelCheck {
             for (i in t.indexes) {
                 val what = "Index ${i.name.ifBlank { "?" }} (${t.name})"
                 name(t.id, i.name, what)
-                if (i.name.isNotBlank() && takenNames.count { it == ((t.schema?.ifBlank { null } ?: defaultSchema) to i.name) } > 1) {
+                if (features.indexNamesPerTable) {
+                    val same = t.indexes.count { key(it.name) == key(i.name) } + t.uniqueConstraints.count { u -> u.name?.let { key(it) } == key(i.name) }
+                    if (i.name.isNotBlank() && (same > 1 || key(i.name) == "primary")) {
+                        error(t.id, tr("$what: Name schon vergeben (Indizes und Unique-Constraints einer Tabelle teilen sich die Namen)",
+                            "$what: name already taken (indexes and unique constraints of a table share the names)"))
+                    }
+                } else if (i.name.isNotBlank() && takenNames.count { it == ((t.schema?.ifBlank { null } ?: defaultSchema) to i.name) } > 1) {
                     error(t.id, tr("$what: Name schon vergeben (Indizes, Tabellen und Views teilen sich die Namen eines Schemas)",
                         "$what: name already taken (indexes, tables and views share the names of a schema)"))
                 }
@@ -173,8 +205,32 @@ object ModelCheck {
         return issues
     }
 
-    /** Name of a kind of generated key in messages: "Identity" or "AUTOINCREMENT". */
-    fun keyLabel(kind: Identity): String = if (kind == Identity.AUTOINCREMENT) "AUTOINCREMENT" else "Identity"
+    /** Name of a kind of generated key in messages: "Identity" or the database's word for AUTOINCREMENT. */
+    fun keyLabel(kind: Identity, config: DialectConfig): String = if (kind == Identity.AUTOINCREMENT) config.autoIncrementKeyword else "Identity"
+
+    /** The column is the first one of the primary key (in table order), a unique constraint or an index of [t]. */
+    private fun startsKey(t: Table, columnId: String): Boolean =
+        t.primaryKey.firstOrNull()?.id == columnId ||
+            t.columns.any { it.id == columnId && it.unique } ||
+            t.uniqueConstraints.any { it.columnIds.firstOrNull() == columnId } ||
+            t.indexes.any { it.columns.firstOrNull()?.columnId == columnId }
+
+    /**
+     * Columns of [t] in a key: primary key, unique columns and constraints, plain indexes (not full-text or spatial ones,
+     * not expressions) and both sides of foreign keys.
+     */
+    private fun keyColumns(d: Diagram, t: Table, plainMethod: String?): List<Column> {
+        val ids = buildSet {
+            t.columns.filter { it.primaryKey || it.unique }.forEach { add(it.id) }
+            t.uniqueConstraints.forEach { addAll(it.columnIds) }
+            t.indexes.filter { it.method.isNullOrBlank() || it.method.equals(plainMethod, ignoreCase = true) }.forEach { i -> i.columns.mapNotNullTo(this) { it.columnId } }
+            d.relationships.forEach { r ->
+                if (r.childTableId == t.id) r.columns.forEach { add(it.childColumnId) }
+                if (r.parentTableId == t.id) r.columns.forEach { add(it.parentColumnId) }
+            }
+        }
+        return t.columns.filter { it.id in ids }
+    }
 
     /** Base types that allow identity, e.g. "smallint, integer oder bigint" with [and] = "oder". */
     fun identityTypes(config: DialectConfig, and: String): String {

@@ -1,8 +1,8 @@
 # ERMaster2 – Handbuch
 
 ERMaster2 ist ein eigenständiger Editor für ER-Diagramme, angelehnt an das Eclipse-Plugin ERMaster.
-Er öffnet bestehende ERMaster-Modelle (`.erm`), liest das Schema von PostgreSQL- und SQLite-Datenbanken ein, speichert im eigenen Format `.erm2` und erzeugt
-DDL für PostgreSQL oder SQLite sowie Bilder (PNG, SVG).
+Er öffnet bestehende ERMaster-Modelle (`.erm`), liest das Schema von PostgreSQL-, MySQL- und SQLite-Datenbanken ein, speichert im eigenen Format `.erm2` und erzeugt
+DDL für PostgreSQL, MySQL oder SQLite sowie Bilder (PNG, SVG).
 
 Inhalt:
 [Oberfläche](#oberfläche) ·
@@ -44,6 +44,7 @@ Inhalt:
 | **Neu…** (Strg+N) | leeres Modell; fragt nach der [Datenbank](#datenbank) |
 | **Öffnen…** (Strg+O) | `.erm2`-Datei öffnen oder ERMaster-Datei (`.erm`) importieren |
 | **Importieren → PostgreSQL-Datenbank…** | Schema einer PostgreSQL-Datenbank als neues Modell einlesen, siehe [Import aus einer Datenbank](#import-aus-einer-datenbank) |
+| **Importieren → MySQL-Datenbank…** | Schema einer MySQL-Datenbank als neues Modell einlesen |
 | **Importieren → SQLite-Datenbank…** | Schema einer SQLite-Datenbankdatei als neues Modell einlesen |
 | **Importieren → SQL-Datei (DDL)…** | SQL-Skript mit `CREATE TABLE` usw. als neues Modell einlesen, siehe [Import aus einer SQL-Datei](#import-aus-einer-sql-datei) |
 | **Speichern** (Strg+S) | speichert als `.erm2` |
@@ -63,7 +64,7 @@ Inhalt:
 
 ### Import aus einer Datenbank
 
-Beide Importe legen ein neues Modell für die jeweilige Datenbank an. Gelesen werden nur Tabellen, Views, Schlüssel und
+Die Importe legen ein neues Modell für die jeweilige Datenbank an. Gelesen werden nur Tabellen, Views, Schlüssel und
 Indizes, keine Daten; die Datenbank wird nie verändert. Die Tabellen werden automatisch angeordnet (siehe unten), und
 **Speichern** fragt nach einer neuen `.erm2`-Datei.
 
@@ -74,10 +75,10 @@ es nach dem passenden JDBC-Treiber:
 
 ![Datenbanktreiber](images/driver-dialog.png)
 
-- **Herunterladen** lädt die passende Treiberversion von Maven Central (PostgreSQL etwa 1 MB, SQLite etwa 12 MB) und
+- **Herunterladen** lädt die passende Treiberversion von Maven Central (PostgreSQL etwa 1 MB, MySQL etwa 1 MB, SQLite etwa 12 MB) und
   prüft sie anhand ihrer Prüfsumme. Ein Proxy aus den Systemeinstellungen wird benutzt.
 - **Lokale jar-Datei …** nimmt einen Treiber von der Festplatte, z. B. ohne Internetzugang; er muss die übliche
-  Treiberklasse enthalten (`org.postgresql.Driver` bzw. `org.sqlite.JDBC`).
+  Treiberklasse enthalten (`org.postgresql.Driver`, `org.mariadb.jdbc.Driver` bzw. `org.sqlite.JDBC`).
 - Der Treiber gilt bis zum Programmende, weitere Importe fragen nicht noch einmal. Gespeichert wird er nicht: Nach einem
   Neustart fragt ERMaster2 wieder.
 
@@ -108,6 +109,29 @@ es nach dem passenden JDBC-Treiber:
 - PostgreSQL schreibt Ausdrücke in seiner eigenen Form zurück, z. B. `CHECK (price >= 0::numeric)` oder View-Abfragen
   mit voll ausgeschriebenen Joins. Das ist gleichbedeutend mit dem ursprünglichen Text.
 
+#### MySQL
+
+**Datei → Importieren → MySQL-Datenbank…** fragt nach der Verbindung wie beim PostgreSQL-Import, nur ohne Schemas:
+Eine MySQL-Datenbank ist selbst ein Schema, gelesen wird die angegebene Datenbank.
+
+![MySQL-Import: Verbindung](images/mysql-import.png)
+
+- Als Treiber dient der MariaDB Connector/J (LGPL); er spricht auch mit MySQL. Die Verbindung ist verschlüsselt, das
+  Zertifikat des Servers wird aber nicht geprüft (MySQL erzeugt von sich aus ein selbst signiertes). Benötigt werden
+  Leserechte auf die Tabellen der Datenbank, denn `information_schema` zeigt nur, worauf der Benutzer Rechte hat.
+- Unterstützt wird MySQL ab Version 8 (getestet mit 8.4 und 9.7). MariaDB-Server lehnt ERMaster2 mit einer Meldung ab,
+  weil sich ihr Systemkatalog in Einzelheiten unterscheidet.
+- **Übernommen** werden Tabellen und Views mit Kommentaren; Spalten mit Typ (wie MySQL ihn schreibt, `tinyint(1)` als
+  `boolean`), `unsigned`/`zerofill`, NOT NULL, Default, `AUTO_INCREMENT`, Collation (wenn sie von der Tabelle abweicht),
+  generierte Spalten, `ON UPDATE CURRENT_TIMESTAMP` und `INVISIBLE` (als Freitext); Primärschlüssel, Unique-Schlüssel
+  (als UNIQUE oder Unique-Constraint), Check-Constraints (`NOT ENFORCED` als Freitext), Fremdschlüssel mit
+  ON DELETE/ON UPDATE; Indizes mit FULLTEXT/SPATIAL, Ausdrücken, DESC und Kommentar; Engine, Collation und weitere
+  Optionen als Tabellenoptionen, wenn sie vom Standard (InnoDB, Collation der Datenbank) abweichen.
+- **Namen**, die MySQL selbst vergeben hat (`orders_ibfk_1`, `orders_chk_1`, der Index, den MySQL für einen
+  Fremdschlüssel anlegt), bleiben im Modell leer bzw. weg; beim Export entstehen sie wieder genauso.
+- **Nicht übernommen** (steht in den Import-Hinweisen): Trigger, Prozeduren und Funktionen, Events, Partitionen (die
+  Tabelle wird übernommen), Präfixlängen in Indizes (`name(10)`: der Index gilt dann für die ganze Spalte).
+
 #### SQLite
 
 **Datei → Importieren → SQLite-Datenbank…** liest das Schema einer SQLite-Datei (`.db`, `.sqlite` …) als neues
@@ -129,18 +153,22 @@ SQLite-Modell ein. Die Datei wird nur gelesen, nie verändert; Daten (Zeilen) we
 
 **Datei → Importieren → SQL-Datei (DDL)…** liest ein SQL-Skript (`.sql`, `.ddl`) als neues Modell ein, ohne
 Datenbankverbindung und ohne Treiber. Das kann ein SQL-Export von ERMaster2 sein, die Ausgabe von
-`pg_dump --schema-only` oder `sqlite3 … .schema` oder ein von Hand geschriebenes Skript. Die Datei wird nur gelesen.
+`pg_dump --schema-only`, `mysqldump --no-data` oder `sqlite3 … .schema` oder ein von Hand geschriebenes Skript. Die Datei wird nur gelesen.
 
 ![SQL-Datei importieren](images/sql-import.png)
 
 - Nach der Dateiauswahl fragt ERMaster2, **für welche Datenbank** das Skript geschrieben ist. Vorausgewählt ist die
   Datenbank, auf die typische Schlüsselwörter in der Datei hinweisen (z. B. `bigserial`, `COMMENT ON` oder `::` für
-  PostgreSQL, `AUTOINCREMENT` oder `WITHOUT ROWID` für SQLite). Sie bestimmt, wie Namen gelesen werden: PostgreSQL
-  schreibt Namen ohne Anführungszeichen klein (`CREATE TABLE Kunde` ergibt `kunde`), SQLite lässt sie wie geschrieben.
+  PostgreSQL, `` `Name` ``, `AUTO_INCREMENT` oder `ENGINE=` für MySQL, `AUTOINCREMENT` oder `WITHOUT ROWID` für SQLite).
+  Sie bestimmt, wie Namen gelesen werden: PostgreSQL schreibt Namen ohne Anführungszeichen klein (`CREATE TABLE Kunde`
+  ergibt `kunde`), MySQL und SQLite lassen sie wie geschrieben.
 - **Übernommen** wird, was die beiden Datenbankimporte übernehmen: `CREATE TABLE` mit Spalten, Schlüsseln,
   Unique-, Check- und Fremdschlüssel-Constraints, `ALTER TABLE … ADD CONSTRAINT`, `ALTER TABLE … ALTER COLUMN`
   (Default, NOT NULL, Identity), `CREATE INDEX`, `CREATE VIEW` und `CREATE MATERIALIZED VIEW`, Kommentare (PostgreSQL:
-  `COMMENT ON`; SQLite: `--`-Kommentare wie beim SQLite-Import, bei Views und Indizes in den Zeilen direkt davor).
+  `COMMENT ON`; MySQL: `COMMENT '…'`; SQLite: `--`-Kommentare wie beim SQLite-Import, bei Views und Indizes in den Zeilen
+  direkt davor). Bei MySQL auch Schlüssel und Indizes innerhalb von `CREATE TABLE`, Tabellenoptionen wie `ENGINE=…`,
+  die ausführbaren Kommentare `/*!50001 … */` von mysqldump und `DELIMITER`. `DROP TABLE` und `DROP VIEW` entfernen
+  vorher angelegte Objekte wieder (mysqldump legt Views zuerst als Platzhalter an).
   Eine `integer`/`bigint`-Spalte mit dem Default ihrer eigenen Sequenz wird zu `serial`/`bigserial`.
 - **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Trigger, Funktionen, eigene Typen,
   eigenständige Sequenzen, Partitionen, Daten (`INSERT`, `COPY`), unbekannte Anweisungen und Bestandteile, die
@@ -159,7 +187,7 @@ entfernt, Notizen bleiben stehen. **Strg+Z** nimmt es zurück.
 
 ### Datenbank
 
-Jedes Modell gehört zu genau einer Datenbank: **PostgreSQL** oder **SQLite**. Sie bestimmt, welche Typen vorgeschlagen
+Jedes Modell gehört zu genau einer Datenbank: **PostgreSQL**, **SQLite** oder **MySQL**. Sie bestimmt, welche Typen vorgeschlagen
 und geprüft werden, welche Felder das Panel zeigt, wie Namen in Anführungszeichen gesetzt werden und welches SQL der
 Export erzeugt. Die Statusleiste zeigt sie rechts unten an, die Übersicht (nichts ausgewählt) unter **Datenbank**.
 
@@ -170,8 +198,10 @@ Export erzeugt. Die Statusleiste zeigt sie rechts unten an, die Übersicht (nich
 - Solange das Modell **keine Tabellen und Views** hat, lässt sich die Datenbank in der Übersicht noch umstellen (z. B.
   nach einem Verklicken); mit Tabellen wird sie nur angezeigt. Ein Modell mit Inhalt auf eine andere Datenbank
   umzustellen (als zweite `.erm2`) ist geplant.
-- Beim **Import** einer `.erm` übernimmt ERMaster2 die dort eingestellte Datenbank. Andere Datenbanken als PostgreSQL
-  und SQLite werden als PostgreSQL importiert; das steht in den Import-Hinweisen.
+- Beim **Import** einer `.erm` übernimmt ERMaster2 die dort eingestellte Datenbank. Andere Datenbanken als PostgreSQL,
+  SQLite und MySQL werden als PostgreSQL importiert; das steht in den Import-Hinweisen. Bei MySQL-Modellen kommen die
+  Typen aus der MySQL-Spalte der ERMaster-Typtabelle, dazu `AUTO_INCREMENT`, `unsigned`/`zerofill` sowie Engine,
+  Zeichensatz und Collation als Tabellenoptionen.
 
 Unterschiede bei **SQLite**:
 
@@ -189,6 +219,24 @@ Unterschiede bei **SQLite**:
   Modell so etwas doch (etwa nach einem Import), bleibt das Feld sichtbar und die Prüfung warnt, dass der Export es
   ignoriert.
 - **Namen** unterscheiden nicht zwischen Groß- und Kleinschreibung: `Item` und `item` sind derselbe Name.
+
+Unterschiede bei **MySQL**:
+
+![MySQL-Tabelle im Panel](images/mysql-table.png)
+
+- **Neue Tabellen** bekommen `id bigint` mit **Autoincrement** (`AUTO_INCREMENT`). MySQL erlaubt es bei einer Spalte je
+  Tabelle, nur bei Ganzzahltypen, ohne Default und nur, wenn die Spalte die erste eines Schlüssels oder Index ist.
+- **Typen:** nur die eingebauten Typen von MySQL (eigene Typen gibt es nicht), mit `unsigned`/`zerofill` bei Zahlen und
+  `CHARACTER SET`/`COLLATE` bei Texten, z. B. `int unsigned`, `enum('neu', 'alt')`. `varchar` braucht eine Länge.
+  `text`-, `blob`- und `json`-Spalten passen nicht in Schlüssel, Unique-Constraints, Fremdschlüssel und normale Indizes
+  (dafür gibt es FULLTEXT-Indizes oder Indizes über Ausdrücke). Für Fremdschlüssel muss auch `unsigned` übereinstimmen.
+- **Namen** werden in Backticks gesetzt (`` `order` ``), sind höchstens 64 Zeichen lang und unterscheiden bei Spalten
+  und Indizes nicht zwischen Groß- und Kleinschreibung. Indexnamen gelten je Tabelle, nicht je Datenbank.
+- **Nicht vorhanden** und daher im Panel ausgeblendet: Schemas (die Datenbank ist das Schema), partielle Indizes
+  (WHERE), INCLUDE, Operator-Klassen, NULLS NOT DISTINCT, DEFERRABLE, materialisierte Views, Arrays, ON DELETE/ON UPDATE
+  `SET DEFAULT` (MySQL nimmt es an, führt es aber nicht aus). Index-Methoden: btree, fulltext, spatial.
+- Ein Name für den Primärschlüssel geht nicht verloren, wird aber nicht exportiert: MySQL nennt ihn immer `PRIMARY`.
+  View-Kommentare kann MySQL nicht speichern; der Export lässt sie weg.
 
 ### Änderungen von außen, z. B. durch eine KI
 
@@ -309,6 +357,10 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | Identity bei einem anderen Typ als smallint, integer, bigint | `text` mit Identity |
 | SQLite: Autoincrement nicht beim einzigen `INTEGER`-Primärschlüssel | Autoincrement bei `BIGINT` |
 | SQLite: Typ in einer STRICT-Tabelle nicht erlaubt, Array-Typ, WITHOUT ROWID ohne Primärschlüssel | `DATETIME` in STRICT |
+| MySQL: unbekannter Typ (MySQL hat keine eigenen Typen), `varchar` ohne Länge, Name länger als 64 Zeichen | `uuid`, `varchar` |
+| MySQL: `text`, `blob` oder `json` in einem Schlüssel, Unique-Constraint, Fremdschlüssel oder normalen Index | `text` als Primärschlüssel |
+| MySQL: AUTO_INCREMENT bei mehreren Spalten, nicht als erste Spalte eines Schlüssels oder zusammen mit einem Default | |
+| MySQL: Indexname in der Tabelle doppelt (Indizes und Unique-Constraints teilen sich die Namen) | zwei Indizes `by_name` |
 
 | Warnung | Beispiel |
 |---|---|
@@ -333,7 +385,7 @@ Wo die Funde erscheinen:
 ## Tabellen und Spalten
 
 Das Werkzeug **Tabelle** legt per Klick auf die Zeichenfläche eine Tabelle `table1`, `table2` … mit einem
-Primärschlüssel `id` an (PostgreSQL: `bigint`, Identity; SQLite: `INTEGER`).
+Primärschlüssel `id` an (PostgreSQL: `bigint`, Identity; MySQL: `bigint`, `AUTO_INCREMENT`; SQLite: `INTEGER`).
 
 Im Panel einer Tabelle:
 
@@ -358,14 +410,16 @@ Im Panel einer Tabelle:
   - **Identity** (PostgreSQL): `ALWAYS` oder `BY DEFAULT`. Nur bei `smallint`, `integer` und `bigint` (auch `int`, `int8` …) wählbar,
     nicht bei Arrays und nicht bei `serial`-Typen, die schon selbst zählen. Wird der Typ einer Identity-Spalte später
     geändert, bleibt die Identity stehen und die Prüfung meldet einen Fehler; die Auswahl lässt sich dann auf **keine** setzen.
-  - **Autoincrement** (SQLite): `AUTOINCREMENT` beim einzigen `INTEGER`-Primärschlüssel.
+  - **Autoincrement** (SQLite): `AUTOINCREMENT` beim einzigen `INTEGER`-Primärschlüssel. (MySQL): `AUTO_INCREMENT` bei
+    einer Ganzzahlspalte je Tabelle, die erste Spalte eines Schlüssels oder Index sein muss.
   - **Kommentar**, **↑ nach oben**, **↓ nach unten**, **Löschen**.
 
 ![Index im Panel bearbeiten](images/index-editor.png)
 
 - **Indizes (+ Index):** Name, UNIQUE, Methode (btree, hash, gin, gist, brin, spgist), Elemente als Spalte oder
   Ausdruck (z. B. `lower(name)`) mit Operator-Klasse und DESC, **INCLUDE**-Spalten, **WHERE** für partielle Indizes,
-  **NULLS NOT DISTINCT** und Kommentar. Bei SQLite: Name, UNIQUE, Elemente mit DESC, WHERE und Kommentar.
+  **NULLS NOT DISTINCT** und Kommentar. Bei SQLite: Name, UNIQUE, Elemente mit DESC, WHERE und Kommentar. Bei MySQL:
+  Name, UNIQUE, Methode (btree, fulltext, spatial), Elemente mit DESC und Kommentar.
 - **Unique-Constraints (+ Unique):** über mehrere Spalten, optional benannt; bei PostgreSQL auch NULLS NOT DISTINCT
   und DEFERRABLE.
 - **Check-Constraints (+ Check):** Bedingung als SQL, z. B. `price >= 0`.
@@ -405,7 +459,7 @@ LibreOffice kopiert wurden, z. B. aus einem Datenkatalog. Eine Zeile beschreibt 
 
 ![Hinweis auf einen Fremdschlüssel ohne Index](images/fk-index-hint.png)
 
-PostgreSQL und SQLite legen für Fremdschlüsselspalten keinen Index an. Ohne Index durchsucht jedes Löschen oder Ändern eines
+PostgreSQL und SQLite legen für Fremdschlüsselspalten keinen Index an (MySQL schon, dort gibt es diesen Hinweis nicht). Ohne Index durchsucht jedes Löschen oder Ändern eines
 Schlüssels in der Elterntabelle die ganze Kindtabelle, und Joins über den Fremdschlüssel werden langsam. ERMaster2
 weist darauf hin:
 
@@ -559,7 +613,7 @@ mit **Trotzdem exportieren**.
 
 ### SQL
 
-**Export → SQL (PostgreSQL)…** bzw. **SQL (SQLite)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und
+**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…** bzw. **SQL (SQLite)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und
 einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und werden je Datenbank gemerkt.
 
 ![SQL-Export mit Vorschau](images/sql-export.png)
@@ -602,6 +656,23 @@ einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und werden
 - Die Tabellen dürfen in beliebiger Reihenfolge stehen, weil SQLite Verweise erst beim Schreiben von Daten prüft.
 - Ausdrücke als Default stehen in Klammern (`DEFAULT (CURRENT_TIMESTAMP)`), wie SQLite es verlangt.
 
+**MySQL:**
+
+![SQL-Export für MySQL](images/sql-export-mysql.png)
+
+| Option (MySQL) | Wirkung |
+|---|---|
+| Tabellen vorher löschen | `DROP VIEW IF EXISTS` / `DROP TABLE IF EXISTS`, eingerahmt von `SET FOREIGN_KEY_CHECKS = 0/1` |
+| Fremdschlüssel | `ALTER TABLE … ADD FOREIGN KEY` (MySQL legt dazu selbst einen Index an, falls keiner passt) |
+| Indizes | `CREATE INDEX`, `CREATE FULLTEXT INDEX`, `CREATE SPATIAL INDEX` |
+| Kommentare | `COMMENT '…'` an Spalten, Tabellen (`COMMENT = '…'`) und Indizes; Views haben in MySQL keine Kommentare |
+
+- Die Reihenfolge ist wie bei PostgreSQL: Tabellen, Indizes, Fremdschlüssel, Views.
+- Ein Default-Wert wird zum Literal (`DEFAULT 'neu'`); bei `text`, `blob` und `json` steht er in Klammern
+  (`DEFAULT ('neu')`), weil MySQL dort nur Ausdrücke erlaubt. Ausdrücke wie `CURRENT_TIMESTAMP` bei `datetime` oder
+  Zahlen bleiben, wie sie sind; andere Ausdrücke kommen in Klammern.
+- Backslashes in Texten werden verdoppelt (`'C:\\daten'`), denn MySQL liest `\` in Strings als Escape-Zeichen.
+
 ### Bilder
 
 **Export → Bild (PNG)…** oder **Bild (SVG)…** speichert das Diagramm als Bild. Exportiert wird, was der aktive
@@ -623,8 +694,8 @@ speichern.
 - **Details:** Ein Klick auf eine Tabelle, einen View, eine Notiz, eine Beziehung oder den Titel einer Kategorie zeigt
   rechts deren Eigenschaften: bei Tabellen alle Spalten mit Typ, NOT NULL, UNIQUE, Identity, Default und Kommentar
   sowie die Indizes, bei Views die Abfrage, bei Beziehungen die Spalten und ON DELETE/ON UPDATE.
-- **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**
-  bzw. **SQL (SQLite)** das DDL des ganzen Modells mit den Standardoptionen. Die Übersicht nennt die Datenbank.
+- **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**,
+  **SQL (MySQL)** bzw. **SQL (SQLite)** das DDL des ganzen Modells mit den Standardoptionen. Die Übersicht nennt die Datenbank.
 - **Sprache:** wie die Sprache des Browsers (Deutsch, sonst Englisch).
 - **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; getestet mit Chromium. Die Seite besteht nur aus
   statischen Dateien und lässt sich von jedem Webserver ausliefern; sie entsteht mit
