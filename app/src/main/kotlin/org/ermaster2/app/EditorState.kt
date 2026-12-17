@@ -255,14 +255,15 @@ class EditorState(
         message = tr("${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) eingefügt", "${fragment.tables.size} table(s), ${fragment.notes.size} note(s) pasted")
     }
 
-    /** Orthogonal routing for a relationship between two different tables. */
+    /** Orthogonal routing for a relationship between two different tables: squares the line as it is drawn now. */
     fun orthogonalize(relationshipId: String) {
         val r = diagram.relationships.firstOrNull { it.id == relationshipId } ?: return
         if (r.parentTableId == r.childTableId) return
         val layout = sharedRenderer.layout(diagram)
         val parent = layout.tables[r.parentTableId]?.rect ?: return
         val child = layout.tables[r.childTableId]?.rect ?: return
-        val route = DiagramLayout.orthogonalRoute(parent, child)
+        val line = layout.relationships.firstOrNull { it.relationship.id == relationshipId } ?: return
+        val route = DiagramLayout.orthogonalize(line.points, parent, child)
         edit { DiagramEdits.setRoute(it, relationshipId, route.parentAnchor, route.childAnchor, route.bendpoints) }
     }
 

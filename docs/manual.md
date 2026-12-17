@@ -648,7 +648,10 @@ Mit **N:M-Beziehung** die beiden Tabellen verbinden. Mittig dazwischen entsteht 
 - **FK-Spalten mit der Beziehung löschen:** bestimmt, ob beim Löschen der Beziehung auch ihre FK-Spalten entfernt
   werden. Bei 1:N-, Selbst- und N:M-Beziehungen ist das Häkchen gesetzt, bei Beziehungen über vorhandene Spalten nicht.
 - **Linienführung:** Kleine Kreise auf den Segmentmitten ziehen einen neuen Knickpunkt heraus; Knickpunkte lassen sich
-  verschieben, ein Doppelklick entfernt sie. **Rechtwinklig** berechnet eine rechtwinklige Führung,
+  verschieben, ein Doppelklick entfernt sie. **Rechtwinklig** begradigt die Linie, wie sie gezogen ist: Jedes Stück
+  wird waagerecht oder senkrecht, je nachdem, wozu es näher liegt, und die Knickpunkte rücken nur bis zum nächsten
+  rechten Winkel. Eine Linie lässt sich also grob rechtwinklig ziehen und dann mit **Rechtwinklig** sauber ausrichten.
+  Ohne Knickpunkte berechnet **Rechtwinklig** eine Führung aus der Lage der Tabellen (gerade oder mit zwei Knicken).
   **Zurücksetzen** stellt die gerade Verbindung wieder her.
 
 ## Notizen

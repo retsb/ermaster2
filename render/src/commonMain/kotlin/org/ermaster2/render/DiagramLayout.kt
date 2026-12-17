@@ -179,6 +179,69 @@ class DiagramLayout(
             )
         }
 
+        /**
+         * Squares an existing line [points] (parent border, bendpoints, child border) instead of routing it anew: every
+         * segment becomes horizontal or vertical, whichever it is closer to, and neighbouring segments of the same
+         * direction merge. A horizontal segment between two bendpoints keeps their mean height, a vertical one their
+         * mean x; the first and last segment follow their bendpoint alone. So the bendpoints move as little as possible; the first and last segment are kept within their table so that the
+         * line still leaves it at the border. Without bendpoints, or if only one segment is left: [orthogonalRoute].
+         */
+        fun orthogonalize(points: List<Point>, parent: Rect, child: Rect): OrthogonalRoute {
+            if (points.size < 3) return orthogonalRoute(parent, child)
+            fun horizontal(a: Point, b: Point) = abs(b.x - a.x) >= abs(b.y - a.y)
+            val pts = points.toMutableList()
+            var i = 1
+            while (i < pts.size - 1) {
+                if (horizontal(pts[i - 1], pts[i]) == horizontal(pts[i], pts[i + 1])) {
+                    pts.removeAt(i)
+                    i = max(1, i - 1)
+                } else {
+                    i++
+                }
+            }
+            val m = pts.size - 1
+            if (m < 2) return orthogonalRoute(parent, child)
+
+            val h = List(m) { horizontal(pts[it], pts[it + 1]) }
+            fun within(v: Float, lo: Float, hi: Float): Float {
+                val margin = min(10f, (hi - lo) / 2)
+                return v.coerceIn(lo + margin, hi - margin)
+            }
+            val c = List(m) { k ->
+                val a = pts[k]
+                val b = pts[k + 1]
+                // the end points sit wherever the border is hit: the first and last leg follow the user's bendpoint
+                val from = if (k == 0) b else a
+                val to = if (k == m - 1) a else b
+                var v = if (h[k]) (from.y + to.y) / 2 else (from.x + to.x) / 2
+                if (k == 0) v = if (h[k]) within(v, parent.top, parent.bottom) else within(v, parent.left, parent.right)
+                if (k == m - 1) v = if (h[k]) within(v, child.top, child.bottom) else within(v, child.left, child.right)
+                v.roundToInt().toFloat()
+            }
+            val bends = (0 until m - 1).map { k -> if (h[k]) Point(c[k + 1], c[k]) else Point(c[k], c[k + 1]) }
+            fun end(r: Rect, horizontalSegment: Boolean, coordinate: Float, toward: Point): Point {
+                val mid = center(r)
+                return if (horizontalSegment) Point(if (toward.x >= mid.x) r.right else r.left, coordinate)
+                else Point(coordinate, if (toward.y >= mid.y) r.bottom else r.top)
+            }
+            val start = end(parent, h.first(), c.first(), bends.first())
+            val finish = end(child, h.last(), c.last(), bends.last())
+
+            // drop repeated points and bends that lie on a straight run (e.g. after clamping)
+            val route = mutableListOf(start)
+            for (p in bends + finish) if (p != route.last()) route += p
+            var j = 1
+            while (j < route.size - 1) {
+                val (a, b, d) = Triple(route[j - 1], route[j], route[j + 1])
+                if ((a.x == b.x && b.x == d.x) || (a.y == b.y && b.y == d.y)) route.removeAt(j) else j++
+            }
+            fun anchor(r: Rect, p: Point) = Anchor(((p.x - r.left) / r.width * 100).toDouble(), ((p.y - r.top) / r.height * 100).toDouble())
+            return OrthogonalRoute(
+                anchor(parent, route.first()), anchor(child, route.last()),
+                route.subList(1, route.size - 1).map { org.ermaster2.model.Point(it.x.roundToInt(), it.y.roundToInt()) },
+            )
+        }
+
         fun compute(diagram: Diagram, style: DiagramStyle): DiagramLayout {
             val fkColumnIds = diagram.relationships.flatMap { r -> r.columns.map { it.childColumnId } }.toSet()
             val tables = diagram.tables.associate { it.id to tableBox(it, fkColumnIds, style) }

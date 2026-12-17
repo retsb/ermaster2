@@ -168,6 +168,56 @@ class DiagramLayoutTest {
         assertEquals(4, diagonal.size); assertOrthogonal(diagonal)
     }
 
+    /** Squares the line drawn with [bendpoints] between tables at [parentAt] and [childAt]; returns the new line. */
+    private fun squared(parentAt: Bounds, childAt: Bounds, vararg bendpoints: Pair<Int, Int>, image: String? = null): Pair<Relationship, List<Point>> {
+        val tables = listOf(parent.copy(bounds = parentAt), child.copy(bounds = childAt))
+        val drawn = fk.copy(bendpoints = bendpoints.map { (x, y) -> org.ermaster2.model.Point(x, y) })
+        val before = DiagramLayout.compute(Diagram(tables, listOf(drawn)), style)
+        val route = DiagramLayout.orthogonalize(
+            before.relationships.single().points, before.tables.getValue("t1").rect, before.tables.getValue("t2").rect,
+        )
+        val r = drawn.copy(parentAnchor = route.parentAnchor, childAnchor = route.childAnchor, bendpoints = route.bendpoints)
+        val after = DiagramLayout.compute(Diagram(tables, listOf(r)), style)
+        if (image != null) {
+            // before and after for looking at: build/test-output/orthogonal-<image>-{before,after}.png
+            val dir = java.nio.file.Files.createDirectories(java.nio.file.Path.of("build/test-output"))
+            java.nio.file.Files.write(dir.resolve("orthogonal-$image-before.png"), ImageExport.png(Diagram(tables, listOf(drawn))))
+            java.nio.file.Files.write(dir.resolve("orthogonal-$image-after.png"), ImageExport.png(Diagram(tables, listOf(r))))
+        }
+        return r to after.relationships.single().points
+    }
+
+    @Test
+    fun `orthogonal squares a roughly drawn line instead of routing it anew`() {
+        // parent at the top left, child far below on the right; the user drew down, across and down again
+        val (r, line) = squared(Bounds(0, 0, width = 200), Bounds(600, 400), 100 to 200, 640 to 212, image = "z")
+        assertOrthogonal(line)
+        // the bendpoints only moved to the nearest right angle: x of the first leg, mean height of the cross leg
+        assertEquals(listOf(org.ermaster2.model.Point(100, 206), org.ermaster2.model.Point(640, 206)), r.bendpoints)
+        val p = DiagramLayout.compute(Diagram(listOf(parent, child.copy(bounds = Bounds(600, 400)))), style).tables
+        assertEquals(p.getValue("t1").rect.bottom, line.first().y) // leaves the parent downwards
+        assertEquals(p.getValue("t2").rect.top, line.last().y) // enters the child from above
+    }
+
+    @Test
+    fun `orthogonal keeps an L and merges legs of the same direction`() {
+        // one bend near the corner: an L, not the Z through the middle
+        val (l, lLine) = squared(Bounds(0, 0, width = 200), Bounds(600, 400), 660 to 30, image = "l")
+        assertOrthogonal(lLine)
+        assertEquals(1, l.bendpoints.size)
+        // two bends almost in line with the start: one horizontal leg, then down
+        val (m, mLine) = squared(Bounds(0, 0, width = 200), Bounds(600, 400), 300 to 28, 660 to 34)
+        assertOrthogonal(mLine)
+        assertEquals(1, m.bendpoints.size)
+        // a bend far off the tables is clamped so that the line still starts at the table border
+        val (c, cLine) = squared(Bounds(0, 0, width = 200), Bounds(600, 400), 400 to -200)
+        assertOrthogonal(cLine)
+        assertTrue(c.parentAnchor!!.xPercent in 0.0..100.0 && c.parentAnchor!!.yPercent in 0.0..100.0)
+        // without bendpoints the computed route as before
+        val (s, _) = squared(Bounds(0, 0), Bounds(400, 10))
+        assertTrue(s.bendpoints.isEmpty())
+    }
+
     @Test
     fun `handles for selected table and relationship`() {
         val d = fk.copy(bendpoints = listOf(org.ermaster2.model.Point(300, 200)))
