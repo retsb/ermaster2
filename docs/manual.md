@@ -786,6 +786,8 @@ Der Web-Viewer zeigt `.erm2`-Dateien im Browser an, ohne Installation. Er ist **
 Speichern geht nur in der Desktop-App. `.erm`-Dateien öffnet er nicht; diese bitte in der App öffnen und als `.erm2`
 speichern.
 
+**Demo:** <https://retsb.github.io/ermaster2/?file=shop.erm2> zeigt das Beispielmodell `samples/shop.erm2`.
+
 ![Web-Viewer](images/web-viewer.png)
 
 - **Öffnen:** Schaltfläche **Öffnen …** oder die Datei auf die Seite ziehen. Mit `?file=<Adresse>` in der Adresse der

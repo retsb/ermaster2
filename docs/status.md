@@ -16,7 +16,10 @@ As of: 2026-12-18 (preparing the first public release). Please keep this up to d
    - [ ] Code signing (Windows SmartScreen, macOS Gatekeeper) or a README note on how to confirm the warning.
 3. First impression
    - [ ] README top: large screenshot (light and dark) or short GIF, short feature summary, download links, CI badge.
-   - [ ] Web viewer as live demo on GitHub Pages with a sample model via `?file=`.
+   - [ ] Web viewer as live demo on GitHub Pages with `samples/shop.erm2` via `?file=`: workflow `.github/workflows/pages.yml`
+     is ready (skipped while the repository is private, GitHub Free has no Pages for private repositories). After going
+     public: enable Pages with source "GitHub Actions" (`gh api -X POST repos/retsb/ermaster2/pages -f build_type=workflow`),
+     run the workflow, check https://retsb.github.io/ermaster2/?file=shop.erm2.
    - [x] Sample `.erm2` model in the repo: `samples/shop.erm2` (checked by `NativeFormatTest`), also used for the web viewer screenshot in the manual.
    - [x] English manual `docs/manual.en.md` (2026-12-18, full translation), linked from the README and the German manual.
    - [ ] Repo settings: description, topics (`erd`, `database-design`, `postgresql`, `kotlin`, `compose-multiplatform` …), social preview image.
