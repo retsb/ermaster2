@@ -372,6 +372,35 @@ Im Panel einer Tabelle:
 - **Freitext-Constraints (+ Freitext):** beliebiger Constraint-Text, z. B. `EXCLUDE USING gist (…)`.
 - **Tabellenoptionen** (PostgreSQL): Text nach der schließenden Klammer von `CREATE TABLE`, z. B. `WITH (fillfactor = 90)`.
 
+### Tabellen aus einer Tabellenkalkulation
+
+**Bearbeiten → Tabellen aus Tabellenkalkulation einfügen…** legt Tabellen und Spalten aus Zellen an, die in Excel oder
+LibreOffice kopiert wurden, z. B. aus einem Datenkatalog. Eine Zeile beschreibt eine Spalte.
+
+![Tabellen aus einer Tabellenkalkulation](images/tsv-insert.png)
+
+- **Einfügen:** Zellen kopieren, Dialog öffnen, mit Strg+V ins Textfeld einfügen. Enthält die Zwischenablage beim Öffnen
+  schon kopierte Zellen, stehen sie bereits im Feld. Zellgrenzen (Tabulatoren) erscheinen als `→`.
+- **Kopfzeile:** Benennt die erste Zeile mindestens zwei Felder, gilt sie als Kopfzeile; die Reihenfolge ist dann
+  beliebig, unbekannte Spalten werden ignoriert. Erkannt werden (deutsch oder englisch, Groß-/Kleinschreibung egal):
+  **Tabelle**, **Schema**, **Spalte** (auch *Name*, *Feld*), **Logischer Name**, **Typ** (*Datentyp*), **Länge**,
+  **Nachkommastellen**, **NN** (*NOT NULL*, *Pflicht*) oder **Nullable**, **PK** (*Primärschlüssel*), **Unique**,
+  **Default** (*Standardwert*) und **Kommentar** (*Beschreibung*). Ohne Kopfzeile gilt die Reihenfolge Tabelle,
+  Spalte, Typ, NOT NULL, Primärschlüssel, Default, Kommentar.
+- **Tabellenname:** Eine leere Tabellenzelle bedeutet „dieselbe Tabelle wie in der Zeile darüber“. Zeilen vor dem ersten
+  Tabellennamen gehen in die Tabelle im Feld **Tabelle für Zeilen ohne Tabellenname**; ist beim Öffnen genau eine
+  Tabelle ausgewählt, steht sie dort schon. So lassen sich auch nur Spalten in eine vorhandene Tabelle einfügen.
+  `schema.tabelle` ist bei PostgreSQL erlaubt.
+- **Werte:** Länge und Nachkommastellen werden an den Typ gehängt (`varchar` + `200` → `varchar(200)`). Ja/Nein-Felder
+  verstehen `x`, `ja`, `yes`, `1`, `✓` bzw. leer, `nein`, `no`, `0`. Ein Default in `'…'` oder als Wort wird ein Wert,
+  Zahlen, Funktionsaufrufe, `true`/`false` und `CURRENT_…` ein Ausdruck. Logischer Name und Kommentar ergeben zusammen
+  den Kommentar.
+- **Vorschau:** Unter dem Textfeld steht, welche Felder erkannt wurden, welche Tabellen neu angelegt und welche um
+  Spalten ergänzt werden. Zeilen mit Problemen (keine Tabelle, kein Spaltenname, Spalte gibt es schon, unklarer
+  Ja/Nein-Wert, View als Ziel) sind mit Zeilennummer markiert. **Vorhandene Spalten bleiben unverändert.**
+- **Einfügen** legt alles in einem Schritt an (Strg+Z nimmt ihn zurück). Neue Tabellen erscheinen unter dem Diagramm,
+  neue Spalten am Ende ihrer Tabelle; die betroffenen Tabellen sind danach ausgewählt.
+
 ### Hinweis: Fremdschlüssel ohne Index
 
 ![Hinweis auf einen Fremdschlüssel ohne Index](images/fk-index-hint.png)

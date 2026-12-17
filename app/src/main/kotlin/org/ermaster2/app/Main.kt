@@ -40,6 +40,7 @@ import org.ermaster2.edit.AlignEdits
 import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.dbimport.DbImportResult
 import org.ermaster2.dbimport.DdlImporter
+import org.ermaster2.edit.TsvTables
 import org.ermaster2.dbimport.JdbcDriver
 import org.ermaster2.dbimport.JdbcDrivers
 import org.ermaster2.dbimport.SqliteImporter
@@ -82,6 +83,7 @@ private fun app(args: Array<String>) = application {
         )
     }
     var showNewModel by remember { mutableStateOf(false) }
+    var showTsv by remember { mutableStateOf(false) }
     /** SQL file waiting for the choice of its database. */
     var sqlImport by remember { mutableStateOf<SqlFile?>(null) }
     /** Driver for the PostgreSQL import dialog; `null` = dialog closed. */
@@ -190,6 +192,7 @@ private fun app(args: Array<String>) = application {
                         Item(tr("Senkrecht verteilen", "Distribute vertically"), enabled = editor.alignableCount >= 3) { editor.distribute(horizontal = false) }
                     }
                     Separator()
+                    Item(tr("Tabellen aus Tabellenkalkulation einfügen…", "Insert tables from a spreadsheet…")) { showTsv = true }
                     Item(tr("Alles automatisch anordnen", "Arrange all automatically"), enabled = editor.diagram.tables.isNotEmpty()) {
                         editor.edit { AutoArrange.arrange(it, sharedRenderer.style) }
                         editor.view(ViewCommand.FIT_ALL)
@@ -251,6 +254,17 @@ private fun app(args: Array<String>) = application {
                         postgresDriver = null
                     },
                     onClose = { postgresDriver = null },
+                )
+            }
+            if (showTsv) {
+                val selected = editor.diagram.tables.filter { it.id in editor.selection && !it.isView }.singleOrNull()
+                TsvDialog(
+                    editor.diagram, selected?.let { t -> t.schema?.let { "$it.${t.name}" } ?: t.name }.orEmpty(),
+                    onApply = { plan ->
+                        showTsv = false
+                        insertTsv(editor, plan)
+                    },
+                    onClose = { showTsv = false },
                 )
             }
             sqlImport?.let { file ->
@@ -444,6 +458,18 @@ internal class SqlFile(val path: Path, val text: String) {
             return SqlFile(path, text.removePrefix("\uFEFF"))
         }
     }
+}
+
+/** Inserts what [plan] describes (one undo step) and selects the tables it touched. */
+internal fun insertTsv(editor: EditorState, plan: TsvTables.Plan) {
+    var touched = emptySet<String>()
+    editor.edit { d -> TsvTables.apply(d, plan).also { touched = it.second }.first }
+    editor.selection = touched
+    editor.view(ViewCommand.FIT_ALL)
+    editor.message = tr(
+        "Eingefügt: ${counted(plan.newTables, plan.newColumns)} (Strg+Z nimmt es zurück)",
+        "Inserted: ${counted(plan.newTables, plan.newColumns)} (Ctrl+Z undoes it)",
+    )
 }
 
 internal fun importSql(file: SqlFile, database: org.ermaster2.model.Database): EditorState =

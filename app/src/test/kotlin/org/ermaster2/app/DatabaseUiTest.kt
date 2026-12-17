@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import org.ermaster2.dbimport.PostgresConnection
 import org.ermaster2.dbimport.DbImportResult
 import org.ermaster2.dbimport.DdlImporter
+import org.ermaster2.edit.TsvTables
 import org.ermaster2.dbimport.JdbcDriver
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -307,5 +308,36 @@ class DatabaseUiTest {
         assertEquals("„shop.sql“ importiert: 2 Tabellen, 1 Beziehungen. Speichern legt eine .erm2-Datei an, die SQL-Datei bleibt unverändert.", editor.message)
         assertTrue(editor.dirty)
         file.parent.toFile().deleteRecursively()
+    }
+
+    @Test
+    fun `cells from a spreadsheet become tables and columns, in one undo step`() = runDesktopComposeUiTest(width = 860, height = 720) {
+        val editor = EditorState(Diagram(tables = listOf(
+            Table("t1", "customer", Bounds(0, 0), columns = listOf(Column("c1", "id", "bigint", notNull = true, primaryKey = true))),
+        )))
+        val text = listOf(
+            "Tabelle\tSpalte\tTyp\tLänge\tNN\tPK\tKommentar",
+            "customer\temail\tvarchar\t200\tx\t\tLogin",
+            "customer\tid\tbigint",
+            "invoice\tid\tbigint\t\tx\tx",
+            "\tcustomer_id\tbigint\t\tx",
+            "\ttotal\tnumeric(10,2)\t\tvielleicht",
+        ).joinToString("\n")
+        var applied: TsvTables.Plan? = null
+        setContent { AppTheme { Surface { TsvPanel(editor.diagram, text, "", { applied = it }, {}) } } }
+        onNodeWithText("Neue Tabelle „invoice“: id bigint (PK), customer_id bigint, total numeric(10,2)").assertExists()
+        onNodeWithText("„customer“ ergänzen: email varchar(200)").assertExists()
+        onNodeWithText("⚠ Zeile 3: „customer.id“ gibt es schon, bleibt unverändert.").assertExists()
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("tsv-insert.png").toFile())
+        onNodeWithText("Einfügen (1 Tabelle, 4 Spalten)").performClick()
+
+        insertTsv(editor, applied!!)
+        assertEquals(listOf("customer", "invoice"), editor.diagram.tables.map { it.name })
+        assertEquals(listOf("id", "email"), editor.diagram.tables[0].columns.map { it.name })
+        assertEquals(editor.diagram.tables.map { it.id }.toSet(), editor.selection)
+        assertEquals("Eingefügt: 1 Tabelle, 4 Spalten (Strg+Z nimmt es zurück)", editor.message)
+        editor.undo()
+        assertEquals(listOf("customer"), editor.diagram.tables.map { it.name })
+        assertEquals(1, editor.diagram.tables[0].columns.size)
     }
 }
