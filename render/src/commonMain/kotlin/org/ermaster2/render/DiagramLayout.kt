@@ -257,7 +257,11 @@ class DiagramLayout(
             val lines = diagram.relationships.mapNotNull { r ->
                 val parent = tables[r.parentTableId]?.rect ?: return@mapNotNull null
                 val child = tables[r.childTableId]?.rect ?: return@mapNotNull null
-                val nesting = if (r.parentTableId == r.childTableId) selfCount.merge(r.parentTableId, 1, Int::plus)!! - 1 else 0
+                val nesting = if (r.parentTableId == r.childTableId) {
+                    val n = selfCount.getOrElse(r.parentTableId) { 0 }
+                    selfCount[r.parentTableId] = n + 1
+                    n
+                } else 0
                 RelationshipLine(r, route(r, parent, child, style, nesting))
             }
             val nodeRects = tables.mapValues { it.value.rect } + notes.associate { it.note.id to it.rect }
