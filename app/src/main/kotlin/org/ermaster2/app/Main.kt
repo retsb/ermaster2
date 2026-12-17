@@ -39,6 +39,7 @@ import androidx.compose.ui.window.rememberWindowState
 import org.ermaster2.edit.AlignEdits
 import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.dbimport.DbImportResult
+import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.JdbcDriver
 import org.ermaster2.dbimport.JdbcDrivers
 import org.ermaster2.dbimport.SqliteImporter
@@ -81,6 +82,8 @@ private fun app(args: Array<String>) = application {
         )
     }
     var showNewModel by remember { mutableStateOf(false) }
+    /** SQL file waiting for the choice of its database. */
+    var sqlImport by remember { mutableStateOf<SqlFile?>(null) }
     /** Driver for the PostgreSQL import dialog; `null` = dialog closed. */
     var postgresDriver by remember { mutableStateOf<java.sql.Driver?>(null) }
     /** A database import waiting for its JDBC driver. */
@@ -150,6 +153,9 @@ private fun app(args: Array<String>) = application {
                         }
                         Item(tr("PostgreSQL-Datenbank…", "PostgreSQL database…")) {
                             if (window.confirmDiscard(editor)) withDriver(JdbcDriver.POSTGRESQL) { postgresDriver = it }
+                        }
+                        Item(tr("SQL-Datei (DDL)…", "SQL file (DDL)…")) {
+                            if (window.confirmDiscard(editor)) load { window.window.chooseSql(editor)?.let { sqlImport = SqlFile.read(it) }; null }
                         }
                     }
                     Separator()
@@ -247,6 +253,16 @@ private fun app(args: Array<String>) = application {
                     onClose = { postgresDriver = null },
                 )
             }
+            sqlImport?.let { file ->
+                SqlImportDialog(
+                    file.path.fileName.toString(), DdlImporter.guessDatabase(file.text), AppSettings.loadDatabase(),
+                    onImport = { db ->
+                        sqlImport = null
+                        load { importSql(file, db) }
+                    },
+                    onClose = { sqlImport = null },
+                )
+            }
             if (showNewModel) {
                 NewModelDialog(
                     AppSettings.loadDatabase(),
@@ -295,14 +311,16 @@ internal fun importSqlite(path: Path, driver: java.sql.Driver): EditorState =
     importedEditor(SqliteImporter.import(path, driver), path.fileName.toString(), path.fileName.toString(), path)
 
 /** Editor for a model read from a database: tables arranged, whole diagram in view, counted in the status bar. */
-internal fun importedEditor(result: DbImportResult, name: String, source: String, file: Path? = null): EditorState {
+internal fun importedEditor(result: DbImportResult, name: String, source: String, file: Path? = null, fromSqlFile: Boolean = false): EditorState {
     val diagram = AutoArrange.arrange(ViewColumns.refresh(result.diagram), sharedRenderer.style)
     val tables = diagram.tables.count { !it.isView }
     return EditorState(diagram, importedFrom = file, importedName = name.takeIf { file == null }, importWarnings = result.warnings).apply {
         view(ViewCommand.FIT_ALL)
         message = tr(
-            "„$source“ importiert: $tables Tabellen, ${diagram.relationships.size} Beziehungen. Speichern legt eine .${NativeFormat.EXTENSION}-Datei an, die Datenbank bleibt unverändert.",
-            "“$source” imported: $tables tables, ${diagram.relationships.size} relationships. Saving creates a .${NativeFormat.EXTENSION} file; the database stays unchanged.",
+            "„$source“ importiert: $tables Tabellen, ${diagram.relationships.size} Beziehungen. Speichern legt eine .${NativeFormat.EXTENSION}-Datei an, " +
+                if (fromSqlFile) "die SQL-Datei bleibt unverändert." else "die Datenbank bleibt unverändert.",
+            "“$source” imported: $tables tables, ${diagram.relationships.size} relationships. Saving creates a .${NativeFormat.EXTENSION} file; " +
+                if (fromSqlFile) "the SQL file stays unchanged." else "the database stays unchanged.",
         )
     }
 }
@@ -410,6 +428,26 @@ private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false):
 private fun Window.chooseSqlite(editor: EditorState): Path? = FileChooser.open(
     this, tr("SQLite-Datenbank importieren", "Import SQLite database"), editor.directory, extensions = emptyList(),
 )
+
+private fun Window.chooseSql(editor: EditorState): Path? = FileChooser.open(
+    this, tr("SQL-Datei (DDL) importieren", "Import SQL file (DDL)"), editor.directory, listOf("sql", "ddl"),
+)
+
+/** An SQL file read for the import: UTF-8, or Windows-1252 if it is not valid UTF-8. */
+internal class SqlFile(val path: Path, val text: String) {
+    companion object {
+        fun read(path: Path): SqlFile {
+            val bytes = java.nio.file.Files.readAllBytes(path)
+            val text = runCatching {
+                Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+            }.getOrElse { String(bytes, charset("windows-1252")) }
+            return SqlFile(path, text.removePrefix("\uFEFF"))
+        }
+    }
+}
+
+internal fun importSql(file: SqlFile, database: org.ermaster2.model.Database): EditorState =
+    importedEditor(DdlImporter.import(file.text, database), file.path.fileName.toString(), file.path.fileName.toString(), file.path, fromSqlFile = true)
 
 private fun Window.chooseOpen(editor: EditorState): Path? = FileChooser.open(
     this, tr("Öffnen (.${NativeFormat.EXTENSION} oder ERMaster .erm)", "Open (.${NativeFormat.EXTENSION} or ERMaster .erm)"), editor.directory,

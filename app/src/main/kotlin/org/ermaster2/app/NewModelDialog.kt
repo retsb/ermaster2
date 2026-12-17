@@ -41,16 +41,21 @@ fun NewModelDialog(initial: Database, onCreate: (Database) -> Unit, onClose: () 
 }
 
 @Composable
-internal fun NewModelPanel(initial: Database, onCreate: (Database) -> Unit, onCancel: () -> Unit) {
+internal fun NewModelPanel(
+    initial: Database,
+    onCreate: (Database) -> Unit,
+    onCancel: () -> Unit,
+    title: String = tr("Für welche Datenbank ist das Modell?", "Which database is the model for?"),
+    hint: String = tr("Sie bestimmt Typen, Namen, Funktionen und das SQL. Ändern lässt sie sich nur, solange das Modell keine Tabellen hat.",
+        "It decides types, names, features and the SQL. It can only be changed while the model has no tables."),
+    action: String = tr("Anlegen", "Create"),
+    tag: String = "new-model",
+) {
     var selected by remember { mutableStateOf(initial) }
-    Column(Modifier.padding(20.dp).testTag("new-model")) {
-        Text(tr("Für welche Datenbank ist das Modell?", "Which database is the model for?"), style = MaterialTheme.typography.titleMedium)
+    Column(Modifier.padding(20.dp).testTag(tag)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
-        Text(
-            tr("Sie bestimmt Typen, Namen, Funktionen und das SQL. Ändern lässt sie sich nur, solange das Modell keine Tabellen hat.",
-                "It decides types, names, features and the SQL. It can only be changed while the model has no tables."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
         Database.entries.forEach { db ->
             Row(
@@ -66,11 +71,34 @@ internal fun NewModelPanel(initial: Database, onCreate: (Database) -> Unit, onCa
         }
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onCreate(selected) }) { Text(tr("Anlegen", "Create")) }
+            Button(onClick = { onCreate(selected) }) { Text(action) }
             OutlinedButton(onClick = onCancel) { Text(tr("Abbrechen", "Cancel")) }
         }
     }
 }
+
+/** Import of an SQL file: for which database it is written (preselected: [guess], else [fallback]). */
+@Composable
+fun SqlImportDialog(fileName: String, guess: Database?, fallback: Database, onImport: (Database) -> Unit, onClose: () -> Unit) {
+    DialogWindow(onCloseRequest = onClose, title = tr("SQL-Datei importieren", "Import SQL file"), icon = AppIcon.painter, state = rememberDialogState(width = 520.dp, height = 400.dp)) {
+        AppTheme {
+            Surface(Modifier.fillMaxSize()) { SqlImportPanel(fileName, guess, fallback, onImport, onClose) }
+        }
+    }
+}
+
+@Composable
+internal fun SqlImportPanel(fileName: String, guess: Database?, fallback: Database, onImport: (Database) -> Unit, onCancel: () -> Unit) =
+    NewModelPanel(
+        guess ?: fallback, onImport, onCancel,
+        title = tr("Für welche Datenbank ist „$fileName“ geschrieben?", "Which database is “$fileName” written for?"),
+        hint = (if (guess != null) tr("Vorausgewählt nach typischen Schlüsselwörtern in der Datei. ", "Preselected by typical words in the file. ")
+        else tr("Die Datei enthält keine eindeutigen Hinweise. ", "The file gives no clear hint. ")) +
+            tr("Die Datenbank bestimmt, wie Namen und Typen gelesen werden, und gilt danach für das Modell.",
+                "The database decides how names and types are read, and the model is for it afterwards."),
+        action = tr("Importieren", "Import"),
+        tag = "sql-import",
+    )
 
 private fun describe(db: Database): String = when (db) {
     Database.POSTGRESQL -> tr("Server-Datenbank: Schemas, Identity, viele Typen, Kommentare in der Datenbank",

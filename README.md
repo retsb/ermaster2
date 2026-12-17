@@ -46,7 +46,7 @@ static files can be served by any web server; `?file=<address>` opens a file rig
 | `core/model` | domain model (immutable, no UI) |
 | `core/edit` | editing steps, undo/redo history, copy/paste (no UI) |
 | `core/erm-import` | importer for ERMaster files |
-| `core/db-import` | reads the schema of a database (PostgreSQL, SQLite file) into a model; JDBC drivers are fetched on first use, not shipped |
+| `core/db-import` | reads the schema of a database (PostgreSQL, SQLite file) or of an SQL file into a model; JDBC drivers are fetched on first use, not shipped |
 | `core/format` | native file format `.erm2` (JSON, versioned) |
 | `core/dialect` | one configuration file per database (types, names, features; `src/commonMain/dialects/*.json`), model check |
 | `dialect/postgres` | PostgreSQL DDL generation, tested against real PostgreSQL 18 and 19 |

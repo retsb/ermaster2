@@ -26,6 +26,8 @@ data class DialectConfig(
     val examples: Examples = Examples(),
     /** Words highlighted in the DDL preview. */
     val keywords: Set<String> = emptySet(),
+    /** Regular expressions (case ignored) typical of DDL for this database; the SQL file import guesses the database with them. */
+    val ddlMarkers: List<String> = emptyList(),
 ) {
     /** Column types of this database. */
     val typeSystem: TypeSystem by lazy { TypeSystem(this) }
@@ -43,6 +45,8 @@ data class DialectConfig(
         val defaultSchema: String? = null,
         /** `a` and `A` are the same name, even quoted (SQLite). */
         val caseInsensitive: Boolean = false,
+        /** How the database stores unquoted names: `lower` (PostgreSQL), `upper`, `null` = as written. */
+        val unquotedCase: String? = null,
         val reserved: Set<String> = emptySet(),
     )
 

@@ -7,6 +7,7 @@
     "plain": "[a-z_][a-z0-9_$]*",
     "quote": "\"",
     "defaultSchema": "public",
+    "unquotedCase": "lower",
     "reserved": [
       "ALL", "ANALYSE", "ANALYZE", "AND", "ANY", "ARRAY", "AS", "ASC", "ASYMMETRIC", "AUTHORIZATION", "BINARY", "BOTH",
       "CASE", "CAST", "CHECK", "COLLATE", "COLLATION", "COLUMN", "CONCURRENTLY", "CONSTRAINT", "CREATE", "CROSS",
@@ -92,5 +93,6 @@
     "FOREIGN", "GENERATED", "IDENTITY", "IF", "IMMEDIATE", "INCLUDE", "INDEX", "INITIALLY", "IS", "KEY", "NO", "NOT",
     "NULL", "NULLS", "ON", "PRIMARY", "REFERENCES", "RESTRICT", "SCHEMA", "SET", "TABLE", "UNIQUE", "UPDATE", "USING",
     "WHERE", "WITH"
-  ]
+  ],
+  "ddlMarkers": ["::", "\\bbigserial\\b|\\bserial\\b", "\\bCOMMENT ON\\b", "\\$\\$", "\\bSET search_path\\b", "\\bCREATE EXTENSION\\b", "\\bjsonb\\b", "\\btimestamptz\\b|\\bwith time zone\\b", "\\bOWNER TO\\b", "\\bUSING (btree|gin|gist|hash|brin)\\b", "\\bpg_catalog\\b", "\\bAS IDENTITY\\b", "\\bcharacter varying\\b"]
 }

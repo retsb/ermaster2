@@ -42,7 +42,23 @@ internal data class CreateTableText(
             if (open < 0) return CreateTableText()
             val close = SqlTokens.closing(tokens, open)
 
-            // items (code tokens) with their comments
+            val (tableComment, items) = items(tokens, open, close)
+
+            val columns = mutableListOf<ColumnText>()
+            var result = CreateTableText(comment = tableComment)
+            items.forEach { (item, comment) ->
+                if (item.first().kind == Token.Kind.WORD && item.first().text.uppercase() in TABLE_CONSTRAINT) {
+                    result = tableConstraint(sql, item, result)
+                } else columns += column(sql, item, comment)
+            }
+            return result.copy(columns = columns)
+        }
+
+        /**
+         * The items between the parentheses at [open] and [close] (code tokens, split at top-level commas) with their
+         * comments, by the rules above, and the comment before the first item. Empty items are left out.
+         */
+        fun items(tokens: List<Token>, open: Int, close: Int): Pair<String, List<Pair<List<Token>, String>>> {
             val items = mutableListOf(mutableListOf<Token>())
             val comments = mutableListOf(mutableListOf<String>())
             val tableComment = mutableListOf<String>()
@@ -77,17 +93,7 @@ internal data class CreateTableText(
                 } else items.last() += t
                 previous = t
             }
-
-            val columns = mutableListOf<ColumnText>()
-            var result = CreateTableText(comment = tableComment.joinToString("\n"))
-            items.forEachIndexed { i, item ->
-                if (item.isEmpty()) return@forEachIndexed
-                val comment = comments[i].joinToString("\n")
-                if (item.first().kind == Token.Kind.WORD && item.first().text.uppercase() in TABLE_CONSTRAINT) {
-                    result = tableConstraint(sql, item, result)
-                } else columns += column(sql, item, comment)
-            }
-            return result.copy(columns = columns)
+            return tableComment.joinToString("\n") to items.indices.filter { items[it].isNotEmpty() }.map { items[it] to comments[it].joinToString("\n") }
         }
 
         private fun columnNames(tokens: List<Token>, open: Int): List<String> {

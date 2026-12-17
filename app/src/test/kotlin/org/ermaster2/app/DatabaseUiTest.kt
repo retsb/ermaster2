@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import org.ermaster2.dbimport.PostgresConnection
 import org.ermaster2.dbimport.DbImportResult
+import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.JdbcDriver
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -270,5 +271,41 @@ class DatabaseUiTest {
         onNodeWithText("Lokale jar-Datei …").performClick()
         waitUntil(timeoutMillis = 5000) { ready != null }
         assertEquals(java.nio.file.Path.of("/drivers/sqlite.jar"), localJar)
+    }
+
+    @Test
+    fun `an SQL file is imported for the database chosen in the dialog`() = runDesktopComposeUiTest(width = 520, height = 400) {
+        val file = Files.createTempDirectory("ui-sql").resolve("shop.sql")
+        // Windows-1252 with umlauts, as old scripts often are
+        Files.write(
+            file,
+            """
+            CREATE TABLE kunde (id bigserial PRIMARY KEY, name varchar(80) NOT NULL);
+            COMMENT ON TABLE kunde IS 'Käufer';
+            CREATE TABLE bestellung (id bigserial PRIMARY KEY, kunde_id bigint NOT NULL REFERENCES kunde);
+            CREATE VIEW umsatz AS SELECT k.name, count(*) AS anzahl FROM kunde k JOIN bestellung b ON b.kunde_id = k.id GROUP BY k.name;
+            """.trimIndent().toByteArray(charset("windows-1252")),
+        )
+        val sql = SqlFile.read(file)
+        val guess = DdlImporter.guessDatabase(sql.text)
+        assertEquals(Database.POSTGRESQL, guess)
+        var chosen: Database? = null
+        setContent { AppTheme { Surface { SqlImportPanel("shop.sql", guess, Database.SQLITE, { chosen = it }, {}) } } }
+        onNodeWithText("Für welche Datenbank ist „shop.sql“ geschrieben?").assertExists()
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("sql-import.png").toFile())
+        onNodeWithText("Importieren").performClick()
+        assertEquals(Database.POSTGRESQL, chosen)
+
+        val editor = importSql(sql, chosen!!)
+        val d = editor.diagram
+        assertEquals(listOf("kunde", "bestellung", "umsatz"), d.tables.map { it.name })
+        assertEquals("Käufer", d.tables[0].comment)
+        // view columns come from the query
+        assertEquals(listOf("name", "anzahl"), d.tables[2].columns.map { it.name })
+        assertEquals(1, d.relationships.size)
+        assertEquals("shop.sql", editor.name)
+        assertEquals("„shop.sql“ importiert: 2 Tabellen, 1 Beziehungen. Speichern legt eine .erm2-Datei an, die SQL-Datei bleibt unverändert.", editor.message)
+        assertTrue(editor.dirty)
+        file.parent.toFile().deleteRecursively()
     }
 }

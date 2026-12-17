@@ -18,9 +18,28 @@ internal data class Token(val kind: Kind, val text: String, val start: Int, val 
                 '[' -> text.substring(1, text.length - 1)
                 else -> text.substring(1, text.length - 1).replace("${text[0]}${text[0]}", "${text[0]}")
             }
-            Kind.STRING -> text.substring(1, text.length - 1).replace("''", "'")
+            Kind.STRING -> when {
+                // PostgreSQL dollar quoting: $$…$$ or $tag$…$tag$
+                text.startsWith("$") -> text.indexOf('$', 1).let { tag -> text.substring(tag + 1, text.length - tag - 1) }
+                // PostgreSQL escape string E'…'
+                text[0] == 'E' || text[0] == 'e' -> unescape(text.substring(2, text.length - 1))
+                else -> text.substring(1, text.length - 1).replace("''", "'")
+            }
             else -> text
         }
+
+    private fun unescape(s: String): String = buildString {
+        var k = 0
+        while (k < s.length) {
+            val c = s[k]
+            if (c == '\\' && k + 1 < s.length) {
+                append(when (val n = s[k + 1]) { 'n' -> '\n'; 't' -> '\t'; 'r' -> '\r'; 'b' -> '\b'; 'f' -> '\u000C'; else -> n })
+                k += 2
+            } else if (c == '\'' && k + 1 < s.length && s[k + 1] == '\'') {
+                append('\''); k += 2
+            } else { append(c); k++ }
+        }
+    }
 
     /** Text of a comment without `--` or `/* */`. */
     val commentText: String
@@ -29,6 +48,8 @@ internal data class Token(val kind: Kind, val text: String, val start: Int, val 
 
 /** Splits SQL text into tokens (SQLite and PostgreSQL syntax for names, strings, numbers and comments). */
 internal object SqlTokens {
+
+    private val DOLLAR = Regex("""\$([A-Za-z_][A-Za-z0-9_]*)?\$""")
 
     fun tokenize(sql: String): List<Token> {
         val tokens = mutableListOf<Token>()
@@ -57,6 +78,22 @@ internal object SqlTokens {
                 sql.startsWith("--", i) -> add(Token.Kind.COMMENT, sql.indexOf('\n', i).let { if (it < 0) sql.length else it })
                 sql.startsWith("/*", i) -> add(Token.Kind.COMMENT, sql.indexOf("*/", i + 2).let { if (it < 0) sql.length else it + 2 })
                 c == '\'' -> add(Token.Kind.STRING, quoted(i, '\''))
+                (c == 'E' || c == 'e') && i + 1 < sql.length && sql[i + 1] == '\'' -> {
+                    var j = i + 2
+                    while (j < sql.length) {
+                        when {
+                            sql[j] == '\\' -> j += 2
+                            sql[j] == '\'' && j + 1 < sql.length && sql[j + 1] == '\'' -> j += 2
+                            sql[j] == '\'' -> { j++; break }
+                            else -> j++
+                        }
+                    }
+                    add(Token.Kind.STRING, minOf(j, sql.length))
+                }
+                c == '$' && DOLLAR.matchesAt(sql, i) -> {
+                    val tag = DOLLAR.matchAt(sql, i)!!.value
+                    add(Token.Kind.STRING, sql.indexOf(tag, i + tag.length).let { if (it < 0) sql.length else it + tag.length })
+                }
                 c == '"' -> add(Token.Kind.QUOTED, quoted(i, '"'))
                 c == '`' -> add(Token.Kind.QUOTED, quoted(i, '`'))
                 c == '[' -> add(Token.Kind.QUOTED, quoted(i, ']', doubling = false))

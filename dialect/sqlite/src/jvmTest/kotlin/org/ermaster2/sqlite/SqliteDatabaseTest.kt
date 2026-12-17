@@ -5,6 +5,7 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.dbimport.SqliteImporter
+import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
@@ -162,9 +163,19 @@ class SqliteDatabaseTest {
                 Files.createDirectories(outDir)
                 Files.writeString(outDir.resolve(file.name.removeSuffix(".erm") + ".sql"), sql)
                 assertEquals(emptyList(), errors.map { it.message })
-                val back = db { it.script(sql); SqliteImporter.import(it) }
+                val (back, schema) = db { c ->
+                    c.script(sql)
+                    SqliteImporter.import(c) to c.rows("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL").joinToString(";\n") { it["sql"].toString() }
+                }
                 assertEquals(emptyList(), back.warnings)
                 assertEquals(stored(diagram), stored(back.diagram))
+                // the DDL file import reads the export (same script again) and what SQLite stored (like sqlite3 .schema)
+                val fromFile = DdlImporter.import(sql, Database.SQLITE)
+                assertEquals(emptyList(), fromFile.warnings)
+                assertEquals(sql, SqliteDdlGenerator.generate(fromFile.diagram))
+                val fromSchema = DdlImporter.import(schema, Database.SQLITE)
+                assertEquals(emptyList(), fromSchema.warnings)
+                assertEquals(stored(back.diagram), stored(fromSchema.diagram))
             }
         }
     }

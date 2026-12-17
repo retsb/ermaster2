@@ -20,6 +20,7 @@
         "quote": { "description": "Quote character for identifiers; doubled inside a name.", "type": "string", "minLength": 1, "maxLength": 1 },
         "defaultSchema": { "description": "Schema of tables without a schema. Missing = the database has no schemas.", "type": "string" },
         "caseInsensitive": { "description": "Names differing only in case are the same name, even quoted (SQLite).", "type": "boolean" },
+        "unquotedCase": { "description": "How the database stores unquoted names (CREATE TABLE Foo creates foo in PostgreSQL). Missing = as written.", "enum": ["lower", "upper"] },
         "reserved": { "description": "Reserved words (upper case); such names are quoted.", "$ref": "#/$defs/words" }
       }
     },
@@ -135,7 +136,8 @@
         "freeConstraint": { "description": "Free-text constraint.", "type": "string" }
       }
     },
-    "keywords": { "description": "Words highlighted in the DDL preview (upper case).", "$ref": "#/$defs/words" }
+    "keywords": { "description": "Words highlighted in the DDL preview (upper case).", "$ref": "#/$defs/words" },
+    "ddlMarkers": { "description": "Regular expressions (case ignored) typical of DDL for this database; importing an SQL file preselects the database with the most matches.", "$ref": "#/$defs/words" }
   },
   "$defs": {
     "words": { "type": "array", "items": { "type": "string", "minLength": 1 } },

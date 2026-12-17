@@ -1,0 +1,900 @@
+package org.ermaster2.dbimport
+
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.model.Bounds
+import org.ermaster2.model.Cardinality
+import org.ermaster2.model.CheckConstraint
+import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Database
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
+import org.ermaster2.model.Index
+import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.Relationship
+import org.ermaster2.model.Table
+import org.ermaster2.model.UniqueConstraint
+import org.ermaster2.model.ViewDefinition
+import org.ermaster2.model.tr
+
+/**
+ * Reads a DDL script into a new model for a database, without connecting to one: `CREATE TABLE`, `ALTER TABLE`
+ * (constraints, columns, defaults, identity), `CREATE INDEX`, `CREATE [MATERIALIZED] VIEW`, `COMMENT ON`, sequences owned
+ * by a column (`serial`). Scripts of ERMaster2's export and of `pg_dump --schema-only` / `sqlite3 .schema` are read
+ * completely. Statements that do not describe the model are skipped: silently if they change nothing a diagram shows
+ * (SET, GRANT, DROP, OWNER TO …), otherwise with a warning (triggers, functions, data, anything not understood).
+ *
+ * Unquoted names are stored as the database stores them (PostgreSQL: lower case). Comments: `COMMENT ON` where the
+ * database has it; otherwise `--` comments as SQLite keeps them (behind an item or on the line before it, and on the
+ * lines directly before `CREATE VIEW`/`CREATE INDEX`).
+ */
+object DdlImporter {
+
+    fun import(sql: String, database: Database): DbImportResult = Reader(sql, database).read()
+
+    /** The database a script is most likely written for (by the `ddlMarkers` of the configurations); `null` = no hint. */
+    fun guessDatabase(sql: String): Database? = Database.entries
+        .map { db -> db to DialectConfig.of(db).ddlMarkers.sumOf { Regex(it, RegexOption.IGNORE_CASE).findAll(sql).count() } }
+        .filter { it.second > 0 }
+        .maxByOrNull { it.second }?.first
+
+    /** psql meta commands (`\connect`, `\restrict` …) and the data of `COPY … FROM stdin` become empty lines. */
+    private fun clean(sql: String): Pair<String, Int> {
+        var copies = 0
+        var inCopy = false
+        val copy = Regex("""^\s*COPY\b.*\bFROM\s+stdin\b.*;\s*$""", RegexOption.IGNORE_CASE)
+        // split at \n only: line breaks inside strings (comments) keep their \r
+        val text = sql.split("\n").joinToString("\n") { line ->
+            when {
+                inCopy -> { if (line.trim() == "\\.") inCopy = false; "" }
+                line.trimStart().startsWith("\\") -> ""
+                copy.matches(line) -> { inCopy = true; copies++; "" }
+                else -> line
+            }
+        }
+        return text to copies
+    }
+
+    private val CONSTRAINT_START = setOf("CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN", "EXCLUDE")
+    private val COLUMN_KEYWORDS = setOf("CONSTRAINT", "PRIMARY", "NOT", "NULL", "UNIQUE", "CHECK", "DEFAULT", "COLLATE", "REFERENCES", "GENERATED", "AS")
+    private val SILENT = setOf("SET", "RESET", "SELECT", "BEGIN", "COMMIT", "END", "ROLLBACK", "START", "SAVEPOINT", "RELEASE", "PRAGMA",
+        "GRANT", "REVOKE", "DROP", "ANALYZE", "VACUUM", "REINDEX", "REFRESH", "CLUSTER", "CHECKPOINT", "DISCARD", "LOCK", "SECURITY")
+    private val DATA = setOf("INSERT", "UPDATE", "DELETE", "REPLACE", "COPY", "MERGE", "UPSERT", "TRUNCATE")
+
+    /** A statement: its tokens with comments, and those without. */
+    private class Statement(val tokens: List<Token>) {
+        val code = tokens.filter { !it.isComment }
+        val line get() = code.first().line
+    }
+
+    /** Position in the code tokens of a statement or part of it. */
+    private class Cursor(val sql: String, val t: List<Token>, var k: Int = 0) {
+        fun peek(offset: Int = 0) = t.getOrNull(k + offset)
+        fun at(vararg words: String) = words.withIndex().all { (i, w) -> peek(i)?.isWord(w) == true }
+        fun accept(vararg words: String) = at(*words).also { if (it) k += words.size }
+        fun isSymbol(s: String) = peek()?.isSymbol(s) == true
+        fun acceptSymbol(s: String) = isSymbol(s).also { if (it) k++ }
+        val done get() = k >= t.size
+        fun next(): Token = t.getOrNull(k++) ?: throw IllegalArgumentException("unexpected end")
+        fun rest(): List<Token> = t.subList(minOf(k, t.size), t.size)
+        fun restText(): String = SqlTokens.text(sql, rest())
+
+        /** The tokens inside the parentheses at the cursor; moves behind them. */
+        fun group(): List<Token> {
+            require(isSymbol("(")) { "( expected" }
+            val close = SqlTokens.closing(t, k)
+            return t.subList(k + 1, close).also { k = close + 1 }
+        }
+    }
+
+    private class Fk(
+        val name: String?, val child: Holder, val columns: List<String>, val parentSchema: String?, val parentName: String,
+        val parentColumns: List<String>, val onUpdate: ReferentialAction?, val onDelete: ReferentialAction?, val line: Int,
+    )
+
+    private class Holder(var table: Table) {
+        val fks = mutableListOf<Fk>()
+        /** Attached as a partition (pg_dump: CREATE TABLE, then ALTER TABLE … ATTACH PARTITION): left out at the end. */
+        var partition = false
+    }
+
+    private class Reader(source: String, val database: Database) {
+        private val config = DialectConfig.of(database)
+        private val sql: String
+        private val copies: Int
+        init {
+            val (text, count) = clean(source)
+            sql = text
+            copies = count
+        }
+        /** SQLite keeps `--` comments; databases with `COMMENT ON` get comments from there. */
+        private val inlineComments = !config.features.comments
+        private val postgres = database == Database.POSTGRESQL
+        private val serialOf = config.types.autoIncrement.entries.associate { (serial, base) -> base to serial }
+
+        private val warnings = mutableListOf<String>()
+        private var nextId = 0
+        private fun id(prefix: String) = prefix + ++nextId
+        private fun warn(line: Int?, de: String, en: String) {
+            warnings += if (line == null) tr(de, en) else tr("Zeile $line: $de", "Line $line: $en")
+        }
+
+        private val tables = LinkedHashMap<String, Holder>()
+        private val sequencesOwned = mutableMapOf<String, Pair<String, String>>()
+        private val sequences = mutableListOf<Pair<String, String>>()
+        private val triggers = mutableListOf<String>()
+        private val routines = mutableListOf<String>()
+        private val types = mutableListOf<String>()
+        private val partitions = mutableListOf<String>()
+        private val virtualTables = mutableListOf<String>()
+        private val others = mutableListOf<String>()
+        private var data = 0
+
+        fun read(): DbImportResult {
+            for (statement in statements()) {
+                try {
+                    statement(statement)
+                } catch (e: RuntimeException) {
+                    warn(statement.line, "Anweisung nicht verstanden, übersprungen: ${start(statement)}", "statement not understood, skipped: ${start(statement)}")
+                }
+            }
+            serials()
+            tables.values.filter { it.partition }.forEach { partitions += display(it.table.schema to it.table.name) }
+            tables.values.removeAll { it.partition }
+            val relationships = tables.values.flatMap { foreignKeys(it) }
+            report()
+            val diagram = Diagram(tables = tables.values.map { it.table }, relationships = relationships, database = database)
+            return DbImportResult(diagram, warnings)
+        }
+
+        private fun start(s: Statement): String {
+            val text = SqlTokens.text(sql, s.code).replace(Regex("""\s+"""), " ")
+            return if (text.length > 60) text.take(60) + " …" else text
+        }
+
+        // ------------------------------------------------------------ Statements
+
+        /** Splits at `;`; bodies of triggers and SQL functions (`BEGIN … END`) stay whole. */
+        private fun statements(): List<Statement> {
+            val result = mutableListOf<Statement>()
+            var current = mutableListOf<Token>()
+            var depth = 0
+            var block = 0
+            var routine = false
+            var lastEnd = -1
+            for (t in SqlTokens.tokenize(sql)) {
+                // a comment behind the `;` of the previous statement belongs to it, not to the next one
+                if (t.isComment && current.isEmpty() && t.line == lastEnd) continue
+                val code = current.filter { !it.isComment }
+                if (!t.isComment && code.size in 1..4 && code[0].isWord("CREATE") &&
+                    (t.isWord("TRIGGER") || t.isWord("FUNCTION") || t.isWord("PROCEDURE"))) routine = true
+                when {
+                    t.isSymbol("(") -> depth++
+                    t.isSymbol(")") -> depth--
+                    routine && (t.isWord("BEGIN") || block > 0 && t.isWord("CASE")) -> block++
+                    routine && block > 0 && t.isWord("END") -> block--
+                }
+                if (t.isSymbol(";") && depth <= 0 && block == 0) {
+                    if (current.any { !it.isComment }) result += Statement(current)
+                    current = mutableListOf()
+                    depth = 0
+                    routine = false
+                    lastEnd = t.line
+                } else current += t
+            }
+            if (current.any { !it.isComment }) result += Statement(current)
+            return result
+        }
+
+        private fun statement(s: Statement) {
+            val c = Cursor(sql, s.code)
+            val first = c.peek()!!
+            val word = first.text.uppercase()
+            when {
+                first.kind != Token.Kind.WORD -> other(s)
+                word == "CREATE" -> create(s, c.also { it.k = 1 })
+                word == "ALTER" -> alter(s, c.also { it.k = 1 })
+                word == "COMMENT" && c.at("COMMENT", "ON") -> comment(s, c.also { it.k = 2 })
+                word in DATA -> data++
+                word in SILENT -> Unit
+                else -> other(s)
+            }
+        }
+
+        private fun other(s: Statement) {
+            others += tr("${start(s)} (Zeile ${s.line})", "${start(s)} (line ${s.line})")
+        }
+
+        private fun create(s: Statement, c: Cursor) {
+            c.accept("OR", "REPLACE")
+            var unlogged = false
+            while (true) {
+                when {
+                    c.accept("TEMP") || c.accept("TEMPORARY") || c.accept("GLOBAL") || c.accept("LOCAL") ||
+                        c.accept("RECURSIVE") || c.accept("CONSTRAINT") -> Unit
+                    c.accept("UNLOGGED") -> unlogged = true
+                    else -> break
+                }
+            }
+            when {
+                c.accept("TABLE") -> createTable(s, c, unlogged)
+                c.accept("UNIQUE", "INDEX") -> createIndex(s, c, unique = true)
+                c.accept("INDEX") -> createIndex(s, c, unique = false)
+                c.accept("MATERIALIZED", "VIEW") -> createView(s, c, materialized = true)
+                c.accept("VIEW") -> createView(s, c, materialized = false)
+                c.accept("SEQUENCE") -> createSequence(s, c)
+                c.accept("VIRTUAL", "TABLE") -> { c.accept("IF", "NOT", "EXISTS"); virtualTables += display(qualifiedName(c)) }
+                c.accept("TRIGGER") -> trigger(c)
+                c.accept("FUNCTION") || c.accept("PROCEDURE") || c.accept("AGGREGATE") -> routines += display(qualifiedName(c))
+                c.accept("TYPE") || c.accept("DOMAIN") -> types += display(qualifiedName(c))
+                c.accept("SCHEMA") || c.accept("EXTENSION") -> Unit
+                else -> other(s)
+            }
+        }
+
+        /** `trigger (table)`, in the schema of its table, as the database import names it. */
+        private fun trigger(c: Cursor) {
+            c.accept("IF", "NOT", "EXISTS")
+            val name = qualifiedName(c).second
+            while (!c.done && !c.at("ON")) c.k++
+            if (!c.accept("ON")) { triggers += name; return }
+            val table = qualifiedName(c)
+            triggers += display(table.first to name) + " (${table.second})"
+        }
+
+        // ------------------------------------------------------------ Names
+
+        /** A name as the database stores it: quoted as written, unquoted folded where the database folds. */
+        private fun ident(t: Token): String = when (t.kind) {
+            Token.Kind.QUOTED, Token.Kind.STRING -> t.name
+            Token.Kind.WORD -> when (config.identifiers.unquotedCase) {
+                "lower" -> t.text.lowercase()
+                "upper" -> t.text.uppercase()
+                else -> t.text
+            }
+            else -> throw IllegalArgumentException("name expected")
+        }
+
+        /** `[schema.]name`; the default schema and schemas of databases without schemas (SQLite `main`) become `null`. */
+        private fun qualifiedName(c: Cursor): Pair<String?, String> {
+            val parts = mutableListOf(ident(c.next()))
+            while (c.isSymbol(".")) { c.k++; parts += ident(c.next()) }
+            return schemaOf(parts.dropLast(1).lastOrNull()) to parts.last()
+        }
+
+        private fun schemaOf(schema: String?): String? {
+            val default = config.identifiers.defaultSchema ?: return null
+            return schema?.takeIf { it != default }
+        }
+
+        private fun key(schema: String?, name: String) =
+            "${schema.orEmpty()}.$name".let { if (config.identifiers.caseInsensitive) it.lowercase() else it }
+
+        private fun display(name: Pair<String?, String>) = name.first?.let { "$it.${name.second}" } ?: name.second
+
+        private fun table(name: Pair<String?, String>): Holder? = tables[key(name.first, name.second)]
+
+        private fun Holder.column(name: String): Column? =
+            table.columns.firstOrNull { it.name == name } ?: table.columns.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+        private fun Holder.update(name: String, change: (Column) -> Column) {
+            val column = column(name) ?: throw IllegalArgumentException("no column $name")
+            table = table.copy(columns = table.columns.map { if (it.id == column.id) change(it) else it })
+        }
+
+        private fun columnList(tokens: List<Token>): List<String> = SqlTokens.splitTopLevel(tokens).map { ident(it.single()) }
+
+        /** Names PostgreSQL gives constraints itself stay unset, so that an export lets it choose them again. */
+        private fun constraintName(name: String?, table: String, columns: List<String>?, suffix: String): String? =
+            name?.takeUnless { postgres && PostgresImporter.generatedName(it, table, columns, suffix) }
+
+        // ------------------------------------------------------------ CREATE TABLE
+
+        private fun createTable(s: Statement, c: Cursor, unlogged: Boolean) {
+            c.accept("IF", "NOT", "EXISTS")
+            val name = qualifiedName(c)
+            when {
+                c.at("PARTITION", "OF") -> { partitions += display(name); return }
+                !c.isSymbol("(") -> {
+                    warn(s.line, "Tabelle „${display(name)}“ (CREATE TABLE … ${c.peek()?.text?.uppercase()}) nicht übernommen: Spalten stehen nicht in der Datei.",
+                        "table “${display(name)}” (CREATE TABLE … ${c.peek()?.text?.uppercase()}) not taken over: its columns are not in the file.")
+                    return
+                }
+                table(name) != null -> {
+                    warn(s.line, "Tabelle „${display(name)}“ ist doppelt; die erste Definition gilt.", "table “${display(name)}” appears twice; the first definition is used.")
+                    return
+                }
+            }
+            if (unlogged) warn(s.line, "„${display(name)}“: UNLOGGED nicht übernommen.", "“${display(name)}”: UNLOGGED not taken over.")
+            val holder = Holder(Table(id("t"), name.second, Bounds(0, 0), schema = name.first))
+            tables[key(name.first, name.second)] = holder
+
+            val open = s.tokens.indexOfFirst { it === c.peek() }
+            val close = SqlTokens.closing(s.tokens, open)
+            val (tableComment, items) = CreateTableText.items(s.tokens, open, close)
+            if (inlineComments) holder.table = holder.table.copy(comment = tableComment)
+            val primaryKey = mutableListOf<String>()
+            for ((item, comment) in items) {
+                val head = item.first()
+                try {
+                    when {
+                        head.kind == Token.Kind.WORD && head.text.uppercase() in CONSTRAINT_START -> tableConstraint(s, holder, Cursor(sql, item), primaryKey)
+                        head.isWord("LIKE") -> warn(s.line, "„${display(name)}“: LIKE nicht übernommen.", "“${display(name)}”: LIKE not taken over.")
+                        else -> column(s, holder, Cursor(sql, item), if (inlineComments) comment else "")
+                    }
+                } catch (e: RuntimeException) {
+                    val text = SqlTokens.text(sql, item).replace(Regex("""\s+"""), " ")
+                    warn(head.line, "„${display(name)}“: nicht verstanden, übersprungen: $text", "“${display(name)}”: not understood, skipped: $text")
+                }
+            }
+            setPrimaryKey(s, holder, primaryKey)
+
+            c.k = s.code.indexOfFirst { it === s.tokens[close] } + 1
+            options(holder, c)
+        }
+
+        private fun options(holder: Holder, c: Cursor) {
+            if (c.done) return
+            if (!config.features.strictTables && !config.features.withoutRowid) {
+                holder.table = holder.table.copy(rawOptions = c.restText())
+                return
+            }
+            val rest = mutableListOf<String>()
+            for (part in SqlTokens.splitTopLevel(c.rest())) {
+                when {
+                    part.size == 1 && part[0].isWord("STRICT") -> holder.table = holder.table.copy(strict = true)
+                    part.size == 2 && part[0].isWord("WITHOUT") && part[1].isWord("ROWID") -> holder.table = holder.table.copy(withoutRowid = true)
+                    else -> rest += SqlTokens.text(sql, part)
+                }
+            }
+            holder.table = holder.table.copy(rawOptions = rest.joinToString(", "))
+        }
+
+        /** Primary key from a table constraint; the model keeps primary key columns in column order. */
+        private fun setPrimaryKey(s: Statement, holder: Holder, columns: List<String>) {
+            if (columns.isEmpty()) return
+            columns.forEach { holder.update(it) { c -> c.copy(primaryKey = true) } }
+            val inTableOrder = holder.table.columns.filter { it.primaryKey }.map { it.name }
+            if (inTableOrder != columns.map { holder.column(it)!!.name }) {
+                warn(s.line, "„${holder.table.name}“: Der Primärschlüssel hat eine andere Spaltenreihenfolge als die Tabelle; übernommen wird die der Tabelle.",
+                    "“${holder.table.name}”: the primary key has another column order than the table; the table's order is used.")
+            }
+        }
+
+        private fun column(s: Statement, holder: Holder, c: Cursor, comment: String) {
+            val name = ident(c.next())
+            val typeStart = c.k
+            var depth = 0
+            while (!c.done) {
+                val t = c.peek()!!
+                if (depth == 0 && t.kind == Token.Kind.WORD && t.text.uppercase() in COLUMN_KEYWORDS &&
+                    (!t.isWord("AS") || c.peek(1)?.isSymbol("(") == true)) break
+                if (t.isSymbol("(")) depth++
+                if (t.isSymbol(")")) depth--
+                c.k++
+            }
+            var column = Column(id("c"), name, type(SqlTokens.text(sql, c.t.subList(typeStart, c.k))), comment = comment)
+            val raw = mutableListOf<String>()
+            val table = holder.table.name
+            while (!c.done) {
+                val from = c.k
+                val constraint = if (c.accept("CONSTRAINT")) ident(c.next()) else null
+                when {
+                    c.accept("NOT", "NULL") -> { column = column.copy(notNull = true); skipConflict(c) }
+                    c.accept("NULL") -> skipConflict(c)
+                    c.accept("PRIMARY", "KEY") -> {
+                        if (!c.accept("ASC")) c.accept("DESC")
+                        skipConflict(c)
+                        if (c.accept("AUTOINCREMENT")) column = column.copy(identity = Identity.AUTOINCREMENT)
+                        column = column.copy(primaryKey = true)
+                        constraintName(constraint, table, emptyList(), "pkey")?.let { holder.table = holder.table.copy(primaryKeyName = it) }
+                    }
+                    c.accept("UNIQUE") -> {
+                        val nullsNotDistinct = c.accept("NULLS", "NOT", "DISTINCT")
+                        c.accept("NULLS", "DISTINCT")
+                        skipConflict(c)
+                        val (deferrable, deferred) = deferrable(c)
+                        val uniqueName = constraintName(constraint, table, listOf(name), "key")
+                        if (nullsNotDistinct || deferrable) {
+                            holder.table = holder.table.copy(uniqueConstraints = holder.table.uniqueConstraints +
+                                UniqueConstraint(id("u"), uniqueName, listOf(column.id), nullsNotDistinct, deferrable, deferred))
+                        } else column = column.copy(unique = true, uniqueName = uniqueName)
+                    }
+                    c.accept("DEFAULT") -> {
+                        val start = c.k
+                        c.next()
+                        if (c.t[start].isSymbol("(")) c.k = SqlTokens.closing(c.t, start) + 1
+                        while (!c.done && !(c.peek()!!.kind == Token.Kind.WORD && c.peek()!!.text.uppercase() in COLUMN_KEYWORDS)) {
+                            if (c.isSymbol("(")) c.k = SqlTokens.closing(c.t, c.k) + 1 else c.k++
+                        }
+                        column = column.copy(default = defaultOf(SqlTokens.text(sql, c.t.subList(start, c.k))))
+                    }
+                    c.accept("COLLATE") -> column = column.copy(collation = collation(c))
+                    c.accept("REFERENCES") -> holder.fks += references(s, holder, constraint, listOf(name), c)
+                    c.accept("GENERATED") -> {
+                        val always = c.accept("ALWAYS")
+                        if (!always) c.accept("BY", "DEFAULT")
+                        require(c.accept("AS"))
+                        if (c.accept("IDENTITY")) {
+                            if (c.isSymbol("(")) c.group()
+                            column = column.copy(identity = if (always) Identity.ALWAYS else Identity.BY_DEFAULT)
+                        } else {
+                            c.group()
+                            if (!c.accept("STORED")) c.accept("VIRTUAL")
+                            raw += SqlTokens.text(sql, c.t.subList(from, c.k))
+                        }
+                    }
+                    c.isSymbol("(").not() && c.accept("AS") -> {
+                        c.group()
+                        if (!c.accept("STORED")) c.accept("VIRTUAL")
+                        raw += SqlTokens.text(sql, c.t.subList(from, c.k))
+                    }
+                    c.accept("CHECK") -> {
+                        c.group()
+                        c.accept("NO", "INHERIT")
+                        raw += SqlTokens.text(sql, c.t.subList(from, c.k))
+                    }
+                    else -> throw IllegalArgumentException("column constraint")
+                }
+            }
+            if (raw.isNotEmpty()) column = column.copy(rawConstraint = raw.joinToString(" "))
+            if (holder.column(name) != null) {
+                warn(s.line, "„$table“: Spalte „$name“ ist doppelt.", "“$table”: column “$name” appears twice.")
+                return
+            }
+            holder.table = holder.table.copy(columns = holder.table.columns + column)
+        }
+
+        private fun type(written: String): String {
+            if (!postgres) return written
+            // pg_dump qualifies types: public.mood, pg_catalog."varchar"
+            val unqualified = written.replace(Regex("""^(public|pg_catalog)\.""", RegexOption.IGNORE_CASE), "").removeSurrounding("\"")
+            return PostgresImporter.shortType(unqualified)
+        }
+
+        private fun collation(c: Cursor): String {
+            var name = ident(c.next())
+            while (c.acceptSymbol(".")) name = ident(c.next())
+            return name
+        }
+
+        private fun skipConflict(c: Cursor) {
+            if (c.accept("ON", "CONFLICT")) c.next()
+        }
+
+        /** `[NOT] DEFERRABLE [INITIALLY DEFERRED|IMMEDIATE]`: deferrable, initially deferred. */
+        private fun deferrable(c: Cursor): Pair<Boolean, Boolean> {
+            var deferrable = false
+            var deferred = false
+            while (true) {
+                when {
+                    c.accept("NOT", "DEFERRABLE") -> Unit
+                    c.accept("DEFERRABLE") -> deferrable = true
+                    c.accept("INITIALLY", "DEFERRED") -> deferred = true
+                    c.accept("INITIALLY", "IMMEDIATE") -> Unit
+                    else -> return deferrable to deferred
+                }
+            }
+        }
+
+        /** `'text'`, `'text'::type` are values; anything else is an expression (outer parentheses removed). */
+        private fun defaultOf(text: String): ColumnDefault? {
+            if (text.equals("NULL", ignoreCase = true)) return null
+            val tokens = SqlTokens.tokenize(text).filter { !it.isComment }
+            val string = tokens.firstOrNull()?.takeIf { it.kind == Token.Kind.STRING && !it.text.startsWith("$") }
+            if (string != null) {
+                val castOnly = tokens.size >= 3 && tokens[1].isSymbol("::") && tokens.drop(2).all {
+                    it.kind == Token.Kind.WORD || it.kind == Token.Kind.NUMBER || it.kind == Token.Kind.QUOTED || it.text in setOf("(", ")", ",", ".", "[", "]")
+                }
+                if (tokens.size == 1 || castOnly) return ColumnDefault.Literal(string.name)
+            }
+            return ColumnDefault.Expression(SqliteImporter.stripParentheses(text.trim()))
+        }
+
+        /** `REFERENCES table [(columns)] [actions]` behind the cursor. */
+        private fun references(s: Statement, holder: Holder, name: String?, columns: List<String>, c: Cursor): Fk {
+            val parent = qualifiedName(c)
+            val parentColumns = if (c.isSymbol("(")) columnList(c.group()) else emptyList()
+            var onUpdate: ReferentialAction? = null
+            var onDelete: ReferentialAction? = null
+            while (!c.done) {
+                when {
+                    c.accept("ON", "UPDATE") -> onUpdate = action(c)
+                    c.accept("ON", "DELETE") -> onDelete = action(c)
+                    c.accept("MATCH") -> c.next()
+                    c.accept("NOT", "VALID") -> Unit
+                    c.at("NOT", "DEFERRABLE") || c.at("DEFERRABLE") || c.at("INITIALLY") -> deferrable(c)
+                    else -> break
+                }
+            }
+            return Fk(constraintName(name, holder.table.name, columns, "fkey"), holder, columns, parent.first, parent.second, parentColumns, onUpdate, onDelete, s.line)
+        }
+
+        private fun action(c: Cursor): ReferentialAction? {
+            val words = when {
+                c.at("SET", "NULL") || c.at("SET", "DEFAULT") || c.at("NO", "ACTION") -> listOf(c.next(), c.next())
+                else -> listOf(c.next())
+            }
+            // SET NULL (column, …): PostgreSQL 15
+            if (c.isSymbol("(")) c.group()
+            return ReferentialAction.parse(words.joinToString(" ") { it.text })?.takeIf { it != ReferentialAction.NO_ACTION }
+        }
+
+        private fun tableConstraint(s: Statement, holder: Holder, c: Cursor, primaryKey: MutableList<String>) {
+            val name = if (c.accept("CONSTRAINT")) ident(c.next()) else null
+            val table = holder.table.name
+            when {
+                c.accept("PRIMARY", "KEY") -> {
+                    primaryKey += columnList(c.group())
+                    constraintName(name, table, emptyList(), "pkey")?.let { holder.table = holder.table.copy(primaryKeyName = it) }
+                }
+                c.accept("UNIQUE") -> {
+                    val nullsNotDistinct = c.accept("NULLS", "NOT", "DISTINCT")
+                    c.accept("NULLS", "DISTINCT")
+                    val columns = columnList(c.group())
+                    skipIndexParameters(c)
+                    skipConflict(c)
+                    val (deferrable, deferred) = deferrable(c)
+                    val ids = columns.map { holder.column(it)?.id ?: throw IllegalArgumentException("no column $it") }
+                    holder.table = holder.table.copy(uniqueConstraints = holder.table.uniqueConstraints +
+                        UniqueConstraint(id("u"), constraintName(name, table, columns, "key"), ids, nullsNotDistinct, deferrable, deferred))
+                }
+                c.accept("CHECK") -> {
+                    val expression = SqlTokens.text(sql, c.group())
+                    holder.table = holder.table.copy(checkConstraints = holder.table.checkConstraints +
+                        CheckConstraint(id("k"), constraintName(name, table, null, "check"), expression))
+                }
+                c.accept("FOREIGN", "KEY") -> {
+                    val columns = columnList(c.group())
+                    require(c.accept("REFERENCES"))
+                    holder.fks += references(s, holder, name, columns, c)
+                }
+                else -> holder.table = holder.table.copy(rawConstraints = holder.table.rawConstraints + SqlTokens.text(sql, c.t))
+            }
+        }
+
+        /** `INCLUDE (…)`, `WITH (…)`, `USING INDEX TABLESPACE x` of PostgreSQL constraints: not in the model. */
+        private fun skipIndexParameters(c: Cursor) {
+            while (true) {
+                when {
+                    c.accept("INCLUDE") || c.accept("WITH") -> c.group()
+                    c.accept("USING", "INDEX", "TABLESPACE") -> c.next()
+                    else -> return
+                }
+            }
+        }
+
+        // ------------------------------------------------------------ ALTER
+
+        private fun alter(s: Statement, c: Cursor) {
+            when {
+                c.accept("TABLE") -> alterTable(s, c)
+                c.accept("SEQUENCE") -> {
+                    c.accept("IF", "EXISTS")
+                    val sequence = qualifiedName(c)
+                    ownedBy(sequence, c)
+                }
+                // OWNER TO, ATTACH PARTITION, SET … of other objects: nothing a diagram shows
+                else -> Unit
+            }
+        }
+
+        private fun alterTable(s: Statement, c: Cursor) {
+            c.accept("IF", "EXISTS")
+            c.accept("ONLY")
+            val name = qualifiedName(c)
+            val holder = table(name)
+            if (holder == null) {
+                warn(s.line, "ALTER TABLE „${display(name)}“ übersprungen: Tabelle nicht gefunden.", "ALTER TABLE “${display(name)}” skipped: table not found.")
+                return
+            }
+            for (part in SqlTokens.splitTopLevel(c.rest())) {
+                val a = Cursor(sql, part)
+                when {
+                    a.accept("ADD") && a.peek()?.let { it.kind == Token.Kind.WORD && it.text.uppercase() in CONSTRAINT_START } == true -> {
+                        val primaryKey = mutableListOf<String>()
+                        tableConstraint(s, holder, Cursor(sql, a.rest()), primaryKey)
+                        setPrimaryKey(s, holder, primaryKey)
+                    }
+                    a.k == 1 -> {
+                        a.accept("COLUMN")
+                        a.accept("IF", "NOT", "EXISTS")
+                        column(s, holder, Cursor(sql, a.rest()), "")
+                    }
+                    a.accept("ALTER") -> {
+                        a.accept("COLUMN")
+                        alterColumn(s, holder, ident(a.next()), a)
+                    }
+                    a.accept("ATTACH", "PARTITION") -> table(qualifiedName(a))?.partition = true
+                    a.peek()?.let { w -> listOf("OWNER", "ENABLE", "DISABLE", "REPLICA", "CLUSTER", "SET", "RESET", "FORCE", "NO", "INHERIT",
+                        "ATTACH", "DETACH", "VALIDATE", "OF", "NOT").any { w.isWord(it) } } == true -> Unit
+                    else -> warn(s.line, "ALTER TABLE „${display(name)}“ nicht ausgeführt: ${SqlTokens.text(sql, part)}",
+                        "ALTER TABLE “${display(name)}” not applied: ${SqlTokens.text(sql, part)}")
+                }
+            }
+        }
+
+        private fun alterColumn(s: Statement, holder: Holder, column: String, a: Cursor) {
+            when {
+                a.accept("SET", "DEFAULT") -> holder.update(column) { it.copy(default = defaultOf(a.restText())) }
+                a.accept("DROP", "DEFAULT") -> holder.update(column) { it.copy(default = null) }
+                a.accept("SET", "NOT", "NULL") -> holder.update(column) { it.copy(notNull = true) }
+                a.accept("DROP", "NOT", "NULL") -> holder.update(column) { it.copy(notNull = false) }
+                a.accept("ADD", "GENERATED") -> {
+                    val always = a.accept("ALWAYS")
+                    holder.update(column) { it.copy(identity = if (always) Identity.ALWAYS else Identity.BY_DEFAULT) }
+                }
+                a.accept("SET", "DATA", "TYPE") || a.accept("TYPE") -> {
+                    val type = a.rest().takeWhile { !it.isWord("USING") && !it.isWord("COLLATE") }
+                    holder.update(column) { it.copy(type = type(SqlTokens.text(sql, type))) }
+                }
+                else -> Unit
+            }
+        }
+
+        // ------------------------------------------------------------ Sequences (serial)
+
+        private fun createSequence(s: Statement, c: Cursor) {
+            c.accept("IF", "NOT", "EXISTS")
+            val name = qualifiedName(c)
+            sequences += display(name) to key(name.first, name.second)
+            while (!c.done) if (!ownedBy(name, c)) c.k++
+        }
+
+        private fun ownedBy(sequence: Pair<String?, String>, c: Cursor): Boolean {
+            if (!c.accept("OWNED", "BY")) return false
+            if (c.accept("NONE")) return true
+            val parts = mutableListOf(ident(c.next()))
+            while (c.acceptSymbol(".")) parts += ident(c.next())
+            if (parts.size >= 2) {
+                sequencesOwned[key(sequence.first, sequence.second)] =
+                    key(schemaOf(parts.dropLast(2).lastOrNull()), parts[parts.size - 2]) to parts.last()
+            }
+            return true
+        }
+
+        /** An integer column whose default comes from its own sequence is `serial`, as in the database import. */
+        private fun serials() {
+            val nextval = Regex("""^nextval\(\s*'((?:[^']|'')+)'(::regclass)?\s*\)$""", RegexOption.IGNORE_CASE)
+            val used = mutableSetOf<String>()
+            for ((tableKey, holder) in tables) {
+                for (column in holder.table.columns) {
+                    val default = column.default as? ColumnDefault.Expression ?: continue
+                    val match = nextval.find(default.sql.trim()) ?: continue
+                    val sequence = runCatching { qualifiedName(Cursor(match.groupValues[1], SqlTokens.tokenize(match.groupValues[1].replace("''", "'")))) }.getOrNull() ?: continue
+                    val sequenceKey = key(sequence.first, sequence.second)
+                    used += sequenceKey
+                    val base = column.type.trim().lowercase().let { config.types.aliases[it] ?: it }
+                    val serial = serialOf[base] ?: continue
+                    if (sequencesOwned[sequenceKey] == tableKey to column.name) {
+                        holder.update(column.name) { it.copy(type = serial, default = null) }
+                    }
+                }
+            }
+            sequences.removeAll { (_, key) -> sequencesOwned.containsKey(key) && key in used }
+        }
+
+        // ------------------------------------------------------------ CREATE INDEX
+
+        private fun createIndex(s: Statement, c: Cursor, unique: Boolean) {
+            c.accept("CONCURRENTLY")
+            c.accept("IF", "NOT", "EXISTS")
+            val name = if (c.at("ON")) null else qualifiedName(c).second
+            require(c.accept("ON"))
+            c.accept("ONLY")
+            val tableName = qualifiedName(c)
+            val holder = table(tableName)
+            if (holder == null || holder.table.isView) {
+                warn(s.line, "Index ${name?.let { "„$it“ " }.orEmpty()}übersprungen: Tabelle „${display(tableName)}“ nicht gefunden${if (holder != null) " (Indizes auf Views gibt es im Modell nicht)" else ""}.",
+                    "index ${name?.let { "“$it” " }.orEmpty()}skipped: table “${display(tableName)}” not found${if (holder != null) " (the model has no indexes on views)" else ""}.")
+                return
+            }
+            val method = if (c.accept("USING")) c.next().text.lowercase().takeIf { it != "btree" } else null
+            val elements = SqlTokens.splitTopLevel(c.group()).map { element(holder, it) }
+            var include = emptyList<String>()
+            var nullsNotDistinct = false
+            var where: String? = null
+            while (!c.done) {
+                when {
+                    c.accept("INCLUDE") -> include = columnList(c.group()).map { holder.column(it)?.id ?: throw IllegalArgumentException("no column $it") }
+                    c.accept("NULLS", "NOT", "DISTINCT") -> nullsNotDistinct = true
+                    c.accept("NULLS", "DISTINCT") -> Unit
+                    c.accept("WITH") -> c.group()
+                    c.accept("TABLESPACE") -> c.next()
+                    c.accept("WHERE") -> { where = SqliteImporter.stripParentheses(c.restText()); c.k = c.t.size }
+                    else -> throw IllegalArgumentException("index")
+                }
+            }
+            val columnNames = elements.map { e -> e.columnId?.let { id -> holder.table.column(id)?.name } ?: "expr" }
+            val index = Index(
+                id = id("i"),
+                name = name ?: (listOf(holder.table.name) + columnNames + "idx").joinToString("_"),
+                unique = unique, method = method, columns = elements, includeColumnIds = include, where = where,
+                nullsNotDistinct = nullsNotDistinct, comment = if (inlineComments) leadingComment(s) else "",
+            )
+            holder.table = holder.table.copy(indexes = holder.table.indexes + index)
+        }
+
+        /** A column, possibly with operator class and direction, or an expression. */
+        private fun element(holder: Holder, tokens: List<Token>): IndexColumn {
+            val c = Cursor(sql, tokens)
+            var columnId: String? = null
+            var expression: String? = null
+            when {
+                c.isSymbol("(") -> expression = SqlTokens.text(sql, c.group())
+                c.peek(1)?.isSymbol("(") == true || c.peek(1)?.isSymbol(".") == true -> {
+                    // function call: lower(name), public.f(x)
+                    while (!c.isSymbol("(")) c.k++
+                    c.group()
+                    expression = SqlTokens.text(sql, tokens.subList(0, c.k))
+                }
+                else -> {
+                    val name = ident(c.next())
+                    columnId = holder.column(name)?.id ?: throw IllegalArgumentException("no column $name")
+                }
+            }
+            var operatorClass: String? = null
+            var descending = false
+            while (!c.done) {
+                when {
+                    c.accept("COLLATE") -> collation(c)
+                    c.accept("ASC") -> Unit
+                    c.accept("DESC") -> descending = true
+                    c.accept("NULLS", "FIRST") || c.accept("NULLS", "LAST") -> Unit
+                    else -> {
+                        val start = c.k
+                        c.next()
+                        while (c.acceptSymbol(".")) c.next()
+                        if (c.isSymbol("(")) c.group()
+                        operatorClass = SqlTokens.text(sql, tokens.subList(start, c.k))
+                    }
+                }
+            }
+            return IndexColumn(columnId, descending, expression, operatorClass)
+        }
+
+        /** `--` comments on the lines directly before a statement. */
+        private fun leadingComment(s: Statement): String {
+            val leading = s.tokens.takeWhile { it.isComment }
+            var line = s.line
+            val result = mutableListOf<String>()
+            for (t in leading.asReversed()) {
+                val end = t.line + t.text.count { it == '\n' }
+                if (end != line - 1 && end != line) break
+                result += t.commentText
+                line = t.line
+            }
+            return result.asReversed().joinToString("\n")
+        }
+
+        // ------------------------------------------------------------ CREATE VIEW
+
+        private fun createView(s: Statement, c: Cursor, materialized: Boolean) {
+            c.accept("IF", "NOT", "EXISTS")
+            val name = qualifiedName(c)
+            if (table(name) != null) {
+                warn(s.line, "„${display(name)}“ ist doppelt; die erste Definition gilt.", "“${display(name)}” appears twice; the first definition is used.")
+                return
+            }
+            if (c.isSymbol("(")) {
+                c.group()
+                warn(s.line, "View „${display(name)}“: Die Spaltenliste hinter dem Namen wird nicht übernommen; die Spalten heißen wie in der Abfrage.",
+                    "view “${display(name)}”: the column list after the name is not taken over; the columns are named as in the query.")
+            }
+            if (c.accept("WITH")) c.group()
+            require(c.accept("AS"))
+            var query = c.rest()
+            if (materialized) {
+                val n = query.size
+                query = when {
+                    n >= 3 && query[n - 3].isWord("WITH") && query[n - 2].isWord("NO") && query[n - 1].isWord("DATA") -> query.dropLast(3)
+                    n >= 2 && query[n - 2].isWord("WITH") && query[n - 1].isWord("DATA") -> query.dropLast(2)
+                    else -> query
+                }
+            }
+            val view = Table(
+                id("t"), name.second, Bounds(0, 0), schema = name.first,
+                comment = if (inlineComments) leadingComment(s) else "",
+                view = ViewDefinition(SqlTokens.text(sql, query), materialized),
+            )
+            tables[key(name.first, name.second)] = Holder(view)
+        }
+
+        // ------------------------------------------------------------ COMMENT ON
+
+        private fun comment(s: Statement, c: Cursor) {
+            val kind = when {
+                c.accept("TABLE") || c.accept("VIEW") || c.accept("MATERIALIZED", "VIEW") || c.accept("FOREIGN", "TABLE") -> "table"
+                c.accept("COLUMN") -> "column"
+                c.accept("INDEX") -> "index"
+                else -> return
+            }
+            val parts = mutableListOf(ident(c.next()))
+            while (c.acceptSymbol(".")) parts += ident(c.next())
+            require(c.accept("IS"))
+            val value = c.next().let { if (it.isWord("NULL")) "" else { require(it.kind == Token.Kind.STRING); it.name } }
+            fun notFound(what: String) = warn(s.line, "Kommentar übersprungen: $what nicht gefunden.", "comment skipped: $what not found.")
+            when (kind) {
+                "table" -> {
+                    val name = schemaOf(parts.dropLast(1).lastOrNull()) to parts.last()
+                    val holder = table(name) ?: return notFound("„${display(name)}“")
+                    holder.table = holder.table.copy(comment = value)
+                }
+                "column" -> {
+                    val name = schemaOf(parts.dropLast(2).lastOrNull()) to parts[parts.size - 2]
+                    val holder = table(name) ?: return notFound("„${display(name)}“")
+                    val column = parts.last()
+                    if (holder.column(column) == null) {
+                        if (!holder.table.isView) return notFound("„${display(name)}.$column“")
+                        // view columns are documentation: the comment brings the column along
+                        holder.table = holder.table.copy(columns = holder.table.columns + Column(id("c"), column, ""))
+                    }
+                    holder.update(column) { it.copy(comment = value) }
+                }
+                else -> {
+                    val schema = schemaOf(parts.dropLast(1).lastOrNull())
+                    val holder = tables.values.firstOrNull { h -> h.table.schema == schema && h.table.indexes.any { it.name == parts.last() } }
+                        ?: return notFound("Index „${parts.last()}“")
+                    holder.table = holder.table.copy(indexes = holder.table.indexes.map { if (it.name == parts.last()) it.copy(comment = value) else it })
+                }
+            }
+        }
+
+        // ------------------------------------------------------------ Foreign keys
+
+        private fun foreignKeys(child: Holder): List<Relationship> = child.fks.mapNotNull { fk ->
+            val parent = table(fk.parentSchema to fk.parentName)?.takeIf { !it.table.isView }
+            val from = child.table.name
+            if (parent == null) {
+                warn(fk.line, "Fremdschlüssel von „$from“ auf „${display(fk.parentSchema to fk.parentName)}“ nicht übernommen: Tabelle nicht gefunden.",
+                    "foreign key from “$from” to “${display(fk.parentSchema to fk.parentName)}” not taken over: table not found.")
+                return@mapNotNull null
+            }
+            val parentColumns = fk.parentColumns.ifEmpty { parent.table.primaryKey.map { it.name } }
+            val pairs = fk.columns.zip(parentColumns).map { (c, p) -> child.column(c) to parent.column(p) }
+            if (fk.columns.size != parentColumns.size || pairs.any { it.first == null || it.second == null }) {
+                warn(fk.line, "Fremdschlüssel von „$from“ auf „${parent.table.name}“ nicht übernommen: Spalten passen nicht.",
+                    "foreign key from “$from” to “${parent.table.name}” not taken over: columns do not match.")
+                return@mapNotNull null
+            }
+            val childColumns = pairs.map { it.first!! }
+            Relationship(
+                id = id("r"),
+                name = fk.name,
+                parentTableId = parent.table.id,
+                childTableId = child.table.id,
+                columns = pairs.map { ColumnPair(it.first!!.id, it.second!!.id) },
+                onUpdate = fk.onUpdate,
+                onDelete = fk.onDelete,
+                parentCardinality = if (childColumns.all { it.notNull || it.primaryKey }) Cardinality.ONE else Cardinality.ZERO_OR_ONE,
+                childCardinality = if (childColumns.map { it.id }.toSet() in uniqueSets(child.table)) Cardinality.ZERO_OR_ONE else Cardinality.ZERO_OR_MANY,
+            )
+        }
+
+        private fun uniqueSets(t: Table): Set<Set<String>> = buildSet {
+            if (t.primaryKey.isNotEmpty()) add(t.primaryKey.map { it.id }.toSet())
+            t.columns.filter { it.unique }.forEach { add(setOf(it.id)) }
+            t.uniqueConstraints.forEach { add(it.columnIds.toSet()) }
+            t.indexes.filter { i -> i.unique && i.where == null && i.columns.all { it.columnId != null } }.forEach { i -> add(i.columns.map { it.columnId!! }.toSet()) }
+        }
+
+        // ------------------------------------------------------------ Report
+
+        private fun report() {
+            fun report(found: List<String>, de: String, en: String) {
+                if (found.isNotEmpty()) warn(null, "${found.size} $de nicht übernommen: ${found.joinToString(", ")}", "${found.size} $en not taken over: ${found.joinToString(", ")}")
+            }
+            report(partitions, "Partition(en) (nur die partitionierte Tabelle)", "partition(s) (only the partitioned table)")
+            report(virtualTables, "virtuelle Tabelle(n)", "virtual table(s)")
+            report(triggers, "Trigger", "trigger(s)")
+            report(routines, "Funktion(en)/Prozedur(en)", "function(s)/procedure(s)")
+            report(types, "eigene(r) Typ(en) (Spalten behalten den Typnamen)", "own type(s) (columns keep the type name)")
+            report(sequences.map { it.first }, "eigenständige Sequenz(en)", "standalone sequence(s)")
+            report(others, "weitere Anweisung(en)", "other statement(s)")
+            if (data + copies > 0) warn(null, "Daten nicht übernommen (${data + copies} Anweisung(en) wie INSERT oder COPY).",
+                "data not taken over (${data + copies} statement(s) such as INSERT or COPY).")
+        }
+    }
+}

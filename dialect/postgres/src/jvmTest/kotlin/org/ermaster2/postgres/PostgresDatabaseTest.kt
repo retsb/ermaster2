@@ -1,6 +1,8 @@
 package org.ermaster2.postgres
 
 import org.ermaster2.erm.ErmImporter
+import org.ermaster2.model.Database
+import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
@@ -75,7 +77,7 @@ class PostgresDatabaseTest {
                     reset(conn)
                     conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(diagram)) }
                     verifyCatalog(conn, diagram)
-                    verifyImport(conn, diagram)
+                    verifyImport(db, conn, diagram)
                     // partial expression index with INCLUDE and NULLS NOT DISTINCT arrives in the database like this
                     val definition = conn.createStatement().use { st ->
                         st.executeQuery("SELECT indexdef FROM pg_indexes WHERE indexname = 'doc_title_lower_idx'").use { it.next(); it.getString(1) }
@@ -91,7 +93,7 @@ class PostgresDatabaseTest {
                     reset(conn)
                     conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(uniqueTargetDiagram)) }
                     verifyCatalog(conn, uniqueTargetDiagram)
-                    verifyImport(conn, uniqueTargetDiagram)
+                    verifyImport(db, conn, uniqueTargetDiagram)
                 }
             }
             val views = DynamicTest.dynamicTest("views and materialized views") {
@@ -104,7 +106,7 @@ class PostgresDatabaseTest {
                     // dropping and recreating over an existing schema works too
                     conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(viewDiagram, DdlOptions(dropTables = true))) }
                     verifyCatalog(conn, viewDiagram)
-                    verifyImport(conn, viewDiagram)
+                    verifyImport(db, conn, viewDiagram)
                 }
             }
             val derived = DynamicTest.dynamicTest("view columns derived from the query match the catalog") {
@@ -162,12 +164,31 @@ class PostgresDatabaseTest {
                     reset(conn)
                     conn.createStatement().use { it.execute("DROP SCHEMA IF EXISTS shop CASCADE; DROP SCHEMA IF EXISTS other CASCADE;") }
                     conn.createStatement().use { it.execute(handWrittenSchema) }
+                    var dump = ""
                     val result = try {
+                        dump = dump(db)
                         PostgresImporter.import(conn, listOf("shop", "missing"))
                     } finally {
                         conn.createStatement().use { it.execute("DROP SCHEMA shop CASCADE; DROP SCHEMA other CASCADE;") }
                     }
                     val d = result.diagram
+                    // the DDL file import of the pg_dump script: the same model for the schema shop
+                    val fromDump = DdlImporter.import(dump, Database.POSTGRESQL)
+                    val shop = fromDump.diagram.tables.filter { it.schema == "shop" }.map { it.id }.toSet()
+                    assertEquals(stored(d), stored(fromDump.diagram.copy(
+                        tables = fromDump.diagram.tables.filter { it.id in shop },
+                        relationships = fromDump.diagram.relationships.filter { it.childTableId in shop && it.parentTableId in shop },
+                    )))
+                    assertEquals(
+                        listOf(
+                            "2 Partition(en) (nur die partitionierte Tabelle) nicht übernommen: shop.event_2025, shop.event_2026",
+                            "1 Trigger nicht übernommen: shop.item_touch (item)",
+                            "1 Funktion(en)/Prozedur(en) nicht übernommen: shop.touch",
+                            "1 eigene(r) Typ(en) (Spalten behalten den Typnamen) nicht übernommen: shop.mood",
+                            "1 eigenständige Sequenz(en) nicht übernommen: shop.ticket_numbers",
+                        ),
+                        fromDump.warnings,
+                    )
                     assertEquals(
                         listOf(
                             "Schema nicht gefunden: missing",
@@ -233,7 +254,7 @@ class PostgresDatabaseTest {
                             conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(diagram, options)) }
                             verifyCatalog(conn, diagram)
                         }
-                        verifyImport(conn, diagram)
+                        verifyImport(db, conn, diagram)
                     }
                 }
             })
@@ -254,10 +275,14 @@ class PostgresDatabaseTest {
      * The database holds the DDL of [diagram]: the PostgreSQL import reads back what PostgreSQL keeps of it, and its
      * result, exported and run again, is imported unchanged (PostgreSQL rewrites expressions, so these are compared there).
      */
-    private fun verifyImport(conn: Connection, diagram: Diagram) {
+    private fun verifyImport(db: PostgreSQLContainer, conn: Connection, diagram: Diagram) {
         val first = PostgresImporter.import(conn)
         assertEquals(emptyList(), first.warnings)
         assertEquals(stored(diagram), stored(first.diagram))
+        // the DDL file import of what pg_dump writes gives the same model as the database import
+        val fromDump = DdlImporter.import(dump(db), Database.POSTGRESQL)
+        assertEquals(emptyList(), fromDump.warnings)
+        assertEquals(stored(first.diagram), stored(fromDump.diagram))
         reset(conn)
         conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(first.diagram)) }
         val second = PostgresImporter.import(conn)
@@ -359,6 +384,13 @@ class PostgresDatabaseTest {
         CREATE FUNCTION shop.touch() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN NEW.created := now(); RETURN NEW; END';
         CREATE TRIGGER item_touch BEFORE UPDATE ON shop.item FOR EACH ROW EXECUTE FUNCTION shop.touch();
     """.trimIndent()
+
+    /** `pg_dump --schema-only` of the test database, run inside the container. */
+    private fun dump(db: PostgreSQLContainer): String {
+        val result = db.execInContainer("pg_dump", "--schema-only", "-U", db.username, db.databaseName)
+        assertEquals(0, result.exitCode, result.stderr)
+        return result.stdout
+    }
 
     private fun reset(conn: Connection) = conn.createStatement().use {
         it.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")

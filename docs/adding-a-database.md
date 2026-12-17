@@ -47,6 +47,10 @@ extend it with whatever the next database teaches.
 
 - [ ] `core/erm-import` `ErmImporter.readDatabase()`: map the ERMaster name of the database (`<settings><database>`).
 - [ ] Optional: schema import from the database in `core/db-import`, with a round trip test export → database → import.
+- [ ] SQL file import (`DdlImporter`): add the database's `ddlMarkers` to the configuration (words that preselect it)
+  and `identifiers.unquotedCase` if it folds unquoted names; extend the parser for syntax the generator writes and
+  add a round trip test export → DDL import → export (same script) and, if the database has a dump tool, its output
+  against the database import (see `PostgresDdlImportTest`, `PostgresDatabaseTest`, `SqliteDatabaseTest`).
 - [ ] JDBC driver: the app ships none. Add an entry to `JdbcDriver` (Maven coordinates, version, SHA-256 of the jar on
   Maven Central, driver class, approximate size); the app downloads it on the first import and keeps it only until it
   ends, or the user picks a local jar. The driver itself goes in as `testImplementation` only; `JdbcDriversTest` checks

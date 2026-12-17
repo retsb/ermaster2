@@ -45,6 +45,7 @@ Inhalt:
 | **Öffnen…** (Strg+O) | `.erm2`-Datei öffnen oder ERMaster-Datei (`.erm`) importieren |
 | **Importieren → PostgreSQL-Datenbank…** | Schema einer PostgreSQL-Datenbank als neues Modell einlesen, siehe [Import aus einer Datenbank](#import-aus-einer-datenbank) |
 | **Importieren → SQLite-Datenbank…** | Schema einer SQLite-Datenbankdatei als neues Modell einlesen |
+| **Importieren → SQL-Datei (DDL)…** | SQL-Skript mit `CREATE TABLE` usw. als neues Modell einlesen, siehe [Import aus einer SQL-Datei](#import-aus-einer-sql-datei) |
 | **Speichern** (Strg+S) | speichert als `.erm2` |
 | **Speichern unter…** (Strg+Umschalt+S) | neuer Dateiname |
 
@@ -123,6 +124,29 @@ SQLite-Modell ein. Die Datei wird nur gelesen, nie verändert; Daten (Zeilen) we
   ersten Spalte zum Tabellenkommentar. So kommen auch die Kommentare zurück, die ERMaster2 beim SQL-Export schreibt.
 - **Nicht übernommen** (steht in den Import-Hinweisen): Trigger, virtuelle Tabellen (z. B. FTS), Fremdschlüssel auf
   Tabellen, die es nicht gibt, die Spaltenliste hinter einem View-Namen.
+
+### Import aus einer SQL-Datei
+
+**Datei → Importieren → SQL-Datei (DDL)…** liest ein SQL-Skript (`.sql`, `.ddl`) als neues Modell ein, ohne
+Datenbankverbindung und ohne Treiber. Das kann ein SQL-Export von ERMaster2 sein, die Ausgabe von
+`pg_dump --schema-only` oder `sqlite3 … .schema` oder ein von Hand geschriebenes Skript. Die Datei wird nur gelesen.
+
+![SQL-Datei importieren](images/sql-import.png)
+
+- Nach der Dateiauswahl fragt ERMaster2, **für welche Datenbank** das Skript geschrieben ist. Vorausgewählt ist die
+  Datenbank, auf die typische Schlüsselwörter in der Datei hinweisen (z. B. `bigserial`, `COMMENT ON` oder `::` für
+  PostgreSQL, `AUTOINCREMENT` oder `WITHOUT ROWID` für SQLite). Sie bestimmt, wie Namen gelesen werden: PostgreSQL
+  schreibt Namen ohne Anführungszeichen klein (`CREATE TABLE Kunde` ergibt `kunde`), SQLite lässt sie wie geschrieben.
+- **Übernommen** wird, was die beiden Datenbankimporte übernehmen: `CREATE TABLE` mit Spalten, Schlüsseln,
+  Unique-, Check- und Fremdschlüssel-Constraints, `ALTER TABLE … ADD CONSTRAINT`, `ALTER TABLE … ALTER COLUMN`
+  (Default, NOT NULL, Identity), `CREATE INDEX`, `CREATE VIEW` und `CREATE MATERIALIZED VIEW`, Kommentare (PostgreSQL:
+  `COMMENT ON`; SQLite: `--`-Kommentare wie beim SQLite-Import, bei Views und Indizes in den Zeilen direkt davor).
+  Eine `integer`/`bigint`-Spalte mit dem Default ihrer eigenen Sequenz wird zu `serial`/`bigserial`.
+- **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Trigger, Funktionen, eigene Typen,
+  eigenständige Sequenzen, Partitionen, Daten (`INSERT`, `COPY`), unbekannte Anweisungen und Bestandteile, die
+  ERMaster2 nicht versteht. Die übrigen Anweisungen werden trotzdem gelesen. Anweisungen ohne Einfluss auf das Diagramm
+  (`SET`, `GRANT`, `DROP`, `OWNER TO` …) und psql-Befehle wie `\connect` werden still übergangen.
+- Die Datei darf UTF-8 oder Windows-1252 sein.
 
 #### Automatisch anordnen
 

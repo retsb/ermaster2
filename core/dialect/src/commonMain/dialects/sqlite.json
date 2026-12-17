@@ -66,5 +66,6 @@
     "DEFAULT", "DEFERRABLE", "DEFERRED", "DELETE", "DESC", "DROP", "EXISTS", "FOREIGN", "GENERATED", "IF", "IMMEDIATE",
     "INDEX", "INITIALLY", "KEY", "NO", "NOT", "NULL", "ON", "PRAGMA", "PRIMARY", "REFERENCES", "RESTRICT", "ROWID",
     "SET", "STRICT", "TABLE", "UNIQUE", "UPDATE", "VIEW", "WHERE", "WITHOUT"
-  ]
+  ],
+  "ddlMarkers": ["\\bAUTOINCREMENT\\b", "\\bWITHOUT ROWID\\b", "\\)\\s*STRICT\\b", "\\bPRAGMA\\b", "\\bsqlite_", "\\bCREATE VIRTUAL TABLE\\b"]
 }
