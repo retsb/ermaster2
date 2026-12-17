@@ -16,7 +16,9 @@ and update it after larger steps.
     language under "Einstellungen → Sprache" (default: system language).
   - Exception: the **user manual `docs/manual.md` is German** and describes the German UI (decision 2026-12-16).
   - Conversation with the user: German with correct umlauts.
-  - Older commits (up to `56c9c21`) have German messages; history is not rewritten.
+  - Older commits (up to `b18660d`) have German messages; history is not rewritten for that.
+  - Commit author e-mail is the GitHub noreply address `194865816+retsb@users.noreply.github.com` (set in the
+    repository's git config; the history was rewritten to it once on 2026-12-18 before going public).
 - Only newly created files go into the repository. `testdata/`, `legacy/` and the old manual
   (`ER Master.html`, `ER Master_files/`) are local only and are never committed.
 - Commit and push only when the user asks.
@@ -89,7 +91,8 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 
 ## Git, GitHub, packages
 
-- Remote `origin` = `git@github.com:retsb/ermaster2.git`, branch `main`. The repo uses **SHA-256 object IDs**.
+- Remote `origin` = `git@github.com:retsb/ermaster2.git`, branch `main`. The repo uses **SHA-256 object IDs** (a GitHub repo for it must be
+  created via REST with `hash_algorithm=sha256`; `gh repo create` makes SHA-1 repos, and the algorithm cannot be changed).
 - `gh` is logged in (scopes incl. `project`). GitHub project: https://github.com/users/retsb/projects/2
   (private; views "Board" and "Backlog", draft items with Status Todo/In Progress/Done;
   README/short description via GraphQL `updateProjectV2`, items via `addProjectV2DraftIssue`/`updateProjectV2ItemFieldValue`).

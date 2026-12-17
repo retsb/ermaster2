@@ -2,7 +2,34 @@
 
 As of: 2026-12-17 (SQLite and PostgreSQL import, automatic arrangement). Please keep this up to date after larger steps.
 
-**Next session:** light/dark appearance (part of backlog item 3) is done; pick the next backlog item with the user.
+**Next session (2026-12-18): prepare the first public release** (repo and GitHub project go public). Checklist agreed
+with the user on 2026-12-17:
+
+1. Before going public (cannot be undone afterwards)
+   - [x] Author e-mail in the git history switched to the GitHub noreply address (history rewritten 2026-12-18,
+     backup bundle `../ermaster2-before-email-rewrite.bundle`).
+   - [ ] Scan the whole history for secrets (e.g. `gitleaks`); make sure `testdata/`, `legacy/` and the old manual were never committed.
+   - [ ] Third-party notices file (Noto Sans OFL, JSqlParser Apache-2.0/LGPL, Compose/Skiko, …; licenses of the downloaded JDBC drivers).
+   - [ ] README: independent successor, not affiliated with the original ERMaster project.
+2. Release
+   - [ ] Version 1.0.0 (also enables the macOS package, see known issues).
+   - [ ] Release workflow: tag `v1.0.0` → GitHub release with `.deb`, `.rpm`, `.msi`, `.exe` (and `.dmg`) plus SHA-256 checksums.
+   - [ ] `CHANGELOG.md`.
+   - [ ] Code signing (Windows SmartScreen, macOS Gatekeeper) or a README note on how to confirm the warning.
+3. First impression
+   - [ ] README top: large screenshot (light and dark) or short GIF, short feature summary, download links, CI badge.
+   - [ ] Web viewer as live demo on GitHub Pages with a sample model via `?file=`.
+   - [ ] Sample `.erm2` model in the repo.
+   - [ ] README: the manual is German only (English quick guide later).
+   - [ ] Repo settings: description, topics (`erd`, `database-design`, `postgresql`, `kotlin`, `compose-multiplatform` …), social preview image.
+4. Contributors
+   - [ ] `CONTRIBUTING.md`, `SECURITY.md`, issue and pull request templates.
+   - [ ] Dependabot (Gradle, GitHub Actions); branch protection for `main`.
+   - [ ] Review `CLAUDE.md`, `docs/status.md` and `ermaster2.code-workspace` for anything that should not be public.
+   - [ ] GitHub project: review the items, then switch it to public (separate from the repo).
+
+Small open point: the FK column of a second self relationship is named `parent_id1`; `parent_id_2` would match the
+naming of pasted tables (ask the user).
 SQL export for a selection/category has the lowest priority.
 The Windows packages of the icon commit were checked: the launcher in the `.msi` carries the new icon (16–256 px).
 
