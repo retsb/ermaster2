@@ -1,0 +1,110 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "postgresql",
+  "diagram": {
+    "tables": [
+      { "id": "t_customer", "name": "customer", "comment": "Registered customers", "color": "#d6e4f5",
+        "bounds": { "x": 40, "y": 40 },
+        "columns": [
+          { "id": "c_id", "name": "id", "type": "bigint", "primaryKey": true, "notNull": true, "identity": "BY_DEFAULT" },
+          { "id": "c_email", "name": "email", "type": "varchar(254)", "notNull": true, "unique": true },
+          { "id": "c_name", "name": "name", "type": "varchar(200)", "notNull": true },
+          { "id": "c_newsletter", "name": "newsletter", "type": "boolean", "notNull": true, "defaultValue": "false" },
+          { "id": "c_created", "name": "created_at", "type": "timestamptz", "notNull": true, "defaultSql": "now()" }
+        ] },
+      { "id": "t_address", "name": "address", "comment": "Billing and shipping addresses", "color": "#d6e4f5",
+        "bounds": { "x": 40, "y": 300 },
+        "columns": [
+          { "id": "a_id", "name": "id", "type": "bigint", "primaryKey": true, "notNull": true, "identity": "BY_DEFAULT" },
+          { "id": "a_customer", "name": "customer_id", "type": "bigint", "notNull": true },
+          { "id": "a_street", "name": "street", "type": "varchar(200)", "notNull": true },
+          { "id": "a_zip", "name": "postal_code", "type": "varchar(16)", "notNull": true },
+          { "id": "a_city", "name": "city", "type": "varchar(100)", "notNull": true },
+          { "id": "a_country", "name": "country", "type": "char(2)", "notNull": true, "comment": "ISO 3166-1 alpha-2" }
+        ],
+        "indexes": [ { "id": "ai_customer", "name": "address_customer_id_idx", "columns": [ { "column": "a_customer" } ] } ] },
+      { "id": "t_order", "name": "orders", "comment": "One order of a customer", "color": "#d9f0dc",
+        "bounds": { "x": 400, "y": 40 },
+        "columns": [
+          { "id": "o_id", "name": "id", "type": "bigint", "primaryKey": true, "notNull": true, "identity": "BY_DEFAULT" },
+          { "id": "o_customer", "name": "customer_id", "type": "bigint", "notNull": true },
+          { "id": "o_address", "name": "shipping_address_id", "type": "bigint", "notNull": true },
+          { "id": "o_status", "name": "status", "type": "varchar(20)", "notNull": true, "defaultValue": "open" },
+          { "id": "o_at", "name": "ordered_at", "type": "timestamptz", "notNull": true, "defaultSql": "now()" }
+        ],
+        "indexes": [
+          { "id": "oi_customer", "name": "orders_customer_id_idx", "columns": [ { "column": "o_customer" } ] },
+          { "id": "oi_address", "name": "orders_shipping_address_id_idx", "columns": [ { "column": "o_address" } ] }
+        ],
+        "checkConstraints": [ { "id": "ock_status", "name": "orders_status_check", "expression": "status IN ('open', 'paid', 'shipped', 'cancelled')" } ] },
+      { "id": "t_item", "name": "order_item", "comment": "Line of an order", "color": "#d9f0dc",
+        "bounds": { "x": 400, "y": 300 },
+        "columns": [
+          { "id": "i_order", "name": "order_id", "type": "bigint", "primaryKey": true, "notNull": true },
+          { "id": "i_pos", "name": "position", "type": "integer", "primaryKey": true, "notNull": true },
+          { "id": "i_product", "name": "product_id", "type": "bigint", "notNull": true },
+          { "id": "i_qty", "name": "quantity", "type": "integer", "notNull": true, "defaultValue": "1" },
+          { "id": "i_price", "name": "unit_price", "type": "numeric(10,2)", "notNull": true, "comment": "Price at the time of the order" }
+        ],
+        "indexes": [ { "id": "ii_product", "name": "order_item_product_id_idx", "columns": [ { "column": "i_product" } ] } ],
+        "checkConstraints": [ { "id": "ick_qty", "name": "order_item_quantity_check", "expression": "quantity > 0" } ] },
+      { "id": "t_product", "name": "product", "comment": "Article of the catalog", "color": "#fbeccb",
+        "bounds": { "x": 760, "y": 300 },
+        "columns": [
+          { "id": "p_id", "name": "id", "type": "bigint", "primaryKey": true, "notNull": true, "identity": "BY_DEFAULT" },
+          { "id": "p_category", "name": "category_id", "type": "bigint" },
+          { "id": "p_sku", "name": "sku", "type": "varchar(32)", "notNull": true, "unique": true },
+          { "id": "p_name", "name": "name", "type": "varchar(200)", "notNull": true },
+          { "id": "p_price", "name": "price", "type": "numeric(10,2)", "notNull": true },
+          { "id": "p_tags", "name": "tags", "type": "text[]", "notNull": true, "defaultValue": "{}" }
+        ],
+        "indexes": [
+          { "id": "pi_category", "name": "product_category_id_idx", "columns": [ { "column": "p_category" } ] },
+          { "id": "pi_tags", "name": "product_tags_idx", "method": "gin", "columns": [ { "column": "p_tags" } ] }
+        ] },
+      { "id": "t_category", "name": "category", "comment": "Product group, nested", "color": "#fbeccb",
+        "bounds": { "x": 760, "y": 40 },
+        "columns": [
+          { "id": "g_id", "name": "id", "type": "bigint", "primaryKey": true, "notNull": true, "identity": "BY_DEFAULT" },
+          { "id": "g_parent", "name": "parent_id", "type": "bigint" },
+          { "id": "g_name", "name": "name", "type": "varchar(100)", "notNull": true }
+        ] },
+      { "id": "t_revenue", "name": "monthly_revenue", "comment": "Revenue per month",
+        "bounds": { "x": 400, "y": 560 },
+        "columns": [
+          { "id": "v_month", "name": "month", "type": "timestamptz" },
+          { "id": "v_revenue", "name": "revenue", "type": "numeric" }
+        ],
+        "view": { "sql": "SELECT date_trunc('month', o.ordered_at) AS month, sum(i.quantity * i.unit_price) AS revenue\nFROM orders o JOIN order_item i ON i.order_id = o.id\nWHERE o.status <> 'cancelled'\nGROUP BY 1", "materialized": false } }
+    ],
+    "relationships": [
+      { "id": "r_address_customer", "parent": "t_customer", "child": "t_address",
+        "columns": [ { "child": "a_customer", "parent": "c_id" } ], "onDelete": "CASCADE" },
+      { "id": "r_order_customer", "parent": "t_customer", "child": "t_order",
+        "columns": [ { "child": "o_customer", "parent": "c_id" } ] },
+      { "id": "r_order_address", "parent": "t_address", "child": "t_order",
+        "columns": [ { "child": "o_address", "parent": "a_id" } ] },
+      { "id": "r_item_order", "parent": "t_order", "child": "t_item",
+        "columns": [ { "child": "i_order", "parent": "o_id" } ], "onDelete": "CASCADE", "childCardinality": "ONE_OR_MANY" },
+      { "id": "r_item_product", "parent": "t_product", "child": "t_item",
+        "columns": [ { "child": "i_product", "parent": "p_id" } ] },
+      { "id": "r_product_category", "parent": "t_category", "child": "t_product",
+        "columns": [ { "child": "p_category", "parent": "g_id" } ], "onDelete": "SET_NULL", "parentCardinality": "ZERO_OR_ONE" },
+      { "id": "r_category_parent", "parent": "t_category", "child": "t_category",
+        "columns": [ { "child": "g_parent", "parent": "g_id" } ], "parentCardinality": "ZERO_OR_ONE" }
+    ],
+    "notes": [
+      { "id": "n_prices", "text": "Prices are copied into order_item,\nso later price changes do not alter\nexisting orders.",
+        "bounds": { "x": 760, "y": 600 } }
+    ],
+    "categories": [
+      { "id": "k_customers", "name": "Customers", "color": "#a3bfe6", "nodes": [ "t_customer", "t_address" ] },
+      { "id": "k_orders", "name": "Orders", "color": "#9fd3aa", "nodes": [ "t_order", "t_item", "t_revenue" ] },
+      { "id": "k_catalog", "name": "Catalog", "color": "#ebd08e", "nodes": [ "t_category", "t_product", "n_prices" ] }
+    ],
+    "noteConnections": [
+      { "id": "nc_prices", "note": "n_prices", "target": "t_item" }
+    ]
+  }
+}

@@ -166,6 +166,17 @@ class NativeFormatTest {
     }
 
     @Test
+    fun `the sample models in samples are valid`() {
+        val files = Files.list(Path.of("../../samples")).use { s -> s.filter { it.toString().endsWith(".erm2") }.toList() }
+        assertTrue(files.isNotEmpty())
+        files.forEach { file ->
+            val text = Files.readString(file)
+            assertEquals(emptyList(), schemaErrors(text), file.toString())
+            assertEquals(emptyList(), DiagramValidator.check(NativeFormat.read(text)), file.toString())
+        }
+    }
+
+    @Test
     fun `tables and notes without position are placed below the others`() {
         val text = """
             {"format": "ermaster2", "version": 2, "database": "postgresql", "diagram": {
