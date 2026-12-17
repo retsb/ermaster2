@@ -7,8 +7,8 @@ with the user on 2026-12-17:
 
 1. Before going public (cannot be undone afterwards)
    - [x] Author e-mail in the git history switched to the GitHub noreply address (history rewritten 2026-12-18,
-     backup bundle `../ermaster2-before-email-rewrite.bundle`).
-   - [ ] Scan the whole history for secrets (e.g. `gitleaks`); make sure `testdata/`, `legacy/` and the old manual were never committed.
+     backup bundles `../ermaster2-before-email-rewrite.bundle`, `../ermaster2-before-corpus-rewrite.bundle`).
+   - [x] Secrets scan with gitleaks (2026-12-18: 47 commits, no leaks); test corpus origin removed from the history.
    - [ ] Third-party notices file (Noto Sans OFL, JSqlParser Apache-2.0/LGPL, Compose/Skiko, …; licenses of the downloaded JDBC drivers).
    - [ ] README: independent successor, not affiliated with the original ERMaster project.
 2. Release

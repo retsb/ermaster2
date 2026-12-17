@@ -16,11 +16,13 @@ and update it after larger steps.
     language under "Einstellungen → Sprache" (default: system language).
   - Exception: the **user manual `docs/manual.md` is German** and describes the German UI (decision 2026-12-16).
   - Conversation with the user: German with correct umlauts.
-  - Older commits (up to `b18660d`) have German messages; history is not rewritten for that.
+  - Older commits (up to `06fcbc1`) have German messages; history is not rewritten for that.
   - Commit author e-mail is the GitHub noreply address `194865816+retsb@users.noreply.github.com` (set in the
     repository's git config; the history was rewritten to it once on 2026-12-18 before going public).
 - Only newly created files go into the repository. `testdata/`, `legacy/` and the old manual
   (`ER Master.html`, `ER Master_files/`) are local only and are never committed.
+- Never name where the test corpus comes from (project or folder names outside this repo) in anything committed;
+  refer to it as `testdata/` only (history rewritten for this on 2026-12-18).
 - Commit and push only when the user asks.
 - The old ERMaster is a reference only; no code is taken over.
 - `.erm` is only read, never written. Saving uses the native format `.erm2`.
