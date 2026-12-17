@@ -9,7 +9,7 @@ with the user on 2026-12-17:
    - [x] Author e-mail in the git history switched to the GitHub noreply address (history rewritten 2026-12-18,
      backup bundles `../ermaster2-before-email-rewrite.bundle`, `../ermaster2-before-corpus-rewrite.bundle`).
    - [x] Secrets scan with gitleaks (2026-12-18: 47 commits, no leaks); test corpus origin removed from the history.
-   - [ ] Third-party notices file (Noto Sans OFL, JSqlParser Apache-2.0/LGPL, Compose/Skiko, …; licenses of the downloaded JDBC drivers).
+   - [x] Third-party notices file `THIRD-PARTY-NOTICES.md` (2026-12-18), linked from the README, shipped with `LICENSE` in every package (app resources).
    - [ ] README: independent successor, not affiliated with the original ERMaster project.
 2. Release
    - [ ] Version 1.0.0 (also enables the macOS package, see known issues).

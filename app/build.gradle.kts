@@ -43,6 +43,8 @@ compose.desktop {
             description = "ER-Diagramm-Editor"
             // JDBC (database import; drivers are fetched when needed over java.net.http) and XML (.erm import)
             modules("java.sql", "java.xml", "java.net.http")
+            // LICENSE and THIRD-PARTY-NOTICES.md travel with the packages (app resources folder, e.g. lib/app/resources)
+            appResourcesRootDir = layout.buildDirectory.dir("app-resources")
 
             linux {
                 shortcut = true
@@ -54,6 +56,13 @@ compose.desktop {
         }
     }
 }
+
+// The license texts go into every package: copied into the "common" folder of the app resources.
+val copyLicenses = tasks.register<Sync>("copyLicenses") {
+    from(rootProject.file("LICENSE"), rootProject.file("THIRD-PARTY-NOTICES.md"))
+    into(layout.buildDirectory.dir("app-resources/common"))
+}
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(copyLicenses) }
 
 // jpackage replaces the icon with its default when building .deb/.rpm from the app image, despite --icon.
 // Files in --resource-dir take precedence: app/icons contains ermaster2.png (Linux) and ermaster2.ico (Windows).
