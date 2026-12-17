@@ -144,11 +144,13 @@ object DdlImporter {
         private val config = DialectConfig.of(database)
         private val sql: String
         private val copies: Int
-        private val mysql = database == Database.MYSQL
+        /** MySQL and MariaDB. */
+        private val mysql = config.family == "mysql"
+        private val mariadb = database == Database.MARIADB
         private val constraintStart = if (mysql) MYSQL_CONSTRAINT_START else CONSTRAINT_START
         private val columnKeywords = if (mysql) MYSQL_COLUMN_KEYWORDS else COLUMN_KEYWORDS
         init {
-            val (text, count) = clean(source, database == Database.MYSQL)
+            val (text, count) = clean(source, mysql)
             sql = text
             copies = count
         }
@@ -245,6 +247,8 @@ object DdlImporter {
                 word in DATA -> data++
                 word == "DROP" -> drop(c.also { it.k = 1 })
                 word in SILENT -> Unit
+                // MySQL and MariaDB: DO evaluates expressions (mariadb-dump: DO SETVAL for sequences)
+                mysql && word == "DO" -> Unit
                 else -> other(s)
             }
         }
@@ -361,7 +365,10 @@ object DdlImporter {
             name?.takeUnless {
                 postgres && PostgresImporter.generatedName(it, table, columns, suffix) ||
                     mysql && suffix == "fkey" && Regex("${Regex.escape(table)}_ibfk_\\d+").matches(it) ||
-                    mysql && suffix == "check" && Regex("${Regex.escape(table)}_chk_\\d+").matches(it)
+                    mysql && suffix == "check" && Regex("${Regex.escape(table)}_chk_\\d+").matches(it) ||
+                    // newer MariaDB: foreign keys 1, 2 …, check constraints CONSTRAINT_1 …
+                    mariadb && suffix == "fkey" && Regex("\\d+").matches(it) ||
+                    mariadb && suffix == "check" && Regex("CONSTRAINT_\\d+").matches(it)
             }
 
         // ------------------------------------------------------------ CREATE TABLE
@@ -502,7 +509,7 @@ object DdlImporter {
                             if (c.isSymbol("(")) c.k = SqlTokens.closing(c.t, c.k) + 1 else c.k++
                         }
                         val text = SqlTokens.text(sql, c.t.subList(start, c.k))
-                        column = column.copy(default = defaultOf(if (mysql) MysqlImporter.cleanExpression(text, null) else text))
+                        column = column.copy(default = defaultOf(if (mysql) MysqlImporter.cleanExpression(text, null, database) else text))
                     }
                     c.accept("COLLATE") -> column = column.copy(collation = collation(c))
                     c.accept("REFERENCES") -> holder.fks += references(s, holder, constraint, listOf(name), c)
@@ -525,10 +532,13 @@ object DdlImporter {
                         raw += SqlTokens.text(sql, c.t.subList(from, c.k))
                     }
                     c.accept("CHECK") -> {
-                        c.group()
+                        val condition = c.group()
                         c.accept("NO", "INHERIT")
-                        if (mysql) c.accept("NOT", "ENFORCED") || c.accept("ENFORCED")
-                        raw += SqlTokens.text(sql, c.t.subList(from, c.k))
+                        if (mysql) {
+                            // as the database import writes it
+                            val enforced = if (c.accept("NOT", "ENFORCED")) " NOT ENFORCED" else "".also { c.accept("ENFORCED") }
+                            raw += "CHECK (${SqliteImporter.stripParentheses(MysqlImporter.cleanExpression(SqlTokens.text(sql, condition), null, database))})$enforced"
+                        } else raw += SqlTokens.text(sql, c.t.subList(from, c.k))
                     }
                     mysql && (c.accept("CHARACTER", "SET") || c.accept("CHARSET")) -> c.next()
                     mysql && c.accept("AUTO_INCREMENT") -> column = column.copy(identity = Identity.AUTOINCREMENT)
@@ -545,10 +555,18 @@ object DdlImporter {
                     else -> throw IllegalArgumentException("column constraint")
                 }
             }
+            if (mariadb && column.type.equals("longtext", ignoreCase = true)) {
+                // MariaDB writes json as longtext with a json_valid check (and a binary collation)
+                val json = raw.firstOrNull { Regex("""(?i)CHECK \(json_valid\(`?${Regex.escape(name)}`?\)\)""").matches(it) }
+                if (json != null) {
+                    raw.remove(json)
+                    column = column.copy(type = "json", collation = null)
+                }
+            }
             if (raw.isNotEmpty()) column = column.copy(rawConstraint = raw.joinToString(" "))
             if (mysql) {
-                // as the database import reads it: a numeric default is a number, tinyint(1) is boolean
-                column = column.copy(type = MysqlImporter.type(column.type))
+                // as the database import reads it: a numeric default is a number, tinyint(1) is boolean, MariaDB's display widths go
+                column = column.copy(type = MysqlImporter.type(column.type, mariadb))
                 (column.default as? ColumnDefault.Literal)?.takeIf { MysqlImporter.numeric(column.type) && it.value.toBigDecimalOrNull() != null }
                     ?.let { column = column.copy(default = ColumnDefault.Expression(it.value)) }
             }
@@ -659,7 +677,7 @@ object DdlImporter {
                 }
                 c.accept("CHECK") -> {
                     var expression = SqlTokens.text(sql, c.group())
-                    if (mysql) expression = SqliteImporter.stripParentheses(MysqlImporter.cleanExpression(expression, null))
+                    if (mysql) expression = SqliteImporter.stripParentheses(MysqlImporter.cleanExpression(expression, null, database))
                     if (mysql && c.accept("NOT", "ENFORCED")) {
                         // written like MysqlImporter does
                         val named = name?.let { "CONSTRAINT ${config.naming.quote(it)} " }.orEmpty()
@@ -920,13 +938,14 @@ object DdlImporter {
             var columnId: String? = null
             var expression: String? = null
             when {
-                c.isSymbol("(") -> expression = SqlTokens.text(sql, c.group()).let { if (mysql) MysqlImporter.cleanExpression(it, null) else it }
-                // MySQL: name(10) is a prefix of the column; the model has none
+                c.isSymbol("(") -> expression = SqlTokens.text(sql, c.group()).let { if (mysql) MysqlImporter.cleanExpression(it, null, database) else it }
+                // MySQL: name(10) is a prefix of the column; the model has none. MariaDB chooses one itself for TEXT and BLOB.
                 mysql && c.peek(1)?.isSymbol("(") == true && holder.column(ident(c.peek()!!)) != null -> {
                     val name = ident(c.next())
                     c.group()
-                    columnId = holder.column(name)!!.id
-                    warn(c.t.first().line, "„${holder.table.name}“: Präfixlänge bei „$name“ nicht übernommen.", "“${holder.table.name}”: prefix length of “$name” not taken over.")
+                    val column = holder.column(name)!!
+                    columnId = column.id
+                    if (!(mariadb && config.typeSystem.notInKeys(column.type))) warn(c.t.first().line, "„${holder.table.name}“: Präfixlänge bei „$name“ nicht übernommen.", "“${holder.table.name}”: prefix length of “$name” not taken over.")
                 }
                 c.peek(1)?.isSymbol("(") == true || c.peek(1)?.isSymbol(".") == true -> {
                     // function call: lower(name), public.f(x)
@@ -1001,7 +1020,7 @@ object DdlImporter {
             val view = Table(
                 id("t"), name.second, Bounds(0, 0), schema = name.first,
                 comment = if (inlineComments) leadingComment(s) else "",
-                view = ViewDefinition(SqlTokens.text(sql, query).let { if (mysql) MysqlImporter.cleanExpression(it, null) else it }, materialized),
+                view = ViewDefinition(SqlTokens.text(sql, query).let { if (mysql) MysqlImporter.cleanExpression(it, null, database) else it }, materialized),
             )
             tables[key(name.first, name.second)] = Holder(view)
         }

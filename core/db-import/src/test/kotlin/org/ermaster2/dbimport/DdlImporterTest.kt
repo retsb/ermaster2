@@ -8,6 +8,7 @@ import org.ermaster2.model.ReferentialAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** DDL written by hand: what the export and pg_dump do not produce (see the round trip tests in the dialect modules). */
 class DdlImporterTest {
@@ -147,6 +148,63 @@ class DdlImporterTest {
         assertEquals(Database.SQLITE, DdlImporter.guessDatabase("CREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT);"))
         assertEquals(Database.MYSQL, DdlImporter.guessDatabase("CREATE TABLE `t` (`id` int unsigned NOT NULL AUTO_INCREMENT) ENGINE=InnoDB;"))
         assertNull(DdlImporter.guessDatabase("CREATE TABLE t (id int);"))
+        assertEquals(Database.MARIADB, DdlImporter.guessDatabase("/*M!999999\\- enable the sandbox mode */\nCREATE TABLE `t` (`id` int(11) NOT NULL AUTO_INCREMENT) ENGINE=InnoDB;"))
+    }
+
+    @Test
+    fun `a MariaDB dump with sequences, json as longtext and display widths`() {
+        val sql = """
+            /*M!999999\- enable the sandbox mode */
+            -- MariaDB dump 10.19-13.1.2-MariaDB, for debian-linux-gnu (x86_64)
+            /*!40101 SET NAMES utf8mb4 */;
+            /*M!100616 SET @OLD_NOTE_VERBOSITY=@@NOTE_VERBOSITY, NOTE_VERBOSITY=0 */;
+            DROP SEQUENCE IF EXISTS `seq`;
+            CREATE SEQUENCE `seq` start with 1 minvalue 1 maxvalue 9223372036854775806 increment by 1 cache 1000 nocycle ENGINE=InnoDB;
+            DO SETVAL(`seq`, 1, 0);
+            CREATE TABLE `doc` (
+              `id` uuid NOT NULL DEFAULT uuid(),
+              `n` int(11) NOT NULL DEFAULT 1 CHECK (`n` > 0),
+              `big` bigint(20) unsigned DEFAULT NULL,
+              `z` int(5) unsigned zerofill DEFAULT NULL,
+              `data` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT '{}' CHECK (json_valid(`data`)),
+              `body` text DEFAULT NULL,
+              `changed` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+              `parent` uuid DEFAULT NULL,
+              PRIMARY KEY (`id`),
+              UNIQUE KEY `body` (`body`) USING HASH,
+              KEY `by_body` (`body`(768)),
+              KEY `parent` (`parent`),
+              CONSTRAINT `1` FOREIGN KEY (`parent`) REFERENCES `doc` (`id`) ON DELETE SET NULL,
+              CONSTRAINT `CONSTRAINT_1` CHECK (`big` < 100)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci WITH SYSTEM VERSIONING;
+        """.trimIndent()
+        assertEquals(Database.MARIADB, DdlImporter.guessDatabase(sql))
+        val result = DdlImporter.import(sql, Database.MARIADB)
+        assertEquals(listOf("1 eigenständige Sequenz(en) nicht übernommen: seq"), result.warnings)
+        val doc = result.diagram.tables.single()
+        assertEquals(Database.MARIADB, result.diagram.database)
+        assertEquals(
+            listOf(
+                "id uuid uuid() pk",
+                "n int 1 CHECK (n > 0)",
+                "big bigint unsigned",
+                "z int(5) unsigned zerofill",
+                "data json '{}'",
+                "body text unique",
+                "changed timestamp current_timestamp() ON UPDATE CURRENT_TIMESTAMP()",
+                "parent uuid",
+            ),
+            doc.columns.map { c ->
+                listOfNotNull(
+                    c.name, c.type, (c.default as? ColumnDefault.Expression)?.sql ?: (c.default as? ColumnDefault.Literal)?.let { "'${it.value}'" },
+                    c.collation, "unique".takeIf { c.unique }, "pk".takeIf { c.primaryKey }, c.rawConstraint.ifEmpty { null },
+                ).joinToString(" ")
+            },
+        )
+        assertEquals(listOf("by_body"), doc.indexes.map { it.name })
+        assertEquals(listOf(null to "big < 100"), doc.checkConstraints.map { it.name to it.expression })
+        assertEquals(listOf(null to ReferentialAction.SET_NULL), result.diagram.relationships.map { it.name to it.onDelete })
+        assertTrue("WITH SYSTEM VERSIONING" in doc.rawOptions, doc.rawOptions)
     }
 
     @Test

@@ -46,17 +46,22 @@ import org.ermaster2.model.Database
 import org.ermaster2.model.tr
 
 /** The databases read over a server connection, with their JDBC driver. */
-internal val SERVER_IMPORTS: Map<Database, JdbcDriver> = linkedMapOf(Database.POSTGRESQL to JdbcDriver.POSTGRESQL, Database.MYSQL to JdbcDriver.MARIADB)
+internal val SERVER_IMPORTS: Map<Database, JdbcDriver> = linkedMapOf(
+    Database.POSTGRESQL to JdbcDriver.POSTGRESQL,
+    Database.MYSQL to JdbcDriver.MARIADB,
+    Database.MARIADB to JdbcDriver.MARIADB,
+)
 
 /** Default port of the database server. */
 internal fun defaultPort(database: Database): Int = when (database) {
-    Database.MYSQL -> MysqlImporter.DEFAULT_PORT
+    Database.MYSQL, Database.MARIADB -> MysqlImporter.DEFAULT_PORT
     else -> PostgresImporter.DEFAULT_PORT
 }
 
 /** Reads the schema of a server database; [schemas] only for databases with schemas. */
 private fun readServer(database: Database, c: ServerConnection, driver: java.sql.Driver, schemas: List<String>): DbImportResult = when (database) {
-    Database.MYSQL -> MysqlImporter.import(c, driver)
+    // the server decides; a warning tells if it is the other one of the two
+    Database.MYSQL, Database.MARIADB -> MysqlImporter.import(c, driver, expected = database)
     else -> PostgresImporter.import(c, driver, schemas)
 }
 

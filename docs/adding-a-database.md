@@ -2,7 +2,13 @@
 
 Checklist of every place a new database (e.g. MySQL) touches. Database knowledge that is data belongs in the
 configuration file, not in code; code asks `DialectConfig.of(diagram.database)`. Written after PostgreSQL and SQLite,
-tried out and extended with MySQL; extend it with whatever the next database teaches.
+tried out and extended with MySQL and MariaDB; extend it with whatever the next database teaches.
+
+**A variant of a supported database** (MariaDB of MySQL) gets its own `Database` entry and configuration file, but
+`"family"` names the database whose code it shares (generator, importer, `DdlImporter` mode, `ViewColumns`). Code asks
+`config.family`, not the `Database` entry; the differences go into the configuration as data (MariaDB:
+`expressionIndexes`, `longTypeIndexes`, no `expressionDefaultOnly`), only catalog details branch in the importer.
+The database test becomes an abstract base class with one subclass per member (`MysqlFamilyDatabaseTest`).
 
 ## 1. Model and file format
 
@@ -33,7 +39,12 @@ tried out and extended with MySQL; extend it with whatever the next database tea
       take `(5)`, may it stand in a key, does it take AUTO_INCREMENT/identity.
 - [ ] Features MySQL added: `identifiers.maxChars` (refused) next to `maxBytes` (truncated), `strings.backslashEscapes`
       (literals double `\`), `autoIncrementKeyword`, `keyGenerationStartsKey`, `indexNamesPerTable`, `namedPrimaryKey`,
-      `foreignKeyIndexes` (the database indexes FKs itself: no missing-index hints).
+      `foreignKeyIndexes` (the database indexes FKs itself: no missing-index hints). MariaDB added
+      `expressionIndexes`, `longTypeIndexes`, `checksExcludeForeignKeyActions` and `types.expressionDefaultOnly`.
+- [ ] Check the combinations, not only single features: MySQL and MariaDB refuse a CHECK constraint on a column that a
+      foreign key changes itself (ON UPDATE CASCADE/SET NULL, ON DELETE SET NULL).
+- [ ] `KEYWORDS`-like catalog tables may list operators (MariaDB: `<=>`, `&&`) and lack a "reserved" column: try every
+      word in two positions (table name, column name) with `PREPARE`.
 - [ ] Try every referential action for real: MySQL accepts `SET DEFAULT` but does not apply it, so it is left out of
       `referentialActions`.
 
@@ -74,6 +85,11 @@ tried out and extended with MySQL; extend it with whatever the next database tea
   against the database import (see `PostgresDdlImportTest`, `PostgresDatabaseTest`, `SqliteDatabaseTest`).
   mysqldump writes executable comments (`/*!50001 … */`), keys inside `CREATE TABLE`, `DELIMITER` around triggers and
   every view twice (a placeholder, then `DROP VIEW` and the real one): the parser handles `DROP` generically.
+- [ ] Catalog quirks of a variant differ in details, so probe the real servers before writing code. MariaDB writes
+  `COLUMN_DEFAULT` as SQL text (`'x'`, `NULL` as text for nullable columns), integer display widths (`int(11)`),
+  `json` as `longtext` with a column-level `json_valid` check, generated FK names `1`, `2` (11.x and later) and check
+  names `CONSTRAINT_1`, a missing FK action as `RESTRICT`; its 10.11 Docker image has no TLS (the driver needs
+  `sslMode=disable` there).
 - [ ] Catalog quirks: MySQL's `information_schema` escapes `COLUMN_DEFAULT` of expressions, `CHECK_CLAUSE`,
   `GENERATION_EXPRESSION` and index expressions a second time (`_utf8mb4\'x\'`), adds charset introducers and backticks,
   and generates names (`<table>_ibfk_N`, `<table>_chk_N`, the index for a FK) that should stay empty in the model.

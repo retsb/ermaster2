@@ -108,7 +108,7 @@ object ViewColumns {
     private class Analyzer(val d: Diagram, val visiting: Set<String>, val hints: MutableList<String>) {
         private val config = DialectConfig.of(d.database)
         private val sqlite = d.database == Database.SQLITE
-        private val mysql = d.database == Database.MYSQL
+        private val mysql = config.family == "mysql"
         private val postgres = d.database == Database.POSTGRESQL
 
         /** Unquoted identifiers fold to lower case in PostgreSQL; quoted ones keep their spelling. SQLite and MySQL keep both. */

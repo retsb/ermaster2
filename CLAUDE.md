@@ -33,12 +33,12 @@ and update it after larger steps.
 | `core/model` | immutable domain model, references by ID only | free of UI and serialization |
 | `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`) | no UI; deleting cleans up dependents |
 | `core/erm-import` | `.erm` importer; `testFixtures`: parser for reference DDL | reads direct child elements only |
-| `core/db-import` | schema import from a database (`PostgresImporter`: system catalog; `MysqlImporter`: `information_schema`, MariaDB Connector/J; `SqliteImporter`: pragmas plus the stored `CREATE` text via `SqlTokens`) and from an SQL file (`DdlImporter`, own parser on `SqlTokens`, no database) | JVM only; never writes to the database; round trip tests against the dialect's export; JDBC drivers are not shipped: `JdbcDrivers` downloads them (pinned version and SHA-256) or loads a local jar, for the session only |
+| `core/db-import` | schema import from a database (`PostgresImporter`: system catalog; `MysqlImporter`: `information_schema` of MySQL and MariaDB, MariaDB Connector/J; `SqliteImporter`: pragmas plus the stored `CREATE` text via `SqlTokens`) and from an SQL file (`DdlImporter`, own parser on `SqlTokens`, no database) | JVM only; never writes to the database; round trip tests against the dialect's export; JDBC drivers are not shipped: `JdbcDrivers` downloads them (pinned version and SHA-256) or loads a local jar, for the session only |
 | `core/format` | `.erm2` (JSON with `format`/`version`/`database`), own transfer classes | reflect every model change here; incompatible → raise `FORMAT_VERSION` (migration only if the user asks; version 1 was dropped without one) |
 | `core/dialect` | one configuration file per database (`src/commonMain/dialects/<id>.json`, schema `dialect.schema.json`; embedded as `DialectSources` at build time), `TypeSystem`, `Naming`, `ModelCheck`, `Dialect` interface, `DdlOptions`; JVM: `ViewColumns` (view columns from the query, JSqlParser) | database knowledge that is data goes into the JSON, not into code; never hard-code PostgreSQL elsewhere, ask `DialectConfig.of(diagram.database)` |
 | `dialect/postgres` | DDL generator (`PostgresDialect`) | add every new SQL feature to the database test |
 | `dialect/sqlite` | DDL generator (`SqliteDialect`): foreign keys inside `CREATE TABLE`, comments as `--`, STRICT/WITHOUT ROWID | add every new SQL feature to the database test |
-| `dialect/mysql` | DDL generator (`MysqlDialect`): backticks, `AUTO_INCREMENT`, comments as `COMMENT '…'`, foreign keys via `ALTER TABLE`, no schemas | add every new SQL feature to the database test |
+| `dialect/mysql` | DDL generator for the MySQL family (`"family": "mysql"` in the configuration): `MysqlDialect` and `MariadbDialect` share `MysqlDdlGenerator`: backticks, `AUTO_INCREMENT`, comments as `COMMENT '…'`, foreign keys via `ALTER TABLE`, no schemas; differences come from the configuration | add every new SQL feature to the database test (`MysqlFamilyDatabaseTest` serves both) |
 | `dialect/all` | `Dialects.of(database)` | knows every dialect module |
 | `render` | layout, hit tests, handles, drawing on `org.jetbrains.skia.Canvas`; `AutoArrange` (placing imported tables) | editor and export share the same code |
 | `app` | Compose UI; `EditorState` holds history, selection, tool, clipboard | every diagram change goes through `EditorState.edit(mergeKey)` |
@@ -68,9 +68,9 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
   otherwise skipped) and reads it back with the PostgreSQL import. Generated scripts: `dialect/postgres/build/test-output/sql/`.
 - `dialect/sqlite` runs the DDL in SQLite in-process (`sqlite-jdbc`, no Docker), also the whole test corpus switched to
   SQLite and read back with the SQLite import; the reserved words of `sqlite.json` are checked against SQLite itself. Scripts: `dialect/sqlite/build/test-output/sql/`.
-- `dialect/mysql` runs the DDL in MySQL 8.4 and 9.7 via Testcontainers (`GenericContainer`, Docker needed, otherwise skipped),
-  also the whole corpus translated to MySQL; reads it back with `MysqlImporter` and compares with `mysqldump` → `DdlImporter`;
-  checks the reserved words and type rules of `mysql.json` against the servers. Scripts: `dialect/mysql/build/test-output/sql/`.
+- `dialect/mysql` runs the DDL in MySQL 8.4 and 9.7 and in MariaDB 10.11 and 13.1 via Testcontainers (`GenericContainer`, Docker needed, otherwise skipped),
+  also the whole corpus translated to each; reads it back with `MysqlImporter` and compares with `mysqldump`/`mariadb-dump` → `DdlImporter`;
+  checks the reserved words and type rules of `mysql.json`/`mariadb.json` against the servers. Scripts: `dialect/mysql/build/test-output/sql/<id>/`.
 - Images to look at: `render/build/test-output/` (exports), `app/build/test-output/` (screenshots from UI tests).
 - Web viewer: `./gradlew :web:wasmJsBrowserDistribution`, serve `web/build/dist/wasmJs/productionExecutable/` (e.g.
   `python3 -m http.server`), open in Chromium on Xvfb with `--use-angle=swiftshader --enable-unsafe-swiftshader`

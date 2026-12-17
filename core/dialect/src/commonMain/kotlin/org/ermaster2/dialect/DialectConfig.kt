@@ -15,6 +15,11 @@ import org.ermaster2.model.ReferentialAction
 data class DialectConfig(
     val id: String,
     val name: String,
+    /**
+     * Databases of one family share their SQL syntax, DDL generator and importers (`mysql`: MySQL and MariaDB);
+     * `null` = a family of its own.
+     */
+    val family: String? = null,
     val identifiers: IdentifierRules,
     val types: TypeRules,
     val strings: StringRules = StringRules(),
@@ -80,8 +85,13 @@ data class DialectConfig(
         val noArguments: List<String> = emptyList(),
         /** Types whose modifier lists string values, e.g. `enum('a', 'b')`. */
         val stringArguments: List<String> = emptyList(),
-        /** Types that cannot be in keys, unique constraints, plain indexes and foreign keys (MySQL TEXT, BLOB, JSON). */
+        /**
+         * Types that cannot be in keys, unique constraints, plain indexes and foreign keys (MySQL TEXT, BLOB, JSON); with
+         * [Features.longTypeIndexes] only in primary and foreign keys.
+         */
         val notInKeys: List<String> = emptyList(),
+        /** Types that take a default only as an expression in parentheses (MySQL TEXT, BLOB, JSON, geometry). */
+        val expressionDefaultOnly: List<String> = emptyList(),
         /** Key-generating type → base type. */
         val autoIncrement: Map<String, String> = emptyMap(),
         val identityTypes: List<String> = emptyList(),
@@ -128,6 +138,18 @@ data class DialectConfig(
         val indexNamesPerTable: Boolean = false,
         /** The primary key constraint can have a name of its own. */
         val namedPrimaryKey: Boolean = true,
+        /** Index elements can be expressions, e.g. `lower(name)` (not MariaDB). */
+        val expressionIndexes: Boolean = true,
+        /**
+         * Unique constraints and plain indexes take the [TypeRules.notInKeys] types too (MariaDB: unique as a hash, an
+         * index over a prefix); primary and foreign keys do not.
+         */
+        val longTypeIndexes: Boolean = false,
+        /**
+         * A column a foreign key changes (ON UPDATE CASCADE or SET NULL, ON DELETE SET NULL) cannot be part of a
+         * CHECK constraint (MySQL, MariaDB).
+         */
+        val checksExcludeForeignKeyActions: Boolean = false,
         val referentialActions: List<ReferentialAction>,
     )
 

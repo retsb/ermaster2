@@ -33,7 +33,7 @@ import org.ermaster2.model.tr
 /** "New model": the database is chosen once, when the model is created. */
 @Composable
 fun NewModelDialog(initial: Database, onCreate: (Database) -> Unit, onClose: () -> Unit) {
-    DialogWindow(onCloseRequest = onClose, title = tr("Neues Modell", "New model"), icon = AppIcon.painter, state = rememberDialogState(width = 520.dp, height = 420.dp)) {
+    DialogWindow(onCloseRequest = onClose, title = tr("Neues Modell", "New model"), icon = AppIcon.painter, state = rememberDialogState(width = 520.dp, height = 480.dp)) {
         AppTheme {
             Surface(Modifier.fillMaxSize()) { NewModelPanel(initial, onCreate, onClose) }
         }
@@ -80,7 +80,7 @@ internal fun NewModelPanel(
 /** Import of an SQL file: for which database it is written (preselected: [guess], else [fallback]). */
 @Composable
 fun SqlImportDialog(fileName: String, guess: Database?, fallback: Database, onImport: (Database) -> Unit, onClose: () -> Unit) {
-    DialogWindow(onCloseRequest = onClose, title = tr("SQL-Datei importieren", "Import SQL file"), icon = AppIcon.painter, state = rememberDialogState(width = 520.dp, height = 440.dp)) {
+    DialogWindow(onCloseRequest = onClose, title = tr("SQL-Datei importieren", "Import SQL file"), icon = AppIcon.painter, state = rememberDialogState(width = 520.dp, height = 500.dp)) {
         AppTheme {
             Surface(Modifier.fillMaxSize()) { SqlImportPanel(fileName, guess, fallback, onImport, onClose) }
         }
@@ -107,4 +107,6 @@ private fun describe(db: Database): String = when (db) {
         "File database: free type names, INTEGER PRIMARY KEY, STRICT and WITHOUT ROWID")
     Database.MYSQL -> tr("Server-Datenbank: keine Schemas, AUTO_INCREMENT, unsigned, ENUM, Kommentare in der Datenbank",
         "Server database: no schemas, AUTO_INCREMENT, unsigned, ENUM, comments in the database")
+    Database.MARIADB -> tr("Server-Datenbank wie MySQL, dazu uuid, inet6, Systemversionierung, UNIQUE auch über TEXT",
+        "Server database like MySQL, plus uuid, inet6, system versioning, UNIQUE over TEXT too")
 }

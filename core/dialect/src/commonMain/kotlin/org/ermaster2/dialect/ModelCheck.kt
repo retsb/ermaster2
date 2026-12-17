@@ -3,6 +3,7 @@ package org.ermaster2.dialect
 import org.ermaster2.model.Column
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
+import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.ermaster2.model.tr
 
@@ -134,9 +135,12 @@ object ModelCheck {
                 if (!t.primaryKeyName.isNullOrBlank() && !features.namedPrimaryKey) {
                     unsupported(t.id, t.label(), tr("einen Namen für den Primärschlüssel (${t.primaryKeyName})", "name for the primary key (${t.primaryKeyName})"))
                 }
-                keyColumns(d, t, config.indexMethods.default).filter { types.notInKeys(it.type) }.forEach { c ->
-                    error(t.id, tr("Spalte ${t.name}.${c.name}: Typ ${c.type.trim()} geht in ${config.name} nicht in Schlüssel, Unique-Constraints, Indizes und Fremdschlüssel (varchar verwenden oder einen Index über einen Ausdruck)",
-                        "Column ${t.name}.${c.name}: type ${c.type.trim()} cannot be part of keys, unique constraints, indexes and foreign keys in ${config.name} (use varchar or an index on an expression)"), c.id, Field.TYPE)
+                keyColumns(d, t, config.indexMethods.default, features.longTypeIndexes).filter { types.notInKeys(it.type) }.forEach { c ->
+                    val type = c.type.trim()
+                    if (features.longTypeIndexes) error(t.id, tr("Spalte ${t.name}.${c.name}: Typ $type geht in ${config.name} nicht in Primär- und Fremdschlüssel (varchar verwenden)",
+                        "Column ${t.name}.${c.name}: type $type cannot be part of primary and foreign keys in ${config.name} (use varchar)"), c.id, Field.TYPE)
+                    else error(t.id, tr("Spalte ${t.name}.${c.name}: Typ $type geht in ${config.name} nicht in Schlüssel, Unique-Constraints, Indizes und Fremdschlüssel (varchar verwenden oder einen Index über einen Ausdruck)",
+                        "Column ${t.name}.${c.name}: type $type cannot be part of keys, unique constraints, indexes and foreign keys in ${config.name} (use varchar or an index on an expression)"), c.id, Field.TYPE)
                 }
                 if (t.strict && !features.strictTables) unsupported(t.id, t.label(), "STRICT")
                 if (t.withoutRowid && !features.withoutRowid) unsupported(t.id, t.label(), "WITHOUT ROWID")
@@ -166,6 +170,7 @@ object ModelCheck {
                 val method = i.method?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != config.indexMethods.default }
                 if (method != null && method !in config.indexMethods.all) unsupported(t.id, what, tr("die Methode $method", "the method $method"))
                 if (i.columns.any { !it.operatorClass.isNullOrBlank() } && !features.operatorClasses) unsupported(t.id, what, tr("Operator-Klassen", "operator classes"))
+                if (i.columns.any { !it.expression.isNullOrBlank() } && !features.expressionIndexes) unsupported(t.id, what, tr("Ausdrücke im Index", "expressions in an index"))
                 if (i.includeColumnIds.isNotEmpty() && !features.indexInclude) unsupported(t.id, what, "INCLUDE")
                 if (!i.where.isNullOrBlank() && !features.partialIndexes) unsupported(t.id, what, "WHERE")
                 if (i.unique && i.nullsNotDistinct && !features.nullsNotDistinct) unsupported(t.id, what, "NULLS NOT DISTINCT")
@@ -193,6 +198,18 @@ object ModelCheck {
             }
             listOfNotNull(r.onDelete?.let { "ON DELETE ${it.sql}" to it }, r.onUpdate?.let { "ON UPDATE ${it.sql}" to it })
                 .filter { it.second !in features.referentialActions }.forEach { unsupported(r.id, what, it.first) }
+            if (features.checksExcludeForeignKeyActions) {
+                // the foreign key changes these columns itself; MySQL and MariaDB refuse CHECK constraints on them
+                val changing = listOfNotNull(
+                    "ON UPDATE ${r.onUpdate?.sql}".takeIf { r.onUpdate == ReferentialAction.CASCADE || r.onUpdate == ReferentialAction.SET_NULL },
+                    "ON DELETE ${r.onDelete?.sql}".takeIf { r.onDelete == ReferentialAction.SET_NULL },
+                )
+                val checks = child.checkConstraints.map { it.expression } + (child.rawConstraints + child.columns.map { it.rawConstraint }).filter { CHECK.containsMatchIn(it) }
+                if (changing.isNotEmpty()) r.columns.mapNotNull { child.column(it.childColumnId) }.filter { c -> checks.any { mentions(it, c.name) } }.forEach { c ->
+                    error(r.id, tr("$what: ${child.name}.${c.name} kommt in einem Check-Constraint vor; das erlaubt ${config.name} bei ${changing.joinToString(" und ")} nicht",
+                        "$what: ${child.name}.${c.name} appears in a check constraint; ${config.name} does not allow that with ${changing.joinToString(" and ")}"))
+                }
+            }
             for (p in r.columns) {
                 val c = child.column(p.childColumnId) ?: continue
                 val pc = parent.column(p.parentColumnId) ?: continue
@@ -204,6 +221,12 @@ object ModelCheck {
         }
         return issues
     }
+
+    private val CHECK = Regex("""(?i)\bCHECK\b""")
+
+    /** [sql] names the column [name] (plain or quoted, case ignored); words inside strings count too. */
+    private fun mentions(sql: String, name: String): Boolean =
+        Regex("""(?i)(?<![A-Za-z0-9_$])[`"\[]?${Regex.escape(name)}[`"\]]?(?![A-Za-z0-9_$])""").containsMatchIn(sql)
 
     /** Name of a kind of generated key in messages: "Identity" or the database's word for AUTOINCREMENT. */
     fun keyLabel(kind: Identity, config: DialectConfig): String = if (kind == Identity.AUTOINCREMENT) config.autoIncrementKeyword else "Identity"
@@ -217,13 +240,15 @@ object ModelCheck {
 
     /**
      * Columns of [t] in a key: primary key, unique columns and constraints, plain indexes (not full-text or spatial ones,
-     * not expressions) and both sides of foreign keys.
+     * not expressions) and both sides of foreign keys; with [primaryAndForeignOnly] the primary key and foreign keys only.
      */
-    private fun keyColumns(d: Diagram, t: Table, plainMethod: String?): List<Column> {
+    private fun keyColumns(d: Diagram, t: Table, plainMethod: String?, primaryAndForeignOnly: Boolean = false): List<Column> {
         val ids = buildSet {
-            t.columns.filter { it.primaryKey || it.unique }.forEach { add(it.id) }
-            t.uniqueConstraints.forEach { addAll(it.columnIds) }
-            t.indexes.filter { it.method.isNullOrBlank() || it.method.equals(plainMethod, ignoreCase = true) }.forEach { i -> i.columns.mapNotNullTo(this) { it.columnId } }
+            t.columns.filter { it.primaryKey || (it.unique && !primaryAndForeignOnly) }.forEach { add(it.id) }
+            if (!primaryAndForeignOnly) {
+                t.uniqueConstraints.forEach { addAll(it.columnIds) }
+                t.indexes.filter { it.method.isNullOrBlank() || it.method.equals(plainMethod, ignoreCase = true) }.forEach { i -> i.columns.mapNotNullTo(this) { it.columnId } }
+            }
             d.relationships.forEach { r ->
                 if (r.childTableId == t.id) r.columns.forEach { add(it.childColumnId) }
                 if (r.parentTableId == t.id) r.columns.forEach { add(it.parentColumnId) }

@@ -9,7 +9,7 @@
   "properties": {
     "format": { "const": "ermaster2" },
     "version": { "const": 2 },
-    "database": { "enum": ["postgresql", "sqlite", "mysql"], "description": "Database the model is built for; fixed when the model is created." },
+    "database": { "enum": ["postgresql", "sqlite", "mysql", "mariadb"], "description": "Database the model is built for; fixed when the model is created." },
     "diagram": { "$ref": "#/$defs/diagram" }
   },
   "$defs": {
@@ -97,7 +97,7 @@
         "primaryKey": { "type": "boolean", "description": "Part of the primary key (composite keys: several columns)." },
         "unique": { "type": "boolean" },
         "uniqueName": { "type": "string" },
-        "identity": { "enum": ["ALWAYS", "BY_DEFAULT", "AUTOINCREMENT"], "description": "Generated key. PostgreSQL: ALWAYS, BY_DEFAULT (identity); SQLite: AUTOINCREMENT (only on the single INTEGER primary key column); MySQL: AUTOINCREMENT, written AUTO_INCREMENT (one integer column per table that starts a key)." },
+        "identity": { "enum": ["ALWAYS", "BY_DEFAULT", "AUTOINCREMENT"], "description": "Generated key. PostgreSQL: ALWAYS, BY_DEFAULT (identity); SQLite: AUTOINCREMENT (only on the single INTEGER primary key column); MySQL and MariaDB: AUTOINCREMENT, written AUTO_INCREMENT (one integer column per table that starts a key)." },
         "defaultValue": { "type": "string", "description": "Default as a value; written as an SQL literal." },
         "defaultSql": { "type": "string", "description": "Default as an SQL expression, e.g. now()." },
         "rawConstraint": { "type": "string" },

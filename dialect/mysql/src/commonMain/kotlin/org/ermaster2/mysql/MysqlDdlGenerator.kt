@@ -15,7 +15,8 @@ import org.ermaster2.model.Table
 import org.ermaster2.model.tr
 
 /**
- * Generates MySQL DDL (8.4 and later, InnoDB) from the model.
+ * Generates MySQL DDL (8.4 and later, InnoDB) from the model, and MariaDB DDL (10.11 and later): the configuration of the
+ * model's database decides the differences (MariaDB has no indexes over expressions and takes literal defaults for TEXT).
  *
  * Structure as for PostgreSQL: tables, indexes, foreign keys via `ALTER TABLE` (so that the order of the tables does not
  * matter, and an index of the model is there before the foreign key that would otherwise create one of its own), views.
@@ -25,13 +26,14 @@ import org.ermaster2.model.tr
  */
 object MysqlDdlGenerator {
 
-    private val config = DialectConfig.of(Database.MYSQL)
-    private val naming = config.naming
-    private val types = config.typeSystem
-
     fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram, options).write()
 
     private class Writer(val diagram: Diagram, val o: DdlOptions) {
+        private val config = DialectConfig.of(diagram.database)
+        private fun q(name: String) = config.naming.quote(name)
+        private fun literal(text: String) = config.naming.literal(text)
+        private fun constraintPrefix(name: String?) = name?.takeIf { it.isNotBlank() }?.let { "CONSTRAINT ${q(it)} " } ?: ""
+
         private val tables = diagram.tables.filter { !it.isView }.sortedBy { it.name.lowercase() }
         /** In diagram order, since a view may use another view. */
         private val views = diagram.tables.filter { it.isView }
@@ -79,7 +81,7 @@ object MysqlDdlGenerator {
                 c.collation?.takeIf { it.isNotBlank() }?.let { parts += "COLLATE ${q(it)}" }
                 if (c.notNull) parts += "NOT NULL"
                 if (c.identity == Identity.AUTOINCREMENT) parts += config.autoIncrementKeyword
-                else c.default?.let { parts += "DEFAULT ${defaultSql(c, it)}" }
+                else c.default?.let { parts += "DEFAULT ${defaultSql(c, it, config)}" }
                 if (c.unique && c.uniqueName.isNullOrBlank()) parts += "UNIQUE"
                 if (o.comments && c.comment.isNotBlank()) parts += "COMMENT ${literal(c.comment)}"
                 c.rawConstraint.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
@@ -144,8 +146,8 @@ object MysqlDdlGenerator {
 
         private fun createIndex(t: Table, i: Index): String? {
             val elements = i.columns.mapNotNull { ic ->
-                // an expression stands in parentheses of its own (functional key part)
-                val target = ic.expression?.trim()?.takeIf { it.isNotEmpty() }?.let { "($it)" }
+                // an expression stands in parentheses of its own (functional key part); MariaDB has none
+                val target = ic.expression?.trim()?.takeIf { it.isNotEmpty() }?.let { if (config.features.expressionIndexes) "($it)" else return@mapNotNull null }
                     ?: ic.columnId?.let { t.column(it) }?.let { q(it.name) }
                     ?: return@mapNotNull null
                 target + if (ic.descending) " DESC" else ""
@@ -166,18 +168,6 @@ object MysqlDdlGenerator {
         }
     }
 
-    private fun q(name: String) = naming.quote(name)
-
-    private fun literal(text: String) = naming.literal(text)
-
-    private fun constraintPrefix(name: String?) = name?.takeIf { it.isNotBlank() }?.let { "CONSTRAINT ${q(it)} " } ?: ""
-
-    /** Types that take no literal default, only an expression (in parentheses). */
-    private val EXPRESSION_DEFAULT_ONLY = setOf(
-        "text", "tinytext", "mediumtext", "longtext", "blob", "tinyblob", "mediumblob", "longblob", "json",
-        "geometry", "point", "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geometrycollection",
-    )
-
     private val PLAIN_DEFAULT = Regex(
         """(?i)-?\d+(\.\d+)?([eE][-+]?\d+)?|NULL|TRUE|FALSE|'([^'\\]|''|\\.)*'|[bx]'[0-9a-f]*'|0x[0-9a-f]+""",
     )
@@ -185,14 +175,15 @@ object MysqlDdlGenerator {
 
     /**
      * Literals as strings; expressions as written when MySQL takes them so (numbers, `NULL`, `CURRENT_TIMESTAMP` on
-     * date and time types), otherwise in parentheses (expression defaults, MySQL 8.0.13 and later). TEXT, BLOB, JSON and
-     * geometry columns take only expressions, so a literal is put in parentheses there.
+     * date and time types), otherwise in parentheses (expression defaults, MySQL 8.0.13 and later). Types of
+     * `types.expressionDefaultOnly` (MySQL: TEXT, BLOB, JSON, geometry) take only expressions, so a literal is put in
+     * parentheses there.
      */
-    fun defaultSql(c: Column, d: ColumnDefault): String {
-        val base = (types.classify(c.type) as? TypeCheck.Known)?.base
-        val expressionOnly = base in EXPRESSION_DEFAULT_ONLY
+    fun defaultSql(c: Column, d: ColumnDefault, config: DialectConfig = DialectConfig.of(Database.MYSQL)): String {
+        val base = (config.typeSystem.classify(c.type) as? TypeCheck.Known)?.base
+        val expressionOnly = base in config.types.expressionDefaultOnly
         return when (d) {
-            is ColumnDefault.Literal -> literal(d.value).let { if (expressionOnly) "($it)" else it }
+            is ColumnDefault.Literal -> config.naming.literal(d.value).let { if (expressionOnly) "($it)" else it }
             is ColumnDefault.Expression -> {
                 val sql = d.sql.trim()
                 val plain = !expressionOnly && (PLAIN_DEFAULT.matches(sql) || base in setOf("timestamp", "datetime") && CURRENT_TIMESTAMP.matches(sql))
@@ -215,5 +206,11 @@ object MysqlDdlGenerator {
 /** MySQL: configuration `mysql.json` and [MysqlDdlGenerator]. */
 object MysqlDialect : Dialect {
     override val config: DialectConfig = DialectConfig.of(Database.MYSQL)
+    override fun generate(diagram: Diagram, options: DdlOptions): String = MysqlDdlGenerator.generate(diagram, options)
+}
+
+/** MariaDB: configuration `mariadb.json`, DDL from [MysqlDdlGenerator] (same family). */
+object MariadbDialect : Dialect {
+    override val config: DialectConfig = DialectConfig.of(Database.MARIADB)
     override fun generate(diagram: Diagram, options: DdlOptions): String = MysqlDdlGenerator.generate(diagram, options)
 }

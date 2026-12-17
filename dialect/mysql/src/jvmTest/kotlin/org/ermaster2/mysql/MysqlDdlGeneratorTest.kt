@@ -76,8 +76,7 @@ internal object MysqlSamples {
 class MysqlDdlGeneratorTest {
 
     private val sql = MysqlDdlGenerator.generate(MysqlSamples.diagram).also {
-        java.nio.file.Files.createDirectories(java.nio.file.Path.of("build/test-output/sql"))
-        java.nio.file.Files.writeString(java.nio.file.Path.of("build/test-output/sql/features-preview.sql"), MysqlDdlGenerator.generate(MysqlSamples.diagram, DdlOptions(dropTables = true)))
+        java.nio.file.Files.createDirectories(java.nio.file.Path.of("build/test-output/sql/mysql")); java.nio.file.Files.writeString(java.nio.file.Path.of("build/test-output/sql/mysql/features-preview.sql"), MysqlDdlGenerator.generate(MysqlSamples.diagram, DdlOptions(dropTables = true)))
     }
 
     @Test

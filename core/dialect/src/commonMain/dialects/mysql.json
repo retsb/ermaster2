@@ -2,6 +2,7 @@
   "$schema": "./dialect.schema.json",
   "id": "mysql",
   "name": "MySQL",
+  "family": "mysql",
   "identifiers": {
     "maxChars": 64,
     "plain": "[A-Za-z_][A-Za-z0-9_$]*",
@@ -72,6 +73,10 @@
       "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geometrycollection"
     ],
     "notInKeys": ["text", "tinytext", "mediumtext", "longtext", "blob", "tinyblob", "mediumblob", "longblob", "json"],
+    "expressionDefaultOnly": [
+      "text", "tinytext", "mediumtext", "longtext", "blob", "tinyblob", "mediumblob", "longblob", "json", "geometry", "point",
+      "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geometrycollection"
+    ],
     "identityTypes": ["tinyint", "smallint", "mediumint", "int", "bigint"],
     "compatible": [
       ["char", "varchar"]
@@ -86,6 +91,7 @@
     "foreignKeyIndexes": true,
     "namedPrimaryKey": false,
     "keyGenerationStartsKey": true,
+    "checksExcludeForeignKeyActions": true,
     "referentialActions": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL"]
   },
   "indexMethods": {

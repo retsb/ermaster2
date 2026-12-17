@@ -24,7 +24,8 @@ import java.sql.ResultSet
 import java.util.Properties
 
 /**
- * Reads the schema of one MySQL database (version 8.0 or later) from `information_schema` into a model for MySQL.
+ * Reads the schema of one MySQL database (version 8.0 or later) or MariaDB database (10.11 or later) from
+ * `information_schema` into a model for the database the server turns out to be.
  *
  * Taken over: tables and views with columns (type as MySQL writes it, `tinyint(1)` as `boolean`, defaults,
  * `AUTO_INCREMENT`, collation where it differs from the table's, comments; generated columns and `ON UPDATE` as free
@@ -33,8 +34,10 @@ import java.util.Properties
  * `orders_chk_1`, a unique key named after its column) and the indexes MySQL adds for foreign keys stay out of the
  * model, so that the export leaves them to MySQL again. MySQL does not tell a unique constraint from a unique index:
  * unique keys over plain columns become unique constraints, the others unique indexes. Expressions lose the quotes
- * and character set introducers MySQL adds where they are not needed. Triggers, routines and events are reported.
- * The connection is read-only.
+ * and character set introducers MySQL adds where they are not needed. Triggers, routines, events and sequences are
+ * reported. MariaDB differs in its catalog: defaults are SQL text (`'x'`, `NULL`, expressions), types carry display
+ * widths (`int(11)`), `json` is `longtext` with a `json_valid` check, column checks are named after their column,
+ * unique keys over TEXT are hash indexes. The connection is read-only.
  */
 object MysqlImporter {
 
@@ -47,34 +50,43 @@ object MysqlImporter {
      */
     fun url(c: ServerConnection): String = "jdbc:mariadb://${c.urlHost}:${c.port}/${c.database}"
 
-    /** Connects with [driver] (10 s timeout), reads the database of [connection] and disconnects. */
-    fun import(connection: ServerConnection, driver: Driver): DbImportResult {
-        val properties = Properties().apply {
+    /**
+     * Connects with [driver] (10 s timeout), reads the database of [connection] and disconnects. A server without TLS
+     * (MariaDB's default) gets an unencrypted connection, as the MySQL and MariaDB clients do by default. [expected]:
+     * the database the user chose; another server is read all the same, with a note.
+     */
+    fun import(connection: ServerConnection, driver: Driver, expected: Database? = null): DbImportResult {
+        fun connect(ssl: String) = driver.connect(url(connection), Properties().apply {
             setProperty("user", connection.user)
             setProperty("password", connection.password)
             setProperty("connectTimeout", "10000")
-            setProperty("sslMode", "trust")
+            setProperty("sslMode", ssl)
+        }) ?: error("${driver.javaClass.name}: no MariaDB/MySQL driver")
+        val jdbc = try {
+            connect("trust")
+        } catch (e: java.sql.SQLException) {
+            if (e.message.orEmpty().contains("ssl not enabled", ignoreCase = true)) connect("disable") else throw e
         }
-        val jdbc = driver.connect(url(connection), properties) ?: error("${driver.javaClass.name}: no MariaDB/MySQL driver")
-        return jdbc.use { import(it, connection.database) }
+        return jdbc.use { import(it, connection.database, expected) }
     }
 
     /** Reads [database] (empty: the connection's current database). */
-    fun import(connection: Connection, database: String = ""): DbImportResult {
+    fun import(connection: Connection, database: String = "", expected: Database? = null): DbImportResult {
         val readOnly = connection.isReadOnly
         connection.isReadOnly = true
         try {
             val schema = database.ifBlank { connection.catalog.orEmpty() }
             require(schema.isNotBlank()) { tr("Keine Datenbank angegeben.", "No database given.") }
-            return Reader(connection, schema).read()
+            return Reader(connection, schema, expected).read()
         } finally {
             connection.isReadOnly = readOnly
         }
     }
 
-    private val config = DialectConfig.of(Database.MYSQL)
-
-    private class Reader(val db: Connection, val schema: String) {
+    private class Reader(val db: Connection, val schema: String, val expected: Database?) {
+        private var mariadb = false
+        private val database get() = if (mariadb) Database.MARIADB else Database.MYSQL
+        private val config get() = DialectConfig.of(database)
         private val warnings = mutableListOf<String>()
         private var nextId = 0
         private fun id(prefix: String) = prefix + ++nextId
@@ -93,11 +105,15 @@ object MysqlImporter {
 
         fun read(): DbImportResult {
             val version = query("SELECT VERSION()") { it.getString(1) }.single()
-            val major = version.substringBefore('.').toIntOrNull() ?: 0
-            require("mariadb" !in version.lowercase()) {
-                tr("Das ist ein MariaDB-Server ($version); eingelesen werden nur MySQL-Datenbanken.", "This is a MariaDB server ($version); only MySQL databases are read.")
-            }
-            require(major >= 8) { tr("MySQL $version wird nicht unterstützt (ab Version 8.0).", "MySQL $version is not supported (version 8.0 or later).") }
+            val (major, minor) = version.split('.').let { (it.getOrNull(0)?.toIntOrNull() ?: 0) to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
+            mariadb = "mariadb" in version.lowercase()
+            if (mariadb) require(major > 10 || major == 10 && minor >= 11) {
+                tr("MariaDB $version wird nicht unterstützt (ab Version 10.11).", "MariaDB $version is not supported (version 10.11 or later).")
+            } else require(major >= 8) { tr("MySQL $version wird nicht unterstützt (ab Version 8.0).", "MySQL $version is not supported (version 8.0 or later).") }
+            if (expected != null && expected != database) warn(
+                "Der Server ist ${config.name} ($version); das Modell ist deshalb für ${config.name}.",
+                "The server is ${config.name} ($version); the model is for ${config.name} therefore.",
+            )
             val schemaCollation = query("SELECT DEFAULT_COLLATION_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?", schema) { it.getString(1) }
                 .singleOrNull() ?: throw IllegalArgumentException(tr("Datenbank „$schema“ nicht gefunden.", "Database “$schema” not found."))
 
@@ -120,14 +136,22 @@ object MysqlImporter {
             }
             val keys = grouped(
                 """
-                SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME, COLLATION, SUB_PART, INDEX_TYPE, INDEX_COMMENT, EXPRESSION
+                SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME, COLLATION, SUB_PART, INDEX_TYPE, INDEX_COMMENT,
+                       ${if (mariadb) "NULL" else "EXPRESSION"}
                 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX
                 """.trimIndent(),
             ) {
                 KeyRow(it.getString(2), it.getInt(3) == 0, it.getString(5), it.getString(6) == "D", it.getObject(7) != null,
                     it.getString(8), it.getString(9).orEmpty(), it.getString(10))
             }
-            val checks = grouped(
+            val checks = if (mariadb) grouped(
+                // MariaDB: no ENFORCED; LEVEL tells column checks (named after their column) from table checks
+                """
+                SELECT TABLE_NAME, CONSTRAINT_NAME, CHECK_CLAUSE, LEVEL
+                FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = ? ORDER BY TABLE_NAME, CONSTRAINT_NAME
+                """.trimIndent(),
+            ) { CheckRow(it.getString(2), it.getString(3), true, it.getString(4) == "Column") }
+            else grouped(
                 """
                 SELECT tc.TABLE_NAME, tc.CONSTRAINT_NAME, cc.CHECK_CLAUSE, tc.ENFORCED
                 FROM information_schema.TABLE_CONSTRAINTS tc JOIN information_schema.CHECK_CONSTRAINTS cc
@@ -149,33 +173,46 @@ object MysqlImporter {
                 it.getString(1) to it.getString(2).orEmpty()
             }.toMap()
 
-            val read = relations.map { r ->
+            // MariaDB lists its sequences among the tables
+            val read = relations.filter { it.type != "SEQUENCE" }.map { r ->
                 if (r.type == "VIEW") ReadTable(view(r, columns[r.name].orEmpty(), views[r.name].orEmpty()))
                 else table(r, columns[r.name].orEmpty(), keys[r.name].orEmpty(), checks[r.name].orEmpty(), foreignKeys[r.name].orEmpty(), schemaCollation)
             }
             val byName = read.associateBy { it.table.name }
             val relationships = read.flatMap { foreignKeys(it, byName) }
             reportOtherObjects()
-            return DbImportResult(Diagram(tables = read.map { it.table }, relationships = relationships, database = Database.MYSQL), warnings)
+            relations.filter { it.type == "SEQUENCE" }.map { it.name }.takeIf { it.isNotEmpty() }?.let {
+                warn("${it.size} Sequenz(en) nicht übernommen: ${it.joinToString(", ")}", "${it.size} sequence(s) not taken over: ${it.joinToString(", ")}")
+            }
+            return DbImportResult(Diagram(tables = read.map { it.table }, relationships = relationships, database = database), warnings)
         }
 
         // ------------------------------------------------------------ Tables
 
-        private fun column(r: Relation, c: ColumnRow, tableCollation: String?): Column {
+        private fun column(r: Relation, c: ColumnRow, tableCollation: String?, checks: List<CheckRow>): Column {
             val extra = c.extra.lowercase()
             val raw = mutableListOf<String>()
             var default: ColumnDefault? = null
             when {
                 c.generation.isNotBlank() -> raw += "GENERATED ALWAYS AS (${expression(unescape(c.generation))}) " + if ("stored" in extra) "STORED" else "VIRTUAL"
+                // MariaDB: the default as SQL ('x', NULL, an expression); NULL is no default
+                mariadb -> default = c.default?.takeIf { !it.equals("NULL", ignoreCase = true) }?.let { generatedDefault(expression(it)) }
                 c.default != null && "default_generated" in extra -> default = generatedDefault(expression(unescape(c.default)))
                 c.default != null -> default = if (c.dataType.lowercase() in NUMERIC) ColumnDefault.Expression(c.default) else ColumnDefault.Literal(c.default)
+            }
+            // MariaDB: column checks are named after their column; json is longtext with a json_valid check
+            var type = type(c.type, mariadb)
+            for (check in checks.filter { it.columnLevel && it.name.equals(c.name, ignoreCase = true) }) {
+                val clause = expression(check.clause)
+                if (type.equals("longtext", ignoreCase = true) && Regex("""(?i)json_valid\(\s*`?${Regex.escape(c.name)}`?\s*\)""").matches(clause)) type = "json"
+                else raw += "CHECK (${SqliteImporter.stripParentheses(clause)})"
             }
             Regex("""on update (current_timestamp(\(\d*\))?)""").find(extra)?.let { raw += "ON UPDATE ${it.groupValues[1].uppercase()}" }
             if ("invisible" in extra) raw += "INVISIBLE"
             return Column(
-                id = id("c"), name = c.name, type = type(c.type), notNull = !c.nullable,
+                id = id("c"), name = c.name, type = type, notNull = !c.nullable,
                 default = default, rawConstraint = raw.joinToString(" "),
-                collation = c.collation?.takeIf { it != tableCollation },
+                collation = c.collation?.takeIf { it != tableCollation && type != "json" },
                 comment = c.comment,
                 identity = Identity.AUTOINCREMENT.takeIf { "auto_increment" in extra },
             )
@@ -184,7 +221,7 @@ object MysqlImporter {
         private fun table(
             r: Relation, columnRows: List<ColumnRow>, keyRows: List<KeyRow>, checkRows: List<CheckRow>, fkRows: List<ForeignKeyRow>, schemaCollation: String,
         ): ReadTable {
-            var columns = columnRows.map { column(r, it, r.collation) }
+            var columns = columnRows.map { column(r, it, r.collation, checkRows) }
             fun columnId(name: String?) = columns.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id
             val fks = fkRows.groupBy { it.name }.map { (name, rows) -> ForeignKey(name, rows) }
 
@@ -192,8 +229,10 @@ object MysqlImporter {
             val indexes = mutableListOf<Index>()
             val uniqueSets = mutableListOf<Set<String>>()
             for ((name, parts) in keyRows.groupBy { it.index }) {
-                val plain = parts.all { it.column != null && !it.descending && !it.prefix }
-                if (parts.any { it.prefix }) warn(
+                // MariaDB indexes TEXT and BLOB over a prefix of its own choice
+                val ownPrefix = mariadb && parts.all { p -> !p.prefix || columns.any { it.name.equals(p.column, ignoreCase = true) && config.typeSystem.notInKeys(it.type) } }
+                val plain = parts.all { it.column != null && !it.descending && (!it.prefix || ownPrefix) }
+                if (parts.any { it.prefix } && !ownPrefix) warn(
                     "„${r.name}“: Index „$name“ hat eine Präfixlänge; sie wird nicht übernommen.",
                     "“${r.name}”: index “$name” has a prefix length; it is not taken over.",
                 )
@@ -208,7 +247,8 @@ object MysqlImporter {
                             "“${r.name}”: the primary key has another column order than the table; the table's order is used.",
                         )
                     }
-                    parts.first().unique && plain && parts.first().type == "BTREE" && parts.first().comment.isEmpty() -> {
+                    // MariaDB keeps a unique key over TEXT as a hash
+                    parts.first().unique && plain && (parts.first().type == "BTREE" || mariadb && parts.first().type == "HASH") && parts.first().comment.isEmpty() -> {
                         val ids = parts.mapNotNull { columnId(it.column) }
                         val constraintName = name.takeUnless { generatedKeyName(it, parts.first().column!!) }
                         val single = ids.singleOrNull()?.let { id -> columns.first { it.id == id } }
@@ -244,17 +284,18 @@ object MysqlImporter {
             }
             val checks = mutableListOf<CheckConstraint>()
             val raw = mutableListOf<String>()
-            for (c in checkRows) {
+            for (c in checkRows.filter { !it.columnLevel }) {
                 val clause = SqliteImporter.stripParentheses(expression(unescape(c.clause)))
-                val name = c.name.takeUnless { Regex("${Regex.escape(r.name)}_chk_\\d+").matches(it) }
+                val name = c.name.takeUnless { Regex("${Regex.escape(r.name)}_chk_\\d+").matches(it) || mariadb && Regex("CONSTRAINT_\\d+").matches(it) }
                 if (c.enforced) checks += CheckConstraint(id("k"), name, clause)
-                else raw += "CONSTRAINT ${quote(c.name)} CHECK ($clause) NOT ENFORCED"
+                else raw += "CONSTRAINT ${config.naming.quote(c.name)} CHECK ($clause) NOT ENFORCED"
             }
-            val options = buildList {
+            val options = mutableListOf<String>().apply {
                 r.engine?.takeIf { !it.equals("InnoDB", ignoreCase = true) }?.let { add("ENGINE = $it") }
                 r.collation?.takeIf { it != schemaCollation }?.let { add("COLLATE = $it") }
                 r.createOptions.split(' ').filter { it.isNotBlank() && it != "partitioned" }.forEach { add(it.replace("=", " = ").uppercase()) }
             }
+            if (r.type == "SYSTEM VERSIONED") options.add("WITH SYSTEM VERSIONING")
             if ("partitioned" in r.createOptions) warn("Tabelle „${r.name}“ ist partitioniert; die Partitionierung wird nicht übernommen.",
                 "Table “${r.name}” is partitioned; the partitioning is not taken over.")
             val table = Table(
@@ -276,11 +317,14 @@ object MysqlImporter {
 
         private fun view(r: Relation, columnRows: List<ColumnRow>, definition: String): Table = Table(
             id = id("t"), name = r.name, bounds = Bounds(0, 0),
-            columns = columnRows.map { Column(id("c"), it.name, type(it.type)) },
+            columns = columnRows.map { Column(id("c"), it.name, type(it.type, mariadb)) },
             view = ViewDefinition(expression(definition)),
         )
 
-        private fun expression(sql: String) = cleanExpression(sql, schema)
+        private fun expression(sql: String) = cleanExpression(sql, schema, database)
+
+        /** MySQL writes some expressions as if inside a string a second time; MariaDB does not. */
+        private fun unescape(text: String) = if (mariadb) text else MysqlImporter.unescape(text)
 
         // ------------------------------------------------------------ Foreign keys
 
@@ -297,12 +341,13 @@ object MysqlImporter {
             val parentColumns = fk.rows.map { parent.table.col(it.parentColumn) }
             Relationship(
                 id = id("r"),
-                name = fk.name.takeUnless { Regex("${Regex.escape(child.table.name)}_ibfk_\\d+").matches(it) },
+                // MySQL and MariaDB 10.11 call them <table>_ibfk_1 …, newer MariaDB 1, 2 …
+                name = fk.name.takeUnless { Regex("${Regex.escape(child.table.name)}_ibfk_\\d+").matches(it) || mariadb && Regex("\\d+").matches(it) },
                 parentTableId = parent.table.id,
                 childTableId = child.table.id,
                 columns = childColumns.zip(parentColumns) { c, p -> ColumnPair(c.id, p.id) },
-                onUpdate = action(first.onUpdate),
-                onDelete = action(first.onDelete),
+                onUpdate = action(first.onUpdate, mariadb),
+                onDelete = action(first.onDelete, mariadb),
                 parentCardinality = if (childColumns.all { it.notNull }) Cardinality.ONE else Cardinality.ZERO_OR_ONE,
                 childCardinality = if (childColumns.map { it.id }.toSet() in child.uniqueSets) Cardinality.ZERO_OR_ONE else Cardinality.ZERO_OR_MANY,
             )
@@ -325,7 +370,8 @@ object MysqlImporter {
      * MySQL's text of an expression, as people write it: without the quotes it puts around every name (where the
      * name needs none), without character set introducers (`_utf8mb4'x'`) and without the database in front of names.
      */
-    internal fun cleanExpression(sql: String, schema: String?): String {
+    internal fun cleanExpression(sql: String, schema: String?, database: Database = Database.MYSQL): String {
+        val naming = DialectConfig.of(database).naming
         val tokens = SqlTokens.tokenize(sql, mysql = true)
         val out = StringBuilder()
         var at = 0
@@ -346,7 +392,7 @@ object MysqlImporter {
                     at = t.end
                 }
                 t.kind == Token.Kind.QUOTED && t.text.startsWith("`") -> {
-                    out.append(sql, at, t.start).append(quote(t.name))
+                    out.append(sql, at, t.start).append(naming.quote(t.name))
                     at = t.end
                 }
             }
@@ -359,21 +405,36 @@ object MysqlImporter {
      * `information_schema` writes defaults, check clauses, generation and index expressions as if inside a string
      * (`_utf8mb4\'x\'`); view definitions it does not.
      */
-    private fun unescape(text: String) = text.replace(Regex("""\\(.)"""), "$1")
+    internal fun unescape(text: String) = text.replace(Regex("""\\(.)"""), "$1")
 
-    /** `NO ACTION` is the default and stays unset. */
-    private fun action(rule: String?) = ReferentialAction.parse(rule.orEmpty())?.takeIf { it != ReferentialAction.NO_ACTION }
+    /**
+     * The default stays unset: `NO ACTION` in MySQL, `RESTRICT` in MariaDB (which reports a missing action as
+     * `RESTRICT` and leaves it out of the dump; InnoDB treats both alike).
+     */
+    private fun action(rule: String?, mariadb: Boolean) = ReferentialAction.parse(rule.orEmpty())
+        ?.takeIf { it != (if (mariadb) ReferentialAction.RESTRICT else ReferentialAction.NO_ACTION) }
 
     /** Name MySQL gives a unique key or the index of a foreign key without a name: its first column, possibly with `_2` … */
     internal fun generatedKeyName(name: String, firstColumn: String) = Regex("${Regex.escape(firstColumn)}(_\\d+)?", RegexOption.IGNORE_CASE).matches(name)
 
-    private fun quote(name: String) = config.naming.quote(name)
+    /**
+     * `tinyint(1)` is what MySQL and MariaDB make of `boolean`. MariaDB writes display widths; the default ones
+     * (`int(11)`, `bigint(20) unsigned` …) go, as the type means the same without them.
+     */
+    internal fun type(columnType: String, mariadb: Boolean = false): String {
+        if (columnType.equals("tinyint(1)", ignoreCase = true)) return "boolean"
+        if (!mariadb) return columnType
+        val m = Regex("""(?i)(tinyint|smallint|mediumint|int|bigint)\((\d+)\)( unsigned)?""").matchEntire(columnType) ?: return columnType
+        val (base, width, unsigned) = m.destructured
+        val default = (if (unsigned.isEmpty()) DISPLAY_WIDTH else UNSIGNED_DISPLAY_WIDTH)[base.lowercase()]
+        return if (width.toInt() == default) base + unsigned else columnType
+    }
 
-    /** `tinyint(1)` is what MySQL makes of `boolean`. */
-    internal fun type(columnType: String) = if (columnType.equals("tinyint(1)", ignoreCase = true)) "boolean" else columnType
+    private val DISPLAY_WIDTH = mapOf("tinyint" to 4, "smallint" to 6, "mediumint" to 9, "int" to 11, "bigint" to 20)
+    private val UNSIGNED_DISPLAY_WIDTH = mapOf("tinyint" to 3, "smallint" to 5, "mediumint" to 8, "int" to 10, "bigint" to 20)
 
     /** A default value of a numeric column is a number, not a string (MySQL reports `'0.00'` for `DEFAULT 0`). */
-    internal fun numeric(type: String) = (config.typeSystem.classify(type) as? org.ermaster2.dialect.TypeCheck.Known)?.base in NUMERIC + "boolean"
+    internal fun numeric(type: String) = (DialectConfig.of(Database.MYSQL).typeSystem.classify(type) as? org.ermaster2.dialect.TypeCheck.Known)?.base in NUMERIC + "boolean"
 
     private val INTRODUCER = Regex("_[A-Za-z0-9]+")
     private val NUMERIC = setOf("tinyint", "smallint", "mediumint", "int", "bigint", "decimal", "float", "double", "bit")
@@ -390,7 +451,8 @@ object MysqlImporter {
         val comment: String, val expression: String?,
     )
 
-    private data class CheckRow(val name: String, val clause: String, val enforced: Boolean)
+    /** [columnLevel]: MariaDB column check, named after its column. */
+    private data class CheckRow(val name: String, val clause: String, val enforced: Boolean, val columnLevel: Boolean = false)
 
     private data class ForeignKeyRow(
         val name: String, val column: String, val parentSchema: String, val parentTable: String, val parentColumn: String,

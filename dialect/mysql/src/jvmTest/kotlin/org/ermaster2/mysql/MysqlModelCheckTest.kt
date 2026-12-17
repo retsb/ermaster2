@@ -10,8 +10,10 @@ import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
+import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
@@ -19,7 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-/** The MySQL rules of the model check and the type system, without a database (MysqlDatabaseTest checks them against MySQL). */
+/** The MySQL and MariaDB rules of the model check and the type system, without a database (the database tests check them against the servers). */
 class MysqlModelCheckTest {
 
     private val types = DialectConfig.of(Database.MYSQL).typeSystem
@@ -27,8 +29,8 @@ class MysqlModelCheckTest {
     private fun table(name: String, vararg columns: Column, indexes: List<Index> = emptyList(), unique: List<UniqueConstraint> = emptyList()) =
         Table("t_$name", name, Bounds(0, 0), columns = columns.toList(), indexes = indexes, uniqueConstraints = unique)
 
-    private fun messages(vararg tables: Table, relationships: List<Relationship> = emptyList()) =
-        ModelCheck.check(Diagram(tables = tables.toList(), relationships = relationships, database = Database.MYSQL)).map { "${it.severity} ${it.message}" }
+    private fun messages(vararg tables: Table, relationships: List<Relationship> = emptyList(), database: Database = Database.MYSQL) =
+        ModelCheck.check(Diagram(tables = tables.toList(), relationships = relationships, database = database)).map { "${it.severity} ${it.message}" }
 
     @Test
     fun `types with suffixes, string values and lengths`() {
@@ -123,6 +125,49 @@ class MysqlModelCheckTest {
         assertEquals(
             listOf("WARNING Beziehung c → p: c.p_id (int) passt nicht zu p.id (int unsigned)"),
             messages(parent, child, relationships = listOf(Relationship("r", null, "t_p", "t_c", listOf(ColumnPair("c1", "p1"))))),
+        )
+    }
+
+    @Test
+    fun `a foreign key that changes its columns rules out CHECK constraints on them`() {
+        val parent = table("p", Column("p1", "id", "int", primaryKey = true))
+        val child = table("c", Column("c1", "p_id", "int", rawConstraint = "CHECK (`p_id` > 0)"), Column("c2", "q_id", "int"))
+            .copy(checkConstraints = listOf(CheckConstraint("k", null, "q_id <> 3")))
+        fun fk(column: String, onUpdate: ReferentialAction? = null, onDelete: ReferentialAction? = null) =
+            Relationship("r_$column", "fk_$column", "t_p", "t_c", listOf(ColumnPair(column, "p1")), onUpdate = onUpdate, onDelete = onDelete)
+        // ON DELETE CASCADE deletes the row, it does not change the column
+        assertEquals(emptyList(), messages(parent, child, relationships = listOf(fk("c1", onDelete = ReferentialAction.CASCADE), fk("c2", ReferentialAction.RESTRICT))))
+        for (database in listOf(Database.MYSQL, Database.MARIADB)) {
+            val name = DialectConfig.of(database).name
+            assertEquals(
+                listOf(
+                    "ERROR Beziehung c → p: c.p_id kommt in einem Check-Constraint vor; das erlaubt $name bei ON UPDATE CASCADE nicht",
+                    "ERROR Beziehung c → p: c.q_id kommt in einem Check-Constraint vor; das erlaubt $name bei ON UPDATE SET NULL und ON DELETE SET NULL nicht",
+                ),
+                messages(parent, child, relationships = listOf(fk("c1", ReferentialAction.CASCADE), fk("c2", ReferentialAction.SET_NULL, ReferentialAction.SET_NULL)), database = database),
+            )
+        }
+    }
+
+    @Test
+    fun `MariaDB has uuid and inet6, takes TEXT in unique constraints and indexes, but no index over an expression`() {
+        val maria = DialectConfig.of(Database.MARIADB).typeSystem
+        listOf("uuid", "inet4", "inet6", "vector(3)", "int(11)").forEach { assertIs<TypeCheck.Known>(maria.classify(it), it) }
+        listOf("uuid(5)", "json(5)").forEach { assertEquals(TypeCheck.Invalid, maria.classify(it), it) }
+        assertEquals(true, maria.missingLength("vector"))
+        val doc = table(
+            "doc", Column("d1", "id", "text", primaryKey = true), Column("d2", "body", "mediumtext", unique = true), Column("d3", "data", "json"),
+            indexes = listOf(
+                Index("i1", "doc_data", columns = listOf(IndexColumn("d3"))),
+                Index("i2", "doc_lower", columns = listOf(IndexColumn(null, expression = "lower(body)"))),
+            ),
+        )
+        assertEquals(
+            listOf(
+                "ERROR Spalte doc.id: Typ text geht in MariaDB nicht in Primär- und Fremdschlüssel (varchar verwenden)",
+                "WARNING Index doc_lower (doc): Ausdrücke im Index gibt es in MariaDB nicht, wird beim Export ignoriert",
+            ),
+            messages(doc, database = Database.MARIADB),
         )
     }
 }

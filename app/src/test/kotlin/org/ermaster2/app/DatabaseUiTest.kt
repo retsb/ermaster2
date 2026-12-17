@@ -52,13 +52,14 @@ class DatabaseUiTest {
     )
 
     @Test
-    fun `a new model asks for its database`() = runDesktopComposeUiTest(width = 520, height = 380) {
+    fun `a new model asks for its database`() = runDesktopComposeUiTest(width = 520, height = 440) {
         var created: Database? = null
         var cancelled = false
         setContent { AppTheme { Surface { NewModelPanel(Database.POSTGRESQL, { created = it }, { cancelled = true }) } } }
         onNodeWithText("Für welche Datenbank ist das Modell?").assertExists()
         onNodeWithText("PostgreSQL").assertExists()
         onNodeWithText("MySQL").assertExists()
+        onNodeWithText("MariaDB").assertExists()
         onNodeWithTag("database-sqlite").performClick()
         waitForIdle()
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("new-model.png").toFile())
@@ -336,7 +337,7 @@ class DatabaseUiTest {
     }
 
     @Test
-    fun `an SQL file is imported for the database chosen in the dialog`() = runDesktopComposeUiTest(width = 520, height = 420) {
+    fun `an SQL file is imported for the database chosen in the dialog`() = runDesktopComposeUiTest(width = 520, height = 480) {
         val file = Files.createTempDirectory("ui-sql").resolve("shop.sql")
         // Windows-1252 with umlauts, as old scripts often are
         Files.write(
