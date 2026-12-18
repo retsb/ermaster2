@@ -78,7 +78,7 @@ object DatabaseConversion {
         fun run(): Result {
             var tables = source.tables.map { structure(it) }
             tables = names(tables)
-            val structured = source.copy(database = target, tables = tables, relationships = relationships())
+            val structured = constraintNames(source.copy(database = target, tables = tables, relationships = relationships()))
             val typed = structured.copy(tables = structured.tables.map { types(structured, it) })
             val keyed = typed.copy(tables = typed.tables.map { keys(it) })
             losses.forEach { (translation, columns) ->
@@ -288,7 +288,7 @@ object DatabaseConversion {
                 val columns = t.columns.map { c ->
                     val name = fit(c.name, taken)
                     if (name != c.name) note(NoteKind.CHANGED, t.id, "Spalte ${t.name}.${c.name}: umbenannt in $name", "Column ${t.name}.${c.name}: renamed to $name")
-                    c.copy(name = name, uniqueName = c.uniqueName?.let { short(it) })
+                    c.copy(name = name)
                 }
                 val space = if (features.indexNamesPerTable) mutableSetOf("primary") else indexNames.getOrPut(namespace(t)) { relations[namespace(t)]!!.toMutableSet() }
                 val indexes = t.indexes.map { i ->
@@ -296,12 +296,41 @@ object DatabaseConversion {
                     if (name != i.name) note(NoteKind.CHANGED, t.id, "${t.label()}: Index ${i.name} umbenannt in $name", "${t.label()}: index ${i.name} renamed to $name")
                     i.copy(name = name)
                 }
-                t.copy(
-                    columns = columns, indexes = indexes, primaryKeyName = t.primaryKeyName?.let { short(it) },
-                    uniqueConstraints = t.uniqueConstraints.map { it.copy(name = it.name?.let { n -> short(n) }) },
-                    checkConstraints = t.checkConstraints.map { it.copy(name = it.name?.let { n -> short(n) }) },
-                )
+                t.copy(columns = columns, indexes = indexes)
             }
+        }
+
+        /**
+         * Names of constraints the target refuses or truncates are shortened; names that clash in one of the target's
+         * name sets ([ModelCheck.nameKeys]: foreign keys per database in MySQL, constraints per table in PostgreSQL …)
+         * get `_2`, `_3` …
+         */
+        fun constraintNames(d: Diagram): Diagram {
+            val all = ModelCheck.named(d, to)
+            val taken = all.filter { it.kind == ModelCheck.NameKind.INDEX }.flatMap { ModelCheck.nameKeys(it, to) }.toMutableSet()
+            val renamed = mutableMapOf<String, String>()
+            for (n in all.filter { it.kind != ModelCheck.NameKind.INDEX }) {
+                var candidate = short(n.name)
+                var i = 2
+                while (ModelCheck.nameKeys(n.copy(name = candidate), to).any { it in taken }) candidate = short(n.name, "_${i++}")
+                taken += ModelCheck.nameKeys(n.copy(name = candidate), to)
+                if (candidate != n.name) {
+                    renamed[n.elementId] = candidate
+                    note(NoteKind.CHANGED, n.id, "${n.label}: umbenannt in $candidate", "${n.label}: renamed to $candidate")
+                }
+            }
+            if (renamed.isEmpty()) return d
+            return d.copy(
+                tables = d.tables.map { t ->
+                    t.copy(
+                        primaryKeyName = renamed[t.id] ?: t.primaryKeyName,
+                        columns = t.columns.map { c -> renamed[c.id]?.let { c.copy(uniqueName = it) } ?: c },
+                        uniqueConstraints = t.uniqueConstraints.map { u -> renamed[u.id]?.let { u.copy(name = it) } ?: u },
+                        checkConstraints = t.checkConstraints.map { k -> renamed[k.id]?.let { k.copy(name = it) } ?: k },
+                    )
+                },
+                relationships = d.relationships.map { r -> renamed[r.id]?.let { r.copy(name = it) } ?: r },
+            )
         }
 
         fun key(name: String) = if (to.identifiers.caseInsensitive) name.lowercase() else name

@@ -35,6 +35,10 @@ The database test becomes an abstract base class with one subclass per member (`
   and `loss`); `expressions` lists the spellings of standard defaults (`currentTimestamp` …), the first one is written.
   `PortableTypesTest` checks completeness and validity; add the new database's pairs to its examples, and a direction
   to `DatabaseConversionTest` (`core/edit`).
+- [ ] Names of constraints: `identifiers.foreignKeyNamesPerDatabase`, `checkNamesPerDatabase`, `constraintNamesPerTable`
+  (which names must differ where); the model check and the conversion follow them. Probe the server: create the same
+  foreign key or check name in two tables, and a check and a foreign key with one name in one table (see the
+  MySQL family database test, "names of constraints").
 - [ ] `identifiers.internalPrefix` if the database keeps its own tables among the user's (SQLite `sqlite_`); the imports skip them.
 - [ ] New settings in the JSON need fields in `DialectConfig.kt` and in `dialect.schema.json`.
 - [ ] **Reserved words are checked against the real database** (see `SqliteDatabaseTest`: every keyword is tried as a
@@ -139,5 +143,6 @@ The database test becomes an abstract base class with one subclass per member (`
 ## 7. Documentation and project
 
 - [ ] `docs/manual.md` (German): section "Datenbank", export options table, model check tables; screenshots from the UI tests.
+- [ ] `docs/conversion.md` and `docs/conversion.en.md`: a column for the new database in every table.
 - [ ] `README.md` (modules, status), `CLAUDE.md` (module table, build and test notes), `docs/status.md`.
 - [ ] GitHub project item to Done.

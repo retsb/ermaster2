@@ -321,11 +321,15 @@ an, z. B. ein PostgreSQL-Modell für MySQL. Das geöffnete Modell bleibt unverä
     sie dort nicht geht.
   - **Geändert**: Typen mit Verlust (z. B. Zeitzone), umbenannte Tabellen und Indizes, normale statt materialisierte
     Views, Indizes ohne WHERE.
-- **Namen** werden auf die Länge gekürzt, die die Zieldatenbank erlaubt (MySQL: 64 Zeichen); doppelte Namen, etwa nach
-  dem Wegfall der Schemas, bekommen `_2`, `_3` ….
+- **Namen** werden auf die Länge gekürzt, die die Zieldatenbank erlaubt (MySQL: 64 Zeichen); doppelte Namen bekommen
+  `_2`, `_3` …, etwa Tabellen nach dem Wegfall der Schemas oder Fremdschlüssel, deren Namen in MySQL in der ganzen
+  Datenbank nur einmal vorkommen dürfen.
 - **Speichern unter…** schlägt den bisherigen Namen mit der Zieldatenbank vor: aus `shop.erm2` wird `shop-mysql.erm2`,
   aus `shop-postgresql.erm2` ebenfalls `shop-mysql.erm2`. Danach fragt ERMaster2, ob das neue Modell geöffnet werden
   soll.
+
+Was mit Views, Constraints, Indizes, Fremdschlüsseln, Namen, Typen und Defaults je Zieldatenbank geschieht, fasst
+[Für andere Datenbank speichern – was sich ändert](conversion.md) zusammen.
 
 ### Änderungen von außen, z. B. durch eine KI
 
@@ -386,7 +390,7 @@ Die Werkzeuge der KI:
 | `import_ddl` | Tabellen, Views, Indizes und Fremdschlüssel aus SQL (`CREATE TABLE …`) für die Datenbank des Modells übernehmen; Fremdschlüssel dürfen auf vorhandene Tabellen zeigen, vorhandene Tabellen bleiben unverändert, nicht Verstandenes meldet die App der KI als Warnung |
 | `get_layout`, `move_elements`, `auto_arrange` | Positionen und Größen lesen, Tabellen, Views und Notizen verschieben, alles automatisch anordnen (wie **Bearbeiten → Alles automatisch anordnen**) |
 | `add_note`, `set_category` | Notizen anlegen, Tabellen Kategorien zuordnen |
-| `convert_model` | eine Kopie des Modells für eine andere Datenbank als neue `.erm2` speichern, wie [Für andere Datenbank speichern](#für-andere-datenbank-speichern); das offene Modell bleibt unverändert. Standard ist `<Name>-<Datenbank>.erm2` neben der Modelldatei; eine vorhandene Datei ersetzt die KI nur ausdrücklich. Mit `dry_run` bekommt die KI nur den Bericht und die Auswahl, mit `choices` wählt sie andere Typen |
+| `convert_model` | eine Kopie des Modells für eine andere Datenbank als neue `.erm2` speichern, wie [Für andere Datenbank speichern](#für-andere-datenbank-speichern); das offene Modell bleibt unverändert. Standard ist `<Name>-<Datenbank>.erm2` neben der Modelldatei; eine vorhandene Datei ersetzt die KI nur ausdrücklich. Mit `dry_run` bekommt die KI nur den Bericht und die Auswahl, mit `choices` wählt sie andere Typen; was sich ändert, steht in [conversion.md](conversion.md) |
 
 Lehnt die App einen Schritt ab, etwa weil eine Tabelle fehlt oder ein Name doppelt wäre, bleibt das Modell unverändert.
 Die KI bekommt dann eine Antwort, die nennt, was es gibt.

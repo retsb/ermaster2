@@ -18,6 +18,8 @@ and update it after larger steps.
     language under "Einstellungen → Sprache" (default: system language).
   - The **user manual** exists twice: `docs/manual.md` (German, describes the German UI; the original) and
     `docs/manual.en.md` (English translation with the English UI labels from the `tr()` pairs). Keep both in step.
+    The same holds for its appendix `docs/conversion.md`/`docs/conversion.en.md` (what "save for another database"
+    does per target database), which changes with `DatabaseConversion` and the dialect configurations.
   - Older commits (up to `06fcbc1`) have German messages; history is not rewritten for that.
 - Only newly created files go into the repository. `testdata/`, `legacy/` and the old manual
   (`ER Master.html`, `ER Master_files/`) are local only and are never committed.

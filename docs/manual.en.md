@@ -319,10 +319,13 @@ PostgreSQL model for MySQL. The open model stays unchanged.
     DEFERRABLE, NULLS NOT DISTINCT, collations, table options, key generation where it is not possible there.
   - **Changed**: types with a loss (e.g. the time zone), renamed tables and indexes, plain instead of materialized
     views, indexes without WHERE.
-- **Names** are shortened to the length the target allows (MySQL: 64 characters); duplicate names, e.g. once the
-  schemas are gone, get `_2`, `_3` ….
+- **Names** are shortened to the length the target allows (MySQL: 64 characters); duplicate names get `_2`, `_3` …,
+  e.g. tables once the schemas are gone, or foreign keys, whose names may occur only once in a whole MySQL database.
 - **Save As…** proposes the current name with the target database: `shop.erm2` becomes `shop-mysql.erm2`, and so does
   `shop-postgresql.erm2`. Afterwards ERMaster2 asks whether to open the new model.
+
+What happens to views, constraints, indexes, foreign keys, names, types and defaults per target database is summed up
+in [Save for another database – what changes](conversion.en.md).
 
 ### Changes from outside, e.g. by an AI
 
@@ -381,7 +384,7 @@ The AI's tools:
 | `import_ddl` | take over tables, views, indexes and foreign keys from SQL (`CREATE TABLE …`) for the model's database; foreign keys may reference existing tables, existing tables stay unchanged, and whatever is not understood comes back to the AI as a warning |
 | `get_layout`, `move_elements`, `auto_arrange` | read positions and sizes, move tables, views and notes, arrange everything automatically (like **Edit → Arrange all automatically**) |
 | `add_note`, `set_category` | create notes, put tables into categories |
-| `convert_model` | save a copy of the model for another database as a new `.erm2`, like [Save for another database](#save-for-another-database); the open model stays unchanged. The default is `<name>-<database>.erm2` next to the model's file; the AI replaces an existing file only when it says so. With `dry_run` the AI only gets the report and the choices, with `choices` it picks other types |
+| `convert_model` | save a copy of the model for another database as a new `.erm2`, like [Save for another database](#save-for-another-database); the open model stays unchanged. The default is `<name>-<database>.erm2` next to the model's file; the AI replaces an existing file only when it says so. With `dry_run` the AI only gets the report and the choices, with `choices` it picks other types; what changes is in [conversion.en.md](conversion.en.md) |
 
 If the app refuses a step, e.g. because a table is missing or a name would be taken twice, the model stays unchanged.
 The AI then gets an answer that names what exists.
