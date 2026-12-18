@@ -1,0 +1,425 @@
+package org.ermaster2.edit
+
+import org.ermaster2.dialect.ModelCheck
+import org.ermaster2.edit.DatabaseConversion.NoteKind
+import org.ermaster2.model.Bounds
+import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Database
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
+import org.ermaster2.model.Index
+import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.Relationship
+import org.ermaster2.model.Table
+import org.ermaster2.model.ViewDefinition
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class DatabaseConversionTest {
+
+    private val at = Bounds(0, 0)
+
+    private fun Diagram.t(name: String) = tables.single { it.name == name }
+    private fun Table.c(name: String) = columns.single { it.name == name }
+    private fun DatabaseConversion.Result.messages(kind: NoteKind) = notes.filter { it.kind == kind }.map { it.message }
+
+    private val customer = Table(
+        "t1", "customer", at, schema = "shop",
+        columns = listOf(
+            Column("c1", "id", "bigserial", notNull = true, primaryKey = true),
+            Column("c2", "email", "text", notNull = true, unique = true),
+            Column("c3", "created", "timestamptz", notNull = true, default = ColumnDefault.Expression("now()")),
+            Column("c4", "tags", "text[]"),
+            Column("c5", "settings", "jsonb", default = ColumnDefault.Expression("'{}'::jsonb")),
+            Column("c6", "token", "uuid", default = ColumnDefault.Expression("gen_random_uuid()")),
+            Column("c7", "nickname", "character varying"),
+            Column("c8", "active", "boolean", default = ColumnDefault.Literal("FALSE")),
+            Column("c9", "score", "numeric(10, 2)", default = ColumnDefault.Expression("random() * 10")),
+            Column("c10", "counter", "serial"),
+            Column("c11", "remark", "varchar"),
+        ),
+        indexes = listOf(
+            Index("i1", "customer_settings", method = "gin", columns = listOf(IndexColumn("c5"))),
+            Index("i2", "customer_active", unique = true, columns = listOf(IndexColumn("c2")), where = "active"),
+            Index("i3", "customer_created", columns = listOf(IndexColumn("c3")), where = "active"),
+        ),
+        rawConstraints = listOf("CONSTRAINT customer_nick UNIQUE (nickname, email) DEFERRABLE"),
+    )
+    private val order = Table(
+        "t2", "order", at, schema = "sales",
+        columns = listOf(
+            Column("d1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.ALWAYS),
+            Column("d2", "customer_id", "bigint", notNull = true),
+        ),
+    )
+    private val sameName = Table("t3", "customer", at, schema = "archive", columns = listOf(Column("e1", "id", "bigint", primaryKey = true)))
+    private val pg = Diagram(
+        tables = listOf(customer, order, sameName, Table("v1", "big_customers", at, view = ViewDefinition("SELECT * FROM shop.customer", materialized = true))),
+        relationships = listOf(
+            Relationship("r1", "order_customer", "t1", "t2", listOf(ColumnPair("d2", "c1")), onDelete = ReferentialAction.SET_DEFAULT),
+        ),
+        database = Database.POSTGRESQL,
+    )
+
+    @Test
+    fun `PostgreSQL to MySQL`() {
+        val result = DatabaseConversion.convert(pg, Database.MYSQL)
+        val d = result.diagram
+        assertEquals(Database.MYSQL, d.database)
+        assertEquals(listOf("customer", "order", "customer_2", "big_customers"), d.tables.map { it.name }, "schemas gone, the clash renamed")
+        assertTrue(d.tables.all { it.schema == null })
+        val c = d.t("customer")
+        assertEquals(
+            listOf("bigint", "varchar(255)", "datetime(6)", "json", "json", "char(36)", "varchar(255)", "boolean", "decimal(10,2)", "int", "longtext"),
+            c.columns.map { it.type },
+        )
+        assertEquals(Identity.AUTOINCREMENT, c.c("id").identity)
+        assertEquals(null, c.c("counter").identity, "MySQL generates one key per table")
+        assertEquals(ColumnDefault.Expression("CURRENT_TIMESTAMP(6)"), c.c("created").default)
+        assertEquals(ColumnDefault.Expression("'{}'"), c.c("settings").default)
+        assertEquals(ColumnDefault.Expression("(uuid())"), c.c("token").default)
+        assertEquals(ColumnDefault.Expression("FALSE"), c.c("active").default)
+        assertEquals(ColumnDefault.Expression("random() * 10"), c.c("score").default, "kept, listed for checking")
+        assertEquals(listOf("customer_created"), c.indexes.map { it.name }, "gin and the partial unique index removed")
+        assertEquals(null, c.indexes.single().where)
+        assertEquals(emptyList(), c.rawConstraints)
+        assertEquals(listOf(listOf("c7", "c2") to false), c.uniqueConstraints.map { it.columnIds to it.deferrable })
+        assertEquals(Identity.AUTOINCREMENT, d.t("order").c("id").identity)
+        assertEquals(null, d.relationships.single().onDelete)
+        assertEquals(false, d.t("big_customers").view!!.materialized)
+
+        assertEquals(
+            listOf(
+                "Tabelle customer: Schema shop entfernt",
+                "Tabelle customer: Index customer_settings entfernt (MySQL hat die Methode gin nicht)",
+                "Tabelle customer: Index customer_active entfernt (MySQL hat keine Unique-Indizes mit WHERE)",
+                "Tabelle customer: Unique-Constraint customer_nick: DEFERRABLE entfernt",
+                "Tabelle order: Schema sales entfernt",
+                "Tabelle customer: Schema archive entfernt",
+                "Spalte customer.counter: Schlüsselerzeugung entfernt (in MySQL hier nicht möglich)",
+            ),
+            result.messages(NoteKind.REMOVED),
+        )
+        assertEquals(
+            listOf(
+                "Spalte customer.settings: Default '{}'::jsonb → '{}'",
+                "Tabelle customer: Index customer_created: WHERE entfernt, der Index umfasst alle Zeilen",
+                "Tabelle customer: umbenannt in customer_2",
+                "Spalte customer.email: varchar(255) statt longtext, weil die Spalte in einem Schlüssel oder Index steht",
+                "Spalte customer.nickname: varchar(255) statt longtext, weil die Spalte in einem Schlüssel oder Index steht",
+                "Spalte customer.created: timestamptz → datetime(6) (die Zeitzone wird nicht gespeichert)",
+                "Spalte customer.tags: text[] → json (das Array wird als JSON gespeichert)",
+                "Spalte customer.token: uuid → char(36) (als Text gespeichert, ohne Prüfung des Formats)",
+                "Beziehung order → customer: ON DELETE SET DEFAULT entfernt (MySQL kennt es nicht)",
+                "View big_customers: wird eine normale View (MySQL hat keine materialisierten Views)",
+            ).sorted(),
+            result.messages(NoteKind.CHANGED).sorted(),
+        )
+        assertEquals(
+            listOf("Spalte customer.score: Default „random() * 10“ prüfen", "View big_customers: Abfrage prüfen"),
+            result.messages(NoteKind.CHECK),
+        )
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
+    fun `rules offer choices and apply them`() {
+        val result = DatabaseConversion.convert(pg, Database.MYSQL)
+        val rules = result.rules.associateBy { it.key }
+        assertEquals(setOf("timestamptz", "array", "uuid", "varchar"), rules.keys, "text only in a key here: the choice cannot apply")
+        assertEquals(1, rules.getValue("varchar").columns, "nickname is in a unique constraint")
+        val time = rules.getValue("timestamptz")
+        assertEquals("timestamptz", time.label)
+        assertEquals(1, time.columns)
+        assertEquals(
+            listOf(
+                DatabaseConversion.Option("datetime(6)", "die Zeitzone wird nicht gespeichert"),
+                DatabaseConversion.Option("timestamp(6)", "in UTC umgerechnet, nur Zeitpunkte bis 2038"),
+            ),
+            time.options,
+        )
+        assertEquals(listOf("longtext", "varchar(255)"), rules.getValue("varchar").options.map { it.type }, "only varchar without length")
+
+        val chosen = DatabaseConversion.convert(pg, Database.MYSQL, mapOf("timestamptz" to 1, "uuid" to 1, "varchar" to 1, "text" to 9))
+        val c = chosen.diagram.t("customer")
+        assertEquals("timestamp(6)", c.c("created").type)
+        assertEquals("binary(16)", c.c("token").type)
+        assertEquals("varchar(255)", c.c("nickname").type, "in a unique constraint: MySQL needs a varchar there")
+        assertEquals("varchar(255)", c.c("remark").type, "the second choice")
+        assertEquals(1, chosen.rules.single { it.key == "timestamptz" }.chosen)
+    }
+
+    @Test
+    fun `text choices with sizes, and an index out of range takes the default`() {
+        val d = Diagram(tables = listOf(Table("t1", "doc", at, columns = listOf(Column("c1", "body", "text")))), database = Database.POSTGRESQL)
+        val rule = DatabaseConversion.convert(d, Database.MYSQL).rules.single()
+        assertEquals(listOf("longtext", "mediumtext", "text"), rule.options.map { it.type })
+        assertEquals(listOf("bis 4 GB", "bis 16 MB", "bis 64 KB"), rule.options.map { it.note })
+        val chosen = DatabaseConversion.convert(d, Database.MYSQL, mapOf("text" to 9))
+        assertEquals(0, chosen.rules.single().chosen)
+        assertEquals("longtext", chosen.diagram.tables.single().columns.single().type)
+    }
+
+    private val mysql = Diagram(
+        tables = listOf(
+            Table(
+                "t1", "item", at,
+                columns = listOf(
+                    Column("c1", "id", "int unsigned", notNull = true, primaryKey = true, identity = Identity.AUTOINCREMENT),
+                    Column("c2", "views", "bigint unsigned"),
+                    Column("c3", "created", "timestamp", default = ColumnDefault.Expression("CURRENT_TIMESTAMP")),
+                    Column("c4", "changed", "datetime(3)"),
+                    Column("c5", "body", "mediumtext"),
+                    Column("c6", "name", "varchar(40)", collation = "utf8mb4_bin"),
+                ),
+                indexes = listOf(Index("i1", "by_name", columns = listOf(IndexColumn("c6")))),
+                rawOptions = "ENGINE=InnoDB",
+            ),
+            Table(
+                "t2", "tag", at,
+                columns = listOf(Column("d1", "id", "int", primaryKey = true), Column("d2", "name", "varchar(40)")),
+                indexes = listOf(Index("i2", "by_name", columns = listOf(IndexColumn("d2")))),
+            ),
+        ),
+        database = Database.MYSQL,
+    )
+
+    @Test
+    fun `MySQL to PostgreSQL`() {
+        val result = DatabaseConversion.convert(mysql, Database.POSTGRESQL)
+        val item = result.diagram.t("item")
+        assertEquals(listOf("bigint", "numeric(20)", "timestamptz", "timestamp(3)", "text", "varchar(40)"), item.columns.map { it.type })
+        assertEquals(Identity.BY_DEFAULT, item.c("id").identity)
+        assertEquals(ColumnDefault.Expression("CURRENT_TIMESTAMP"), item.c("created").default)
+        assertEquals(null, item.c("name").collation)
+        assertEquals("", item.rawOptions)
+        assertEquals(listOf("by_name", "by_name_2"), result.diagram.tables.flatMap { t -> t.indexes.map { it.name } }, "index names are per schema in PostgreSQL")
+        assertEquals(
+            listOf(
+                "Spalte item.name: Sortierfolge utf8mb4_bin entfernt",
+                "Tabelle item: Tabellenoptionen „ENGINE=InnoDB“ entfernt",
+            ),
+            result.messages(NoteKind.REMOVED),
+        )
+        assertEquals(listOf("Tabelle tag: Index by_name umbenannt in by_name_2"), result.messages(NoteKind.CHANGED))
+        val unsigned = result.rules.single()
+        assertEquals(DatabaseConversion.UNSIGNED, unsigned.key)
+        assertEquals("int unsigned, bigint unsigned", unsigned.label)
+        assertEquals(2, unsigned.columns)
+        assertEquals(listOf("bigint, numeric(20)", "integer, bigint"), unsigned.options.map { it.type }, "each option names what the types become")
+
+        val same = DatabaseConversion.convert(mysql, Database.POSTGRESQL, mapOf(DatabaseConversion.UNSIGNED to 1))
+        assertEquals(listOf("integer", "bigint"), same.diagram.t("item").columns.take(2).map { it.type })
+        assertTrue("Spalte item.id: int unsigned → integer (große Werte passen nicht mehr)" in same.messages(NoteKind.CHANGED))
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
+    fun `PostgreSQL to SQLite`() {
+        val result = DatabaseConversion.convert(pg, Database.SQLITE)
+        val c = result.diagram.t("customer")
+        assertEquals(
+            listOf("INTEGER", "TEXT", "DATETIME", "TEXT", "TEXT", "TEXT", "VARCHAR", "BOOLEAN", "DECIMAL(10,2)", "INTEGER", "VARCHAR"),
+            c.columns.map { it.type },
+        )
+        assertEquals(Identity.AUTOINCREMENT, c.c("id").identity)
+        assertEquals(null, c.c("counter").identity, "AUTOINCREMENT only on the single primary key")
+        assertEquals(null, c.c("token").default, "SQLite cannot generate a uuid")
+        assertTrue("Spalte customer.token: Default gen_random_uuid() entfernt (SQLite kennt es nicht)" in result.messages(NoteKind.REMOVED))
+        assertTrue("Spalte customer.tags: text[] → TEXT (das Array wird als Text gespeichert)" in result.messages(NoteKind.CHANGED))
+        assertEquals(listOf("customer_active", "customer_created"), c.indexes.map { it.name }, "SQLite has partial indexes")
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
+    fun `within the MySQL family the SQL stays as it is`() {
+        val mariadb = Diagram(
+            tables = listOf(Table("t1", "a", at, columns = listOf(
+                Column("c1", "id", "uuid", primaryKey = true, default = ColumnDefault.Expression("uuid()")),
+                Column("c2", "n", "int", rawConstraint = "CHECK (n > 0)"),
+            ))),
+            database = Database.MARIADB,
+        )
+        val result = DatabaseConversion.convert(mariadb, Database.MYSQL)
+        assertEquals("char(36)", result.diagram.t("a").c("id").type)
+        assertEquals(ColumnDefault.Expression("uuid()"), result.diagram.t("a").c("id").default)
+        assertEquals(listOf("Spalte a.id: uuid → char(36) (als Text gespeichert, ohne Prüfung des Formats)"), result.notes.map { it.message })
+    }
+
+    @Test
+    fun `columns that lose the same are one line of the report`() {
+        val d = Diagram(
+            tables = listOf(
+                Table("t1", "a", at, columns = listOf(Column("c1", "created", "timestamptz"), Column("c2", "changed", "timestamptz"))),
+                Table("t2", "b", at, columns = listOf(Column("d1", "created", "timestamptz"), Column("d2", "at", "time with time zone"))),
+            ),
+            database = Database.POSTGRESQL,
+        )
+        assertEquals(
+            listOf(
+                "3 Spalten timestamptz → DATETIME (die Zeitzone wird nicht gespeichert): a.created, a.changed, b.created",
+                "Spalte b.at: time with time zone → TEXT (als Text gespeichert, ohne Prüfung des Formats)",
+            ),
+            DatabaseConversion.convert(d, Database.SQLITE).messages(NoteKind.CHANGED),
+        )
+    }
+
+    @Test
+    fun `long names are shortened and stay unique`() {
+        val long = "x".repeat(70)
+        val d = Diagram(
+            tables = listOf(Table("t1", long, at, columns = listOf(Column("c1", long, "integer"), Column("c2", long + "y", "integer")))),
+            database = Database.POSTGRESQL,
+        )
+        val t = DatabaseConversion.convert(d, Database.MYSQL).diagram.tables.single()
+        assertEquals("x".repeat(64), t.name)
+        assertEquals(listOf("x".repeat(64), "x".repeat(62) + "_2"), t.columns.map { it.name })
+    }
+
+    @Test
+    fun `the source database is refused as target`() {
+        assertFailsWith<IllegalArgumentException> { DatabaseConversion.convert(pg, Database.POSTGRESQL) }
+    }
+
+    @Test
+    fun `constraint names are made unique where the target keeps them apart`() {
+        val p = Table("p", "p", at, columns = listOf(Column("p1", "id", "bigint", primaryKey = true)))
+        fun child(id: String) = Table(id, id, at, columns = listOf(Column("${id}1", "p_id", "bigint"), Column("${id}2", "x", "integer")),
+            checkConstraints = listOf(org.ermaster2.model.CheckConstraint("k$id", "positive", "x > 0")))
+        val d = Diagram(
+            tables = listOf(p, child("a"), child("b")),
+            relationships = listOf(
+                Relationship("ra", "fk_parent", "p", "a", listOf(ColumnPair("a1", "p1"))),
+                Relationship("rb", "fk_parent", "p", "b", listOf(ColumnPair("b1", "p1"))),
+                Relationship("rl", "f".repeat(70), "p", "b", listOf(ColumnPair("b1", "p1"))),
+            ),
+            database = Database.POSTGRESQL,
+        )
+        val result = DatabaseConversion.convert(d, Database.MYSQL)
+        assertEquals(listOf("fk_parent", "fk_parent_2", "f".repeat(64)), result.diagram.relationships.map { it.name })
+        assertEquals(listOf("positive", "positive_2"), result.diagram.tables.drop(1).map { it.checkConstraints.single().name })
+        assertTrue("Fremdschlüssel fk_parent (b): umbenannt in fk_parent_2" in result.messages(NoteKind.CHANGED))
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+
+        // MySQL keeps a foreign key and a check of one table apart, PostgreSQL does not
+        val mysql = Diagram(
+            tables = listOf(p, child("a").copy(checkConstraints = listOf(org.ermaster2.model.CheckConstraint("ka", "same", "x > 0")))),
+            relationships = listOf(Relationship("ra", "same", "p", "a", listOf(ColumnPair("a1", "p1")))),
+            database = Database.MYSQL,
+        )
+        assertEquals(emptyList(), ModelCheck.check(mysql).filter { it.isError }.map { it.message })
+        val pg = DatabaseConversion.convert(mysql, Database.POSTGRESQL)
+        assertEquals("same_2", pg.diagram.relationships.single().name)
+        assertEquals(emptyList(), pg.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
+    fun `within the MySQL family types the target knows stay as they are`() {
+        val mysql = Diagram(
+            tables = listOf(Table("t1", "a", at, columns = listOf(
+                Column("c1", "id", "bigint unsigned", primaryKey = true, identity = Identity.AUTOINCREMENT),
+                Column("c2", "small", "tinyint"),
+                Column("c3", "body", "text"),
+                Column("c4", "changed", "timestamp"),
+                Column("c5", "count", "int(10) unsigned zerofill"),
+            ))),
+            database = Database.MYSQL,
+        )
+        val result = DatabaseConversion.convert(mysql, Database.MARIADB)
+        val a = result.diagram.t("a")
+        assertEquals(listOf("bigint unsigned", "tinyint", "text", "timestamp", "int(10) unsigned zerofill"), a.columns.map { it.type })
+        assertEquals(Identity.AUTOINCREMENT, a.c("id").identity)
+        assertEquals(emptyList(), result.notes.map { it.message })
+        assertEquals(emptyList(), result.rules)
+    }
+
+    @Test
+    fun `an unsigned key stays an integer`() {
+        val parent = Table("t1", "p", at, columns = listOf(Column("p1", "id", "bigint unsigned", primaryKey = true, identity = Identity.AUTOINCREMENT)))
+        val child = Table("t2", "c", at, columns = listOf(Column("c1", "id", "int unsigned", primaryKey = true), Column("c2", "p_id", "bigint unsigned"), Column("c3", "n", "bigint unsigned")))
+        val d = Diagram(tables = listOf(parent, child), relationships = listOf(Relationship("r", null, "t1", "t2", listOf(ColumnPair("c2", "p1")))), database = Database.MYSQL)
+        val result = DatabaseConversion.convert(d, Database.POSTGRESQL)
+        assertEquals("bigint", result.diagram.t("p").c("id").type)
+        assertEquals(Identity.BY_DEFAULT, result.diagram.t("p").c("id").identity, "key generation stays")
+        assertEquals(listOf("bigint", "bigint", "numeric(20)"), result.diagram.t("c").columns.map { it.type }, "the foreign key follows its key; other columns widen")
+        assertTrue("2 Spalten bigint unsigned → bigint (große Werte passen nicht mehr): p.id, c.p_id" in result.messages(NoteKind.CHANGED))
+        assertEquals("int unsigned, bigint unsigned", result.rules.single().label)
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
+    fun `keys are indexes in PostgreSQL and share the names of a schema`() {
+        fun table(id: String, name: String) = Table(id, name, at, columns = listOf(Column("${id}1", "id", "int", primaryKey = true), Column("${id}2", "code", "varchar(10)")),
+            uniqueConstraints = listOf(org.ermaster2.model.UniqueConstraint("u$id", "uk_code", listOf("${id}2"))))
+        val d = Diagram(tables = listOf(table("a", "a"), table("b", "b"), Table("c", "uk_code_2", at, columns = listOf(Column("c1", "x", "int")))), database = Database.MYSQL)
+        assertEquals(emptyList(), ModelCheck.check(d).filter { it.isError }.map { it.message }, "MySQL keeps unique names per table")
+        val result = DatabaseConversion.convert(d, Database.POSTGRESQL)
+        assertEquals(listOf("uk_code", "uk_code_3"), result.diagram.tables.take(2).map { it.uniqueConstraints.single().name }, "uk_code_2 is a table")
+        assertTrue("Unique-Constraint uk_code (b): umbenannt in uk_code_3" in result.messages(NoteKind.CHANGED))
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
+    fun `columns renamed for the target are named in the report with the SQL that uses them`() {
+        val d = Diagram(
+            tables = listOf(Table("t1", "a", at, columns = listOf(Column("c1", "Name", "text"), Column("c2", "name", "text")),
+                checkConstraints = listOf(org.ermaster2.model.CheckConstraint("k", null, "length(name) > 0")))),
+            database = Database.POSTGRESQL,
+        )
+        val result = DatabaseConversion.convert(d, Database.SQLITE)
+        assertEquals(listOf("Name", "name_2"), result.diagram.t("a").columns.map { it.name }, "SQLite does not tell Name from name")
+        assertTrue("Spalte a.name: umbenannt in name_2" in result.messages(NoteKind.CHANGED))
+        assertTrue("Spalte a.name: SQL-Text mit dem alten Namen prüfen" in result.messages(NoteKind.CHECK))
+    }
+
+    @Test
+    fun `names are shortened by bytes without splitting a character`() {
+        val long = "ä".repeat(40) // 80 bytes
+        val d = Diagram(
+            tables = listOf(Table("t1", long, at, columns = listOf(Column("c1", "id", "int"))), Table("t2", long + "x", at, columns = listOf(Column("c2", "id", "int")))),
+            database = Database.MYSQL,
+        )
+        val names = DatabaseConversion.convert(d, Database.POSTGRESQL).diagram.tables.map { it.name }
+        assertEquals("ä".repeat(31), names[0], "63 bytes: 31 characters of 2 bytes")
+        assertEquals("ä".repeat(30) + "_2", names[1])
+        assertTrue(names.all { it.encodeToByteArray().size <= 63 })
+    }
+
+    @Test
+    fun `numbers, times and texts without modifiers keep what they hold`() {
+        val d = Diagram(
+            tables = listOf(Table("t1", "a", at, columns = listOf(Column("c1", "amount", "numeric"), Column("c2", "at", "time"), Column("c3", "note", "varchar")))),
+            database = Database.POSTGRESQL,
+        )
+        val result = DatabaseConversion.convert(d, Database.MYSQL)
+        assertEquals(listOf("decimal(65,30)", "time(6)", "longtext"), result.diagram.t("a").columns.map { it.type })
+        assertEquals(emptyList(), result.messages(NoteKind.CHANGED))
+        val limited = DatabaseConversion.convert(d, Database.MYSQL, mapOf("varchar" to 1))
+        assertEquals("varchar(255)", limited.diagram.t("a").c("note").type)
+        assertEquals(listOf("Spalte a.note: varchar → varchar(255) (die Länge ist begrenzt, längere Werte passen nicht)"), limited.messages(NoteKind.CHANGED))
+    }
+
+    @Test
+    fun `CURRENT_TIMESTAMP takes the precision of its column in MySQL`() {
+        val now = ColumnDefault.Expression("now()")
+        val d = Diagram(
+            tables = listOf(Table("t1", "a", at, columns = listOf(
+                Column("c1", "created", "timestamptz", default = now), Column("c2", "changed", "timestamp(3)", default = now), Column("c3", "day", "date", default = ColumnDefault.Expression("CURRENT_DATE")),
+            ))),
+            database = Database.POSTGRESQL,
+        )
+        val mysql = DatabaseConversion.convert(d, Database.MYSQL)
+        assertEquals(
+            listOf("datetime(6)" to "CURRENT_TIMESTAMP(6)", "datetime(3)" to "CURRENT_TIMESTAMP(3)", "date" to "(CURRENT_DATE)"),
+            mysql.diagram.t("a").columns.map { it.type to (it.default as ColumnDefault.Expression).sql },
+        )
+        val back = DatabaseConversion.convert(mysql.diagram, Database.POSTGRESQL)
+        assertEquals(listOf("CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP", "CURRENT_DATE"), back.diagram.t("a").columns.map { (it.default as ColumnDefault.Expression).sql }, "recognized with its precision")
+        assertEquals(emptyList(), back.messages(NoteKind.CHECK))
+    }
+}

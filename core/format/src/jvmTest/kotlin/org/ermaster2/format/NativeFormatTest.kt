@@ -24,6 +24,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.extension
 import kotlin.io.path.name
 import kotlin.test.assertEquals
@@ -136,6 +137,27 @@ class NativeFormatTest {
         assertEquals(listOf("model.erm2"), Files.list(dir).use { s -> s.map { it.name }.toList() })
     }
 
+    @Test
+    fun `saving keeps the permissions of the file and gives a new one the usual ones`(@TempDir dir: Path) {
+        assumeTrue(dir.fileSystem.supportedFileAttributeViews().contains("posix"), "POSIX permissions only")
+        // a new file gets what any new file of the user gets (umask), not owner-only
+        val file = dir.resolve("model.erm2")
+        NativeFormat.write(sample, file)
+        val usual = Files.getPosixFilePermissions(Files.createFile(dir.resolve("plain.txt")))
+        assertEquals(usual, Files.getPosixFilePermissions(file))
+        // an existing file keeps its permissions, e.g. readable by the group in a shared folder
+        val shared = PosixFilePermissions.fromString("rw-rw-r--")
+        Files.setPosixFilePermissions(file, shared)
+        NativeFormat.write(sample.copy(notes = emptyList()), file)
+        assertEquals(shared, Files.getPosixFilePermissions(file))
+        // a symbolic link stays a link; its target gets the new content
+        val link = Files.createSymbolicLink(dir.resolve("link.erm2"), file)
+        NativeFormat.write(sample, link)
+        assertTrue(Files.isSymbolicLink(link))
+        assertEquals(sample, NativeFormat.read(file))
+        assertEquals(setOf("model.erm2", "plain.txt", "link.erm2"), Files.list(dir).use { s -> s.map { it.name }.toList() }.toSet())
+    }
+
     /** Problems of a file against the published schema `docs/erm2.schema.json`. */
     private fun schemaErrors(text: String): List<String> =
         schema.validate(tools.jackson.databind.json.JsonMapper.builder().build().readTree(text)).map { it.toString() }
@@ -163,6 +185,14 @@ class NativeFormatTest {
             assertEquals(emptyList(), schemaErrors(text))
             assertEquals(emptyList(), DiagramValidator.check(NativeFormat.read(text)))
         }
+    }
+
+    @Test
+    fun `the file name for another database carries the database`() {
+        assertEquals("shop-mysql.erm2", NativeFormat.fileNameFor("shop.erm2", Database.MYSQL))
+        assertEquals("shop-mysql.erm2", NativeFormat.fileNameFor("shop-postgresql.erm2", Database.MYSQL))
+        assertEquals("shop-sqlite.erm2", NativeFormat.fileNameFor("shop.erm", Database.SQLITE))
+        assertEquals("my-shop-mariadb.erm2", NativeFormat.fileNameFor("my-shop.erm2", Database.MARIADB))
     }
 
     @Test

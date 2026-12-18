@@ -4,6 +4,8 @@
   "name": "PostgreSQL",
   "identifiers": {
     "maxBytes": 63,
+    "constraintNamesPerTable": true,
+    "keyNamesPerSchema": true,
     "plain": "[a-z_][a-z0-9_$]*",
     "quote": "\"",
     "defaultSchema": "public",
@@ -50,7 +52,41 @@
     "compatible": [
       ["smallint", "integer", "bigint", "numeric"],
       ["text", "varchar", "char"]
-    ]
+    ],
+    "portable": {
+      "from": {"smallint": "int16", "integer": "int32", "bigint": "int64", "smallserial": "int16", "serial": "int32", "bigserial": "int64", "numeric": "decimal", "real": "float32", "double precision": "float64", "boolean": "boolean", "char": "char", "varchar": "varchar", "text": "text", "bytea": "blob", "date": "date", "time": "time", "timetz": {"kind": "time", "loss": "timeZone"}, "timestamp": "timestamp", "timestamptz": "timestamptz", "interval": "interval", "uuid": "uuid", "json": "json", "jsonb": "json", "xml": "xml"},
+      "to": {
+        "int16": "smallint",
+        "int32": "integer",
+        "int64": "bigint",
+        "decimal": "numeric",
+        "float32": "real",
+        "float64": "double precision",
+        "boolean": "boolean",
+        "char": "char",
+        "varchar": "varchar",
+        "text": "text",
+        "binary": {"type": "bytea", "arguments": false},
+        "varbinary": {"type": "bytea", "arguments": false},
+        "blob": "bytea",
+        "date": "date",
+        "time": "time",
+        "timestamp": "timestamp",
+        "timestamptz": "timestamptz",
+        "interval": "interval",
+        "uuid": "uuid",
+        "json": {"type": "jsonb", "alternatives": [{"type": "json"}]},
+        "xml": "xml",
+        "array": {"type": "jsonb", "loss": "arrayAsJson"}
+      },
+      "expressions": {
+        "currentTimestamp": ["CURRENT_TIMESTAMP", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()"],
+        "currentDate": ["CURRENT_DATE", "curdate()", "current_date()"],
+        "currentTime": ["CURRENT_TIME", "curtime()", "current_time()"],
+        "randomUuid": ["gen_random_uuid()", "uuid()", "uuidv4()"]
+      },
+      "withoutEquivalent": ["money", "inet", "cidr", "macaddr", "macaddr8", "tsvector", "tsquery", "bit", "varbit", "point", "line", "lseg", "box", "path", "polygon", "circle", "int4range", "int8range", "numrange", "daterange", "tsrange", "tstzrange", "int4multirange", "int8multirange", "nummultirange", "datemultirange", "tsmultirange", "tstzmultirange", "oid", "regclass", "pg_lsn", "pg_snapshot", "jsonpath"]
+    }
   },
   "extensions": [
     { "name": "vector", "label": "pgvector", "types": ["vector", "halfvec", "sparsevec"], "indexMethods": ["hnsw", "ivfflat"] }

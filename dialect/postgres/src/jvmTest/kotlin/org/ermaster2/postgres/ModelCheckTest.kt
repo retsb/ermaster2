@@ -2,6 +2,7 @@ package org.ermaster2.postgres
 
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Bounds
+import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
@@ -186,5 +187,52 @@ class ModelCheckTest {
         listOf("varchar(20)", "text", "numeric", "bigserial", "serial", "uuid", "bigint[]", "int ARRAY", "", "my_int").forEach {
             kotlin.test.assertFalse(types.identityAllowed(it), it)
         }
+    }
+
+    @Test
+    fun `the constraints of a table share their names`() {
+        val p = Table("p", "p", Bounds(0, 0), columns = listOf(Column("p1", "id", "bigint", primaryKey = true)))
+        val c = Table(
+            "c", "c", Bounds(0, 0), columns = listOf(Column("c1", "p_id", "bigint"), Column("c2", "x", "integer")),
+            checkConstraints = listOf(CheckConstraint("k", "c_p", "x > 0")),
+        )
+        val other = c.copy(id = "o", name = "o")
+        val d = Diagram(
+            tables = listOf(p, c, other),
+            relationships = listOf(
+                Relationship("r1", "c_p", "p", "c", listOf(ColumnPair("c1", "p1"))),
+                Relationship("r2", "c_p", "p", "o", listOf(ColumnPair("c1", "p1"))),
+            ),
+        )
+        assertEquals(
+            listOf(
+                "Check-Constraint c_p (c): Name schon vergeben (Fremdschlüssel c_p (c)); in PostgreSQL teilen sich die Constraints einer Tabelle die Namen",
+                "Check-Constraint c_p (o): Name schon vergeben (Fremdschlüssel c_p (o)); in PostgreSQL teilen sich die Constraints einer Tabelle die Namen",
+                "Fremdschlüssel c_p (c): Name schon vergeben (Check-Constraint c_p (c)); in PostgreSQL teilen sich die Constraints einer Tabelle die Namen",
+                "Fremdschlüssel c_p (o): Name schon vergeben (Check-Constraint c_p (o)); in PostgreSQL teilen sich die Constraints einer Tabelle die Namen",
+            ),
+            ModelCheck.check(d).filter { it.isError }.map { it.message }.sorted(),
+        )
+    }
+
+    @Test
+    fun `primary keys and unique constraints are indexes and share the names of a schema`() {
+        fun table(id: String, schema: String? = null) = Table(
+            id, id, Bounds(0, 0), schema = schema, primaryKeyName = "pk",
+            columns = listOf(Column("${id}1", "id", "bigint", primaryKey = true), Column("${id}2", "code", "text")),
+            uniqueConstraints = listOf(org.ermaster2.model.UniqueConstraint("u$id", "uk", listOf("${id}2"))),
+        )
+        val shared = "in PostgreSQL sind Primärschlüssel und Unique-Constraints Indizes und teilen sich die Namen eines Schemas mit Tabellen, Views und Indizes"
+        assertEquals(
+            listOf(
+                "Primärschlüssel pk (a): Name schon vergeben (Primärschlüssel pk (b)); $shared",
+                "Primärschlüssel pk (b): Name schon vergeben (Primärschlüssel pk (a)); $shared",
+                "Unique-Constraint uk (a): Name schon vergeben (Tabelle uk, Unique-Constraint uk (b)); $shared",
+                "Unique-Constraint uk (b): Name schon vergeben (Tabelle uk, Unique-Constraint uk (a)); $shared",
+            ),
+            ModelCheck.check(Diagram(tables = listOf(table("a"), table("b"), Table("uk", "uk", Bounds(0, 0), columns = listOf(Column("x", "x", "int"))))))
+                .filter { it.isError }.map { it.message }.sorted(),
+        )
+        assertEquals(emptyList(), ModelCheck.check(Diagram(tables = listOf(table("a", "s1"), table("b", "s2")))).filter { it.isError }.map { it.message }, "other schema")
     }
 }

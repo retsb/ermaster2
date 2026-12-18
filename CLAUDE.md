@@ -18,6 +18,8 @@ and update it after larger steps.
     language under "Einstellungen → Sprache" (default: system language).
   - The **user manual** exists twice: `docs/manual.md` (German, describes the German UI; the original) and
     `docs/manual.en.md` (English translation with the English UI labels from the `tr()` pairs). Keep both in step.
+    The same holds for its appendix `docs/conversion.md`/`docs/conversion.en.md` (what "save for another database"
+    does per target database), which changes with `DatabaseConversion` and the dialect configurations.
   - Older commits (up to `06fcbc1`) have German messages; history is not rewritten for that.
 - Only newly created files go into the repository. `testdata/`, `legacy/` and the old manual
   (`ER Master.html`, `ER Master_files/`) are local only and are never committed.
@@ -26,7 +28,7 @@ and update it after larger steps.
 - Commit and push only when the user asks.
 - The old ERMaster is a reference only; no code is taken over.
 - `.erm` is only read, never written. Saving uses the native format `.erm2`.
-- When a backlog item is finished, also move the matching item in the GitHub project to "Done".
+- When a backlog item is finished, also move the matching item in the GitHub project to "Done" (an issue closed by `Closes #…` moves there by itself).
 - Every user-visible feature or behavior change also updates `docs/manual.md` and `docs/manual.en.md` in the same commit. Screenshots for it
   live in `docs/images/` and are copied from the UI test output (`app/build/test-output/`). UI tests take them with `manualShot(name)`
   (`ManualShots.kt`), which writes `<name>.png` with the German UI for `manual.md` and `<name>-en.png` with the English UI for
@@ -37,22 +39,24 @@ and update it after larger steps.
 | Module | Content | Rule |
 |---|---|---|
 | `core/model` | immutable domain model, references by ID only | free of UI and serialization |
-| `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`) | no UI; deleting cleans up dependents |
+| `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`), saving for another database (`DatabaseConversion`: types through `types.portable`, report, choices per rule) | no UI; deleting cleans up dependents |
 | `core/erm-import` | `.erm` importer; `testFixtures`: parser for reference DDL | reads direct child elements only |
 | `core/db-import` | schema import from a database (`PostgresImporter`: system catalog; `MysqlImporter`: `information_schema` of MySQL and MariaDB, MariaDB Connector/J; `SqliteImporter`: pragmas plus the stored `CREATE` text via `SqlTokens`) and from an SQL file (`DdlImporter`, own parser on `SqlTokens`, no database) | JVM only; never writes to the database; round trip tests against the dialect's export; JDBC drivers are not shipped: `JdbcDrivers` downloads them (pinned version and SHA-256) or loads a local jar, for the session only |
+| `core/ai-ops` | operations for an AI by name instead of ID (`ModelOps`: read, validate, DDL, tables, columns, relationships …); refusals throw `AiOpException` with an English message that names what exists | pure, no UI or network; the MCP tools (`mcp`) map onto it |
 | `core/format` | `.erm2` (JSON with `format`/`version`/`database`), own transfer classes | reflect every model change here; incompatible → raise `FORMAT_VERSION` (migration only if the user asks; version 1 was dropped without one) |
 | `core/dialect` | one configuration file per database (`src/commonMain/dialects/<id>.json`, schema `dialect.schema.json`; embedded as `DialectSources` at build time), `TypeSystem`, `Naming`, `ModelCheck`, `Dialect` interface, `DdlOptions`; JVM: `ViewColumns` (view columns from the query, JSqlParser) | database knowledge that is data goes into the JSON, not into code; never hard-code PostgreSQL elsewhere, ask `DialectConfig.of(diagram.database)` |
 | `dialect/postgres` | DDL generator (`PostgresDialect`) | add every new SQL feature to the database test |
 | `dialect/sqlite` | DDL generator (`SqliteDialect`): foreign keys inside `CREATE TABLE`, comments as `--`, STRICT/WITHOUT ROWID | add every new SQL feature to the database test |
 | `dialect/mysql` | DDL generator for the MySQL family (`"family": "mysql"` in the configuration): `MysqlDialect` and `MariadbDialect` share `MysqlDdlGenerator`: backticks, `AUTO_INCREMENT`, comments as `COMMENT '…'`, foreign keys via `ALTER TABLE`, no schemas; differences come from the configuration | add every new SQL feature to the database test (`MysqlFamilyDatabaseTest` serves both) |
 | `dialect/all` | `Dialects.of(database)` | knows every dialect module |
+| `mcp` | MCP tools (`McpTools`: names, schemas, mapping onto `ModelOps`; `ModelHost`) shared by both servers; standalone stdio server (`StdioServer`, `FileHost`: reads the `.erm2` file before every call, writes every change at once), started by the app's launcher with `--mcp-stdio` (for development: `./gradlew :app:createDistributable`, then `app/build/compose/binaries/main/app/ermaster2/bin/ermaster2 --mcp-stdio`) | JVM only; stdout belongs to the protocol; the app's HTTP server (`McpServer`, `McpService`, Ktor CIO on 127.0.0.1 with a bearer token) stays in `app` |
 | `render` | layout, hit tests, handles, drawing on `org.jetbrains.skia.Canvas`; `AutoArrange` (placing imported tables) | editor and export share the same code |
 | `app` | Compose UI; `EditorState` holds history, selection, tool, clipboard | every diagram change goes through `EditorState.edit(mergeKey)` |
 | `web` | read-only web viewer (Kotlin/Wasm): open `.erm2`, view, PNG/SQL download | no editing yet (web editor is a backlog item) |
 
 Adding a database: follow the checklist `docs/adding-a-database.md` and extend it.
 
-`core/model`, `core/edit`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
+`core/model`, `core/edit`, `core/ai-ops`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
 code goes to `commonMain` unless it needs the JDK (then `jvmMain`, e.g. file access, SVG export, `ViewColumns`
 with JSqlParser); tests live in `jvmTest`. Text in `render` is measured and drawn via `textWidth`/`text`
 (`Text.kt`): Skiko's simple text functions do not work in the Wasm build. The browser has no system fonts; the viewer
@@ -68,6 +72,8 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 ## Build and test
 
 - Everything: `./gradlew build`; a single module e.g. `./gradlew :core:erm-import:test` (multiplatform modules: `:core:edit:jvmTest`).
+  The build cache is on (`gradle.properties`): unchanged tests are not run again (`FROM-CACHE`); force them with
+  `--rerun-tasks` or `cleanTest`. Test inputs besides the code: `testdata/` and whether Docker is reachable (root `build.gradle.kts`).
 - App: `./gradlew :app:run --args="<path.erm or .erm2>"`.
 - Test data via the system property `ermaster2.testdata` (→ `testdata/`); without it the corpus tests are skipped.
 - `dialect/postgres` runs the DDL in PostgreSQL 18 and 19 via Testcontainers (images `pgvector/pgvector:pg18`/`pg19`:
@@ -95,11 +101,25 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 
 ## Git, GitHub, packages
 
-- Remote `origin` = `git@github.com:retsb/ermaster2.git`, branch `main`. The repo uses **SHA-256 object IDs** (a GitHub repo for it must be
+- Branches (git flow, without the git-flow tool, since 2026-12-18): `main` holds releases only, `develop` is the
+  integration branch, work happens on `feature/<number>-<name>` branches from `develop` (see below) and is merged back into `develop`;
+  a release merges `develop` into `main` and tags it there.
+- Remote `origin` = `git@github.com:retsb/ermaster2.git`, branches `main` and `develop`. The repo uses **SHA-256 object IDs** (a GitHub repo for it must be
   created via REST with `hash_algorithm=sha256`; `gh repo create` makes SHA-1 repos, and the algorithm cannot be changed).
-- GitHub project: https://github.com/users/retsb/projects/2 (views "Board" and "Backlog", draft items with Status Todo/In Progress/Done;
-  README/short description via GraphQL `updateProjectV2`, items via `addProjectV2DraftIssue`/`updateProjectV2ItemFieldValue`).
-- CI (`.github/workflows/build.yml`): build and tests on Linux, Windows, macOS; packages for Linux (`.deb`, `.rpm`),
+- GitHub project: https://github.com/users/retsb/projects/2 (views "Board" and "Backlog", Status Todo/In Progress/Done;
+  README/short description via GraphQL `updateProjectV2`, status via `updateProjectV2ItemFieldValue`). Work items are
+  repository issues (since 2026-12-18, the former drafts converted; finished ones closed as completed); new items are created
+  as issues and added to the project (`addProjectV2ItemById`).
+- Everything is linked by the issue number, as a Jira key would be: branch `feature/<number>-<short-name>` from `develop`
+  (without a number only for small changes that have no issue), `#<number>` in commit messages, `Closes #<number>` in the
+  pull request (or `Part of #<number>` when the issue goes on), and `(#<pr>)` after the entry in `CHANGELOG.md`.
+  Pull requests go into `develop`, the default branch, so that `Closes` closes the issue on merging.
+  `main` and `develop` are protected: no force push, no deletion (also for admins).
+  `gh pr edit` fails on this repo (Projects classic is deprecated); change pull requests with `gh api -X PATCH repos/retsb/ermaster2/pulls/<n>`.
+- CI (`.github/workflows/build.yml`): build and tests on Linux, Windows, macOS for pull requests, pushes to `develop`/`main`
+  and `v*` tags (not for pushes to feature branches; documentation-only changes are skipped; by hand via `gh workflow run build.yml --ref <branch>`);
+  the Gradle build cache comes from the `develop` builds (pull requests only read it); packages and the web viewer only after merging, not in pull requests;
+  packages for Linux (`.deb`, `.rpm`),
   Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts. The version lives in `gradle.properties` only;
   the Windows `upgradeUuid` in `app/build.gradle.kts` must never change. Check results with `gh run list` / `gh run view <id> --log-failed`.
 - Release: add the version's section to `CHANGELOG.md`, push tag `v<version>` → `.github/workflows/release.yml` builds the packages and

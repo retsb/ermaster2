@@ -151,8 +151,20 @@ class EditorState(
         cleanSelection()
     }
 
-    /** Change of the open file from outside (e.g. by an AI), adopted as the last undo step and highlighted. */
-    class ExternalChange(val diff: DiagramDiff, val problems: List<DiagramValidator.Problem>, val applied: Diagram)
+    /**
+     * Change from outside, adopted as the last undo step and highlighted: the open file was changed (e.g. by an AI
+     * editing the file) or an AI client called a tool of the MCP server ([fromAi]). [diff] compares with [before],
+     * the state before the change (for an AI, before its first call of the round).
+     */
+    class ExternalChange(
+        val diff: DiagramDiff,
+        val problems: List<DiagramValidator.Problem>,
+        val applied: Diagram,
+        val fromAi: Boolean = false,
+        val before: Diagram? = null,
+        /** Undo merge key of an AI round: its calls form one undo step until the change is kept, discarded or edited on. */
+        internal val round: Any? = null,
+    )
 
     var externalChange by mutableStateOf<ExternalChange?>(null)
         private set
@@ -172,10 +184,30 @@ class EditorState(
             externalChange = null
             return
         }
+        val before = diagram
         history = history.push(next)
-        externalChange = ExternalChange(diff, result.problems, next)
+        externalChange = ExternalChange(diff, result.problems, next, before = before)
         say { tr("Datei von außen geändert: ${diff.summary}", "File changed outside: ${diff.summary}") }
         cleanSelection()
+    }
+
+    /**
+     * Change by an AI client (MCP tool call): [change] works on the current model and either returns the new state or
+     * throws (then nothing changes). Consecutive calls form one highlighted undo step, compared with the state before
+     * the first of them, until the change is kept, discarded or the model is edited by hand. Returns the report for the AI.
+     */
+    fun applyAiChange(change: (Diagram) -> Pair<Diagram, String>): String {
+        val current = externalChange?.takeIf { it.fromAi && it.applied == diagram }
+        val round = current?.round ?: Any()
+        val before = current?.before ?: diagram
+        val (changed, report) = change(diagram)
+        val next = ViewColumns.refresh(intoActiveCategory(diagram, changed), before = history.stepStart(round))
+        history = history.push(next, round)
+        val diff = DiagramDiff.of(before, next)
+        externalChange = if (diff.isEmpty) null else ExternalChange(diff, emptyList(), next, fromAi = true, before = before, round = round)
+        if (!diff.isEmpty) say { tr("Änderung durch die KI: ${diff.summary}", "Change by the AI: ${diff.summary}") }
+        cleanSelection()
+        return report
     }
 
     /** The external change stays; saving confirms it in the file (only needed after repairs). */
@@ -183,12 +215,13 @@ class EditorState(
         externalChange = null
     }
 
-    /** Back to the state before the external change; saving then overwrites the file. */
+    /** Back to the state before the external change; after a file change, saving then overwrites the file. */
     fun discardExternalChange() {
         val change = externalChange ?: return
         if (diagram == change.applied) history = history.undo()
         externalChange = null
-        say { tr("Externe Änderung verworfen; Speichern überschreibt die Datei.", "External change discarded; saving overwrites the file.") }
+        if (change.fromAi) say { tr("Änderung der KI verworfen.", "Change by the AI discarded.") }
+        else say { tr("Externe Änderung verworfen; Speichern überschreibt die Datei.", "External change discarded; saving overwrites the file.") }
         cleanSelection()
     }
 

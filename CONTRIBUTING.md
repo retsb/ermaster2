@@ -51,7 +51,7 @@ Requirement: JDK 25; Gradle comes with the wrapper.
 ## Pull requests
 
 - Keep a pull request focused on one topic, with tests for the change.
-- `./gradlew build` passes locally (the CI runs it on Linux, Windows and macOS).
+- `./gradlew build` passes locally (the CI runs it on Linux, Windows and macOS for every pull request).
 - Add a line to the unreleased section of [CHANGELOG.md](CHANGELOG.md) for user-visible changes.
 
 ## License

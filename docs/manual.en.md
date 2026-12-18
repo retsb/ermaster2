@@ -66,7 +66,10 @@ Contents:
 | **Import → SQL file (DDL)…** | read an SQL script with `CREATE TABLE` etc. as a new model, see [Import from an SQL file](#import-from-an-sql-file) |
 | **Save** (Ctrl+S) | saves as `.erm2` |
 | **Save As…** (Ctrl+Shift+S) | new file name |
+| **Save for another database…** | copy of the model for another database as a new `.erm2`, see [Save for another database](#save-for-another-database) |
 
+- **Save** first writes the whole file next to the old one, then replaces it in one step; an interruption leaves no
+  half-written file. The file keeps its permissions, and a new file gets the usual ones.
 - **`.erm` is only read.** After the import, **Save** asks for a new `.erm2` file; the `.erm` stays unchanged.
 - What the import cannot take over (sequences, triggers, inserted images, relationships with views …) or had to
   reinterpret (e.g. differing logical names, which move into the comment) is listed under **import notes** on the right
@@ -236,8 +239,8 @@ The status bar shows it at the bottom right, the overview (nothing selected) und
 - **File → New…** asks for the database; the one chosen last is preselected. A program start without a file also
   begins an empty model with this database.
 - As long as the model has **no tables and views**, the database can still be switched in the overview (e.g. after a
-  wrong click); with tables it is only shown. Switching a model with content to another database (as a second `.erm2`)
-  is planned.
+  wrong click); with tables it is only shown. A model with content can be saved as a new file for another database,
+  see [Save for another database](#save-for-another-database).
 - When **importing** an `.erm`, ERMaster2 takes over the database set there. Databases other than PostgreSQL, SQLite and
   MySQL are imported as PostgreSQL; the import notes say so. For MySQL models, the types come from the MySQL column of
   ERMaster's type table, plus `AUTO_INCREMENT`, `unsigned`/`zerofill` and engine, character set and collation as table
@@ -292,6 +295,38 @@ differences:
   here as well).
 - **Reserved words** differ a little: e.g. `offset` and `returning` are reserved, `function` and `row` are not.
 
+### Save for another database
+
+**File → Save for another database…** creates a copy of the model for another database as a new `.erm2` file, e.g. a
+PostgreSQL model for MySQL. The open model stays unchanged.
+
+![Save for another database: choices and report](images/convert-en.png)
+
+- Pick the **target database** at the top; the choices and the report below follow at once.
+- **Types** are translated through neutral kinds (`timestamptz` → `datetime`, `bigserial` → `bigint` with
+  `AUTO_INCREMENT`, `int unsigned` → `bigint` …). Where a column is part of a key or index and the target does not allow
+  the type there (MySQL: `text`, `json`), it becomes `varchar(255)`. Types without a counterpart (e.g. `inet`, own types)
+  stay as they are and are listed under **Please check**.
+- **Choices:** where several types make sense, you choose once per rule, not per column; the number in brackets counts
+  the columns concerned. Preselected is what loses no data, such as `longtext` instead of `text` (MySQL: up to 64 KB),
+  `datetime` instead of `timestamp` (only up to 2038) or the next larger type for `unsigned` numbers. ERMaster2
+  remembers the choices per target database. Change single columns afterwards in the editor.
+- **Report:**
+  - **Errors in the result**: what the check reports as errors in the new model.
+  - **Please check**: SQL text written for the old database (view queries, check constraints, defaults with functions,
+    index conditions), taken over unchanged. Common defaults such as `now()` are translated (`CURRENT_TIMESTAMP`).
+  - **Removed**: what the target does not have, e.g. schemas, index methods such as `gin`, operator classes, INCLUDE,
+    DEFERRABLE, NULLS NOT DISTINCT, collations, table options, key generation where it is not possible there.
+  - **Changed**: types with a loss (e.g. the time zone), renamed tables and indexes, plain instead of materialized
+    views, indexes without WHERE.
+- **Names** are shortened to the length the target allows (MySQL: 64 characters); duplicate names get `_2`, `_3` …,
+  e.g. tables once the schemas are gone, or foreign keys, whose names may occur only once in a whole MySQL database.
+- **Save As…** proposes the current name with the target database: `shop.erm2` becomes `shop-mysql.erm2`, and so does
+  `shop-postgresql.erm2`. Afterwards ERMaster2 asks whether to open the new model.
+
+What happens to views, constraints, indexes, foreign keys, names, types and defaults per target database is summed up
+in [Save for another database – what changes](conversion.en.md).
+
 ### Changes from outside, e.g. by an AI
 
 Another program may edit an open `.erm2` file at the same time, for example an AI such as Claude Code, a text editor or
@@ -310,6 +345,77 @@ Another program may edit an open `.erm2` file at the same time, for example an A
   or names are only reported. The same check runs when opening a file; findings are then listed under **notes** in the
   status bar.
 - ERMaster2's own saving does not count as a change from outside.
+
+### AI interface (MCP)
+
+Instead of editing the file, an AI can also read and change the open model directly through the
+[Model Context Protocol](https://modelcontextprotocol.io/) (MCP). It addresses tables and columns by name. It needs to
+know neither IDs nor the file format, and the app checks every step at once.
+
+**Switching it on:** **Settings → AI interface (MCP) on**. The dialog **Set up AI interface (MCP)…** shows the state,
+the port (default 7413) and the command that adds the server to Claude Code. Run the command once in a terminal. Other
+MCP clients get the address and token as JSON. The setting is kept; the server runs again at the next start.
+
+![AI interface dialog](images/mcp-dialog-en.png)
+
+- The server can only be reached from this computer (`127.0.0.1`), and every request needs the **token**. Anyone who
+  knows the token can read and change the open model. **New token** invalidates earlier setups.
+- If the port is taken, the dialog names the error. Enter another port then and click **Apply**.
+- The AI always works on the model that is open at the moment. Saving stays up to you.
+
+Changes by the AI appear at once, like changes from outside: highlighted in green, with the bar "Change by the AI".
+All of the AI's steps together form **one undo step** until you click **Keep** or **Discard** or go on editing
+yourself. So **Discard** takes back all of the AI's steps at once.
+
+![Change by the AI](images/ai-change-en.png)
+
+The AI's tools:
+
+| Tool | Effect |
+|---|---|
+| `get_model`, `describe_table` | overview of the model, details of one table |
+| `validate_model`, `generate_ddl` | the same check and hints as in the app; DDL for the model's database |
+| `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
+| `add_columns`, `update_column`, `drop_columns` | add, change and delete columns |
+| `add_relationship`, `drop_relationship` | create foreign keys (with new or existing columns) and delete them |
+| `add_index`, `drop_index`, `add_foreign_key_indexes` | create and delete indexes, add missing indexes on foreign key columns |
+| `add_unique_constraint`, `add_check_constraint`, `drop_constraint` | create and delete unique and check constraints |
+| `add_view`, `update_view` | create and change views with their query; the app derives the columns from the query |
+| `import_ddl` | take over tables, views, indexes and foreign keys from SQL (`CREATE TABLE …`) for the model's database; foreign keys may reference existing tables, existing tables stay unchanged, and whatever is not understood comes back to the AI as a warning |
+| `get_layout`, `move_elements`, `auto_arrange` | read positions and sizes, move tables, views and notes, arrange everything automatically (like **Edit → Arrange all automatically**) |
+| `add_note`, `set_category` | create notes, put tables into categories |
+| `convert_model` | save a copy of the model for another database as a new `.erm2`, like [Save for another database](#save-for-another-database); the open model stays unchanged. The default is `<name>-<database>.erm2` next to the model's file; the AI replaces an existing file only when it says so. With `dry_run` the AI only gets the report and the choices, with `choices` it picks other types; what changes is in [conversion.en.md](conversion.en.md) |
+
+If the app refuses a step, e.g. because a table is missing or a name would be taken twice, the model stays unchanged.
+The AI then gets an answer that names what exists.
+
+### AI without the running app (MCP over stdio)
+
+An AI can also edit `.erm2` files when ERMaster2 is not running at all, for example in a terminal or on a server. The AI
+client then starts the installed program itself, with the option `--mcp-stdio`. It opens no window but speaks MCP over
+standard input and output. Port, token and the setting above are not needed for this.
+
+Registering it in Claude Code, once in a terminal. The dialog **Set up AI interface (MCP)…** shows the ready command with the
+path of the installed program under **Without the app running (stdio)**, with **Copy command**. By hand (path depending on the system):
+
+```
+claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio
+```
+
+| System | Program |
+|---|---|
+| Linux (`.deb`, `.rpm`) | `/opt/ermaster2/bin/ermaster2` |
+| Windows | `%LOCALAPPDATA%\ermaster2\ermaster2.exe` |
+| macOS | `/Applications/ermaster2.app/Contents/MacOS/ermaster2` |
+
+- The tools are the same as above, plus `open_model` (open an existing `.erm2` file) and `new_model` (create a new file
+  for a database). Relative paths start in the AI client's working directory. A file given after `--mcp-stdio` is
+  opened at once.
+- **Every change is saved at once.** The file is read anew before every step, so changes from the app or by hand are not
+  lost. The server has no undo; git, for example, serves for that.
+- If the same file is open in the app, the changes appear there like
+  [changes from outside](#changes-from-outside-eg-by-an-ai): highlighted, with **Keep** and **Discard**.
+- Only `.erm2` files; `.erm` files are imported in the app.
 
 ## Selecting and editing
 
@@ -403,6 +509,8 @@ probable mistake.
 | Space at the start or end, control character in the name | `order ` |
 | Duplicate name: tables and views in the same schema, columns of a table | two tables `public.item` |
 | Index name already taken (indexes, tables and views share the names of a schema) | index `item` next to table `item` |
+| PostgreSQL: duplicate constraint name in the table; primary keys and unique constraints also share the names with the schema's tables and indexes | unique constraint `uk_code` in two tables |
+| Constraint name too long (MySQL, MariaDB: over 64 characters) | |
 | Type missing | empty field **Type** |
 | Type invalid | `varchar(x)`, `big int`, `numeric(1)(2)`, `text[` |
 | Identity with a type other than smallint, integer, bigint | `text` with identity |
@@ -412,6 +520,8 @@ probable mistake.
 | MySQL: `text`, `blob` or `json` in a key, unique constraint, foreign key or normal index | `text` as primary key |
 | MySQL: AUTO_INCREMENT on several columns, not as the first column of a key, or together with a default | |
 | MySQL: duplicate index name in the table (indexes and unique constraints share the names) | two indexes `by_name` |
+| MySQL and MariaDB: duplicate foreign key name in the database | `fk_parent` in two tables |
+| MySQL: duplicate check constraint name in the database; MariaDB: a check constraint has the name of another constraint of its table | `positive` in two tables |
 | MySQL and MariaDB: a column of a foreign key with ON UPDATE CASCADE/SET NULL or ON DELETE SET NULL appears in a check constraint | `CHECK (customer_id > 0)` with ON DELETE SET NULL |
 | MariaDB: `text`, `blob` or `json` in the primary or a foreign key; the other MySQL errors apply too | `text` as primary key |
 | Index uses something its method does not support: UNIQUE, several elements, INCLUDE, DESC | UNIQUE with gin, two columns with hash |
@@ -422,7 +532,8 @@ probable mistake.
 |---|---|
 | unknown type (own type or extension?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
 | name needs quotes in SQL (upper case, special characters, reserved word) | `Mail Address`, `order` |
-| name longer than 63 bytes (PostgreSQL truncates it) | |
+| name longer than 63 bytes (PostgreSQL truncates it), constraints too | |
+| MySQL and MariaDB: a foreign key has the name of an index of its table; without a fitting index the database creates one with the foreign key's name, which is then a duplicate | foreign key and index `by_customer` |
 | element is skipped on export | index without columns, view without query, empty check constraint |
 | foreign key column does not match the type of the referenced column | `text` → `bigint` |
 | the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB |
@@ -606,11 +717,14 @@ create a self relationship; there is the tool **Self relationship** for that.
 Connect the parent and the child table with **1:N relationship**. For each primary key column of the parent table, the
 child table gets an FK column `<parent>_<column>` (e.g. `project_id`) right after its primary key, NOT NULL and with the
 base type (`bigserial` → `bigint`). The parent table needs a primary key.
+If the name is taken, for example by a second relationship to the same parent table, the role is numbered:
+`project2_id`, `project3_id` … (with a multi-column key, all columns of the relationship get the same number).
 
 ### Self relationship
 
 Click on a table with **Self relationship**. The FK column is called `parent_<column>`, may be NULL, and the parent side
-is `0..1` (e.g. for tree structures).
+is `0..1` (e.g. for tree structures). Further self relationships of the same table get `parent2_<column>`,
+`parent3_<column>` ….
 
 ![Two self relationships, one of them enlarged](images/self-relationship-en.png)
 
@@ -648,7 +762,7 @@ Connect the two tables with **N:M relationship**. In the middle between them the
 
 - The FK columns together form the **primary key** of the junction table, so each pair occurs only once.
 - Both foreign keys have **ON DELETE CASCADE**: when a row on one side is deleted, its assignments disappear.
-- A table with itself is possible too (e.g. `person_person` with `person_id` and `person_id1`).
+- A table with itself is possible too (e.g. `person_person` with `person_id` and `person2_id`).
 - Both tables need a primary key. Ctrl+Z undoes everything in one step.
 
 ### Editing a relationship

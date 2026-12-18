@@ -10,6 +10,9 @@ jsqlparser = "5.4"
 json-schema-validator = "3.0.9"
 sqlite-jdbc = "3.55.0.0"
 mariadb-jdbc = "4.0.0"
+mcp-kotlin-sdk = "0.16.0"
+# the Ktor version the MCP SDK is built with
+ktor = "3.5.2"
 
 [libraries]
 compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose" }
@@ -27,6 +30,8 @@ json-schema-validator = { module = "com.networknt:json-schema-validator", versio
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
 mariadb-jdbc = { module = "org.mariadb.jdbc:mariadb-java-client", version.ref = "mariadb-jdbc" }
 jsqlparser = { module = "com.github.jsqlparser:jsqlparser", version.ref = "jsqlparser" }
+mcp-kotlin-sdk-server = { module = "io.modelcontextprotocol:kotlin-sdk-server", version.ref = "mcp-kotlin-sdk" }
+ktor-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }

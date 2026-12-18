@@ -58,6 +58,22 @@ object AppSettings {
         runCatching { ui.putBoolean("snapping", on); ui.flush() }
     }
 
+    private val mcp: Preferences by lazy { Preferences.userRoot().node("org/ermaster2/mcp") }
+
+    /** MCP server for AI clients: on or off (default: off), port and token. */
+    fun loadMcp(): McpSettings = runCatching {
+        McpSettings(mcp.getBoolean("enabled", false), mcp.getInt("port", McpServer.DEFAULT_PORT), mcp.get("token", null))
+    }.getOrDefault(McpSettings())
+
+    fun saveMcp(settings: McpSettings) {
+        runCatching {
+            mcp.putBoolean("enabled", settings.enabled)
+            mcp.putInt("port", settings.port)
+            if (settings.token != null) mcp.put("token", settings.token) else mcp.remove("token")
+            mcp.flush()
+        }
+    }
+
     /** Database for new models: the one chosen last (default: PostgreSQL). */
     fun loadDatabase(): Database = runCatching { Database.ofId(ui.get("database", Database.POSTGRESQL.id)) }.getOrNull() ?: Database.POSTGRESQL
 
@@ -87,6 +103,31 @@ object AppSettings {
             p.put("user", connection.user)
             p.put("schemas", schemas)
             p.flush()
+        }
+    }
+
+    private fun convert(database: Database): Preferences = Preferences.userRoot().node("org/ermaster2/convert/${database.id}")
+
+    /** Target last chosen in "Save for another database"; a database other than [source]. */
+    fun loadConvertTarget(source: Database): Database = runCatching { Database.ofId(ui.get("convert-target", "")) }.getOrNull()
+        ?.takeIf { it != source } ?: Database.entries.first { it != source }
+
+    /** Choices per rule of the conversion to [target] (rule key → option). */
+    fun loadConvertChoices(target: Database): Map<String, Int> = runCatching {
+        val p = convert(target)
+        p.keys().associateWith { p.getInt(it, 0) }
+    }.getOrDefault(emptyMap())
+
+    /** Errors while saving (e.g. read-only profile) are harmless and ignored. */
+    fun saveConvert(target: Database, choices: Map<String, Int>) {
+        try {
+            ui.put("convert-target", target.id)
+            ui.flush()
+            val p = convert(target)
+            p.clear()
+            choices.forEach { (key, option) -> p.putInt(key, option) }
+            p.flush()
+        } catch (_: Exception) {
         }
     }
 

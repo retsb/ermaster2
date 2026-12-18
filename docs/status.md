@@ -1,6 +1,6 @@
 # Status and plan
 
-As of: 2026-12-18 (repository public since 2026-12-18; release 1.0.0 next). Please keep this up to date after larger steps.
+As of: 2026-12-18 (repository public since 2026-12-18; release 1.1.0 on 2026-12-18). Please keep this up to date after larger steps.
 
 **Release checklist: first public release** (repository and GitHub project go public; checklist from 2026-12-17):
 
@@ -58,8 +58,8 @@ Note: GitHub Actions on the private repository uses the Free plan's minutes (mac
 ran out ("recent account payments have failed or your spending limit needs to be increased"), so CI did not start.
 Public repositories run Actions for free; solved since the repository went public on 2026-12-18.
 
-Open question: the FK column of a second self relationship is named `parent_id1`; `parent_id_2` would match the
-naming of pasted tables (not decided yet).
+Decided 2026-12-18 (#31): an additional FK column to the same parent numbers the role, not the column: `parent2_id`,
+`project2_id`, one number for all columns of a relationship (formerly `parent_id1`).
 
 ## 1. Decisions
 
@@ -93,9 +93,11 @@ naming of pasted tables (not decided yet).
 | Convenience | Type completion in the column type field (types used in the diagram, then PostgreSQL built-in types; all of them checked in PostgreSQL 18/19), hints on foreign keys without a supporting index (table, relationship and overview panel; "create index" / "create all indexes"), model check against PostgreSQL (`ModelCheck`: errors such as missing/malformed types, blank/duplicate/padded names, identity on non-integer types make saving and exporting ask for confirmation; warnings such as unknown types, names needing quotes, skipped elements, mismatching FK types; type classification verified in PostgreSQL 18/19), exports require a saved model, search (Ctrl+F; tables, columns, comments, notes, relationships, indexes, constraints; hits highlighted, current hit selected and scrolled into view) |
 | Alignment | Align buttons in the panel of a multiple selection and under Bearbeiten → Ausrichten (left/center/right/top/middle/bottom, same width, distribute horizontally/vertically); reference = element clicked last (double selection frame), after marquee selection the whole selection; snapping of edges and centers to other tables and views (not notes) while dragging with dashed guides (6 screen px, Ctrl while dragging suspends it, setting under Einstellungen) |
 | AI integration, stage 1 | The open `.erm2` is watched (`FileWatcher`); a change from outside (AI, editor, git) is checked, repaired and adopted as one undo step, new/changed elements get a green halo, a bar offers keep/discard, saving confirms; own saving is ignored |
+| AI integration, stage 2 | MCP server inside the app (2026-12-18, branch `feature/ai-mcp-server`): Kotlin MCP SDK 0.16.0 on Ktor CIO, stateless Streamable HTTP on `127.0.0.1` only, bearer token; off by default, "Einstellungen → KI-Schnittstelle (MCP)" with port (default 7413), status, token renewal and the `claude mcp add` command; 27 name-based tools (`convert_model` since #11) on the pure module `core/ai-ops` (`ModelOps`: read, validate incl. FK index hints, DDL, tables, columns, relationships, indexes, notes, categories; since #34 also views, unique/check constraints, dropping indexes, positions (`get_layout` with the sizes from `render`, `move_elements`, `auto_arrange`) and `import_ddl` (`DdlImporter` with the model's tables as `existing`: foreign keys may reference them, they are not changed); refusals explain what exists); changes go through `EditorState.applyAiChange`: highlighted like a file change, all calls of a round form one undo step until kept, discarded or edited on |
+| AI integration, stage 3 | Standalone MCP server over stdio (2026-12-18, #35): module `mcp` holds the tools of both servers; the installed program started with `--mcp-stdio [file]` opens no window and serves MCP on stdin/stdout; extra tools `open_model`/`new_model`; `FileHost` reads the `.erm2` file before every call and writes every change at once (atomically), so changes from the app are kept and the app shows the AI's changes through its file watcher; only `.erm2`. Checked through the Linux app image; Windows (GUI launcher with pipes) not yet tried. The MCP dialog shows the ready `claude mcp add … --mcp-stdio` command with the launcher path from `jpackage.app-path` (#40; started from Gradle it explains that the installed program is needed) |
 | Export | PostgreSQL DDL (tables, indexes, foreign keys, views and materialized views, comments) with options dialog (DROP first, schemas, FKs, indexes, comments, serial → IDENTITY; options remembered per user), live preview with highlighting, copy and save (Ctrl+Shift+E); PNG, SVG |
 | Web viewer | `web` module (Compose for Web, Kotlin/Wasm): open `.erm2` via button, drag and drop or `?file=<address>`, pan/zoom, category tabs, read-only details of tables, views, notes, relationships and categories, download PNG (current tab) and PostgreSQL DDL; bundled Noto Sans (OFL); CI artifact `ermaster2-viewer`. Core modules (`core/model`, `core/edit`, `core/format`, `render`, `dialect/postgres`) are multiplatform; JVM only: file access, SVG export, view column derivation (JSqlParser), `.erm` import (JDK XML parser) |
-| Quality | 272 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
+| Quality | Over 260 test methods and 9 test factories (one dynamic test per corpus model, database or reference file; counted 2026-12-18): import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
 | Documentation | German user manual `docs/manual.md` with screenshots from the UI tests (`docs/images/`); updated with every feature |
 | Distribution | CI on GitHub green; `.deb`/`.rpm` (about 57 MB each) and Windows packages as artifacts; app icon (source `app/icons/ermaster2.svg`, PNG/ICO generated from it) in windows and packages, Linux menu category "Development" |
 
@@ -152,19 +154,18 @@ naming of pasted tables (not decided yet).
 
 ## 4. Backlog (suggested order)
 
-The same items are tracked in the GitHub project (https://github.com/users/retsb/projects/2).
+The same items are tracked as issues in the GitHub project (https://github.com/users/retsb/projects/2); the numbers
+below are the issue numbers.
 
-0. **AI integration** (decision 2026-12-16, analysis by a subagent): stage 1 done (file round trip, see above). Stage 2:
-   MCP server inside the running app (Streamable HTTP on 127.0.0.1 with a token, `io.modelcontextprotocol:kotlin-sdk-server`
-   0.16.0, Ktor) with name-based tools (`get_model_summary`, `add_table`, `add_columns`, `add_relationship`, `generate_ddl`,
-   `validate` …) in a pure module `core/ai-ops`; changes as a pending proposal with highlighting, accept/reject, save
-   confirms. Optional: DDL import (`CREATE TABLE …` → model, JSqlParser), standalone stdio MCP server on `core/ai-ops`.
-   Not planned for now: chat panel with direct API calls.
-1. ~~Remaining palette tools~~ (done 2026-12-16).
-2. **Convenience:** ~~type completion, FK-without-index hints, search~~ (done 2026-12-16). Model check on save/export done
+0. ~~**AI integration**~~ (#6, done 2026-12-18; more tools #34, standalone stdio server #35) (decision 2026-12-16, analysis by a subagent): stage 1 (file round trip) and stage 2 (MCP server in
+   the app, see above) done; decisions 2026-12-18: AI changes apply at once with highlighting and keep/discard (no separate
+   proposal state), server off by default, fixed changeable port. Views, constraints, positions and DDL import as
+   tools done 2026-12-18 (#34). Standalone stdio MCP server done 2026-12-18 (#35). Chat panel with direct API calls: own issue #51, low priority.
+1. ~~Remaining palette tools~~ (#20, done 2026-12-16).
+2. **Convenience** (#21; SQL export for a selection: #12)**:** ~~type completion, FK-without-index hints, search~~ (done 2026-12-16). Model check on save/export done
    2026-12-16. Open, lowest priority (decision 2026-12-16): SQL export for selected tables only or for a category. Quick add from TSV moved to the import
    topic (decision 2026-12-16: together with importing DDL or an existing database).
-3. **Display:** ~~alignment (buttons and snapping)~~ (done 2026-12-16; no grid, decision 2026-12-16), detail levels,
+3. **Display** (#4; minimap #8, edit all attributes #9)**:** ~~alignment (buttons and snapping)~~ (done 2026-12-16; no grid, decision 2026-12-16), detail levels,
    IDEF1X, ~~light/dark~~ (done 2026-12-17); follow-ups from the palette tools: bendpoints for
    note connections (straight lines only so far, decision 2026-12-16), option to show tables referenced from a category
    (ERMaster "show referred tables"), resize handle for stored category areas; minimap (decision 2026-12-16): small
@@ -172,14 +173,14 @@ The same items are tracked in the GitHub project (https://github.com/users/retsb
    shown or hidden via the menu "Ansicht" – an addition to the scrollbars, not a replacement.
    "Edit all attributes" (from the ERMaster context menu, decision 2026-12-16): one table view of all columns of all
    tables, e.g. to unify types in large models.
-4. **Web editor** (decision 2026-12-16): the full editor in the browser on top of the viewer. Needs: `app` UI
+4. **Web editor** (#10) (decision 2026-12-16): the full editor in the browser on top of the viewer. Needs: `app` UI
    parts moved to a multiplatform UI module, an in-page menu bar instead of the native one, open/save via
    upload/download or the File System Access API, settings in `localStorage`, browser clipboard; view columns
    without JSqlParser (own small parser) and `.erm` import with a multiplatform XML parser; no file watching (AI
    stage 2 with its local MCP server stays desktop only).
-5. **Distribution:** `.erm2` file association, macOS icon (`.icns`), ~~versioning (1.0.0, also for macOS)~~ (done 2026-12-18), test results in CI,
+5. **Distribution** (#5)**:** `.erm2` file association, macOS icon (`.icns`), ~~versioning (1.0.0, also for macOS)~~ (done 2026-12-18), test results in CI,
    possibly releases with packages.
-6. **Database per model, SQLite** (decision 2026-12-16; phases 1–3 done, phase 4 open): every model is bound to one database
+6. **Database per model, SQLite** (#23; phase 4: #11) (decision 2026-12-16; phases 1–3 done, phase 4 open): every model is bound to one database
    (`Diagram.database`, required in `.erm2`, format version 2, no migration of version 1 files). Everything that can be
    described as data goes into one configuration file per database (`core/dialect`, JSON with a shared schema): types,
    aliases, type classes, identifier rules, reserved words, feature switches, key generation, new-table template, export
@@ -210,15 +211,30 @@ The same items are tracked in the GitHub project (https://github.com/users/retsb
    options, hints and placeholders come from the configuration (`export.hints`, `examples`), options are stored per
    database (PostgreSQL keeps `org/ermaster2/sql-export`, SQLite `…/sql-export/sqlite`); `.erm` import reads
    `<database>` (other databases → PostgreSQL with a warning); web viewer names the database and STRICT/WITHOUT ROWID.
-   Phase 4 (save for another database) is open.
-7. **More databases:** ~~MySQL~~, ~~MariaDB~~ (done 2026-12-17), then Oracle, SQL Server, H2 (one `dialect` module per database, one
+   Phase 4 (save for another database, #11) in progress: plan in the issue; step 1 done 2026-12-18: portable type
+   vocabulary `types.portable` in every configuration (`PortableKind`, `TypeSystem.portable`/`fromPortable`, `PortableTypesTest`).
+   Step 2 done 2026-12-18: `DatabaseConversion` (core/edit) with report and choices per rule; the corpus tests for SQLite,
+   MySQL and MariaDB convert with it instead of hand-written translations.
+   Step 3 done 2026-12-18: File → Save for another database… (`ConvertDialog`: target, choices per rule, report; file
+   `<name>-<database>.erm2`, then asks to open it; choices remembered per target). Step 4 done 2026-12-18: MCP tool
+   `convert_model` for both servers (dry run, choices, path, overwrite; writes a new file, the open model stays).
+   Follow-up 2026-12-18: constraint name rules per database from probing the servers (`foreignKeyNamesPerDatabase`,
+   `checkNamesPerDatabase`, `constraintNamesPerTable`) in the model check and the conversion (foreign key names shortened
+   and made unique); per-target overview `docs/conversion.md`/`.en.md`, linked from the manuals. Review of the whole
+   feature (2026-12-18) fixed in #50: same family keeps its types, unsigned keys stay integers, PostgreSQL key names per
+   schema, MariaDB check names (probed again), precision of `numeric`/`timestamp`/`time` for MySQL, `longtext` for
+   `varchar` without length, renamed columns flag SQL text, `convert_model` refuses links and the open file by any path
+   and names unknown choices.
+7. **More databases** (#7)**:** ~~MySQL~~ (#29), ~~MariaDB~~ (#30) (done 2026-12-17), next H2 (#52; decision 2026-12-18: H2 only, no HSQLDB and no Apache Derby, which was retired on 2025-10-10; H2 runs in-process in the tests), then Oracle, SQL Server (one `dialect` module per database, one
    configuration file each). Checklist `docs/adding-a-database.md` of every place a new database touches, referenced
    from CLAUDE.md (decision 2026-12-17: a checklist instead of a skill, since CLAUDE.md is loaded anyway); tried out
    and extended with MySQL and MariaDB (MariaDB as a member of the MySQL family).
-8. **Import** (decision 2026-12-17, in this order): ~~SQLite database file~~, ~~PostgreSQL database (connection, system
-   catalog)~~ (both done 2026-12-17), ~~SQL (DDL) file~~ (done 2026-12-17), ~~quick add of tables from TSV~~ (done 2026-12-17: into the current model,
+8. **Import** (decision 2026-12-17, in this order): ~~SQLite database file~~ (#24), ~~PostgreSQL database (connection, system
+   catalog)~~ (#25) (both done 2026-12-17), ~~SQL (DDL) file~~ (#26, done 2026-12-17), ~~quick add of tables from TSV~~ (#27, done 2026-12-17: into the current model,
    pasted into a dialog with preview, header row recognized; decision 2026-12-17). Imports create a new model and use
    `AutoArrange`.
-9. ~~**pgvector**~~ (done 2026-12-17): support the PostgreSQL extension pgvector (https://github.com/pgvector/pgvector):
+9. ~~**pgvector**~~ (#28, done 2026-12-17): support the PostgreSQL extension pgvector (https://github.com/pgvector/pgvector):
    `vector(n)`, `halfvec`, `sparsevec` in the type system, HNSW/IVFFlat indexes with operator classes and options,
    `CREATE EXTENSION vector` in the export, round trip through the imports, database test with the pgvector image.
+10. **Rules for changes in database models** (#2, from GitHub): user-defined rules for new tables and changes (how the
+   primary key is defined, how foreign keys and indexes are named …), checked by the app with warnings.

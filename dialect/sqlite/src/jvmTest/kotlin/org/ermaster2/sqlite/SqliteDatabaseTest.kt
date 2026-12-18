@@ -2,6 +2,7 @@ package org.ermaster2.sqlite
 
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
+import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.dbimport.SqliteImporter
@@ -149,15 +150,10 @@ class SqliteDatabaseTest {
         val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
         return files.map { file ->
             DynamicTest.dynamicTest(file.name) {
-                // the corpus is PostgreSQL: views, defaults and free-text constraints/options are PostgreSQL SQL and stay out;
-                // types (arrays as TEXT), keys, unique and check constraints, indexes and foreign keys go in
-                val imported = ErmImporter.import(file).diagram
-                val diagram = imported.copy(
-                    database = Database.SQLITE,
-                    tables = imported.tables.filter { !it.isView }.map { t -> t.copy(columns = t.columns.map { c ->
-                        c.copy(type = if (config.typeSystem.isArray(c.type)) "TEXT" else c.type, default = null, identity = null, rawConstraint = "")
-                    }, rawConstraints = emptyList(), rawOptions = "") },
-                )
+                // the corpus is PostgreSQL: saved for SQLite as the app does it; free-text constraints left are listed for
+                // checking (the corpus has one over a column that does not exist) and stay out
+                val converted = DatabaseConversion.convert(ErmImporter.import(file).diagram, Database.SQLITE).diagram
+                val diagram = converted.copy(tables = converted.tables.map { it.copy(rawConstraints = emptyList()) })
                 val errors = ModelCheck.check(diagram).filter { it.isError }
                 val sql = SqliteDdlGenerator.generate(diagram)
                 Files.createDirectories(outDir)

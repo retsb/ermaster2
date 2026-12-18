@@ -65,7 +65,10 @@ Inhalt:
 | **Importieren → SQL-Datei (DDL)…** | SQL-Skript mit `CREATE TABLE` usw. als neues Modell einlesen, siehe [Import aus einer SQL-Datei](#import-aus-einer-sql-datei) |
 | **Speichern** (Strg+S) | speichert als `.erm2` |
 | **Speichern unter…** (Strg+Umschalt+S) | neuer Dateiname |
+| **Für andere Datenbank speichern…** | Kopie des Modells für eine andere Datenbank als neue `.erm2`, siehe [Für andere Datenbank speichern](#für-andere-datenbank-speichern) |
 
+- **Speichern** schreibt die Datei erst vollständig neben die alte und ersetzt sie dann in einem Schritt; ein Abbruch
+  hinterlässt keine halbe Datei. Zugriffsrechte der Datei bleiben erhalten, eine neue Datei bekommt die üblichen Rechte.
 - **`.erm` wird nur gelesen.** Nach dem Import fragt **Speichern** nach einer neuen `.erm2`-Datei; die `.erm` bleibt unverändert.
 - Was der Import nicht übernehmen kann (Sequenzen, Trigger, eingefügte Bilder, Beziehungen mit Views …) oder umdeuten musste
   (z. B. abweichende logische Namen, die in den Kommentar wandern), steht unter **Import-Hinweise** rechts in der Statusleiste.
@@ -234,8 +237,8 @@ Export erzeugt. Die Statusleiste zeigt sie rechts unten an, die Übersicht (nich
 - **Datei → Neu…** fragt nach der Datenbank; vorausgewählt ist die zuletzt gewählte. Auch beim Programmstart ohne Datei
   beginnt ein leeres Modell mit dieser Datenbank.
 - Solange das Modell **keine Tabellen und Views** hat, lässt sich die Datenbank in der Übersicht noch umstellen (z. B.
-  nach einem Verklicken); mit Tabellen wird sie nur angezeigt. Ein Modell mit Inhalt auf eine andere Datenbank
-  umzustellen (als zweite `.erm2`) ist geplant.
+  nach einem Verklicken); mit Tabellen wird sie nur angezeigt. Ein Modell mit Inhalt lässt sich als neue Datei für eine
+  andere Datenbank speichern, siehe [Für andere Datenbank speichern](#für-andere-datenbank-speichern).
 - Beim **Import** einer `.erm` übernimmt ERMaster2 die dort eingestellte Datenbank. Andere Datenbanken als PostgreSQL,
   SQLite und MySQL werden als PostgreSQL importiert; das steht in den Import-Hinweisen. Bei MySQL-Modellen kommen die
   Typen aus der MySQL-Spalte der ERMaster-Typtabelle, dazu `AUTO_INCREMENT`, `unsigned`/`zerofill` sowie Engine,
@@ -292,6 +295,42 @@ diesen Abweichungen:
 - **Reservierte Wörter** unterscheiden sich etwas: z. B. sind `offset` und `returning` reserviert, `function` und `row`
   nicht.
 
+### Für andere Datenbank speichern
+
+**Datei → Für andere Datenbank speichern…** legt eine Kopie des Modells für eine andere Datenbank als neue `.erm2`-Datei
+an, z. B. ein PostgreSQL-Modell für MySQL. Das geöffnete Modell bleibt unverändert.
+
+![Für andere Datenbank speichern: Auswahl und Bericht](images/convert.png)
+
+- **Zieldatenbank** oben wählen; Auswahl und Bericht darunter folgen der Wahl sofort.
+- **Typen** werden über neutrale Arten übersetzt (`timestamptz` → `datetime`, `bigserial` → `bigint` mit
+  `AUTO_INCREMENT`, `int unsigned` → `bigint` …). Wo eine Spalte in einem Schlüssel oder Index steht und die
+  Zieldatenbank den Typ dort nicht erlaubt (MySQL: `text`, `json`), wird sie `varchar(255)`. Typen ohne Entsprechung
+  (z. B. `inet`, eigene Typen) bleiben, wie sie sind, und stehen unter **Bitte prüfen**.
+- **Auswahl:** Wo es mehrere sinnvolle Typen gibt, wählen Sie einmal je Regel, nicht je Spalte; die Zahl in Klammern
+  nennt die betroffenen Spalten. Vorausgewählt ist, was keine Daten verliert, etwa `longtext` statt `text` (MySQL: bis
+  64 KB), `datetime` statt `timestamp` (nur bis 2038) oder bei `unsigned`-Zahlen der nächstgrößere Typ. ERMaster2 merkt
+  sich die Auswahl je Zieldatenbank. Einzelne Spalten ändern Sie danach im Editor.
+- **Bericht:**
+  - **Fehler im Ergebnis**: was die Prüfung im neuen Modell als Fehler meldet.
+  - **Bitte prüfen**: SQL-Text, der für die alte Datenbank geschrieben ist (Abfragen von Views, Check-Constraints,
+    Defaults mit Funktionen, Bedingungen von Indizes) und unverändert übernommen wird. Übliche Defaults wie `now()`
+    werden übersetzt (`CURRENT_TIMESTAMP`).
+  - **Entfernt**: was die Zieldatenbank nicht kennt, z. B. Schemas, Index-Methoden wie `gin`, Operator-Klassen,
+    INCLUDE, DEFERRABLE, NULLS NOT DISTINCT, Sortierfolgen, Tabellenoptionen, Schlüsselerzeugung an Stellen, an denen
+    sie dort nicht geht.
+  - **Geändert**: Typen mit Verlust (z. B. Zeitzone), umbenannte Tabellen und Indizes, normale statt materialisierte
+    Views, Indizes ohne WHERE.
+- **Namen** werden auf die Länge gekürzt, die die Zieldatenbank erlaubt (MySQL: 64 Zeichen); doppelte Namen bekommen
+  `_2`, `_3` …, etwa Tabellen nach dem Wegfall der Schemas oder Fremdschlüssel, deren Namen in MySQL in der ganzen
+  Datenbank nur einmal vorkommen dürfen.
+- **Speichern unter…** schlägt den bisherigen Namen mit der Zieldatenbank vor: aus `shop.erm2` wird `shop-mysql.erm2`,
+  aus `shop-postgresql.erm2` ebenfalls `shop-mysql.erm2`. Danach fragt ERMaster2, ob das neue Modell geöffnet werden
+  soll.
+
+Was mit Views, Constraints, Indizes, Fremdschlüsseln, Namen, Typen und Defaults je Zieldatenbank geschieht, fasst
+[Für andere Datenbank speichern – was sich ändert](conversion.md) zusammen.
+
 ### Änderungen von außen, z. B. durch eine KI
 
 Eine geöffnete `.erm2`-Datei darf gleichzeitig ein anderes Programm bearbeiten, etwa eine KI wie Claude Code, ein
@@ -311,6 +350,78 @@ als Anleitung für die KI gedacht).
   Doppelte IDs oder Namen werden nur gemeldet. Dieselbe Prüfung läuft beim Öffnen; Funde stehen dann unter
   **Hinweise** in der Statusleiste.
 - Das eigene Speichern von ERMaster2 gilt nicht als Änderung von außen.
+
+### KI-Schnittstelle (MCP)
+
+Statt die Datei zu bearbeiten, kann eine KI das offene Modell auch direkt über das
+[Model Context Protocol](https://modelcontextprotocol.io/) (MCP) lesen und ändern. Dabei spricht sie Tabellen und Spalten
+mit ihrem Namen an. Sie muss weder IDs noch das Dateiformat kennen, und die App prüft jeden Schritt sofort.
+
+**Einschalten:** **Einstellungen → KI-Schnittstelle (MCP) aktiv**. Der Dialog **KI-Schnittstelle (MCP) einrichten…**
+zeigt den Zustand, den Port (Vorgabe 7413) und den Befehl, der den Server in Claude Code einträgt. Der Befehl wird einmal
+im Terminal ausgeführt. Andere MCP-Clients erhalten Adresse und Token als JSON. Die Einstellung bleibt gespeichert;
+beim nächsten Start läuft der Server wieder.
+
+![Dialog der KI-Schnittstelle](images/mcp-dialog.png)
+
+- Der Server ist nur von diesem Rechner aus erreichbar (`127.0.0.1`), und jede Anfrage braucht das **Token**. Wer das Token
+  kennt, kann das offene Modell lesen und ändern. **Neues Token** macht alte Einrichtungen ungültig.
+- Ist der Port belegt, nennt der Dialog den Fehler. Dann einen anderen Port eintragen und **Übernehmen** klicken.
+- Die KI arbeitet immer auf dem Modell, das gerade offen ist. Speichern bleibt Ihre Sache.
+
+Änderungen der KI erscheinen sofort, wie Änderungen von außen: grün hinterlegt, mit der Leiste „Änderung durch die KI“.
+Alle Schritte der KI bilden zusammen **einen Rückgängig-Schritt**, bis Sie **Behalten** oder **Verwerfen** klicken oder
+selbst weiterarbeiten. **Verwerfen** nimmt also alle Schritte der KI auf einmal zurück.
+
+![Änderung durch die KI](images/ai-change.png)
+
+Die Werkzeuge der KI:
+
+| Werkzeug | Wirkung |
+|---|---|
+| `get_model`, `describe_table` | Überblick über das Modell, Einzelheiten einer Tabelle |
+| `validate_model`, `generate_ddl` | dieselbe Prüfung und dieselben Hinweise wie in der App; DDL für die Datenbank des Modells |
+| `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
+| `add_columns`, `update_column`, `drop_columns` | Spalten anlegen, ändern, löschen |
+| `add_relationship`, `drop_relationship` | Fremdschlüssel anlegen (mit neuen oder vorhandenen Spalten) und löschen |
+| `add_index`, `drop_index`, `add_foreign_key_indexes` | Indizes anlegen und löschen, fehlende Indizes auf Fremdschlüsselspalten ergänzen |
+| `add_unique_constraint`, `add_check_constraint`, `drop_constraint` | Unique- und Check-Constraints anlegen und löschen |
+| `add_view`, `update_view` | Views mit ihrer Abfrage anlegen und ändern; die Spalten leitet die App aus der Abfrage ab |
+| `import_ddl` | Tabellen, Views, Indizes und Fremdschlüssel aus SQL (`CREATE TABLE …`) für die Datenbank des Modells übernehmen; Fremdschlüssel dürfen auf vorhandene Tabellen zeigen, vorhandene Tabellen bleiben unverändert, nicht Verstandenes meldet die App der KI als Warnung |
+| `get_layout`, `move_elements`, `auto_arrange` | Positionen und Größen lesen, Tabellen, Views und Notizen verschieben, alles automatisch anordnen (wie **Bearbeiten → Alles automatisch anordnen**) |
+| `add_note`, `set_category` | Notizen anlegen, Tabellen Kategorien zuordnen |
+| `convert_model` | eine Kopie des Modells für eine andere Datenbank als neue `.erm2` speichern, wie [Für andere Datenbank speichern](#für-andere-datenbank-speichern); das offene Modell bleibt unverändert. Standard ist `<Name>-<Datenbank>.erm2` neben der Modelldatei; eine vorhandene Datei ersetzt die KI nur ausdrücklich. Mit `dry_run` bekommt die KI nur den Bericht und die Auswahl, mit `choices` wählt sie andere Typen; was sich ändert, steht in [conversion.md](conversion.md) |
+
+Lehnt die App einen Schritt ab, etwa weil eine Tabelle fehlt oder ein Name doppelt wäre, bleibt das Modell unverändert.
+Die KI bekommt dann eine Antwort, die nennt, was es gibt.
+
+### KI ohne laufende App (MCP über stdio)
+
+Eine KI kann `.erm2`-Dateien auch bearbeiten, wenn ERMaster2 gar nicht läuft, etwa im Terminal oder auf einem Server.
+Dazu startet der KI-Client das installierte Programm selbst, mit der Option `--mcp-stdio`. Es öffnet dann kein Fenster,
+sondern spricht MCP über Standardein- und -ausgabe. Port, Token und die Einstellung oben sind dafür nicht nötig.
+
+Eintragen in Claude Code, einmal im Terminal. Den fertigen Befehl mit dem Pfad des installierten Programms zeigt der Dialog
+**KI-Schnittstelle (MCP) einrichten…** unter **Ohne laufende App (stdio)**, mit **Befehl kopieren**. Von Hand (Pfad je nach System):
+
+```
+claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio
+```
+
+| System | Programm |
+|---|---|
+| Linux (`.deb`, `.rpm`) | `/opt/ermaster2/bin/ermaster2` |
+| Windows | `%LOCALAPPDATA%\ermaster2\ermaster2.exe` |
+| macOS | `/Applications/ermaster2.app/Contents/MacOS/ermaster2` |
+
+- Es gibt dieselben Werkzeuge wie oben, dazu `open_model` (eine vorhandene `.erm2`-Datei öffnen) und `new_model`
+  (eine neue Datei für eine Datenbank anlegen). Relative Pfade gelten ab dem Arbeitsverzeichnis des KI-Clients.
+  Eine Datei hinter `--mcp-stdio` wird gleich geöffnet.
+- **Jede Änderung wird sofort gespeichert.** Die Datei wird vor jedem Schritt neu gelesen, Änderungen aus der App oder
+  von Hand gehen also nicht verloren. Ein Rückgängig gibt es im Server nicht; dafür eignet sich z. B. git.
+- Ist dieselbe Datei in der App offen, erscheinen die Änderungen dort wie
+  [Änderungen von außen](#änderungen-von-außen-z-b-durch-eine-ki): hervorgehoben, mit **Behalten** und **Verwerfen**.
+- Nur `.erm2`-Dateien; `.erm`-Dateien werden in der App importiert.
 
 ## Auswählen und Bearbeiten
 
@@ -406,6 +517,8 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | Leerzeichen am Anfang oder Ende, Steuerzeichen im Namen | `order ` |
 | Name doppelt: Tabellen und Views im selben Schema, Spalten einer Tabelle | zwei Tabellen `public.item` |
 | Indexname schon vergeben (Indizes, Tabellen und Views teilen sich die Namen eines Schemas) | Index `item` neben Tabelle `item` |
+| PostgreSQL: Name eines Constraints in der Tabelle doppelt; Primärschlüssel und Unique-Constraints teilen sich die Namen außerdem mit Tabellen und Indizes des Schemas | Unique-Constraint `uk_code` in zwei Tabellen |
+| Name eines Constraints zu lang (MySQL, MariaDB: über 64 Zeichen) | |
 | Typ fehlt | leeres Feld **Typ** |
 | Typ ungültig | `varchar(x)`, `big int`, `numeric(1)(2)`, `text[` |
 | Identity bei einem anderen Typ als smallint, integer, bigint | `text` mit Identity |
@@ -415,6 +528,8 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | MySQL: `text`, `blob` oder `json` in einem Schlüssel, Unique-Constraint, Fremdschlüssel oder normalen Index | `text` als Primärschlüssel |
 | MySQL: AUTO_INCREMENT bei mehreren Spalten, nicht als erste Spalte eines Schlüssels oder zusammen mit einem Default | |
 | MySQL: Indexname in der Tabelle doppelt (Indizes und Unique-Constraints teilen sich die Namen) | zwei Indizes `by_name` |
+| MySQL und MariaDB: Name eines Fremdschlüssels in der Datenbank doppelt | `fk_parent` in zwei Tabellen |
+| MySQL: Name eines Check-Constraints in der Datenbank doppelt; MariaDB: Check-Constraint heißt wie ein anderer Constraint seiner Tabelle | `positive` in zwei Tabellen |
 | MySQL und MariaDB: Spalte eines Fremdschlüssels mit ON UPDATE CASCADE/SET NULL oder ON DELETE SET NULL steht in einem Check-Constraint | `CHECK (kunde_id > 0)` bei ON DELETE SET NULL |
 | MariaDB: `text`, `blob` oder `json` im Primär- oder Fremdschlüssel; die übrigen MySQL-Fehler gelten auch | `text` als Primärschlüssel |
 | Index kann etwas nicht, was die Methode nicht kennt: UNIQUE, mehrere Elemente, INCLUDE, DESC | UNIQUE bei gin, zwei Spalten bei hash |
@@ -425,7 +540,8 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 |---|---|
 | unbekannter Typ (eigener Typ oder Erweiterung?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
 | Name braucht in SQL Anführungszeichen (Großbuchstaben, Sonderzeichen, reserviertes Wort) | `Mail Address`, `order` |
-| Name länger als 63 Byte (PostgreSQL kürzt ihn) | |
+| Name länger als 63 Byte (PostgreSQL kürzt ihn), auch bei Constraints | |
+| MySQL und MariaDB: Fremdschlüssel heißt wie ein Index seiner Tabelle; ohne passenden Index legt die Datenbank einen mit seinem Namen an, der dann doppelt ist | Fremdschlüssel und Index `by_customer` |
 | Element wird beim Export übersprungen | Index ohne Spalten, View ohne Abfrage, leerer Check-Constraint |
 | Fremdschlüsselspalte passt im Typ nicht zur referenzierten Spalte | `text` → `bigint` |
 | Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin`, Index-Optionen oder DEFERRABLE in einem SQLite-Modell, Index über `lower(email)` bei MariaDB |
@@ -610,11 +726,14 @@ dieselbe Tabelle legt keine Selbstbeziehung an; dafür gibt es das Werkzeug **Se
 Mit **1:N-Beziehung** Eltern- und Kindtabelle verbinden. Für jede Primärschlüsselspalte der Elterntabelle
 entsteht in der Kindtabelle eine FK-Spalte `<eltern>_<spalte>` (z. B. `project_id`) direkt hinter deren
 Primärschlüssel, NOT NULL und mit dem Basistyp (`bigserial` → `bigint`). Die Elterntabelle braucht einen Primärschlüssel.
+Gibt es den Namen schon, etwa bei einer zweiten Beziehung zur selben Elterntabelle, wird die Rolle nummeriert:
+`project2_id`, `project3_id` … (bei mehrspaltigem Schlüssel für alle Spalten der Beziehung dieselbe Nummer).
 
 ### Selbstbeziehung
 
 Mit **Selbstbeziehung** auf eine Tabelle klicken. Die FK-Spalte heißt `parent_<spalte>`, darf NULL sein
-und die Elternseite ist `0..1` (z. B. für Baumstrukturen).
+und die Elternseite ist `0..1` (z. B. für Baumstrukturen). Weitere Selbstbeziehungen derselben Tabelle
+bekommen `parent2_<spalte>`, `parent3_<spalte>` ….
 
 ![Zwei Selbstbeziehungen, eine davon vergrößert](images/self-relationship.png)
 
@@ -653,7 +772,7 @@ Mit **N:M-Beziehung** die beiden Tabellen verbinden. Mittig dazwischen entsteht 
 
 - Die FK-Spalten bilden zusammen den **Primärschlüssel** der Verbindungstabelle, jedes Paar kommt also nur einmal vor.
 - Beide Fremdschlüssel haben **ON DELETE CASCADE**: Wird eine Zeile auf einer Seite gelöscht, verschwinden ihre Zuordnungen.
-- Auch eine Tabelle mit sich selbst ist möglich (z. B. `person_person` mit `person_id` und `person_id1`).
+- Auch eine Tabelle mit sich selbst ist möglich (z. B. `person_person` mit `person_id` und `person2_id`).
 - Beide Tabellen brauchen einen Primärschlüssel. Strg+Z nimmt alles in einem Schritt zurück.
 
 ### Beziehung bearbeiten

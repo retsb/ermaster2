@@ -6,6 +6,7 @@
     "plain": "[A-Za-z_][A-Za-z0-9_]*",
     "quote": "\"",
     "caseInsensitive": true,
+    "internalPrefix": "sqlite_",
     "reserved": [
       "ADD", "ALL", "ALTER", "AND", "AS", "AUTOINCREMENT", "BETWEEN", "CASE", "CHECK", "COLLATE", "COMMIT",
       "CONSTRAINT", "CREATE", "DEFAULT", "DEFERRABLE", "DELETE", "DISTINCT", "DROP", "ELSE", "ESCAPE", "EXCEPT",
@@ -32,7 +33,40 @@
       { "contains": "doub", "affinity": "REAL" }
     ],
     "defaultAffinity": "NUMERIC",
-    "strictTypes": ["INT", "INTEGER", "REAL", "TEXT", "BLOB", "ANY"]
+    "strictTypes": ["INT", "INTEGER", "REAL", "TEXT", "BLOB", "ANY"],
+    "portable": {
+      "from": {"integer": "int64", "int": "int64", "numeric": "decimal", "decimal": "decimal", "real": "float64", "boolean": "boolean", "text": "text", "varchar": "varchar", "blob": "blob", "date": "date", "datetime": "timestamp"},
+      "to": {
+        "int16": "INTEGER",
+        "int32": "INTEGER",
+        "int64": "INTEGER",
+        "decimal": "DECIMAL",
+        "float32": "REAL",
+        "float64": "REAL",
+        "boolean": "BOOLEAN",
+        "char": "VARCHAR",
+        "varchar": "VARCHAR",
+        "text": "TEXT",
+        "binary": {"type": "BLOB", "arguments": false},
+        "varbinary": {"type": "BLOB", "arguments": false},
+        "blob": "BLOB",
+        "date": {"type": "DATE", "arguments": false},
+        "time": {"type": "TEXT", "arguments": false, "loss": "text"},
+        "timestamp": {"type": "DATETIME", "arguments": false},
+        "timestamptz": {"type": "DATETIME", "arguments": false, "loss": "timeZone"},
+        "interval": {"type": "TEXT", "arguments": false, "loss": "text"},
+        "uuid": {"type": "TEXT", "loss": "text"},
+        "json": {"type": "TEXT", "loss": "jsonValidation"},
+        "xml": {"type": "TEXT", "loss": "text"},
+        "array": {"type": "TEXT", "loss": "arrayAsText"}
+      },
+      "expressions": {
+        "currentTimestamp": ["CURRENT_TIMESTAMP", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()"],
+        "currentDate": ["CURRENT_DATE", "curdate()", "current_date()"],
+        "currentTime": ["CURRENT_TIME", "curtime()", "current_time()"]
+      },
+      "withoutEquivalent": ["ANY"]
+    }
   },
   "keyGeneration": ["AUTOINCREMENT"],
   "features": {

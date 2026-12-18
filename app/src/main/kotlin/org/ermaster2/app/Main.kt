@@ -1,6 +1,8 @@
 package org.ermaster2.app
 
 import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.mcp.STDIO_OPTION
+import org.ermaster2.mcp.StdioServer
 import org.ermaster2.model.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +48,7 @@ import org.ermaster2.dbimport.JdbcDrivers
 import org.ermaster2.dbimport.SqliteImporter
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.render.AutoArrange
+import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.read
 import org.ermaster2.format.write
@@ -66,6 +69,8 @@ import javax.swing.SwingUtilities
 import kotlin.io.path.extension
 
 fun main(args: Array<String>) {
+    // AI clients start the installed program as a stdio MCP server: no window, the tools work on .erm2 files
+    if (args.firstOrNull() == STDIO_OPTION) return StdioServer.run(args.drop(1))
     Texts.language = AppSettings.loadLanguage().resolve()
     app(args)
 }
@@ -86,6 +91,12 @@ private fun app(args: Array<String>) = application {
     var showNewModel by remember { mutableStateOf(false) }
     var showTsv by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    var showMcp by remember { mutableStateOf(false) }
+    var showConvert by remember { mutableStateOf(false) }
+    // MCP server for AI clients: always works on the editor that is open at the time of a call
+    val editorRef = remember { arrayOfNulls<EditorState>(1) }
+    editorRef[0] = editor
+    val mcp = remember { McpService { editorRef[0]!! }.also { it.startIfEnabled() } }
     /** SQL file waiting for the choice of its database. */
     var sqlImport by remember { mutableStateOf<SqlFile?>(null) }
     /** Driver for the PostgreSQL import dialog; `null` = dialog closed. */
@@ -103,7 +114,7 @@ private fun app(args: Array<String>) = application {
     // The window is only known inside the content, but the close confirmation needs it here already
     val windowRef = remember { arrayOfNulls<FrameWindowScope>(1) }
     Window(
-        onCloseRequest = { if (windowRef[0]?.confirmDiscard(editor) != false) exitApplication() },
+        onCloseRequest = { if (windowRef[0]?.confirmDiscard(editor) != false) { mcp.stop(); exitApplication() } },
         title = "ERMaster2 – ${editor.name}" + if (editor.dirty) " *" else "",
         state = rememberWindowState(width = 1400.dp, height = 860.dp),
         icon = AppIcon.painter,
@@ -175,8 +186,9 @@ private fun app(args: Array<String>) = application {
                     Separator()
                     Item(tr("Speichern", "Save"), shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
                     Item(tr("Speichern unter…", "Save As…"), shortcut = KeyShortcut(Key.S, ctrl = true, shift = true)) { window.save(editor, choose = true) }
+                    Item(tr("Für andere Datenbank speichern…", "Save for another database…"), enabled = editor.diagram.tables.isNotEmpty()) { showConvert = true }
                     Separator()
-                    Item(tr("Beenden", "Exit")) { if (window.confirmDiscard(editor)) exitApplication() }
+                    Item(tr("Beenden", "Exit")) { if (window.confirmDiscard(editor)) { mcp.stop(); exitApplication() } }
                 }
                 Menu(tr("Bearbeiten", "Edit")) {
                     Item(tr("Rückgängig", "Undo"), enabled = editor.history.canUndo, shortcut = KeyShortcut(Key.Z, ctrl = true)) { editor.undo() }
@@ -252,6 +264,12 @@ private fun app(args: Array<String>) = application {
                         RadioButtonItem(tr("Hell", "Light"), selected = themeSetting == ThemeSetting.LIGHT) { choose(ThemeSetting.LIGHT) }
                         RadioButtonItem(tr("Dunkel", "Dark"), selected = themeSetting == ThemeSetting.DARK) { choose(ThemeSetting.DARK) }
                     }
+                    Separator()
+                    CheckboxItem(tr("KI-Schnittstelle (MCP) aktiv", "AI interface (MCP) on"), checked = mcp.settings.enabled) { on ->
+                        mcp.update(mcp.settings.copy(enabled = on))
+                        if (on) showMcp = true
+                    }
+                    Item(tr("KI-Schnittstelle (MCP) einrichten…", "Set up AI interface (MCP)…")) { showMcp = true }
                 }
                 Menu(tr("Hilfe", "Help")) {
                     Item(tr("Handbuch (im Browser)", "Manual (in the browser)")) {
@@ -262,6 +280,21 @@ private fun app(args: Array<String>) = application {
                 }
             }
             if (showAbout) AboutDialog(onClose = { showAbout = false })
+            if (showMcp) McpDialog(mcp, onClose = { showMcp = false })
+            if (showConvert) {
+                ConvertDialog(
+                    editor.diagram,
+                    onSave = { target, choices, result ->
+                        AppSettings.saveConvert(target, choices)
+                        val saved = window.saveConverted(editor, target, result)
+                        if (saved != null) {
+                            showConvert = false
+                            if (window.askOpenConverted(saved, target)) replace { open(saved) }
+                        }
+                    },
+                    onClose = { showConvert = false },
+                )
+            }
             if (showSqlExport) {
                 SqlExportDialog(
                     diagram = editor.diagram,
@@ -471,6 +504,47 @@ private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false):
     }
 }
 
+/**
+ * Writes the model converted for [target] to a file the user picks (proposed: `<name>-<database>.erm2` next to the
+ * open file); the open model stays as it is. Returns the file, `null` if cancelled or failed.
+ */
+private fun FrameWindowScope.saveConverted(editor: EditorState, target: Database, result: DatabaseConversion.Result): Path? {
+    val name = DialectConfig.of(target).name
+    val chosen = FileChooser.save(
+        window, tr("Für $name speichern", "Save for $name"), editor.directory, NativeFormat.fileNameFor(editor.name, target), listOf(NativeFormat.EXTENSION),
+    ) ?: return null
+    val appended = !chosen.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)
+    val file = if (appended) chosen.resolveSibling("${chosen.fileName}.${NativeFormat.EXTENSION}") else chosen
+    val open = editor.path
+    if (open != null && (file.toAbsolutePath().normalize() == open.toAbsolutePath().normalize() ||
+            (Files.exists(file) && Files.exists(open) && Files.isSameFile(file, open)))) {
+        window.showError(tr("Das Modell für $name braucht eine eigene Datei; die geöffnete bleibt unverändert.", "The model for $name needs a file of its own; the open one stays unchanged."))
+        return null
+    }
+    // the file dialog asked about the name without the extension only
+    if (appended && Files.exists(file) && JOptionPane.showConfirmDialog(
+            window, tr("$file gibt es schon. Ersetzen?", "$file exists already. Replace it?"), tr("Für $name speichern", "Save for $name"), JOptionPane.YES_NO_OPTION,
+        ) != JOptionPane.YES_OPTION
+    ) return null
+    return try {
+        NativeFormat.write(result.diagram, file)
+        editor.say { tr("Für $name gespeichert: $file", "Saved for $name: $file") }
+        file
+    } catch (e: Exception) {
+        window.showError(tr("Speichern fehlgeschlagen:\n${e.message}", "Saving failed:\n${e.message}"))
+        null
+    }
+}
+
+/** Asks whether to open the model just saved for [target]. */
+private fun FrameWindowScope.askOpenConverted(file: Path, target: Database): Boolean {
+    val options = arrayOf(tr("Öffnen", "Open"), tr("Nicht öffnen", "Don't open"))
+    return JOptionPane.showOptionDialog(
+        window, tr("Das Modell für ${DialectConfig.of(target).name} ist gespeichert:\n$file\n\nJetzt öffnen?", "The model for ${DialectConfig.of(target).name} is saved:\n$file\n\nOpen it now?"),
+        tr("Für andere Datenbank gespeichert", "Saved for another database"), JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0],
+    ) == 0
+}
+
 private fun Window.chooseSqlite(editor: EditorState): Path? = FileChooser.open(
     this, tr("SQLite-Datenbank importieren", "Import SQLite database"), editor.directory, extensions = emptyList(),
 )
@@ -562,7 +636,7 @@ private fun FrameWindowScope.showWarnings(editor: EditorState) {
     JOptionPane.showMessageDialog(window, JScrollPane(text), title, JOptionPane.INFORMATION_MESSAGE)
 }
 
-/** Bar above the canvas after the open file was changed outside: summary, problems, keep or discard. */
+/** Bar above the canvas after the open file was changed outside or an AI changed the model: summary, problems, keep or discard. */
 @Composable
 internal fun ExternalChangeBar(editor: EditorState) {
     val change = editor.externalChange ?: return
@@ -573,7 +647,8 @@ internal fun ExternalChangeBar(editor: EditorState) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                tr("Datei von außen geändert: ${change.diff.summary}", "File changed outside: ${change.diff.summary}"),
+                if (change.fromAi) tr("Änderung durch die KI: ${change.diff.summary}", "Change by the AI: ${change.diff.summary}")
+                else tr("Datei von außen geändert: ${change.diff.summary}", "File changed outside: ${change.diff.summary}"),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             if (change.problems.isNotEmpty()) {

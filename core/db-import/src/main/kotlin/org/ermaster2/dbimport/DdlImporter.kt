@@ -34,7 +34,12 @@ import org.ermaster2.model.tr
  */
 object DdlImporter {
 
-    fun import(sql: String, database: Database): DbImportResult = Reader(sql, database).read()
+    /**
+     * Reads [sql] for [database]. [existing] are tables and views of a model the script is added to: foreign keys may
+     * reference them (also `ALTER TABLE <existing> ADD FOREIGN KEY …`, keeping their IDs), but they are not part of the
+     * result; a script that creates, drops or changes one of them gets a warning instead.
+     */
+    fun import(sql: String, database: Database, existing: List<Table> = emptyList()): DbImportResult = Reader(sql, database, existing).read()
 
     /**
      * Storage parameters of an index (`m='16'`, `m = 16` or `m=16` each) in the model's spelling `m = 16, ef_construction = 64`:
@@ -149,13 +154,14 @@ object DdlImporter {
         val parentColumns: List<String>, val onUpdate: ReferentialAction?, val onDelete: ReferentialAction?, val line: Int,
     )
 
-    private class Holder(var table: Table) {
+    /** [external]: a table of the model the script is added to, as it was before (not part of the result). */
+    private class Holder(var table: Table, val external: Table? = null) {
         val fks = mutableListOf<Fk>()
         /** Attached as a partition (pg_dump: CREATE TABLE, then ALTER TABLE … ATTACH PARTITION): left out at the end. */
         var partition = false
     }
 
-    private class Reader(source: String, val database: Database) {
+    private class Reader(source: String, val database: Database, existing: List<Table>) {
         private val config = DialectConfig.of(database)
         private val sql: String
         private val copies: Int
@@ -192,6 +198,10 @@ object DdlImporter {
         private val others = mutableListOf<String>()
         private var data = 0
 
+        init {
+            existing.forEach { tables[key(schemaOf(it.schema), it.name)] = Holder(it, external = it) }
+        }
+
         fun read(): DbImportResult {
             for (statement in statements()) {
                 try {
@@ -201,12 +211,15 @@ object DdlImporter {
                 }
             }
             serials()
-            if (mysql) tables.values.forEach(::dropForeignKeyIndexes)
+            if (mysql) tables.values.filter { it.external == null }.forEach(::dropForeignKeyIndexes)
             tables.values.filter { it.partition }.forEach { partitions += display(it.table.schema to it.table.name) }
             tables.values.removeAll { it.partition }
             val relationships = tables.values.flatMap { foreignKeys(it) }
+            tables.values.filter { it.external != null && it.table != it.external }.forEach {
+                warn(null, "Änderungen an der vorhandenen Tabelle „${it.table.name}“ nicht übernommen.", "changes to the existing table “${it.table.name}” not taken over.")
+            }
             report()
-            val diagram = Diagram(tables = tables.values.map { it.table }, relationships = relationships, database = database)
+            val diagram = Diagram(tables = tables.values.filter { it.external == null }.map { it.table }, relationships = relationships, database = database)
             return DbImportResult(diagram, warnings)
         }
 
@@ -274,7 +287,11 @@ object DdlImporter {
             c.accept("IF", "EXISTS")
             while (!c.done && c.peek()!!.kind != Token.Kind.SYMBOL) {
                 val name = qualifiedName(c)
-                tables.remove(key(name.first, name.second))
+                if (table(name)?.external != null) {
+                    warn(null, "„${display(name)}“ ist im Modell vorhanden und wird nicht gelöscht.", "“${display(name)}” exists in the model and is not dropped.")
+                } else {
+                    tables.remove(key(name.first, name.second))
+                }
                 if (!c.acceptSymbol(",")) break
             }
         }
@@ -392,10 +409,16 @@ object DdlImporter {
             c.accept("IF", "NOT", "EXISTS")
             val name = qualifiedName(c)
             when {
+                // the database's own tables, e.g. sqlite_sequence in the output of `sqlite3 .schema`
+                config.identifiers.internalPrefix?.let { name.second.startsWith(it, ignoreCase = true) } == true -> return
                 c.at("PARTITION", "OF") -> { partitions += display(name); return }
                 !c.isSymbol("(") -> {
                     warn(s.line, "Tabelle „${display(name)}“ (CREATE TABLE … ${c.peek()?.text?.uppercase()}) nicht übernommen: Spalten stehen nicht in der Datei.",
                         "table “${display(name)}” (CREATE TABLE … ${c.peek()?.text?.uppercase()}) not taken over: its columns are not in the file.")
+                    return
+                }
+                table(name)?.external != null -> {
+                    warn(s.line, "„${display(name)}“ ist im Modell vorhanden; nicht übernommen.", "“${display(name)}” exists in the model already; not taken over.")
                     return
                 }
                 table(name) != null -> {
@@ -1014,6 +1037,10 @@ object DdlImporter {
         private fun createView(s: Statement, c: Cursor, materialized: Boolean) {
             c.accept("IF", "NOT", "EXISTS")
             val name = qualifiedName(c)
+            if (table(name)?.external != null) {
+                warn(s.line, "„${display(name)}“ ist im Modell vorhanden; nicht übernommen.", "“${display(name)}” exists in the model already; not taken over.")
+                return
+            }
             if (table(name) != null) {
                 warn(s.line, "„${display(name)}“ ist doppelt; die erste Definition gilt.", "“${display(name)}” appears twice; the first definition is used.")
                 return

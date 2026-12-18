@@ -6,12 +6,15 @@
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 ERMaster2 is a desktop editor for ER diagrams of relational databases, for Linux, Windows and macOS. It is built around
-two ideas:
+three ideas:
 
 - **Quick and pleasant to work with, without clutter.** What made the Eclipse plugin
   [ERMaster](https://ermaster.sourceforge.net/) a joy to use, as a standalone app and rewritten from scratch.
 - **Everything your database can do.** Not a lowest common denominator of all databases: each model belongs to one
   database (PostgreSQL, MySQL, MariaDB or SQLite), and ERMaster2 offers what that database offers.
+- **Design together with your AI.** An AI assistant such as Claude Code works on the open model through a built-in
+  [MCP](https://modelcontextprotocol.io/) server: you ask, the diagram changes in front of you, highlighted, and you
+  keep or discard it with one click. Without the app running, the same tools work on `.erm2` files over stdio.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-dark.png">
@@ -50,12 +53,25 @@ User manual: [English](docs/manual.en.md), [German](docs/manual.md)
 - The generated DDL is tested against the real databases: PostgreSQL 18 and 19, MySQL 8.4 and 9.7, MariaDB 10.11 and
   13.1, SQLite. Reading the schema back gives the same model.
 
+### Designing with an AI
+
+- Ask an AI assistant such as Claude Code for "a review table linked to product and customer" or "indexes for all
+  foreign keys", and watch the diagram change: new and changed tables and relationships are highlighted, a bar sums up
+  the change, and all of the AI's steps form one undo step that you keep or discard.
+- The AI addresses tables and columns by name, sees the same model check and hints as you do and gets the DDL of the
+  model; whatever the app refuses comes back with an explanation instead of breaking the model.
+- Off by default, reachable from this computer only and protected by a token; setting up Claude Code is one command
+  copied from the settings dialog. See the [manual](docs/manual.en.md#ai-interface-mcp).
+
 ### Getting models in and out
 
 - Opens ERMaster `.erm` files (read only), reads the schema of a running PostgreSQL, MySQL or MariaDB server or of an
   SQLite file, and reads SQL scripts (DDL, `mysqldump`). JDBC drivers are downloaded on first use and checked against
   a pinned checksum.
 - Exports DDL with an options dialog and live preview, and images as PNG and SVG.
+- Saves a copy of a model for another database (PostgreSQL, MySQL, MariaDB, SQLite): types, key generation and names
+  are translated, and a report lists what changed and which SQL to check
+  ([what it does per database](docs/conversion.en.md)).
 - Saves in its own format `.erm2`: readable, diff-friendly JSON with a [description](docs/format.md) and a
   [JSON schema](docs/erm2.schema.json), so models can live in git and be edited by hand or by an AI tool. ERMaster2
   notices when the open file changes outside, shows what changed and takes it over as one undo step.
@@ -86,7 +102,8 @@ The web viewer of a release (`ermaster2-viewer-<version>.zip`) is a folder of st
 
 ## Documentation
 
-- User manual: [English](docs/manual.en.md), [German](docs/manual.md)
+- User manual: [English](docs/manual.en.md), [German](docs/manual.md); what changes when a model is saved for another
+  database: [English](docs/conversion.en.md), [German](docs/conversion.md)
 - File format `.erm2`, also as a guide for editing models with an AI: [docs/format.md](docs/format.md),
   [docs/erm2.schema.json](docs/erm2.schema.json)
 - Changes per version: [CHANGELOG.md](CHANGELOG.md); current state and backlog: [docs/status.md](docs/status.md)

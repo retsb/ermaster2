@@ -8,6 +8,7 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -37,6 +38,7 @@ import kotlin.io.path.extension
 import kotlin.io.path.name
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -65,8 +67,6 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     protected open val refusedTypes = listOf("varchar", "varbinary", "text unsigned", "enum(1, 2)", "int character set ascii", "geometry(4326)")
     /** TLS of the test connection: MariaDB's image has none. */
     protected open val sslMode = "trust"
-    /** Type a PostgreSQL uuid column becomes. */
-    protected open val uuidType = "char(36)"
 
     protected val config = DialectConfig.of(database)
     private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
@@ -74,6 +74,8 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     private val containers = mutableListOf<GenericContainer<*>>()
     /** Words each server refuses as plain names. */
     private val refused = mutableMapOf<String, Set<String>>()
+    /** Name rules each server enforces, by image. */
+    private val nameRules = mutableMapOf<String, Set<String>>()
 
     @AfterAll
     fun stop() = containers.forEach { it.stop() }
@@ -137,13 +139,24 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                     DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
                     DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
                     DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
+                    DynamicTest.dynamicTest("names of constraints") { constraintNames(server, image) },
                 ) + files.map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, image, file) } },
             )
         }
         val union = DynamicTest.dynamicTest("reserved words of the configuration are those of the servers together") {
             assertEquals(refused.values.flatten().toSortedSet(), config.identifiers.reserved.toSortedSet())
         }
-        return perVersion + union
+        val names = DynamicTest.dynamicTest("name rules of the configuration are those of the servers together") {
+            val ids = config.identifiers
+            val configured = setOfNotNull(
+                "foreignKeyNamesPerDatabase".takeIf { ids.foreignKeyNamesPerDatabase },
+                "checkNamesPerDatabase".takeIf { ids.checkNamesPerDatabase },
+                "constraintNamesPerTable".takeIf { ids.constraintNamesPerTable },
+                "checkNamesApartFromConstraints".takeIf { ids.checkNamesApartFromConstraints },
+            )
+            assertEquals(configured, nameRules.values.flatten().toSet())
+        }
+        return perVersion + union + names
     }
 
     // ------------------------------------------------------------ Sample model
@@ -198,6 +211,33 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                 if (allowed) c.run(sql).also { c.run("DROP TABLE fc_$i") } else assertFailsWith<SQLException>(sql) { c.run(sql) }
             }
         }
+    }
+
+    /** Which of the name rules of [DialectConfig.IdentifierRules] the server enforces; the configuration holds those of all versions. */
+    private fun constraintNames(server: Server, image: String) = server.connect(server.database()).use { c ->
+        fun refuses(sql: String) = try {
+            c.run(sql); false
+        } catch (_: SQLException) {
+            true
+        }
+        c.run("CREATE TABLE np (id int PRIMARY KEY)")
+        c.run("CREATE TABLE na (id int, x int, CONSTRAINT nfk FOREIGN KEY (id) REFERENCES np (id), CONSTRAINT nck CHECK (x > 0))")
+        nameRules[image] = setOfNotNull(
+            "foreignKeyNamesPerDatabase".takeIf { refuses("CREATE TABLE nb (id int, CONSTRAINT nfk FOREIGN KEY (id) REFERENCES np (id))") },
+            "checkNamesPerDatabase".takeIf { refuses("CREATE TABLE nc (x int, CONSTRAINT nck CHECK (x > 0))") },
+            "constraintNamesPerTable".takeIf {
+                refuses("CREATE TABLE nd (id int, x int, KEY (id), CONSTRAINT same UNIQUE (x), CONSTRAINT same FOREIGN KEY (id) REFERENCES np (id))")
+            },
+            // a name of its own: foreign key names apply to the whole database in the MySQL family
+            "checkNamesApartFromConstraints".takeIf { refuses("CREATE TABLE ng (id int, x int, CONSTRAINT ng_same CHECK (x > 0), CONSTRAINT ng_same FOREIGN KEY (id) REFERENCES np (id))") },
+        )
+        // an index and a check may share a name; so may a foreign key and the index it uses
+        assertFalse(refuses("CREATE TABLE nh (x int, KEY nh_x (x), CONSTRAINT nh_x CHECK (x > 0))"))
+        assertFalse(refuses("CREATE TABLE ni (id int, KEY ni_p (id), CONSTRAINT ni_p FOREIGN KEY (id) REFERENCES np (id))"))
+        // the index the server creates for a foreign key without one takes the foreign key's name
+        assertTrue(config.features.foreignKeyIndexes)
+        assertTrue(refuses("CREATE TABLE ne (id int, x int, CONSTRAINT ee FOREIGN KEY (id) REFERENCES np (id), CONSTRAINT ee UNIQUE (x))"))
+        assertTrue(refuses("CREATE TABLE nf (id int, CONSTRAINT ${"f".repeat(65)} FOREIGN KEY (id) REFERENCES np (id))"))
     }
 
     private fun reservedWords(server: Server, image: String) = server.connect(server.database()).use { c ->
@@ -263,56 +303,15 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     // ------------------------------------------------------------ Test corpus
 
     /**
-     * A PostgreSQL model of the corpus switched to the database: types translated, PostgreSQL SQL (defaults other than strings,
-     * views, free-text parts, index methods) left out. Columns of type text or json in keys become varchar(255), as a
-     * MySQL user would do it.
+     * A PostgreSQL model of the corpus saved for the database as the app does it. Views and free-text constraints are
+     * PostgreSQL SQL the report lists for checking; they stay out (the corpus has a constraint over a column that does
+     * not exist).
      */
     private fun corpusModel(server: Server, image: String, file: Path) {
-        val imported = ErmImporter.import(file).diagram
-        val pg = DialectConfig.of(Database.POSTGRESQL).typeSystem
-        val keyColumns = imported.relationships.flatMap { r -> r.columns.flatMap { listOf(it.childColumnId, it.parentColumnId) } }.toSet() +
-            imported.tables.flatMap { t ->
-                t.columns.filter { it.primaryKey || it.unique }.map { it.id } + t.uniqueConstraints.flatMap { it.columnIds } +
-                    t.indexes.flatMap { i -> i.columns.mapNotNull { it.columnId } }
-            }
-        fun translate(t: Table, c: Column): Column {
-            val base = (pg.classify(c.type) as? TypeCheck.Known)?.base
-            val inKey = c.id in keyColumns
-            val array = pg.isArray(c.type)
-            val type = when {
-                array -> if (inKey) "varchar(255)" else "json"
-                base == "bigserial" || base == "bigint" -> "bigint"
-                base == "serial" || base == "integer" -> "int"
-                base == "smallserial" || base == "smallint" -> "smallint"
-                base == "timestamptz" || base == "timestamp" -> "datetime"
-                base == "timetz" || base == "time" -> "time"
-                base == "text" || base == "jsonb" || base == "json" || base == "xml" -> if (inKey) "varchar(255)" else if (base == "text") "text" else "json"
-                base == "uuid" -> uuidType
-                base == "bytea" -> if (inKey) "varbinary(255)" else "blob"
-                base == "varchar" && '(' !in c.type -> "varchar(255)"
-                else -> c.type.replace(Regex("(?i)^numeric"), "decimal").replace(Regex("(?i)^double precision"), "double")
-            }
-            val serial = base in setOf("bigserial", "serial", "smallserial") || c.identity != null
-            val autoIncrement = serial && t.primaryKey.firstOrNull()?.id == c.id && t.columns.firstOrNull { cc ->
-                cc.identity != null || (pg.classify(cc.type) as? TypeCheck.Known)?.base in setOf("bigserial", "serial", "smallserial")
-            }?.id == c.id
-            val stringDefault = (c.default as? ColumnDefault.Literal)?.takeIf { type.startsWith("varchar") || type.startsWith("char") || type == "text" }
-            return c.copy(
-                type = type, identity = if (autoIncrement) Identity.AUTOINCREMENT else null,
-                default = if (autoIncrement) null else stringDefault, rawConstraint = "", collation = null,
-            )
-        }
-        val diagram = imported.copy(
-            database = database,
-            tables = imported.tables.filter { !it.isView }.map { t ->
-                t.copy(
-                    schema = null, primaryKeyName = null, columns = t.columns.map { translate(t, it) }, rawConstraints = emptyList(), rawOptions = "",
-                    indexes = t.indexes.map { i -> i.copy(method = null, where = null, includeColumnIds = emptyList(), columns = i.columns.map { it.copy(operatorClass = null) }) },
-                )
-            },
-            relationships = imported.relationships.map { r ->
-                r.copy(onDelete = r.onDelete?.takeIf { it != ReferentialAction.SET_DEFAULT }, onUpdate = r.onUpdate?.takeIf { it != ReferentialAction.SET_DEFAULT })
-            },
+        val converted = DatabaseConversion.convert(ErmImporter.import(file).diagram, database).diagram
+        val diagram = converted.copy(
+            tables = converted.tables.filter { !it.isView }.map { it.copy(rawConstraints = emptyList()) },
+            relationships = converted.relationships,
         )
         val errors = ModelCheck.check(diagram).filter { it.isError }
         val sql = MysqlDdlGenerator.generate(diagram)
