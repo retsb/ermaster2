@@ -1,6 +1,6 @@
 # Status and plan
 
-As of: 2026-12-18 (preparing the first public release). Please keep this up to date after larger steps.
+As of: 2026-12-18 (repository public since 2026-12-18; release 1.0.0 next). Please keep this up to date after larger steps.
 
 **Release checklist: first public release** (repository and GitHub project go public; checklist from 2026-12-17):
 
@@ -24,7 +24,7 @@ As of: 2026-12-18 (preparing the first public release). Please keep this up to d
    - [x] README top (2026-12-18): build and license badges, screenshot of the sample model with the English UI
      (`<picture>`: `readme-dark.png` for a dark GitHub theme, else `readme-light.png`; made by `ReadmeShotTest`), links to
      download, web viewer demo and manuals. The build badge stays red until CI runs again (Actions minutes).
-   - [ ] Web viewer as live demo on GitHub Pages with `samples/shop.erm2` via `?file=`: workflow `.github/workflows/pages.yml`
+   - [x] Web viewer as live demo on GitHub Pages (live since 2026-12-18) with `samples/shop.erm2` via `?file=`: workflow `.github/workflows/pages.yml`
      is ready (skipped while the repository is private, GitHub Free has no Pages for private repositories). After going
      public: enable Pages with source "GitHub Actions" (`gh api -X POST repos/retsb/ermaster2/pages -f build_type=workflow`),
      run the workflow, check https://retsb.github.io/ermaster2/?file=shop.erm2.
@@ -32,26 +32,26 @@ As of: 2026-12-18 (preparing the first public release). Please keep this up to d
    - [x] English manual `docs/manual.en.md` (2026-12-18, full translation), linked from the README and the German manual.
    - [x] Repo settings (2026-12-18): description, homepage (web viewer demo, works once Pages is on), 14 topics,
      delete branches after merge.
-   - [ ] Social preview image `.github/social-preview.png` (1280×640, icon, claim, diagram from `readme-light.png`):
+   - [x] Social preview image `.github/social-preview.png` (uploaded 2026-12-18) (1280×640, icon, claim, diagram from `readme-light.png`):
      upload by hand under Settings → General → Social preview (no API for it). The section only appears once the
      repository is public (private repositories cannot get a first image), so do it after going public.
 4. Contributors
    - [x] `CONTRIBUTING.md`, `SECURITY.md`, issue forms (bug report, feature request, links to security reporting and
      manual) and a pull request template (2026-12-18).
-   - [ ] After going public: enable private vulnerability reporting, which SECURITY.md points to
+   - [x] Private vulnerability reporting enabled (2026-12-18), which SECURITY.md points to
      (`gh api -X PUT repos/retsb/ermaster2/private-vulnerability-reporting`; 404 while private).
    - [x] Dependabot version updates `.github/dependabot.yml` (2026-12-18): Gradle and GitHub Actions, monthly, grouped
      (Kotlin/Compose, JDBC drivers, test libraries, other; all actions). A JDBC driver update fails `JdbcDriversTest`
      until `JdbcDrivers` names the new version and SHA-256. Not covered: Docker images of the tests, Temurin.
-   - [ ] After going public: enable Dependabot alerts and security updates (Settings → Code security); branch
-     protection for `main` (not available for private repositories on GitHub Free).
+   - [x] Dependabot alerts and automatic security updates on; branch protection for `main` (no force pushes, no
+     deletion, also for admins; no required reviews or checks) (2026-12-18).
    - [x] Review `CLAUDE.md`, `docs/status.md` and `ermaster2.code-workspace` for anything that should not be public
      (2026-12-18; personal notes moved to the ignored `CLAUDE.local.md`).
-   - [ ] GitHub project: review the items, then switch it to public (separate from the repo).
+   - [x] GitHub project reviewed (title, README, item texts, issue #1 closed) and public (2026-12-18).
 
 Note: GitHub Actions on the private repository uses the Free plan's minutes (macOS counts tenfold); on 2026-12-18 they
 ran out ("recent account payments have failed or your spending limit needs to be increased"), so CI did not start.
-Public repositories run Actions for free.
+Public repositories run Actions for free; solved since the repository went public on 2026-12-18.
 
 Open question: the FK column of a second self relationship is named `parent_id1`; `parent_id_2` would match the
 naming of pasted tables (not decided yet).
