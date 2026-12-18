@@ -69,6 +69,9 @@ User manual: [English](docs/manual.en.md), [German](docs/manual.md)
   SQLite file, and reads SQL scripts (DDL, `mysqldump`). JDBC drivers are downloaded on first use and checked against
   a pinned checksum.
 - Exports DDL with an options dialog and live preview, and images as PNG and SVG.
+- Saves a copy of a model for another database (PostgreSQL, MySQL, MariaDB, SQLite): types, key generation and names
+  are translated, and a report lists what changed and which SQL to check
+  ([what it does per database](docs/conversion.en.md)).
 - Saves in its own format `.erm2`: readable, diff-friendly JSON with a [description](docs/format.md) and a
   [JSON schema](docs/erm2.schema.json), so models can live in git and be edited by hand or by an AI tool. ERMaster2
   notices when the open file changes outside, shows what changed and takes it over as one undo step.

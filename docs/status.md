@@ -1,6 +1,6 @@
 # Status and plan
 
-As of: 2026-12-18 (repository public since 2026-12-18; release 1.0.0 next). Please keep this up to date after larger steps.
+As of: 2026-12-18 (repository public since 2026-12-18; release 1.1.0 on 2026-12-18). Please keep this up to date after larger steps.
 
 **Release checklist: first public release** (repository and GitHub project go public; checklist from 2026-12-17):
 
@@ -157,10 +157,10 @@ Decided 2026-12-18 (#31): an additional FK column to the same parent numbers the
 The same items are tracked as issues in the GitHub project (https://github.com/users/retsb/projects/2); the numbers
 below are the issue numbers.
 
-0. **AI integration** (#6; more tools #34, standalone stdio server #35) (decision 2026-12-16, analysis by a subagent): stage 1 (file round trip) and stage 2 (MCP server in
+0. ~~**AI integration**~~ (#6, done 2026-12-18; more tools #34, standalone stdio server #35) (decision 2026-12-16, analysis by a subagent): stage 1 (file round trip) and stage 2 (MCP server in
    the app, see above) done; decisions 2026-12-18: AI changes apply at once with highlighting and keep/discard (no separate
    proposal state), server off by default, fixed changeable port. Views, constraints, positions and DDL import as
-   tools done 2026-12-18 (#34). Standalone stdio MCP server done 2026-12-18 (#35). Not planned for now: chat panel with direct API calls.
+   tools done 2026-12-18 (#34). Standalone stdio MCP server done 2026-12-18 (#35). Chat panel with direct API calls: own issue #51, low priority.
 1. ~~Remaining palette tools~~ (#20, done 2026-12-16).
 2. **Convenience** (#21; SQL export for a selection: #12)**:** ~~type completion, FK-without-index hints, search~~ (done 2026-12-16). Model check on save/export done
    2026-12-16. Open, lowest priority (decision 2026-12-16): SQL export for selected tables only or for a category. Quick add from TSV moved to the import
@@ -225,7 +225,7 @@ below are the issue numbers.
    schema, MariaDB check names (probed again), precision of `numeric`/`timestamp`/`time` for MySQL, `longtext` for
    `varchar` without length, renamed columns flag SQL text, `convert_model` refuses links and the open file by any path
    and names unknown choices.
-7. **More databases** (#7)**:** ~~MySQL~~ (#29), ~~MariaDB~~ (#30) (done 2026-12-17), then Oracle, SQL Server, H2 (one `dialect` module per database, one
+7. **More databases** (#7)**:** ~~MySQL~~ (#29), ~~MariaDB~~ (#30) (done 2026-12-17), next H2 (#52; decision 2026-12-18: H2 only, no HSQLDB and no Apache Derby, which was retired on 2025-10-10; H2 runs in-process in the tests), then Oracle, SQL Server (one `dialect` module per database, one
    configuration file each). Checklist `docs/adding-a-database.md` of every place a new database touches, referenced
    from CLAUDE.md (decision 2026-12-17: a checklist instead of a skill, since CLAUDE.md is loaded anyway); tried out
    and extended with MySQL and MariaDB (MariaDB as a member of the MySQL family).

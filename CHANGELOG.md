@@ -5,7 +5,20 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 
 ## [Unreleased]
 
+## [1.1.0] – 2026-12-18
+
 ### Added
+- AI interface (MCP): an optional server inside the app (Settings → AI interface (MCP), local only, with a token)
+  lets an AI such as Claude Code read and change the open model by name: tables, columns, relationships, indexes,
+  notes, categories, model check and DDL. Its changes are highlighted, form one undo step and can be kept or
+  discarded (#3).
+- AI interface (MCP): more tools for views, unique and check constraints, deleting indexes, positions and automatic
+  arrangement, and for taking over tables, indexes and foreign keys from SQL DDL into the open model (#37).
+- AI without the running app: the installed program started with `--mcp-stdio` serves the same tools over stdio and
+  works on `.erm2` files, saving every change at once; an app with the same file open shows the changes highlighted
+  (#38).
+- The AI interface dialog shows the ready command that registers the stdio MCP server of the installed program in
+  Claude Code (#41).
 - File → Save for another database: saves a copy of the model as a new `.erm2` for SQLite, MySQL, MariaDB or
   PostgreSQL. Types, key generation and names are translated; a report lists what changed, what was removed and which
   SQL to check, and where several types make sense (e.g. `longtext` or `text`) you choose once per rule (#48).
@@ -16,17 +29,6 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   Saving for another database shortens and renames them as needed, keeps the types between MySQL and MariaDB, keeps
   unsigned keys integers and the precision of times and decimals; `docs/conversion.md` sums up what the conversion
   does per target database (#50).
-- The AI interface dialog shows the ready command that registers the stdio MCP server of the installed program in
-  Claude Code (#41).
-- AI interface (MCP): an optional server inside the app (Settings → AI interface (MCP), local only, with a token)
-  lets an AI such as Claude Code read and change the open model by name: tables, columns, relationships, indexes,
-  notes, categories, model check and DDL. Its changes are highlighted, form one undo step and can be kept or
-  discarded (#3).
-- AI interface (MCP): more tools for views, unique and check constraints, deleting indexes, positions and automatic
-  arrangement, and for taking over tables, indexes and foreign keys from SQL DDL into the open model (#37).
-- AI without the running app: the installed program started with `--mcp-stdio` serves the same tools over stdio and
-  works on `.erm2` files, saving every change at once; an app with the same file open shows the changes highlighted
-  (#38).
 
 ### Changed
 - A further foreign key column to the same parent table numbers the role instead of the column: `project2_id`,
