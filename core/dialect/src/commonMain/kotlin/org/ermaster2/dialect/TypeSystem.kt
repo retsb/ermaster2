@@ -26,6 +26,7 @@ class TypeSystem(private val config: DialectConfig) {
     private val suffixes = rules.suffixes.map { r -> Suffix(Regex("(?:${r.pattern})$"), r.types.map { it.lowercase() }.toSet(), r.significant) }
     private val lengthRequired = rules.lengthRequired.map { it.lowercase() }.toSet()
     private val stringArguments = rules.stringArguments.map { it.lowercase() }.toSet()
+    private val freeArguments = rules.freeArguments.map { it.lowercase() }.toSet()
     private val noArguments = rules.noArguments.map { it.lowercase() }.toSet()
     private val notInKeys = rules.notInKeys.map { it.lowercase() }.toSet()
 
@@ -85,6 +86,7 @@ class TypeSystem(private val config: DialectConfig) {
                 if (parts.argumentText == null || !STRING_ARGUMENTS.matches(parts.argumentText.trim())) return TypeCheck.Invalid
                 return TypeCheck.Known(known)
             }
+            if (known in freeArguments) return TypeCheck.Known(known)
             // built-in types take numbers only, e.g. varchar(128), numeric(10, 2), timestamp(3)
             if (args != null && (known in noArguments || args.any { !it.matches(NUMBER) })) return TypeCheck.Invalid
             // one number in a range, e.g. vector(3)
@@ -210,7 +212,7 @@ class TypeSystem(private val config: DialectConfig) {
             else -> target.withoutArguments ?: target.type
         }
         val loss = target.loss ?: target.withoutArgumentsLoss?.takeIf { without } ?: type.loss
-        return TargetType(if (type.array) "$spelled[]" else spelled, loss)
+        return TargetType(if (type.array) spelled + rules.arraySuffix else spelled, loss)
     }
 
     /**

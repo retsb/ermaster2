@@ -142,6 +142,7 @@ private class ErmReader(private val root: Element) {
             "postgresql", "" -> Database.POSTGRESQL
             "sqlite" -> Database.SQLITE
             "mysql" -> Database.MYSQL
+            "h2" -> Database.H2
             else -> Database.POSTGRESQL.also {
                 warn(tr("Datenbank „$name“ wird noch nicht unterstützt; das Modell wird als PostgreSQL importiert.",
                     "Database “$name” is not supported yet; the model is imported as PostgreSQL."))
@@ -357,7 +358,12 @@ private class ErmReader(private val root: Element) {
             rawConstraint = e.text("constraint"),
             collation = e.text("collation").ifBlank { null },
             comment = comment(description(c), logicalName(c), name, tr("Tabelle $tableName, Spalte $name", "Table $tableName, column $name")),
-            identity = Identity.AUTOINCREMENT.takeIf { database == Database.MYSQL && e.text("auto_increment") == "true" },
+            identity = when {
+                database == Database.MYSQL && e.text("auto_increment") == "true" -> Identity.AUTOINCREMENT
+                // ERMaster wrote serial and bigserial as H2's IDENTITY: an integer with generated keys
+                database == Database.H2 && typeWord.typeId.trim() in setOf("serial", "bigserial") -> Identity.BY_DEFAULT
+                else -> null
+            },
         )
     }
 
@@ -503,19 +509,27 @@ internal object ErmTypes {
         typeId: String, length: Int?, decimal: Int?, array: Boolean, arrayDimension: Int?, args: String,
         sqlType: ErmSqlType?, database: Database = Database.POSTGRESQL, warn: (String) -> Unit,
     ): String {
-        val mysql = database == Database.MYSQL
+        val spelling: (ErmSqlType) -> String? = when (database) {
+            Database.MYSQL -> ErmSqlType::mysql
+            Database.H2 -> ErmSqlType::h2
+            else -> ErmSqlType::postgres
+        }
         if (typeId.isBlank()) {
             warn(tr("kein Typ angegeben", "no type given"))
             return ""
         }
         var type = when {
             sqlType == null -> typeId.trim() // e.g. jsonb from extended installations: keep unchanged
-            (if (mysql) sqlType.mysql else sqlType.postgres) == null -> {
-                val db = if (mysql) "MySQL" else "PostgreSQL"
+            spelling(sqlType) == null -> {
+                val db = when (database) {
+                    Database.MYSQL -> "MySQL"
+                    Database.H2 -> "H2"
+                    else -> "PostgreSQL"
+                }
                 warn(tr("Typ \"$typeId\" hat keine $db-Entsprechung, unverändert übernommen", "type \"$typeId\" has no $db equivalent, taken over unchanged"))
                 typeId.trim()
             }
-            else -> if (mysql) sqlType.mysql!! else sqlType.postgres!!
+            else -> spelling(sqlType)!!
         }
         if (length != null && decimal != null) {
             type = type.replace(Regex("""\(.,.\)"""), "($length,$decimal)")
@@ -528,7 +542,7 @@ internal object ErmTypes {
             warn(tr("Typ \"$type\" ohne Länge, Platzhalter entfernt", "type \"$type\" without length, placeholder removed"))
             type = type.replace(placeholder, "")
         }
-        if (array) type += "[]".repeat(arrayDimension ?: 1)
+        if (array) type += (if (database == Database.H2) " array" else "[]").repeat(arrayDimension ?: 1)
         if (sqlType?.needsArgs == true) type += "($args)"
         return type
     }

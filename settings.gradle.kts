@@ -31,6 +31,7 @@ include(
     ":dialect:postgres",
     ":dialect:sqlite",
     ":dialect:mysql",
+    ":dialect:h2",
     ":dialect:all",
     ":render",
     ":mcp",

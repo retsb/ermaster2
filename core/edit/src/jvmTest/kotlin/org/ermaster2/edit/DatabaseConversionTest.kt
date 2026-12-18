@@ -237,6 +237,51 @@ class DatabaseConversionTest {
     }
 
     @Test
+    fun `PostgreSQL to H2`() {
+        val result = DatabaseConversion.convert(pg, Database.H2)
+        val c = result.diagram.table("t1")!!
+        assertEquals(
+            listOf("bigint", "varchar", "timestamp with time zone", "clob array", "json", "uuid", "varchar", "boolean", "numeric(10,2)", "integer", "varchar"),
+            c.columns.map { it.type },
+        )
+        assertEquals(listOf(Identity.BY_DEFAULT, Identity.BY_DEFAULT), listOf(c.c("id").identity, c.c("counter").identity))
+        assertEquals(ColumnDefault.Expression("RANDOM_UUID()"), c.c("token").default)
+        assertTrue("Spalte customer.email: varchar statt clob, weil die Spalte in einem Schlüssel oder Index steht" in result.messages(NoteKind.CHANGED), result.messages(NoteKind.CHANGED).toString())
+        assertEquals(listOf("shop", "sales", "archive"), result.diagram.tables.take(3).map { it.schema }, "H2 has schemas")
+        assertEquals(emptyList(), c.indexes.filter { it.where != null || it.method == "gin" }.map { it.name }, "no partial and no gin indexes in H2")
+        assertEquals(false, result.diagram.tables.single { it.isView }.view!!.materialized, "H2's materialized views do not survive closing a file database")
+        assertTrue("View big_customers: wird eine normale View (H2 hat keine materialisierten Views)" in result.messages(NoteKind.CHANGED), result.messages(NoteKind.CHANGED).toString())
+        assertEquals(ReferentialAction.SET_DEFAULT, result.diagram.relationships.single().onDelete)
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
+    fun `H2 to MySQL and back keeps the types H2 has`() {
+        val t = Table(
+            "t1", "item", at, schema = "shop",
+            columns = listOf(
+                Column("c1", "id", "bigint", primaryKey = true, notNull = true, identity = Identity.BY_DEFAULT),
+                Column("c2", "nick", "varchar_ignorecase(30)"),
+                Column("c3", "tags", "integer array"),
+                Column("c4", "span", "interval day to second"),
+                Column("c5", "since", "timestamp with time zone", default = ColumnDefault.Expression("CURRENT_TIMESTAMP")),
+                Column("c6", "code", "uuid", default = ColumnDefault.Expression("RANDOM_UUID()")),
+            ),
+        )
+        val h2 = Diagram(tables = listOf(t), database = Database.H2)
+        assertEquals(emptyList(), ModelCheck.check(h2).filter { it.isError }.map { it.message })
+        val mysql = DatabaseConversion.convert(h2, Database.MYSQL)
+        assertEquals(listOf("bigint", "varchar(30)", "json", "varchar(64)", "datetime(6)", "char(36)"), mysql.diagram.t("item").columns.map { it.type })
+        assertEquals(Identity.AUTOINCREMENT, mysql.diagram.t("item").c("id").identity)
+        assertEquals(ColumnDefault.Expression("(uuid())"), mysql.diagram.t("item").c("code").default)
+        assertEquals(emptyList(), mysql.issues.filter { it.isError }.map { it.message })
+        val pg = DatabaseConversion.convert(h2, Database.POSTGRESQL)
+        assertEquals(listOf("bigint", "varchar(30)", "integer[]", "interval", "timestamptz", "uuid"), pg.diagram.t("item").columns.map { it.type })
+        assertEquals(ColumnDefault.Expression("gen_random_uuid()"), pg.diagram.t("item").c("code").default)
+        assertEquals(emptyList(), pg.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
     fun `within the MySQL family the SQL stays as it is`() {
         val mariadb = Diagram(
             tables = listOf(Table("t1", "a", at, columns = listOf(

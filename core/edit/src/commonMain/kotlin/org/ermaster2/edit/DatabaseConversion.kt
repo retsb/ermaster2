@@ -316,7 +316,11 @@ object DatabaseConversion {
                     }
                     c.copy(name = name)
                 }
-                val space = if (features.indexNamesPerTable) mutableSetOf("primary") else indexNames.getOrPut(namespace(t)) { relations[namespace(t)]!!.toMutableSet() }
+                val space = when {
+                    features.indexNamesPerTable -> mutableSetOf("primary")
+                    features.indexNamesApartFromTables -> indexNames.getOrPut(namespace(t)) { mutableSetOf() }
+                    else -> indexNames.getOrPut(namespace(t)) { relations[namespace(t)]!!.toMutableSet() }
+                }
                 val indexes = t.indexes.map { i ->
                     val name = fit(i.name, space)
                     if (name != i.name) note(NoteKind.CHANGED, t.id, "${t.label()}: Index ${i.name} umbenannt in $name", "${t.label()}: index ${i.name} renamed to $name")

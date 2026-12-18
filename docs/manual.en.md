@@ -2,7 +2,7 @@
 
 ERMaster2 is a standalone editor for ER diagrams, modeled on the Eclipse plugin ERMaster.
 It opens existing ERMaster models (`.erm`), reads the schema of PostgreSQL, MySQL, MariaDB and SQLite databases, saves in
-its own format `.erm2` and generates DDL for PostgreSQL, MySQL, MariaDB or SQLite as well as images (PNG, SVG).
+its own format `.erm2` and generates DDL for PostgreSQL, MySQL, MariaDB, SQLite or H2 as well as images (PNG, SVG).
 
 This is the English translation of the German manual [manual.md](manual.md). It names the menus and buttons of the
 English user interface, and its screenshots show it.
@@ -230,7 +230,7 @@ a diagram has become cluttered. Bendpoints and fixed anchor points of lines are 
 
 ### Database
 
-Every model belongs to exactly one database: **PostgreSQL**, **SQLite**, **MySQL** or **MariaDB**. It decides which
+Every model belongs to exactly one database: **PostgreSQL**, **SQLite**, **MySQL**, **MariaDB** or **H2**. It decides which
 types are suggested and checked, which fields the panel shows, how names are quoted and which SQL the export generates.
 The status bar shows it at the bottom right, the overview (nothing selected) under **Database**.
 
@@ -241,10 +241,11 @@ The status bar shows it at the bottom right, the overview (nothing selected) und
 - As long as the model has **no tables and views**, the database can still be switched in the overview (e.g. after a
   wrong click); with tables it is only shown. A model with content can be saved as a new file for another database,
   see [Save for another database](#save-for-another-database).
-- When **importing** an `.erm`, ERMaster2 takes over the database set there. Databases other than PostgreSQL, SQLite and
-  MySQL are imported as PostgreSQL; the import notes say so. For MySQL models, the types come from the MySQL column of
+- When **importing** an `.erm`, ERMaster2 takes over the database set there. Databases other than PostgreSQL, SQLite,
+  MySQL and H2 are imported as PostgreSQL; the import notes say so. For MySQL models, the types come from the MySQL column of
   ERMaster's type table, plus `AUTO_INCREMENT`, `unsigned`/`zerofill` and engine, character set and collation as table
-  options.
+  options. For H2 models, the types come from the H2 column, adapted to H2 2.x (e.g. `datetime` → `timestamp`,
+  `double` → `double precision`); `serial`/`bigserial` become `integer`/`bigint` with identity `BY DEFAULT`.
 
 Differences with **SQLite**:
 
@@ -294,6 +295,31 @@ differences:
 - **AUTO_INCREMENT** as in MySQL; foreign keys and check constraints too (the rule about ON UPDATE CASCADE applies
   here as well).
 - **Reserved words** differ a little: e.g. `offset` and `returning` are reserved, `function` and `row` are not.
+
+Differences with **H2** (a Java database, embedded in an application or as a server; supported from version 2.3,
+tested with 2.3.232 and 2.5.252):
+
+![H2 table in the panel](images/h2-table-en.png)
+
+- **New tables** get `id bigint` with **Identity** `BY DEFAULT`, as in PostgreSQL; identity works with `tinyint`,
+  `smallint`, `integer` and `bigint`.
+- **Types:** the built-in types of H2, e.g. `varchar(100)`, `clob`, `blob`, `decfloat`, `uuid`, `json`,
+  `timestamp with time zone`, `interval day to second` (an interval needs its fields), `enum('new', 'old')`,
+  `varchar_ignorecase(30)` (compares regardless of case), `geometry(point, 4326)`. H2 writes **arrays** as
+  `integer array` (not `integer[]`), also with a maximum length: `integer array[3]`. H2 also understands the usual names
+  of other databases such as `text`, `int`, `datetime` or `bytea`; it stores them under its own name. `clob` and `blob`
+  do not fit into keys and indexes.
+- **Names** without quotes are stored in upper case (`customer` → `CUSTOMER`); since the export writes every name the
+  same way, this does no harm. Names are at most 256 characters long. **All constraints of a schema** (primary keys,
+  foreign keys, unique and check constraints) share their names; index names apply per schema, apart from the tables.
+- **Indexes:** methods btree (default), hash and spatial (on one `geometry` column only, without UNIQUE and DESC).
+  NULLS NOT DISTINCT works with unique constraints and unique indexes. **Not available**: indexes on expressions,
+  partial indexes (WHERE), INCLUDE, operator classes, index options, COLLATE on columns, DEFERRABLE; the check warns and
+  the export leaves them out.
+- All five actions for ON DELETE/ON UPDATE, `SET DEFAULT` included. H2 (from 2.5) cannot store comments on view
+  columns; the export leaves them out.
+- ERMaster2 exports **materialized views** as normal views, and the check warns. H2 has them, but they do not survive
+  closing a database file: H2 2.3 and 2.4 cannot open the file at all afterwards, H2 2.5 loses the view.
 
 ### Save for another database
 
@@ -524,6 +550,8 @@ probable mistake.
 | MySQL: duplicate check constraint name in the database; MariaDB: a check constraint has the name of another constraint of its table | `positive` in two tables |
 | MySQL and MariaDB: a column of a foreign key with ON UPDATE CASCADE/SET NULL or ON DELETE SET NULL appears in a check constraint | `CHECK (customer_id > 0)` with ON DELETE SET NULL |
 | MariaDB: `text`, `blob` or `json` in the primary or a foreign key; the other MySQL errors apply too | `text` as primary key |
+| H2: name of a constraint twice in the schema (all constraints of a schema share their names); index name twice in the schema | check constraint `positive` in two tables |
+| H2: `clob` or `blob` in a key, unique constraint, foreign key or index | `clob` as primary key |
 | Index uses something its method does not support: UNIQUE, several elements, INCLUDE, DESC | UNIQUE with gin, two columns with hash |
 | Index option unknown, out of its range or not in the form `name = value` | `fillfactor = 5`, `lists` with hnsw |
 | pgvector: column type does not match the method, missing or too large dimension, missing or unsuitable operator class | hnsw on `vector` without dimension, `vector_l1_ops` with ivfflat |
@@ -536,7 +564,7 @@ probable mistake.
 | MySQL and MariaDB: a foreign key has the name of an index of its table; without a fitting index the database creates one with the foreign key's name, which is then a duplicate | foreign key and index `by_customer` |
 | element is skipped on export | index without columns, view without query, empty check constraint |
 | foreign key column does not match the type of the referenced column | `text` → `bigint` |
-| the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB |
+| the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB or H2 |
 
 Known types (PostgreSQL) include the common spellings: `int`, `int8`, `character varying(20)`,
 `timestamp(3) with time zone`, `double precision`, `interval day to second`, arrays such as `text[]` or `bigint ARRAY`,
@@ -575,8 +603,8 @@ In the panel of a table:
 - **Column details:** a click on a row expands it:
   - **Default** as a value (written as a literal, e.g. `medium` → `'medium'`) or, with the check box **SQL**, as an
     expression (e.g. `now()`, `'{}'::jsonb`).
-  - **Identity** (PostgreSQL): `ALWAYS` or `BY DEFAULT`. Only available for `smallint`, `integer` and `bigint` (also
-    `int`, `int8` …), not for arrays and not for `serial` types, which count by themselves. If the type of an identity
+  - **Identity** (PostgreSQL, H2): `ALWAYS` or `BY DEFAULT`. Only available for `smallint`, `integer` and `bigint` (also
+    `int`, `int8` …; in H2 also `tinyint`), not for arrays and not for `serial` types, which count by themselves. If the type of an identity
     column is changed later, the identity stays and the check reports an error; the choice can then be set to **none**.
   - **Autoincrement** (SQLite): `AUTOINCREMENT` on the single `INTEGER` primary key. (MySQL, MariaDB): `AUTO_INCREMENT`
     on one integer column per table, which must be the first column of a key or index.
@@ -824,7 +852,7 @@ file just opened), with **Export anyway**.
 
 ### SQL
 
-**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…** or **SQL (SQLite)…** (Ctrl+Shift+E) opens a window
+**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…** or **SQL (H2)…** (Ctrl+Shift+E) opens a window
 with options on the left and a live preview on the right. The options depend on the database and are remembered per
 database.
 
@@ -888,6 +916,22 @@ database.
 **MariaDB:** options and structure as for MySQL. Defaults are written without brackets also for `text` and `json`;
 indexes on expressions are missing (MariaDB has none).
 
+**H2:**
+
+![SQL export for H2](images/sql-export-h2-en.png)
+
+| Option (H2) | Effect |
+|---|---|
+| Drop tables first | `DROP VIEW` / `DROP TABLE IF EXISTS … CASCADE` before creating |
+| Create schemas | `CREATE SCHEMA IF NOT EXISTS` for all schemas used, at the very beginning |
+| Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` (H2 creates an index for it itself) |
+| Indexes | `CREATE INDEX`, `CREATE HASH INDEX`, `CREATE SPATIAL INDEX`, `CREATE UNIQUE NULLS NOT DISTINCT INDEX` |
+| Comments | `COMMENT ON` for tables, views, columns and indexes |
+
+- The schemas come before the drops, because H2 refuses `DROP … IF EXISTS` in a missing schema. Otherwise the order is
+  as for PostgreSQL: tables, indexes, foreign keys, views, comments.
+- The script runs e.g. with `RUNSCRIPT FROM 'model.sql'` or in the H2 console.
+
 ### Images
 
 **Export → Image (PNG)…** or **Image (SVG)…** saves the diagram as an image. Exported is what the active tab shows: the
@@ -913,7 +957,7 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
   the right: for tables all columns with type, NOT NULL, UNIQUE, identity, default and comment, plus the indexes; for
   views the query; for relationships the columns and ON DELETE/ON UPDATE.
 - **Download:** **Image (PNG)** saves the tab shown at double resolution, **SQL (PostgreSQL)**, **SQL (MySQL)**,
-  **SQL (MariaDB)** or **SQL (SQLite)** the DDL of the whole model with the default options. The overview names the
+  **SQL (MariaDB)**, **SQL (SQLite)** or **SQL (H2)** the DDL of the whole model with the default options. The overview names the
   database.
 - **Language:** like the browser's language (German, otherwise English).
 - **Appearance:** the button **Appearance** offers "Like the browser" (default), "Light" and "Dark". The browser

@@ -90,6 +90,8 @@ data class DialectConfig(
         val checkNamesApartFromConstraints: Boolean = false,
         /** Primary key and unique constraint names are index names: unique in the schema with indexes, tables and views (PostgreSQL). */
         val keyNamesPerSchema: Boolean = false,
+        /** All constraints of a schema (primary key, unique, check, foreign key) share one set of names (H2). */
+        val constraintNamesPerSchema: Boolean = false,
         /** `a` and `A` are the same name, even quoted (SQLite). */
         val caseInsensitive: Boolean = false,
         /** How the database stores unquoted names: `lower` (PostgreSQL), `upper`, `null` = as written. */
@@ -110,6 +112,8 @@ data class DialectConfig(
         /** Built-in type → regular expression for spellings with extra words. */
         val patterns: Map<String, String> = emptyMap(),
         val arrays: Boolean = false,
+        /** How an array type is written after its element type: `[]` (PostgreSQL) or ` array` (H2). */
+        val arraySuffix: String = "[]",
         /** Every type name is accepted. */
         val freeNames: Boolean = false,
         /** No own types: an unknown type is an error. */
@@ -122,6 +126,8 @@ data class DialectConfig(
         val noArguments: List<String> = emptyList(),
         /** Types whose modifier lists string values, e.g. `enum('a', 'b')`. */
         val stringArguments: List<String> = emptyList(),
+        /** Types whose modifier holds words, not checked, e.g. `geometry(point, 4326)` (H2). */
+        val freeArguments: List<String> = emptyList(),
         /**
          * Types that cannot be in keys, unique constraints, plain indexes and foreign keys (MySQL TEXT, BLOB, JSON); with
          * [Features.longTypeIndexes] only in primary and foreign keys.
@@ -220,6 +226,8 @@ data class DialectConfig(
         val foreignKeyIndexes: Boolean = false,
         /** Index names are unique per table only (MySQL); otherwise they share the names of tables and views. */
         val indexNamesPerTable: Boolean = false,
+        /** Index names are unique per schema among the indexes only, apart from tables and views (H2). */
+        val indexNamesApartFromTables: Boolean = false,
         /** The primary key constraint can have a name of its own. */
         val namedPrimaryKey: Boolean = true,
         /** Index elements can be expressions, e.g. `lower(name)` (not MariaDB). */
@@ -272,7 +280,8 @@ data class DialectConfig(
         /** The column type needs its modifier, e.g. `vector(3)`. */
         val needsDimensions: Boolean = false,
         val maxDimensions: Int? = null,
-        val operatorClasses: List<String>,
+        /** Empty = the method takes no operator class (H2 SPATIAL). */
+        val operatorClasses: List<String> = emptyList(),
         /** Used when an element names no operator class; `null` = one has to be named. */
         val defaultOperatorClass: String? = null,
     )

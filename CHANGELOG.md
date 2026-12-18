@@ -5,6 +5,12 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 
 ## [Unreleased]
 
+### Added
+- H2 as a database: new models, model check (types, arrays as `integer array`, interval fields, names shared by all
+  constraints of a schema), SQL export (schemas, identity, HASH and SPATIAL indexes, NULLS NOT DISTINCT, comments;
+  materialized views become normal views, since H2's break database files), saving for and from H2, and `.erm`
+  models made for H2. Tested against H2 2.3 and 2.5 (#52) (#54).
+
 ## [1.1.0] – 2026-12-18
 
 ### Added

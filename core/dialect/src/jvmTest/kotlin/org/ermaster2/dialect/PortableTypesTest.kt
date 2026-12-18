@@ -22,12 +22,17 @@ class PortableTypesTest {
     fun `every built-in type has a kind or is listed without one`() = Database.entries.forEach { db ->
         val types = config(db).typeSystem
         val rules = assertNotNull(config(db).types.portable, "${db.id}: types.portable")
-        val builtIn = config(db).types.builtIn.map { it.lowercase() }
+        // a type defined by a pattern only (H2 interval, which needs a field) counts as built in
+        val builtIn = (config(db).types.builtIn + config(db).types.patterns.keys).map { it.lowercase() }.distinct()
         val listed = rules.from.keys + rules.withoutEquivalent.map { it.lowercase() }
         assertEquals(builtIn.sorted(), listed.sorted(), "${db.id}: every built-in type exactly once in from or withoutEquivalent")
         assertEquals(listed.size, listed.toSet().size, "${db.id}: no type twice")
         // the keys are the names the type system gives
-        rules.from.keys.forEach { assertEquals(TypeCheck.Known(it), types.classify(it), "${db.id}: $it") }
+        rules.from.keys.forEach {
+            // a pattern-only type is checked in a spelling the pattern allows (H2: interval day to second)
+            val spelled = if (it in config(db).types.builtIn.map(String::lowercase)) it else "$it day to second"
+            assertEquals(TypeCheck.Known(it), types.classify(spelled), "${db.id}: $it")
+        }
     }
 
     @Test
@@ -121,6 +126,27 @@ class PortableTypesTest {
         assertEquals(TargetType("bigint"), translate("INTEGER", sqlite, pg))
         assertEquals(TargetType("timestamp"), translate("DATETIME", sqlite, pg))
         assertEquals(TargetType("uuid"), translate("uuid", mariadb, pg))
+        // to and from H2: arrays as "type array", intervals with a field, time zones kept
+        val h2 = Database.H2
+        assertEquals(TargetType("varchar(20) array"), translate("varchar(20)[]", pg, h2))
+        assertEquals(TargetType("clob"), translate("text", pg, h2))
+        assertEquals(TargetType("varchar"), config(h2).typeSystem.fromPortable(PortableType(PortableKind.TEXT), 1))
+        assertEquals(TargetType("timestamp with time zone"), translate("timestamptz", pg, h2))
+        assertEquals(TargetType("interval day to second", TypeLoss.INTERVAL_DAY_TO_SECOND), translate("interval", pg, h2))
+        assertEquals(TargetType("interval year to month", TypeLoss.INTERVAL_YEAR_TO_MONTH), config(h2).typeSystem.fromPortable(PortableType(PortableKind.INTERVAL), 1))
+        assertEquals(TargetType("varbinary(16)"), translate("varbinary(16)", mysql, h2))
+        assertEquals(TargetType("blob"), translate("longblob", mysql, h2))
+        assertEquals(TargetType("bigint"), translate("int unsigned", mysql, h2))
+        assertEquals(TargetType("uuid"), translate("uuid", mariadb, h2))
+        assertEquals(TargetType("clob", TypeLoss.TEXT), translate("xml", pg, h2))
+        assertEquals(TargetType("integer[]"), translate("integer array", h2, pg))
+        assertEquals(TargetType("interval"), translate("interval hour to minute", h2, pg))
+        assertEquals(TargetType("timestamptz"), translate("timestamp with time zone", h2, pg))
+        assertEquals(TargetType("text"), translate("clob", h2, pg))
+        assertEquals(TargetType("varchar(30)"), translate("varchar_ignorecase(30)", h2, pg))
+        assertEquals(TargetType("smallint"), translate("tinyint", h2, pg))
+        assertEquals(TargetType("json", TypeLoss.ARRAY_AS_JSON), translate("integer array", h2, mysql))
+        assertNull(translate("geometry", h2, pg), "no kind: kept and reported")
         // within the MySQL family and from SQLite
         assertEquals(TargetType("char(36)", TypeLoss.TEXT), translate("uuid", mariadb, mysql))
         assertEquals(TargetType("REAL"), translate("double", mysql, sqlite))

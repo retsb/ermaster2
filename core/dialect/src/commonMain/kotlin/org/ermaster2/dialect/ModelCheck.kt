@@ -73,7 +73,7 @@ object ModelCheck {
             same.forEach { t -> error(t.id, tr("${t.label()}: Name kommt ${same.size}-mal vor", "${t.label()}: name occurs ${same.size} times")) }
         }
         val indexNames = d.tables.flatMap { t -> t.indexes.map { t.namespace() to key(it.name) } }
-        val takenNames = indexNames + relations.keys
+        val takenNames = if (features.indexNamesApartFromTables) indexNames else indexNames + relations.keys
 
         for (t in d.tables) {
             name(t.id, t.name, t.label())
@@ -163,7 +163,9 @@ object ModelCheck {
                             "$what: name already taken (indexes and unique constraints of a table share the names)"))
                     }
                 } else if (i.name.isNotBlank() && takenNames.count { it == ((t.schema?.ifBlank { null } ?: defaultSchema) to i.name) } > 1) {
-                    error(t.id, tr("$what: Name schon vergeben (Indizes, Tabellen und Views teilen sich die Namen eines Schemas)",
+                    if (features.indexNamesApartFromTables) error(t.id, tr("$what: Name schon vergeben (die Indizes eines Schemas teilen sich die Namen)",
+                        "$what: name already taken (the indexes of a schema share the names)"))
+                    else error(t.id, tr("$what: Name schon vergeben (Indizes, Tabellen und Views teilen sich die Namen eines Schemas)",
                         "$what: name already taken (indexes, tables and views share the names of a schema)"))
                 }
                 val empty = i.columns.none { ic -> !ic.expression.isNullOrBlank() || ic.columnId?.let { t.column(it) } != null }
@@ -283,6 +285,7 @@ object ModelCheck {
             if (n.kind == NameKind.FOREIGN_KEY && ids.foreignKeyNamesPerDatabase) add("fk:$namespace:$key")
             if (n.kind == NameKind.CHECK && ids.checkNamesPerDatabase) add("check:$namespace:$key")
             if (ids.constraintNamesPerTable && constraint) add("table:${n.table.id}:$key")
+            if (ids.constraintNamesPerSchema && constraint) add("schema:$namespace:$key")
             if (ids.checkNamesApartFromConstraints) {
                 if (n.kind == NameKind.CHECK || n.kind == NameKind.FOREIGN_KEY) add("checkfk:${n.table.id}:$key")
                 if (n.kind == NameKind.CHECK || n.kind == NameKind.UNIQUE) add("checkunique:${n.table.id}:$key")
@@ -322,6 +325,7 @@ object ModelCheck {
                     "fk" -> "in ${config.name} gelten die Namen von Fremdschlüsseln in der ganzen Datenbank" to "in ${config.name} foreign key names apply to the whole database"
                     "check" -> "in ${config.name} gelten die Namen von Check-Constraints in der ganzen Datenbank" to "in ${config.name} check constraint names apply to the whole database"
                     "table" -> "in ${config.name} teilen sich die Constraints einer Tabelle die Namen" to "in ${config.name} the constraints of a table share their names"
+                    "schema" -> "in ${config.name} teilen sich alle Constraints eines Schemas die Namen" to "in ${config.name} all constraints of a schema share their names"
                     "checkfk", "checkunique" -> "in ${config.name} unterscheidet sich der Name eines Check-Constraints von den anderen Constraints der Tabelle" to
                         "in ${config.name} a check constraint's name differs from the table's other constraints"
                     "relation" -> "in ${config.name} sind Primärschlüssel und Unique-Constraints Indizes und teilen sich die Namen eines Schemas mit Tabellen, Views und Indizes" to
@@ -370,7 +374,7 @@ object ModelCheck {
             if (column == null || !ic.expression.isNullOrBlank()) {
                 // the type of an expression is unknown: only the operator class can be checked
                 when {
-                    opclass == null && typeRules.values.none { it.defaultOperatorClass != null } ->
+                    opclass == null && allClasses.isNotEmpty() && typeRules.values.none { it.defaultOperatorClass != null } ->
                         add("Methode $method braucht eine Operator-Klasse (${allClasses.joinToString()})", "method $method needs an operator class (${allClasses.joinToString()})")
                     opclass != null && opclass.lowercase() !in allClasses ->
                         add("Operator-Klasse $opclass gibt es für $method nicht (${allClasses.joinToString()})", "method $method has no operator class $opclass (${allClasses.joinToString()})")
@@ -391,7 +395,7 @@ object ModelCheck {
                 "Spalte ${column.name}: $method indiziert $base nur bis ${rule.maxDimensions} Dimensionen",
                 "column ${column.name}: $method indexes $base only up to ${rule.maxDimensions} dimensions")
             when {
-                opclass == null && rule.defaultOperatorClass == null -> add("Spalte ${column.name}: Methode $method braucht eine Operator-Klasse (${rule.operatorClasses.joinToString()})",
+                opclass == null && rule.defaultOperatorClass == null && rule.operatorClasses.isNotEmpty() -> add("Spalte ${column.name}: Methode $method braucht eine Operator-Klasse (${rule.operatorClasses.joinToString()})",
                     "column ${column.name}: method $method needs an operator class (${rule.operatorClasses.joinToString()})")
                 opclass != null && opclass.lowercase() !in rule.operatorClasses -> add("Spalte ${column.name}: Operator-Klasse $opclass passt nicht zu $base und $method (${rule.operatorClasses.joinToString()})",
                     "column ${column.name}: operator class $opclass does not fit $base and $method (${rule.operatorClasses.joinToString()})")
