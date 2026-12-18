@@ -67,6 +67,8 @@ Contents:
 | **Save** (Ctrl+S) | saves as `.erm2` |
 | **Save As…** (Ctrl+Shift+S) | new file name |
 
+- **Save** first writes the whole file next to the old one, then replaces it in one step; an interruption leaves no
+  half-written file. The file keeps its permissions, and a new file gets the usual ones.
 - **`.erm` is only read.** After the import, **Save** asks for a new `.erm2` file; the `.erm` stays unchanged.
 - What the import cannot take over (sequences, triggers, inserted images, relationships with views …) or had to
   reinterpret (e.g. differing logical names, which move into the comment) is listed under **import notes** on the right
