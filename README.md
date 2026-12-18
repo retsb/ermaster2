@@ -14,7 +14,7 @@ three ideas:
   database (PostgreSQL, MySQL, MariaDB or SQLite), and ERMaster2 offers what that database offers.
 - **Design together with your AI.** An AI assistant such as Claude Code works on the open model through a built-in
   [MCP](https://modelcontextprotocol.io/) server: you ask, the diagram changes in front of you, highlighted, and you
-  keep or discard it with one click.
+  keep or discard it with one click. Without the app running, the same tools work on `.erm2` files over stdio.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-dark.png">

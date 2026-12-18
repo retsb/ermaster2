@@ -353,6 +353,33 @@ The AI's tools:
 If the app refuses a step, e.g. because a table is missing or a name would be taken twice, the model stays unchanged.
 The AI then gets an answer that names what exists.
 
+### AI without the running app (MCP over stdio)
+
+An AI can also edit `.erm2` files when ERMaster2 is not running at all, for example in a terminal or on a server. The AI
+client then starts the installed program itself, with the option `--mcp-stdio`. It opens no window but speaks MCP over
+standard input and output. Port, token and the setting above are not needed for this.
+
+Registering it in Claude Code, once in a terminal (path depending on the system):
+
+```
+claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio
+```
+
+| System | Program |
+|---|---|
+| Linux (`.deb`, `.rpm`) | `/opt/ermaster2/bin/ermaster2` |
+| Windows | `%LOCALAPPDATA%\ermaster2\ermaster2.exe` |
+| macOS | `/Applications/ermaster2.app/Contents/MacOS/ermaster2` |
+
+- The tools are the same as above, plus `open_model` (open an existing `.erm2` file) and `new_model` (create a new file
+  for a database). Relative paths start in the AI client's working directory. A file given after `--mcp-stdio` is
+  opened at once.
+- **Every change is saved at once.** The file is read anew before every step, so changes from the app or by hand are not
+  lost. The server has no undo; git, for example, serves for that.
+- If the same file is open in the app, the changes appear there like
+  [changes from outside](#changes-from-outside-eg-by-an-ai): highlighted, with **Keep** and **Discard**.
+- Only `.erm2` files; `.erm` files are imported in the app.
+
 ## Selecting and editing
 
 - **Click** selects an element, **Shift+click** or **Ctrl+click** extends the selection. **Dragging on an empty area**

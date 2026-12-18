@@ -1,6 +1,8 @@
 package org.ermaster2.app
 
 import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.mcp.STDIO_OPTION
+import org.ermaster2.mcp.StdioServer
 import org.ermaster2.model.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +68,8 @@ import javax.swing.SwingUtilities
 import kotlin.io.path.extension
 
 fun main(args: Array<String>) {
+    // AI clients start the installed program as a stdio MCP server: no window, the tools work on .erm2 files
+    if (args.firstOrNull() == STDIO_OPTION) return StdioServer.run(args.drop(1))
     Texts.language = AppSettings.loadLanguage().resolve()
     app(args)
 }

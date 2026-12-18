@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import org.ermaster2.mcp.ModelHost
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
