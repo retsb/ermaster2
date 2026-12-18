@@ -87,20 +87,26 @@
         "float64": "double",
         "boolean": "boolean",
         "char": "char",
-        "varchar": {"type": "varchar", "withoutArguments": "varchar(255)"},
-        "text": "longtext",
+        "varchar": {"type": "varchar", "withoutArguments": "varchar(255)", "alternatives": [{"type": "varchar", "withoutArguments": "longtext"}]},
+        "text": {"type": "longtext", "size": "4 GB", "alternatives": [{"type": "mediumtext", "size": "16 MB"}, {"type": "text", "size": "64 KB"}]},
         "binary": "binary",
         "varbinary": {"type": "varbinary", "withoutArguments": "varbinary(255)"},
-        "blob": {"type": "longblob", "arguments": false},
+        "blob": {"type": "longblob", "arguments": false, "size": "4 GB", "alternatives": [{"type": "mediumblob", "arguments": false, "size": "16 MB"}, {"type": "blob", "arguments": false, "size": "64 KB"}]},
         "date": "date",
         "time": "time",
         "timestamp": "datetime",
-        "timestamptz": {"type": "datetime", "loss": "timeZone"},
+        "timestamptz": {"type": "datetime", "loss": "timeZone", "alternatives": [{"type": "timestamp", "loss": "utcUntil2038"}]},
         "interval": {"type": "varchar(64)", "arguments": false, "loss": "text"},
         "uuid": "uuid",
         "json": "json",
         "xml": {"type": "longtext", "arguments": false, "loss": "text"},
-        "array": {"type": "json", "arguments": false, "loss": "arrayAsJson"}
+        "array": {"type": "json", "arguments": false, "loss": "arrayAsJson", "alternatives": [{"type": "longtext", "arguments": false, "loss": "arrayAsText"}]}
+      },
+      "expressions": {
+        "currentTimestamp": ["CURRENT_TIMESTAMP", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()"],
+        "currentDate": ["(CURRENT_DATE)", "CURRENT_DATE", "curdate()", "current_date()"],
+        "currentTime": ["(CURRENT_TIME)", "CURRENT_TIME", "curtime()", "current_time()"],
+        "randomUuid": ["(uuid())", "uuid()", "gen_random_uuid()", "uuidv4()"]
       },
       "withoutEquivalent": ["year", "bit", "enum", "set", "geometry", "point", "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geometrycollection", "inet4", "inet6", "vector"]
     }

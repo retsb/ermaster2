@@ -6,6 +6,7 @@
     "plain": "[A-Za-z_][A-Za-z0-9_]*",
     "quote": "\"",
     "caseInsensitive": true,
+    "internalPrefix": "sqlite_",
     "reserved": [
       "ADD", "ALL", "ALTER", "AND", "AS", "AUTOINCREMENT", "BETWEEN", "CASE", "CHECK", "COLLATE", "COMMIT",
       "CONSTRAINT", "CREATE", "DEFAULT", "DEFERRABLE", "DELETE", "DISTINCT", "DROP", "ELSE", "ESCAPE", "EXCEPT",
@@ -58,6 +59,11 @@
         "json": {"type": "TEXT", "loss": "jsonValidation"},
         "xml": {"type": "TEXT", "loss": "text"},
         "array": {"type": "TEXT", "loss": "arrayAsText"}
+      },
+      "expressions": {
+        "currentTimestamp": ["CURRENT_TIMESTAMP", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()"],
+        "currentDate": ["CURRENT_DATE", "curdate()", "current_date()"],
+        "currentTime": ["CURRENT_TIME", "curtime()", "current_time()"]
       },
       "withoutEquivalent": ["ANY"]
     }

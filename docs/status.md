@@ -213,6 +213,8 @@ below are the issue numbers.
    `<database>` (other databases → PostgreSQL with a warning); web viewer names the database and STRICT/WITHOUT ROWID.
    Phase 4 (save for another database, #11) in progress: plan in the issue; step 1 done 2026-12-18: portable type
    vocabulary `types.portable` in every configuration (`PortableKind`, `TypeSystem.portable`/`fromPortable`, `PortableTypesTest`).
+   Step 2 done 2026-12-18: `DatabaseConversion` (core/edit) with report and choices per rule; the corpus tests for SQLite,
+   MySQL and MariaDB convert with it instead of hand-written translations.
 7. **More databases** (#7)**:** ~~MySQL~~ (#29), ~~MariaDB~~ (#30) (done 2026-12-17), then Oracle, SQL Server, H2 (one `dialect` module per database, one
    configuration file each). Checklist `docs/adding-a-database.md` of every place a new database touches, referenced
    from CLAUDE.md (decision 2026-12-17: a checklist instead of a skill, since CLAUDE.md is loaded anyway); tried out

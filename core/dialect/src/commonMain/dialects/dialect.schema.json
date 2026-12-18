@@ -21,6 +21,7 @@
         "plain": { "description": "Regular expression for names that need no quotes (reserved words aside).", "type": "string" },
         "quote": { "description": "Quote character for identifiers; doubled inside a name.", "type": "string", "minLength": 1, "maxLength": 1 },
         "defaultSchema": { "description": "Schema of tables without a schema. Missing = the database has no schemas.", "type": "string" },
+        "internalPrefix": { "description": "Names of the database's own tables start with it (SQLite: sqlite_); imports skip them.", "type": "string", "minLength": 1 },
         "caseInsensitive": { "description": "Names differing only in case are the same name, even quoted (SQLite; MySQL columns and indexes, and tables on Windows and macOS).", "type": "boolean" },
         "unquotedCase": { "description": "How the database stores unquoted names (CREATE TABLE Foo creates foo in PostgreSQL). Missing = as written.", "enum": ["lower", "upper"] },
         "reserved": { "description": "Reserved words (upper case); such names are quoted.", "$ref": "#/$defs/words" }
@@ -80,8 +81,17 @@
           "type": "object", "additionalProperties": false, "required": ["from", "to", "withoutEquivalent"],
           "properties": {
             "from": {
-              "description": "Base type of this database (as the type system names it, lower case) → neutral kind.",
-              "type": "object", "additionalProperties": { "$ref": "#/$defs/portableKind" }
+              "description": "Base type of this database (as the type system names it, lower case) → neutral kind, with what the kind loses.",
+              "type": "object",
+              "additionalProperties": {
+                "oneOf": [
+                  { "$ref": "#/$defs/portableKind" },
+                  {
+                    "type": "object", "additionalProperties": false, "required": ["kind"],
+                    "properties": { "kind": { "$ref": "#/$defs/portableKind" }, "loss": { "$ref": "#/$defs/typeLoss" } }
+                  }
+                ]
+              }
             },
             "to": {
               "description": "Neutral kind → type of this database, as a name or with details; every kind needs one.",
@@ -91,22 +101,24 @@
                 "oneOf": [
                   { "type": "string", "minLength": 1 },
                   {
-                    "type": "object", "additionalProperties": false, "required": ["type"],
+                    "allOf": [{ "$ref": "#/$defs/portableTarget" }],
                     "properties": {
-                      "type": { "type": "string", "minLength": 1 },
-                      "arguments": { "description": "The source type's modifier, e.g. (20) of varchar(20), is kept (default true).", "type": "boolean" },
-                      "withoutArguments": { "description": "Type to use when the source type has no modifier, e.g. varchar(255).", "type": "string" },
-                      "loss": {
-                        "description": "What the translation loses: timeZone, text (stored as text), jsonValidation, arrayAsJson, arrayAsText.",
-                        "enum": ["timeZone", "text", "jsonValidation", "arrayAsJson", "arrayAsText"]
+                      "alternatives": {
+                        "description": "Other types the user can choose instead (the first one, type, is the default).",
+                        "type": "array", "items": { "$ref": "#/$defs/portableTarget", "unevaluatedProperties": false }
                       }
-                    }
+                    },
+                    "unevaluatedProperties": false
                   }
                 ]
               }
             },
             "withoutEquivalent": { "description": "Built-in types with no neutral kind; they are kept as written and reported.", "$ref": "#/$defs/words" },
-            "widerWith": { "description": "Suffix words of integer types that need the next wider kind (unsigned: int32 → int64 → decimal(20)).", "$ref": "#/$defs/words" }
+            "widerWith": { "description": "Suffix words of integer types that need the next wider kind (unsigned: int32 → int64 → decimal(20)).", "$ref": "#/$defs/words" },
+            "expressions": {
+              "description": "Standard expressions of defaults → spellings of this database; the first is written, all are recognized (case and blanks ignored).",
+              "type": "object", "additionalProperties": { "$ref": "#/$defs/words" }
+            }
           }
         }
       }
@@ -259,6 +271,20 @@
     "words": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "names": { "type": "object", "additionalProperties": { "type": "string" } },
     "range": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+    "typeLoss": {
+      "description": "What a translation loses: timeZone, text (stored as text), jsonValidation, arrayAsJson, arrayAsText, utcUntil2038, binaryUuid.",
+      "enum": ["timeZone", "text", "jsonValidation", "arrayAsJson", "arrayAsText", "utcUntil2038", "binaryUuid"]
+    },
+    "portableTarget": {
+      "type": "object", "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "minLength": 1 },
+        "arguments": { "description": "The source type's modifier, e.g. (20) of varchar(20), is kept (default true).", "type": "boolean" },
+        "withoutArguments": { "description": "Type to use when the source type has no modifier, e.g. varchar(255).", "type": "string" },
+        "size": { "description": "Largest value, shown with the choices, e.g. 4 GB.", "type": "string" },
+        "loss": { "$ref": "#/$defs/typeLoss" }
+      }
+    },
     "portableKind": {
       "enum": ["int16", "int32", "int64", "decimal", "float32", "float64", "boolean", "char", "varchar", "text", "binary", "varbinary",
         "blob", "date", "time", "timestamp", "timestamptz", "interval", "uuid", "json", "xml", "array"]

@@ -78,6 +78,8 @@ data class DialectConfig(
         val quote: String,
         /** Schema of tables without one; `null` = no schemas. */
         val defaultSchema: String? = null,
+        /** Names of the database's own tables start with it (SQLite `sqlite_sequence` …); imports skip them. */
+        val internalPrefix: String? = null,
         /** `a` and `A` are the same name, even quoted (SQLite). */
         val caseInsensitive: Boolean = false,
         /** How the database stores unquoted names: `lower` (PostgreSQL), `upper`, `null` = as written. */
@@ -139,14 +141,20 @@ data class DialectConfig(
     @Serializable
     data class PortableRules(
         /** Base type (lower case, as [TypeSystem.classify] names it) → kind. */
-        val from: Map<String, PortableKind> = emptyMap(),
+        val from: PortableSources = emptyMap(),
         /** Kind → type of this database. */
         val to: PortableTargets = emptyMap(),
         /** Built-in types without a kind: kept as written and reported. */
         val withoutEquivalent: List<String> = emptyList(),
         /** Suffix words of integer types that need the next wider kind, e.g. `unsigned` (MySQL). */
         val widerWith: List<String> = emptyList(),
+        /** Standard expressions of defaults (`currentTimestamp` …) → spellings; the first is written, all are recognized. */
+        val expressions: Map<String, List<String>> = emptyMap(),
     )
+
+    /** The kind of a type of this database, and what the type has that the kind does not. */
+    @Serializable
+    data class PortableSource(val kind: PortableKind, val loss: TypeLoss? = null)
 
     /** A type of this database for a [PortableKind]. */
     @Serializable
@@ -156,8 +164,15 @@ data class DialectConfig(
         val arguments: Boolean = true,
         /** Used when the source type has no modifier, e.g. `varchar(255)` where a length is required. */
         val withoutArguments: String? = null,
+        /** Largest value, shown with the choices, e.g. `4 GB`. */
+        val size: String? = null,
         val loss: TypeLoss? = null,
-    )
+        /** Other types the user can choose instead; this target is the default. */
+        val alternatives: List<PortableTarget> = emptyList(),
+    ) {
+        /** This target and its alternatives: the choices of a rule, the default first. */
+        val choices: List<PortableTarget> get() = listOf(this) + alternatives
+    }
 
     @Serializable
     data class AffinityRule(val contains: String, val affinity: String)

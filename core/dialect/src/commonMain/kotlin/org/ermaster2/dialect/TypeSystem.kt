@@ -158,48 +158,76 @@ class TypeSystem(private val config: DialectConfig) {
     /**
      * The type in neutral terms: its kind by [DialectConfig.PortableRules.from], its modifier and whether it is an array;
      * `null` for types without a kind (own types, extension types, [DialectConfig.PortableRules.withoutEquivalent]).
+     * With [widen], integers with a suffix of [DialectConfig.PortableRules.widerWith] (`unsigned`) take the next wider
+     * kind; without, they keep their size and lose the upper half of their range.
      */
-    fun portable(type: String): PortableType? {
+    fun portable(type: String, widen: Boolean = true): PortableType? {
         val base = (classify(type) as? TypeCheck.Known)?.base ?: return null
         val portable = rules.portable ?: return null
-        val kind = portable.from[base] ?: return null
+        val source = portable.from[base] ?: return null
+        val kind = source.kind
         val parts = parts(type)
         val array = rules.arrays && isArray(type)
-        // unsigned integers need the next wider kind; integer display widths such as int(11) mean nothing elsewhere
-        val wider = parts?.suffixText?.split(' ')?.any { it in portable.widerWith } == true
+        // integer display widths such as int(11) and float precisions such as double(10, 2) mean nothing elsewhere
+        val wide = hasWideningSuffix(type)
+        val wider = wide && widen
+        val loss = source.loss ?: TypeLoss.RANGE.takeIf { wide && !widen }
         return when (kind) {
-            PortableKind.INT16 -> PortableType(if (wider) PortableKind.INT32 else kind, null, array)
-            PortableKind.INT32 -> PortableType(if (wider) PortableKind.INT64 else kind, null, array)
-            PortableKind.INT64 -> if (wider) PortableType(PortableKind.DECIMAL, listOf("20"), array) else PortableType(kind, null, array)
-            // float(10), double(10, 2): MySQL's precision has no counterpart elsewhere
-            PortableKind.FLOAT32, PortableKind.FLOAT64 -> PortableType(kind, null, array)
-            else -> PortableType(kind, parts?.args, array)
+            PortableKind.INT16 -> PortableType(if (wider) PortableKind.INT32 else kind, null, array, loss)
+            PortableKind.INT32 -> PortableType(if (wider) PortableKind.INT64 else kind, null, array, loss)
+            PortableKind.INT64 -> if (wider) PortableType(PortableKind.DECIMAL, listOf("20"), array, loss) else PortableType(kind, null, array, loss)
+            PortableKind.FLOAT32, PortableKind.FLOAT64 -> PortableType(kind, null, array, loss)
+            else -> PortableType(kind, parts?.args, array, loss)
         }
     }
 
+    /** The type has a suffix word of [DialectConfig.PortableRules.widerWith], e.g. `int unsigned`. */
+    fun hasWideningSuffix(type: String): Boolean {
+        val words = rules.portable?.widerWith.orEmpty()
+        if (words.isEmpty()) return false
+        val known = (classify(type) as? TypeCheck.Known)?.base ?: return false
+        val kind = rules.portable?.from?.get(known)?.kind
+        return kind in INTEGER_KINDS && parts(type)?.suffixText?.split(' ')?.any { it in words } == true
+    }
+
+    /** The choices for [kind] (the configured target first, then its alternatives); empty without a target. */
+    fun choices(kind: PortableKind): List<DialectConfig.PortableTarget> = rules.portable?.to?.get(kind)?.choices.orEmpty()
+
     /**
      * The type of this database for [type]; `null` if the configuration has none for its kind. An array becomes an
-     * array of the element type where the database has arrays, otherwise the type for [PortableKind.ARRAY].
+     * array of the element type where the database has arrays, otherwise the type for [PortableKind.ARRAY]. [choice]
+     * picks one of [choices] (0 = the configured target); out of range means 0.
      */
-    fun fromPortable(type: PortableType): TargetType? {
-        val targets = rules.portable?.to ?: return null
-        if (type.array && !rules.arrays) {
-            val target = targets[PortableKind.ARRAY] ?: return null
-            return TargetType(target.type, target.loss)
-        }
-        val target = targets[type.kind] ?: return null
+    fun fromPortable(type: PortableType, choice: Int = 0): TargetType? {
+        val kind = if (type.array && !rules.arrays) PortableKind.ARRAY else type.kind
+        val all = choices(kind)
+        val target = all.getOrNull(choice) ?: all.firstOrNull() ?: return null
+        if (kind == PortableKind.ARRAY) return TargetType(target.type, target.loss ?: type.loss)
         val spelled = when {
             !target.arguments -> target.type
             type.arguments != null -> target.type + "(" + type.arguments.joinToString(",") + ")"
             else -> target.withoutArguments ?: target.type
         }
-        return TargetType(if (type.array) "$spelled[]" else spelled, target.loss)
+        return TargetType(if (type.array) "$spelled[]" else spelled, target.loss ?: type.loss)
     }
+
+    /**
+     * The standard expression (`currentTimestamp` …) [sql] spells by [DialectConfig.PortableRules.expressions], case
+     * and blanks ignored; `null` if it is none.
+     */
+    fun standardExpression(sql: String): String? {
+        val key = sql.lowercase().replace(WHITESPACE, "")
+        return rules.portable?.expressions?.entries?.firstOrNull { e -> e.value.any { it.lowercase().replace(WHITESPACE, "") == key } }?.key
+    }
+
+    /** How this database writes the standard expression [name]; `null` if it has none. */
+    fun expression(name: String): String? = rules.portable?.expressions?.get(name)?.firstOrNull()
 
     /** The type is allowed in a STRICT table (base name without modifiers, any case). */
     fun allowedInStrictTable(type: String): Boolean = type.trim().lowercase() in strictTypes
 
     private companion object {
+        val INTEGER_KINDS = setOf(PortableKind.INT16, PortableKind.INT32, PortableKind.INT64)
         val WHITESPACE = Regex("""\s+""")
         val NUMBER = Regex("-?\\d+")
         private const val STRING = """'([^'\\]|''|\\.)*'"""
