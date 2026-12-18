@@ -345,7 +345,11 @@ Die Werkzeuge der KI:
 | `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
 | `add_columns`, `update_column`, `drop_columns` | Spalten anlegen, ändern, löschen |
 | `add_relationship`, `drop_relationship` | Fremdschlüssel anlegen (mit neuen oder vorhandenen Spalten) und löschen |
-| `add_index`, `add_foreign_key_indexes` | Indizes anlegen, fehlende Indizes auf Fremdschlüsselspalten ergänzen |
+| `add_index`, `drop_index`, `add_foreign_key_indexes` | Indizes anlegen und löschen, fehlende Indizes auf Fremdschlüsselspalten ergänzen |
+| `add_unique_constraint`, `add_check_constraint`, `drop_constraint` | Unique- und Check-Constraints anlegen und löschen |
+| `add_view`, `update_view` | Views mit ihrer Abfrage anlegen und ändern; die Spalten leitet die App aus der Abfrage ab |
+| `import_ddl` | Tabellen, Views, Indizes und Fremdschlüssel aus SQL (`CREATE TABLE …`) für die Datenbank des Modells übernehmen; Fremdschlüssel dürfen auf vorhandene Tabellen zeigen, vorhandene Tabellen bleiben unverändert, nicht Verstandenes meldet die App der KI als Warnung |
+| `get_layout`, `move_elements`, `auto_arrange` | Positionen und Größen lesen, Tabellen, Views und Notizen verschieben, alles automatisch anordnen (wie **Bearbeiten → Alles automatisch anordnen**) |
 | `add_note`, `set_category` | Notizen anlegen, Tabellen Kategorien zuordnen |
 
 Lehnt die App einen Schritt ab, etwa weil eine Tabelle fehlt oder ein Name doppelt wäre, bleibt das Modell unverändert.
