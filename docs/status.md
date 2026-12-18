@@ -153,18 +153,19 @@ Decided 2026-12-18 (#31): an additional FK column to the same parent numbers the
 
 ## 4. Backlog (suggested order)
 
-The same items are tracked in the GitHub project (https://github.com/users/retsb/projects/2).
+The same items are tracked as issues in the GitHub project (https://github.com/users/retsb/projects/2); the numbers
+below are the issue numbers.
 
-0. **AI integration** (decision 2026-12-16, analysis by a subagent): stage 1 (file round trip) and stage 2 (MCP server in
+0. **AI integration** (#6; next: more tools #34, standalone stdio server #35) (decision 2026-12-16, analysis by a subagent): stage 1 (file round trip) and stage 2 (MCP server in
    the app, see above) done; decisions 2026-12-18: AI changes apply at once with highlighting and keep/discard (no separate
    proposal state), server off by default, fixed changeable port. Next options: views, unique/check constraints and
    moving elements as tools; DDL import as a tool (`CREATE TABLE …` → model via `DdlImporter`); standalone stdio MCP server
    on `core/ai-ops` (works without the app, on `.erm2` files). Not planned for now: chat panel with direct API calls.
-1. ~~Remaining palette tools~~ (done 2026-12-16).
-2. **Convenience:** ~~type completion, FK-without-index hints, search~~ (done 2026-12-16). Model check on save/export done
+1. ~~Remaining palette tools~~ (#20, done 2026-12-16).
+2. **Convenience** (#21; SQL export for a selection: #12)**:** ~~type completion, FK-without-index hints, search~~ (done 2026-12-16). Model check on save/export done
    2026-12-16. Open, lowest priority (decision 2026-12-16): SQL export for selected tables only or for a category. Quick add from TSV moved to the import
    topic (decision 2026-12-16: together with importing DDL or an existing database).
-3. **Display:** ~~alignment (buttons and snapping)~~ (done 2026-12-16; no grid, decision 2026-12-16), detail levels,
+3. **Display** (#4; minimap #8, edit all attributes #9)**:** ~~alignment (buttons and snapping)~~ (done 2026-12-16; no grid, decision 2026-12-16), detail levels,
    IDEF1X, ~~light/dark~~ (done 2026-12-17); follow-ups from the palette tools: bendpoints for
    note connections (straight lines only so far, decision 2026-12-16), option to show tables referenced from a category
    (ERMaster "show referred tables"), resize handle for stored category areas; minimap (decision 2026-12-16): small
@@ -172,14 +173,14 @@ The same items are tracked in the GitHub project (https://github.com/users/retsb
    shown or hidden via the menu "Ansicht" – an addition to the scrollbars, not a replacement.
    "Edit all attributes" (from the ERMaster context menu, decision 2026-12-16): one table view of all columns of all
    tables, e.g. to unify types in large models.
-4. **Web editor** (decision 2026-12-16): the full editor in the browser on top of the viewer. Needs: `app` UI
+4. **Web editor** (#10) (decision 2026-12-16): the full editor in the browser on top of the viewer. Needs: `app` UI
    parts moved to a multiplatform UI module, an in-page menu bar instead of the native one, open/save via
    upload/download or the File System Access API, settings in `localStorage`, browser clipboard; view columns
    without JSqlParser (own small parser) and `.erm` import with a multiplatform XML parser; no file watching (AI
    stage 2 with its local MCP server stays desktop only).
-5. **Distribution:** `.erm2` file association, macOS icon (`.icns`), ~~versioning (1.0.0, also for macOS)~~ (done 2026-12-18), test results in CI,
+5. **Distribution** (#5)**:** `.erm2` file association, macOS icon (`.icns`), ~~versioning (1.0.0, also for macOS)~~ (done 2026-12-18), test results in CI,
    possibly releases with packages.
-6. **Database per model, SQLite** (decision 2026-12-16; phases 1–3 done, phase 4 open): every model is bound to one database
+6. **Database per model, SQLite** (#23; phase 4: #11) (decision 2026-12-16; phases 1–3 done, phase 4 open): every model is bound to one database
    (`Diagram.database`, required in `.erm2`, format version 2, no migration of version 1 files). Everything that can be
    described as data goes into one configuration file per database (`core/dialect`, JSON with a shared schema): types,
    aliases, type classes, identifier rules, reserved words, feature switches, key generation, new-table template, export
@@ -211,14 +212,16 @@ The same items are tracked in the GitHub project (https://github.com/users/retsb
    database (PostgreSQL keeps `org/ermaster2/sql-export`, SQLite `…/sql-export/sqlite`); `.erm` import reads
    `<database>` (other databases → PostgreSQL with a warning); web viewer names the database and STRICT/WITHOUT ROWID.
    Phase 4 (save for another database) is open.
-7. **More databases:** ~~MySQL~~, ~~MariaDB~~ (done 2026-12-17), then Oracle, SQL Server, H2 (one `dialect` module per database, one
+7. **More databases** (#7)**:** ~~MySQL~~ (#29), ~~MariaDB~~ (#30) (done 2026-12-17), then Oracle, SQL Server, H2 (one `dialect` module per database, one
    configuration file each). Checklist `docs/adding-a-database.md` of every place a new database touches, referenced
    from CLAUDE.md (decision 2026-12-17: a checklist instead of a skill, since CLAUDE.md is loaded anyway); tried out
    and extended with MySQL and MariaDB (MariaDB as a member of the MySQL family).
-8. **Import** (decision 2026-12-17, in this order): ~~SQLite database file~~, ~~PostgreSQL database (connection, system
-   catalog)~~ (both done 2026-12-17), ~~SQL (DDL) file~~ (done 2026-12-17), ~~quick add of tables from TSV~~ (done 2026-12-17: into the current model,
+8. **Import** (decision 2026-12-17, in this order): ~~SQLite database file~~ (#24), ~~PostgreSQL database (connection, system
+   catalog)~~ (#25) (both done 2026-12-17), ~~SQL (DDL) file~~ (#26, done 2026-12-17), ~~quick add of tables from TSV~~ (#27, done 2026-12-17: into the current model,
    pasted into a dialog with preview, header row recognized; decision 2026-12-17). Imports create a new model and use
    `AutoArrange`.
-9. ~~**pgvector**~~ (done 2026-12-17): support the PostgreSQL extension pgvector (https://github.com/pgvector/pgvector):
+9. ~~**pgvector**~~ (#28, done 2026-12-17): support the PostgreSQL extension pgvector (https://github.com/pgvector/pgvector):
    `vector(n)`, `halfvec`, `sparsevec` in the type system, HNSW/IVFFlat indexes with operator classes and options,
    `CREATE EXTENSION vector` in the export, round trip through the imports, database test with the pgvector image.
+10. **Rules for changes in database models** (#2, from GitHub): user-defined rules for new tables and changes (how the
+   primary key is defined, how foreign keys and indexes are named …), checked by the app with warnings.
