@@ -119,4 +119,29 @@ class McpServerTest {
         assertEquals("Missing argument \"name\".", missing)
         assertEquals(Diagram(), host.diagram)
     }
+
+    @Test
+    fun `DDL import, views and layout through the tools`() {
+        initialize()
+        call("add_table", """{"name":"customer","columns":[{"name":"id","type":"bigint","primary_key":true}]}""")
+        val sql = "CREATE TABLE orders (id bigint PRIMARY KEY, customer_id bigint NOT NULL REFERENCES customer (id));\\nCREATE TRIGGER t AFTER INSERT ON orders EXECUTE FUNCTION f();"
+        val (imported, error) = call("import_ddl", """{"sql":"$sql"}""")
+        assertEquals(false, error, imported)
+        assertContains(imported, "Added orders and 1 relationship(s).")
+        assertContains(imported, "Warnings:\n- 1 trigger(s) not taken over: t (orders)")
+        assertContains(call("get_model").first, "- orders -> customer (customer_id -> id)")
+        assertEquals(false, call("add_view", """{"name":"big_customers","query":"SELECT id FROM customer"}""").second)
+
+        val (layout, _) = call("get_layout")
+        assertContains(layout, "- customer: x=")
+        assertContains(layout, "Whole diagram: ")
+        call("move_elements", """{"positions":[{"element":"orders","x":700,"y":20.4}]}""")
+        val orders = host.diagram.tables.single { it.name == "orders" }.bounds
+        assertEquals(700 to 20, orders.x to orders.y)
+        assertContains(call("auto_arrange").first, "Arranged 3 table(s) and view(s).")
+        assertTrue(host.diagram.tables.single { it.name == "orders" }.bounds.x != 700, "arranged anew")
+        val (refused, refusedError) = call("move_elements", """{"positions":[{"element":"orders","x":"left","y":0}]}""")
+        assertTrue(refusedError)
+        assertEquals("Missing argument \"x\" (number).", refused)
+    }
 }
