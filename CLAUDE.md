@@ -98,9 +98,9 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 - Remote `origin` = `git@github.com:retsb/ermaster2.git`, branch `main`. The repo uses **SHA-256 object IDs** (a GitHub repo for it must be
   created via REST with `hash_algorithm=sha256`; `gh repo create` makes SHA-1 repos, and the algorithm cannot be changed).
 - GitHub project: https://github.com/users/retsb/projects/2 (views "Board" and "Backlog", Status Todo/In Progress/Done;
-  README/short description via GraphQL `updateProjectV2`, status via `updateProjectV2ItemFieldValue`). Open work items are
-  repository issues (since 2026-12-18; drafts that were done before stay drafts); new items are created as issues and added
-  to the project (`addProjectV2ItemById`).
+  README/short description via GraphQL `updateProjectV2`, status via `updateProjectV2ItemFieldValue`). Work items are
+  repository issues (since 2026-12-18, the former drafts converted; finished ones closed as completed); new items are created
+  as issues and added to the project (`addProjectV2ItemById`).
 - Everything is linked by the issue number, as a Jira key would be: branch `feature/<number>-<short-name>` from `develop`
   (without a number only for small changes that have no issue), `#<number>` in commit messages, `Closes #<number>` in the
   pull request (or `Part of #<number>` when the issue goes on), and `(#<pr>)` after the entry in `CHANGELOG.md`.
