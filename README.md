@@ -6,12 +6,15 @@
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 ERMaster2 is a desktop editor for ER diagrams of relational databases, for Linux, Windows and macOS. It is built around
-two ideas:
+three ideas:
 
 - **Quick and pleasant to work with, without clutter.** What made the Eclipse plugin
   [ERMaster](https://ermaster.sourceforge.net/) a joy to use, as a standalone app and rewritten from scratch.
 - **Everything your database can do.** Not a lowest common denominator of all databases: each model belongs to one
   database (PostgreSQL, MySQL, MariaDB or SQLite), and ERMaster2 offers what that database offers.
+- **Design together with your AI.** An AI assistant such as Claude Code works on the open model through a built-in
+  [MCP](https://modelcontextprotocol.io/) server: you ask, the diagram changes in front of you, highlighted, and you
+  keep or discard it with one click.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-dark.png">
@@ -50,6 +53,16 @@ User manual: [English](docs/manual.en.md), [German](docs/manual.md)
 - The generated DDL is tested against the real databases: PostgreSQL 18 and 19, MySQL 8.4 and 9.7, MariaDB 10.11 and
   13.1, SQLite. Reading the schema back gives the same model.
 
+### Designing with an AI
+
+- Ask an AI assistant such as Claude Code for "a review table linked to product and customer" or "indexes for all
+  foreign keys", and watch the diagram change: new and changed tables and relationships are highlighted, a bar sums up
+  the change, and all of the AI's steps form one undo step that you keep or discard.
+- The AI addresses tables and columns by name, sees the same model check and hints as you do and gets the DDL of the
+  model; whatever the app refuses comes back with an explanation instead of breaking the model.
+- Off by default, reachable from this computer only and protected by a token; setting up Claude Code is one command
+  copied from the settings dialog. See the [manual](docs/manual.en.md#ai-interface-mcp).
+
 ### Getting models in and out
 
 - Opens ERMaster `.erm` files (read only), reads the schema of a running PostgreSQL, MySQL or MariaDB server or of an
@@ -59,8 +72,6 @@ User manual: [English](docs/manual.en.md), [German](docs/manual.md)
 - Saves in its own format `.erm2`: readable, diff-friendly JSON with a [description](docs/format.md) and a
   [JSON schema](docs/erm2.schema.json), so models can live in git and be edited by hand or by an AI tool. ERMaster2
   notices when the open file changes outside, shows what changed and takes it over as one undo step.
-- An optional AI interface ([MCP](https://modelcontextprotocol.io/), local only, with a token) lets an AI such as Claude
-  Code read and change the open model by name; its changes show up highlighted, and you keep or discard them.
 - A read-only web viewer shows `.erm2` files in the browser, for people who do not have the app.
 
 A sample model to try: [samples/shop.erm2](samples/shop.erm2).
