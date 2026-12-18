@@ -21,7 +21,9 @@ As of: 2026-12-18 (preparing the first public release). Please keep this up to d
    - [x] README section "Installation" with how to start the unsigned packages (SmartScreen, Gatekeeper); real code
      signing stays open (backlog).
 3. First impression
-   - [ ] README top: large screenshot (light and dark) or short GIF, short feature summary, download links, CI badge.
+   - [x] README top (2026-12-18): build and license badges, screenshot of the sample model with the English UI
+     (`<picture>`: `readme-dark.png` for a dark GitHub theme, else `readme-light.png`; made by `ReadmeShotTest`), links to
+     download, web viewer demo and manuals. The build badge stays red until CI runs again (Actions minutes).
    - [ ] Web viewer as live demo on GitHub Pages with `samples/shop.erm2` via `?file=`: workflow `.github/workflows/pages.yml`
      is ready (skipped while the repository is private, GitHub Free has no Pages for private repositories). After going
      public: enable Pages with source "GitHub Actions" (`gh api -X POST repos/retsb/ermaster2/pages -f build_type=workflow`),

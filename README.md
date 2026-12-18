@@ -2,18 +2,66 @@
 
 # ERMaster2
 
-Standalone ER diagram editor for Linux, Windows and macOS, inspired by
-[ERMaster](https://ermaster.sourceforge.net/) (Eclipse plugin, Apache 2.0).
-Rewritten from scratch in Kotlin with Compose Multiplatform Desktop. The user interface is in German and English.
+[![Build](https://github.com/retsb/ermaster2/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/retsb/ermaster2/actions/workflows/build.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+
+ERMaster2 is a desktop editor for ER diagrams of relational databases, for Linux, Windows and macOS. It is built around
+two ideas:
+
+- **Quick and pleasant to work with, without clutter.** What made the Eclipse plugin
+  [ERMaster](https://ermaster.sourceforge.net/) a joy to use, as a standalone app and rewritten from scratch.
+- **Everything your database can do.** Not a lowest common denominator of all databases: each model belongs to one
+  database (PostgreSQL, MySQL, MariaDB or SQLite), and ERMaster2 offers what that database offers.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-dark.png">
+  <img src="docs/images/readme-light.png" alt="ERMaster2 with the sample model: tables in three categories, relationships, a view and a note; the properties panel shows the selected table">
+</picture>
+
+**[Download](https://github.com/retsb/ermaster2/releases)** for Linux, Windows and macOS (see [Installation](#installation)) ·
+[Try the web viewer](https://retsb.github.io/ermaster2/?file=shop.erm2) ·
+User manual: [English](docs/manual.en.md), [German](docs/manual.md)
 
 > ERMaster2 is an independent project. It is not affiliated with, endorsed by or maintained by the authors of the
 > original ERMaster, and it contains no code from it. ERMaster served only as a reference for the user experience and
 > for reading its `.erm` file format.
 
-**Status:** The version 1 scope is largely in place: import ERMaster `.erm` files, the schema of PostgreSQL, MySQL, MariaDB and SQLite databases, SQL (DDL) files and tables from a spreadsheet, edit the model
-(tables, columns, indexes, constraints, relationships, notes; undo/redo, copy/paste, colors, bendpoints),
-save in the native `.erm2` format, and export PostgreSQL, MySQL, MariaDB or SQLite DDL (options dialog with live preview) as well as PNG and SVG.
-Sample model to try: [samples/shop.erm2](samples/shop.erm2), also in the [web viewer demo](https://retsb.github.io/ermaster2/?file=shop.erm2). Third-party components and their licenses: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Details and backlog: [docs/status.md](docs/status.md). User manual: [English](docs/manual.en.md), [German](docs/manual.md). File format, also as a guide for editing models with an AI: [docs/format.md](docs/format.md) and [docs/erm2.schema.json](docs/erm2.schema.json).
+## Features
+
+### Quick and uncluttered
+
+- Palette, canvas and a properties panel: the panel next to the diagram edits the selection directly, with no
+  dialogs to open and close. Every change takes effect at once and can be undone.
+- Tools work by click or by drag; after creating an element the palette returns to selecting. Context menus offer
+  what fits the element under the mouse, and the common steps have shortcuts.
+- Small helpers instead of extra screens: type completion, search, alignment, orthogonal lines, copy and paste (also
+  between models), tables and columns pasted from a spreadsheet, hints with a one-click fix.
+- Light and dark appearance, English and German user interface.
+
+### Everything your database can do
+
+- Types, keys and indexes as the chosen database knows them, for example in PostgreSQL identity columns, expression and
+  partial indexes, INCLUDE, operator classes, GIN/GiST/BRIN, NULLS NOT DISTINCT and
+  [pgvector](https://github.com/pgvector/pgvector) with HNSW/IVFFlat indexes; in MySQL and MariaDB `AUTO_INCREMENT`,
+  `unsigned`, `enum`/`set`; in SQLite STRICT and WITHOUT ROWID tables.
+- Whatever a table definition can say beyond that (table options such as partitioning or engines, special
+  constraints such as EXCLUDE) is written as SQL in its place and kept through import, saving and export.
+- The model check knows the database: reserved words, type rules, length limits, missing foreign key indexes.
+- The generated DDL is tested against the real databases: PostgreSQL 18 and 19, MySQL 8.4 and 9.7, MariaDB 10.11 and
+  13.1, SQLite. Reading the schema back gives the same model.
+
+### Getting models in and out
+
+- Opens ERMaster `.erm` files (read only), reads the schema of a running PostgreSQL, MySQL or MariaDB server or of an
+  SQLite file, and reads SQL scripts (DDL, `mysqldump`). JDBC drivers are downloaded on first use and checked against
+  a pinned checksum.
+- Exports DDL with an options dialog and live preview, and images as PNG and SVG.
+- Saves in its own format `.erm2`: readable, diff-friendly JSON with a [description](docs/format.md) and a
+  [JSON schema](docs/erm2.schema.json), so models can live in git and be edited by hand or by an AI tool. ERMaster2
+  notices when the open file changes outside, shows what changed and takes it over as one undo step.
+- A read-only web viewer shows `.erm2` files in the browser, for people who do not have the app.
+
+A sample model to try: [samples/shop.erm2](samples/shop.erm2).
 
 ## Installation
 
@@ -36,17 +84,17 @@ The packages are **not signed**, so the systems warn before the first start:
 
 The web viewer of a release (`ermaster2-viewer-<version>.zip`) is a folder of static files for any web server.
 
-## Goals for version 1
+## Documentation
 
-- Load existing ERMaster files (`.erm`, read-only)
-- Edit the model, own file format
-- Up-to-date PostgreSQL (identity, GIN/GiST/BRIN, partial and expression indexes, INCLUDE, NULLS NOT DISTINCT,
-  pgvector with HNSW/IVFFlat indexes, …)
-- Export: SQL (DDL) and images (PNG/SVG)
+- User manual: [English](docs/manual.en.md), [German](docs/manual.md)
+- File format `.erm2`, also as a guide for editing models with an AI: [docs/format.md](docs/format.md),
+  [docs/erm2.schema.json](docs/erm2.schema.json)
+- Changes per version: [CHANGELOG.md](CHANGELOG.md); current state and backlog: [docs/status.md](docs/status.md)
+- Background: [docs/analysis.md](docs/analysis.md) (analysis of the original ERMaster and its file format),
+  [docs/gui-concept.md](docs/gui-concept.md) (UI concept), [docs/adding-a-database.md](docs/adding-a-database.md)
+  (checklist for supporting another database)
 
-Background: [docs/analysis.md](docs/analysis.md) (analysis of the original), [docs/gui-concept.md](docs/gui-concept.md) (UI concept).
-
-## Build and run
+## Building from source
 
 Requirement: JDK 25. Gradle comes with the wrapper.
 
@@ -54,21 +102,23 @@ Requirement: JDK 25. Gradle comes with the wrapper.
 ./gradlew build                      # compile + tests
 ./gradlew :app:run                   # start the app
 ./gradlew :app:run --args="file.erm"
-./gradlew :app:packageDistributionForCurrentOS   # installer (.deb/.rpm, .msi/.exe)
+./gradlew :app:packageDistributionForCurrentOS   # installer (.deb/.rpm, .msi/.exe, .dmg)
 ./gradlew :web:wasmJsBrowserDevelopmentRun        # web viewer in the browser (development server)
 ./gradlew :web:wasmJsBrowserDistribution          # web viewer as static files: web/build/dist/wasmJs/productionExecutable/
 ```
 
-Installers have to be built on the respective operating system. The CI (`.github/workflows/build.yml`)
-builds and tests on Linux, Windows and macOS and produces packages for all three (`.deb`/`.rpm`, `.msi`/`.exe`, `.dmg`), plus the web viewer. The version is set in
-`gradle.properties`. Releasing: add the version's section to [CHANGELOG.md](CHANGELOG.md), then push a tag `v<version>`;
-the release workflow (`.github/workflows/release.yml`) builds all packages and creates a draft release with them and
-their checksums, to be published by hand.
+Installers have to be built on the respective operating system. The CI (`.github/workflows/build.yml`) builds and
+tests on Linux, Windows and macOS and produces packages for all three plus the web viewer. The version is set in
+`gradle.properties` only.
 
-The **web viewer** is a read-only page for `.erm2` files that runs in the browser (Kotlin/Wasm, needs WebGL2). The
-static files can be served by any web server; `?file=<address>` opens a file right away.
+**Releasing:** add the version's section to [CHANGELOG.md](CHANGELOG.md), then push a tag `v<version>`. The release
+workflow (`.github/workflows/release.yml`) builds all packages and creates a draft release with them and their
+checksums, which is published by hand.
 
-## Modules
+The **web viewer** needs WebGL2 in the browser. Its static files can be served by any web server; `?file=<address>`
+opens a model right away.
+
+### Modules
 
 | Module | Content |
 |---|---|
