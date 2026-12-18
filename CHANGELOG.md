@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to ERMaster2. The version lives in `gradle.properties`; a tag `vX.Y.Z` builds the release
+(`.github/workflows/release.yml`), and its notes are the section of that version below.
+
+## [1.0.0] – unreleased
+
+First public release.
+
+### Models and files
+- Own file format `.erm2` (JSON), checked and repaired on loading.
+- Opens ERMaster models (`.erm`): tables, views, columns, keys, indexes, relationships with bendpoints, notes,
+  note connections and categories.
+- Reads the schema of PostgreSQL, MySQL, MariaDB and SQLite databases and of SQL scripts (DDL, `mysqldump`); JDBC
+  drivers are downloaded on demand with a pinned checksum, or loaded from a local jar.
+- Notices when the open `.erm2` is changed outside (by hand, by git or by an AI tool), shows what changed and adopts it
+  as one undo step.
+
+### Editing
+- Palette, canvas and a properties panel instead of modal dialogs; undo/redo for every change.
+- Tables, views and materialized views, 1:N relationships, self relationships, relationships over existing columns,
+  N:M relationships with a junction table, notes, note connections and categories with their own tabs.
+- Indexes with expressions, operator classes, methods, INCLUDE and WHERE; unique, check and free-text constraints;
+  pgvector types and indexes for PostgreSQL.
+- Model check per database with hints in the panel, type completion, search, alignment, orthogonal lines, copy and
+  paste between models, tables and columns from a spreadsheet.
+
+### Output
+- DDL for PostgreSQL, MySQL, MariaDB and SQLite with options; each dialect is tested against the real database.
+- Images as PNG and SVG.
+- Read-only web viewer (Kotlin/Wasm) for `.erm2` files.
+
+### Application
+- German and English user interface, light and dark appearance.
+- Packages for Linux (`.deb`, `.rpm`), Windows (`.msi`, `.exe`) and macOS (`.dmg`); user manual in German and
+  English; About dialog with license and third-party notices.

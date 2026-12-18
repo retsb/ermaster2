@@ -102,4 +102,6 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 - CI (`.github/workflows/build.yml`): build and tests on Linux, Windows, macOS; packages for Linux (`.deb`, `.rpm`),
   Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts. The version lives in `gradle.properties` only;
   the Windows `upgradeUuid` in `app/build.gradle.kts` must never change. Check results with `gh run list` / `gh run view <id> --log-failed`.
+- Release: add the version's section to `CHANGELOG.md`, push tag `v<version>` → `.github/workflows/release.yml` builds the packages and
+  creates a draft release (notes from `CHANGELOG.md` plus `.github/release-footer.md`, `SHA256SUMS.txt`); publishing stays manual.
 - Packages are built with Temurin 25 (`javaHome` in `app/build.gradle.kts`), not with whatever JDK is installed locally.

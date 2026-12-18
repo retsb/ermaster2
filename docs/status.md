@@ -12,9 +12,14 @@ As of: 2026-12-18 (preparing the first public release). Please keep this up to d
 2. Release
    - [x] Version 1.0.0 (2026-12-18): single source `version` in `gradle.properties`; fixed Windows `upgradeUuid` and macOS
      `bundleID`; CI now also builds the `.dmg` (unsigned, default icon until there is an `.icns`).
-   - [ ] Release workflow: tag `v1.0.0` → GitHub release with `.deb`, `.rpm`, `.msi`, `.exe` (and `.dmg`) plus SHA-256 checksums.
-   - [ ] `CHANGELOG.md`.
-   - [ ] Code signing (Windows SmartScreen, macOS Gatekeeper) or a README note on how to confirm the warning.
+   - [x] Release workflow `.github/workflows/release.yml` (2026-12-18): tag `vX.Y.Z` (must equal `gradle.properties`) →
+     packages on all three systems (`.msi`/`.exe`/`.dmg` renamed to `ermaster2-<version>-<system>-<arch>`), web viewer
+     zip with the samples, `SHA256SUMS.txt`, notes = the version's section of `CHANGELOG.md` plus
+     `.github/release-footer.md`; creates a **draft** release to publish by hand. Not run yet: needs Actions minutes
+     (see below), so best tag after going public.
+   - [x] `CHANGELOG.md` (2026-12-18) with the 1.0.0 section; replace "unreleased" by the date before tagging.
+   - [x] README section "Installation" with how to start the unsigned packages (SmartScreen, Gatekeeper); real code
+     signing stays open (backlog).
 3. First impression
    - [ ] README top: large screenshot (light and dark) or short GIF, short feature summary, download links, CI badge.
    - [ ] Web viewer as live demo on GitHub Pages with `samples/shop.erm2` via `?file=`: workflow `.github/workflows/pages.yml`
@@ -30,6 +35,10 @@ As of: 2026-12-18 (preparing the first public release). Please keep this up to d
    - [x] Review `CLAUDE.md`, `docs/status.md` and `ermaster2.code-workspace` for anything that should not be public
      (2026-12-18; personal notes moved to the ignored `CLAUDE.local.md`).
    - [ ] GitHub project: review the items, then switch it to public (separate from the repo).
+
+Note: GitHub Actions on the private repository uses the Free plan's minutes (macOS counts tenfold); on 2026-12-18 they
+ran out ("recent account payments have failed or your spending limit needs to be increased"), so CI did not start.
+Public repositories run Actions for free.
 
 Open question: the FK column of a second self relationship is named `parent_id1`; `parent_id_2` would match the
 naming of pasted tables (not decided yet).

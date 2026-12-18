@@ -1,0 +1,126 @@
+name: Release
+
+# Pushing a tag vX.Y.Z (equal to the version in gradle.properties) builds the packages on Linux, Windows and macOS
+# and creates a draft GitHub release with them, the web viewer and SHA-256 checksums. Publishing the draft stays a
+# manual step. The tests run in the Build workflow, which the tag push triggers as well.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag matches the version in gradle.properties
+        id: check
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match version=${version} in gradle.properties"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  packages:
+    needs: version
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      # .deb/.rpm on Linux, .msi/.exe on Windows, .dmg on macOS (unsigned)
+      - name: Installer packages
+        run: ./gradlew :app:packageDistributionForCurrentOS
+      - name: Name the packages after system and architecture
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          arch=$(echo "${RUNNER_ARCH}" | tr '[:upper:]' '[:lower:]')
+          for f in app/build/compose/binaries/main/*/*.*; do
+            case "$f" in
+              *.deb|*.rpm) cp "$f" dist/ ;;   # already carry version and architecture
+              *.msi) cp "$f" "dist/ermaster2-${VERSION}-windows-${arch}.msi" ;;
+              *.exe) cp "$f" "dist/ermaster2-${VERSION}-windows-${arch}.exe" ;;
+              *.dmg) cp "$f" "dist/ermaster2-${VERSION}-macos-${arch}.dmg" ;;
+            esac
+          done
+          ls -l dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  viewer:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Web viewer
+        run: ./gradlew :web:wasmJsBrowserDistribution
+      - name: Zip with the sample models
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          cp samples/*.erm2 web/build/dist/wasmJs/productionExecutable/
+          (cd web/build/dist/wasmJs/productionExecutable && zip -qr "$GITHUB_WORKSPACE/dist/ermaster2-viewer-${VERSION}.zip" .)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-viewer
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [version, packages, viewer]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Release notes
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          # the section of this version in CHANGELOG.md, without its heading
+          awk -v v="$VERSION" '
+            /^## / { if (found) exit; if (index($0, "[" v "]")) { found = 1; next } }
+            found' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::CHANGELOG.md has no section for ${VERSION}"
+            exit 1
+          fi
+          cat .github/release-footer.md >> notes.md
+          cat notes.md
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/* --draft --verify-tag --title "ERMaster2 ${VERSION}" --notes-file notes.md
