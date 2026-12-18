@@ -46,7 +46,8 @@ subprojects {
         systemProperty("ermaster2.testdata", rootProject.file("testdata").absolutePath)
         // inputs for the build cache besides the code: the local test corpus (corpus tests are skipped without it)
         // and whether Docker is there (the database tests are skipped without it), so that neither skip is reused
-        inputs.dir(rootProject.file("testdata")).withPathSensitivity(PathSensitivity.RELATIVE).optional().withPropertyName("testdata")
+        // (a file tree, since the folder is local only and missing in CI; inputs.dir would require it)
+        inputs.files(rootProject.fileTree("testdata")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("testdata")
         inputs.property("dockerAvailable", dockerAvailable)
         testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     }
