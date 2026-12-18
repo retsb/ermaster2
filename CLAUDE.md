@@ -98,7 +98,7 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 ## Git, GitHub, packages
 
 - Branches (git flow, without the git-flow tool, since 2026-12-18): `main` holds releases only, `develop` is the
-  integration branch, work happens on `feature/<name>` branches from `develop` and is merged back into `develop`;
+  integration branch, work happens on `feature/<number>-<name>` branches from `develop` (see below) and is merged back into `develop`;
   a release merges `develop` into `main` and tags it there.
 - Remote `origin` = `git@github.com:retsb/ermaster2.git`, branches `main` and `develop`. The repo uses **SHA-256 object IDs** (a GitHub repo for it must be
   created via REST with `hash_algorithm=sha256`; `gh repo create` makes SHA-1 repos, and the algorithm cannot be changed).
