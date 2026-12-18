@@ -11,6 +11,10 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   SQL to check, and where several types make sense (e.g. `longtext` or `text`) you choose once per rule (#48).
 - AI interface (MCP): the tool `convert_model` saves a copy of the model for another database, with the same report
   and choices, as a new `.erm2` file; a dry run only reports (#49).
+- Model check: names of foreign keys and check constraints that the database keeps unique per database (MySQL,
+  MariaDB) or per table together with the other constraints (PostgreSQL, MariaDB), and overlong constraint names.
+  Saving for another database shortens and renames them as needed; `docs/conversion.md` sums up what the conversion
+  does per target database (#50).
 - The AI interface dialog shows the ready command that registers the stdio MCP server of the installed program in
   Claude Code (#41).
 - AI interface (MCP): an optional server inside the app (Settings → AI interface (MCP), local only, with a token)
