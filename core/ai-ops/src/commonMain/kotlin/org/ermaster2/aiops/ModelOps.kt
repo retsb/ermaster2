@@ -1,0 +1,408 @@
+package org.ermaster2.aiops
+
+import org.ermaster2.dialect.DdlOptions
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.ModelCheck
+import org.ermaster2.dialects.Dialects
+import org.ermaster2.edit.CategoryEdits
+import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.edit.ExistingColumnsRelationship
+import org.ermaster2.edit.ForeignKeyIndexes
+import org.ermaster2.model.AutoPlacement
+import org.ermaster2.model.Bounds
+import org.ermaster2.model.Category
+import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
+import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.Relationship
+import org.ermaster2.model.Table
+import org.ermaster2.model.Texts
+
+/** A request the model cannot carry out; [message] tells the AI what is wrong and what exists. */
+class AiOpException(message: String) : Exception(message)
+
+/** Result of a changing operation: the new state and a short report for the AI. */
+data class OpResult(val diagram: Diagram, val message: String)
+
+/**
+ * A column as the AI describes it. [default] is SQL (e.g. `'open'`, `0`, `now()`); [identity] is one of
+ * `always`, `by_default`, `autoincrement` (what the database supports).
+ */
+data class ColumnSpec(
+    val name: String,
+    val type: String,
+    val notNull: Boolean = false,
+    val primaryKey: Boolean = false,
+    val unique: Boolean = false,
+    val default: String? = null,
+    val identity: String? = null,
+    val comment: String = "",
+)
+
+/** Changes to a column; `null` leaves a property as it is. An empty [default] or [identity] `none` removes it. */
+data class ColumnChange(
+    val newName: String? = null,
+    val type: String? = null,
+    val notNull: Boolean? = null,
+    val primaryKey: Boolean? = null,
+    val unique: Boolean? = null,
+    val default: String? = null,
+    val identity: String? = null,
+    val comment: String? = null,
+)
+
+/**
+ * Operations on a model for an AI (MCP tools): tables, columns and relationships are named, not referenced by ID,
+ * and every failure explains itself. Pure functions on [Diagram]; messages are English (they are read by the AI).
+ */
+object ModelOps {
+
+    // ------------------------------------------------------------ Reading
+
+    /** Compact overview: database, tables and views with their columns, relationships, categories, notes. */
+    fun summary(d: Diagram): String = buildString {
+        val config = DialectConfig.of(d.database)
+        appendLine("Database: ${config.name}")
+        val tables = d.tables.filter { !it.isView }
+        val views = d.tables.filter { it.isView }
+        appendLine("Tables (${tables.size}):")
+        tables.forEach { t -> appendLine("- ${qualified(t)}: " + t.columns.joinToString(", ") { columnLine(it) } + comment(t.comment)) }
+        if (views.isNotEmpty()) {
+            appendLine("Views (${views.size}):")
+            views.forEach { v -> appendLine("- ${qualified(v)}${if (v.view?.materialized == true) " (materialized)" else ""}: " + v.columns.joinToString(", ") { "${it.name} ${it.type}" }) }
+        }
+        appendLine("Relationships (${d.relationships.size}):")
+        d.relationships.forEach { appendLine("- " + relationshipLine(d, it)) }
+        if (d.categories.isNotEmpty()) {
+            appendLine("Categories (${d.categories.size}):")
+            d.categories.forEach { c -> appendLine("- ${c.name}: " + c.nodeIds.mapNotNull { id -> d.table(id)?.name ?: d.notes.firstOrNull { it.id == id }?.let { "note" } }.joinToString(", ")) }
+        }
+        if (d.notes.isNotEmpty()) append("Notes: ${d.notes.size}") else append("Notes: none")
+    }
+
+    /** Everything about one table or view: columns, keys, indexes, constraints, relationships. */
+    fun describeTable(d: Diagram, name: String): String {
+        val t = d.findTable(name)
+        return buildString {
+            appendLine((if (t.isView) "View " else "Table ") + qualified(t) + comment(t.comment))
+            t.view?.let { appendLine("Query${if (it.materialized) " (materialized)" else ""}: ${it.sql}") }
+            appendLine("Columns:")
+            t.columns.forEach { c -> appendLine("- " + columnLine(c) + comment(c.comment)) }
+            if (t.indexes.isNotEmpty()) {
+                appendLine("Indexes:")
+                t.indexes.forEach { i ->
+                    val cols = i.columns.joinToString(", ") { ic -> (ic.expression ?: t.column(ic.columnId ?: "")?.name ?: "?") + if (ic.descending) " DESC" else "" }
+                    appendLine("- ${i.name}${if (i.unique) " UNIQUE" else ""}${i.method?.let { " USING $it" } ?: ""} ($cols)${i.where?.let { " WHERE $it" } ?: ""}")
+                }
+            }
+            t.uniqueConstraints.forEach { u -> appendLine("Unique: (" + u.columnIds.mapNotNull { t.column(it)?.name }.joinToString(", ") + ")") }
+            t.checkConstraints.forEach { appendLine("Check: ${it.expression}") }
+            t.rawConstraints.forEach { appendLine("Constraint (SQL): $it") }
+            if (t.rawOptions.isNotBlank()) appendLine("Table options (SQL): ${t.rawOptions}")
+            val related = d.relationships.filter { it.parentTableId == t.id || it.childTableId == t.id }
+            if (related.isNotEmpty()) {
+                appendLine("Relationships:")
+                related.forEach { appendLine("- " + relationshipLine(d, it)) }
+            }
+        }.trimEnd()
+    }
+
+    /**
+     * Findings of the model check for the model's database and foreign keys without an index (as the app shows them),
+     * one per line; "No problems found." if there are none.
+     */
+    fun validate(d: Diagram): String {
+        val issues = english {
+            ModelCheck.check(d).map { (if (it.isError) "error: " else "warning: ") + it.message } +
+                ForeignKeyIndexes.missing(d).map { "hint: " + ForeignKeyIndexes.message(d, it) + " (add_foreign_key_indexes adds them)" }
+        }
+        return if (issues.isEmpty()) "No problems found." else issues.joinToString("\n")
+    }
+
+    /** DDL of the whole model for its database. */
+    fun ddl(d: Diagram): String = english { Dialects.of(d.database).generate(d, DdlOptions()) }
+
+    // ------------------------------------------------------------ Tables
+
+    fun addTable(d: Diagram, name: String, columns: List<ColumnSpec>, comment: String = "", schema: String? = null): OpResult {
+        val clean = name.trim()
+        require(clean.isNotEmpty()) { "The table name is empty." }
+        val schemaName = schema?.trim()?.ifEmpty { null }
+        if (d.tables.any { it.name.equals(clean, ignoreCase = true) && it.schema == schemaName }) {
+            fail("A table or view named \"$clean\" exists already.")
+        }
+        checkColumnNames(columns.map { it.name }, emptyList(), clean)
+        val table = Table(DiagramEdits.newId("t"), clean, Bounds(0, 0), schema = schemaName, comment = comment, columns = columns.map { column(d, it) })
+        val result = AutoPlacement.place(d.copy(tables = d.tables + table), setOf(table.id))
+        return OpResult(result, "Created table ${qualified(table)} with ${columns.size} column(s).")
+    }
+
+    /** Renames a table or view, changes its comment or schema (an empty schema means the default one). */
+    fun updateTable(d: Diagram, name: String, newName: String? = null, comment: String? = null, schema: String? = null): OpResult {
+        val t = d.findTable(name)
+        val target = newName?.trim()
+        if (target != null) {
+            require(target.isNotEmpty()) { "The new name is empty." }
+            if (d.tables.any { it.id != t.id && it.name.equals(target, ignoreCase = true) && it.schema == t.schema }) fail("A table or view named \"$target\" exists already.")
+        }
+        val result = DiagramEdits.updateTable(d, t.id) {
+            it.copy(name = target ?: it.name, comment = comment ?: it.comment, schema = if (schema != null) schema.trim().ifEmpty { null } else it.schema)
+        }
+        return OpResult(result, "Updated ${qualified(result.table(t.id)!!)}.")
+    }
+
+    /** Deletes tables and views with their relationships (FK columns the relationships created go along). */
+    fun dropTables(d: Diagram, names: List<String>): OpResult {
+        val tables = names.map { d.findTable(it) }
+        return OpResult(DiagramEdits.delete(d, tables.map { it.id }.toSet()), "Deleted " + tables.joinToString(", ") { qualified(it) } + ".")
+    }
+
+    // ------------------------------------------------------------ Columns
+
+    fun addColumns(d: Diagram, tableName: String, columns: List<ColumnSpec>): OpResult {
+        val t = d.findTable(tableName)
+        if (t.isView) fail("${t.name} is a view; its columns follow from its query.")
+        checkColumnNames(columns.map { it.name }, t.columns.map { it.name }, t.name)
+        val result = DiagramEdits.updateTable(d, t.id) { it.copy(columns = it.columns + columns.map { c -> column(d, c) }) }
+        return OpResult(result, "Added ${columns.size} column(s) to ${t.name}: " + columns.joinToString(", ") { it.name.trim() } + ".")
+    }
+
+    fun updateColumn(d: Diagram, tableName: String, columnName: String, change: ColumnChange): OpResult {
+        val t = d.findTable(tableName)
+        val c = t.findColumn(columnName)
+        val newName = change.newName?.trim()
+        if (newName != null) {
+            require(newName.isNotEmpty()) { "The new column name is empty." }
+            if (t.columns.any { it.id != c.id && it.name.equals(newName, ignoreCase = true) }) fail("${t.name} has a column named \"$newName\" already.")
+        }
+        val result = DiagramEdits.updateColumn(d, t.id, c.id) { old ->
+            val primaryKey = change.primaryKey ?: old.primaryKey
+            old.copy(
+                name = newName ?: old.name,
+                type = change.type?.trim() ?: old.type,
+                primaryKey = primaryKey,
+                notNull = (change.notNull ?: old.notNull) || primaryKey,
+                unique = change.unique ?: old.unique,
+                default = if (change.default != null) change.default.trim().ifEmpty { null }?.let { ColumnDefault.Expression(it) } else old.default,
+                identity = if (change.identity != null) identity(d, change.identity) else old.identity,
+                comment = change.comment ?: old.comment,
+            )
+        }
+        return OpResult(result, "Updated column ${t.name}.${newName ?: c.name}: " + columnLine(result.table(t.id)!!.column(c.id)!!) + ".")
+    }
+
+    /** Deletes columns; indexes, constraints and foreign keys that used them are cleaned up. */
+    fun dropColumns(d: Diagram, tableName: String, columnNames: List<String>): OpResult {
+        val t = d.findTable(tableName)
+        val columns = columnNames.map { t.findColumn(it) }
+        return OpResult(DiagramEdits.deleteColumns(d, t.id, columns.map { it.id }.toSet()), "Deleted from ${t.name}: " + columns.joinToString(", ") { it.name } + ".")
+    }
+
+    // ------------------------------------------------------------ Relationships
+
+    /**
+     * Foreign key from [childName] to [parentName]. Without [columns], an FK column is created in the child table for
+     * each primary key column of the parent (name `<parent>_<column>`). With [columns] (child column → parent column),
+     * existing columns are used. [onDelete]/[onUpdate] are SQL actions such as `CASCADE` or `SET NULL`.
+     */
+    fun addRelationship(
+        d: Diagram,
+        parentName: String,
+        childName: String,
+        columns: List<Pair<String, String>>? = null,
+        onDelete: String? = null,
+        onUpdate: String? = null,
+    ): OpResult {
+        val parent = d.findTable(parentName)
+        val child = d.findTable(childName)
+        if (parent.isView || child.isView) fail("Views cannot take part in relationships.")
+        val deleteAction = action(onDelete)
+        val updateAction = action(onUpdate)
+        val (added, id) = if (columns.isNullOrEmpty()) {
+            if (parent.primaryKey.isEmpty()) fail("${parent.name} has no primary key; give the columns to reference, or add a primary key first.")
+            DiagramEdits.addRelationship(d, parent.id, child.id) ?: fail("Cannot create the relationship from ${parent.name} to ${child.name}.")
+        } else {
+            val pairs = columns.map { (childColumn, parentColumn) -> ColumnPair(child.findColumn(childColumn).id, parent.findColumn(parentColumn).id) }
+            ExistingColumnsRelationship.problem(d, parent.id, child.id, pairs)?.let { fail("Cannot create the relationship: ${it.name.lowercase().replace('_', ' ')}.") }
+            ExistingColumnsRelationship.add(d, parent.id, child.id, pairs) ?: fail("Cannot create the relationship from ${parent.name} to ${child.name}.")
+        }
+        val result = DiagramEdits.updateRelationship(added, id) { it.copy(onDelete = deleteAction, onUpdate = updateAction) }
+        return OpResult(result, "Created " + relationshipLine(result, result.relationships.single { it.id == id }) + ".")
+    }
+
+    /** Deletes the relationship from [parentName] to [childName]; with several, [childColumns] picks one by its FK columns. */
+    fun dropRelationship(d: Diagram, parentName: String, childName: String, childColumns: List<String>? = null): OpResult {
+        val parent = d.findTable(parentName)
+        val child = d.findTable(childName)
+        var candidates = d.relationships.filter { it.parentTableId == parent.id && it.childTableId == child.id }
+        if (!childColumns.isNullOrEmpty()) {
+            val ids = childColumns.map { child.findColumn(it).id }.toSet()
+            candidates = candidates.filter { r -> r.columns.map { it.childColumnId }.toSet() == ids }
+        }
+        val r = when (candidates.size) {
+            0 -> fail("There is no relationship from ${parent.name} to ${child.name}" + if (childColumns.isNullOrEmpty()) "." else " over these columns.")
+            1 -> candidates.single()
+            else -> fail("There are ${candidates.size} relationships from ${parent.name} to ${child.name}; give the FK columns: " +
+                candidates.joinToString("; ") { relationshipLine(d, it) })
+        }
+        return OpResult(DiagramEdits.deleteRelationship(d, r.id), "Deleted " + relationshipLine(d, r) + ".")
+    }
+
+    // ------------------------------------------------------------ Indexes, notes, categories
+
+    /** Index on columns of a table; the name is made unique when taken or left out. */
+    fun addIndex(d: Diagram, tableName: String, columnNames: List<String>, unique: Boolean = false, name: String? = null, method: String? = null, where: String? = null): OpResult {
+        val t = d.findTable(tableName)
+        if (t.isView) fail("${t.name} is a view; views have no indexes here.")
+        if (columnNames.isEmpty()) fail("Give at least one column for the index.")
+        val columns = columnNames.map { t.findColumn(it) }
+        val baseName = name?.trim()?.ifEmpty { null } ?: (t.name + "_" + columns.joinToString("_") { it.name } + "_idx")
+        val (added, id) = DiagramEdits.addIndex(d, t.id, columns.map { it.id }, baseName)
+        val result = DiagramEdits.updateIndex(added, t.id, id) {
+            it.copy(unique = unique, method = method?.trim()?.ifEmpty { null }, where = where?.trim()?.ifEmpty { null }, columns = columns.map { c -> IndexColumn(c.id) })
+        }
+        val index = result.table(t.id)!!.indexes.single { it.id == id }
+        return OpResult(result, "Created index ${index.name} on ${t.name} (" + columns.joinToString(", ") { it.name } + ").")
+    }
+
+    /** Indexes on the FK columns of every relationship that has none (databases that do not create them themselves). */
+    fun addForeignKeyIndexes(d: Diagram): OpResult {
+        val missing = ForeignKeyIndexes.missing(d)
+        if (missing.isEmpty()) return OpResult(d, "Every foreign key has an index already.")
+        val result = ForeignKeyIndexes.addAll(d)
+        val created = result.tables.flatMap { t -> t.indexes.map { t.name to it.name } } - d.tables.flatMap { t -> t.indexes.map { t.name to it.name } }.toSet()
+        return OpResult(result, "Created " + created.joinToString(", ") { (table, index) -> "$index on $table" } + ".")
+    }
+
+    /** Note below the content, connected to the given tables. */
+    fun addNote(d: Diagram, text: String, attachTo: List<String> = emptyList()): OpResult {
+        if (text.isBlank()) fail("The note text is empty.")
+        val targets = attachTo.map { d.findTable(it) }
+        val (added, id) = DiagramEdits.addNote(d, 0, 0, text)
+        var result = AutoPlacement.place(added, setOf(id))
+        targets.forEach { t -> result = DiagramEdits.addNoteConnection(result, id, t.id)?.first ?: result }
+        return OpResult(result, "Created a note" + if (targets.isEmpty()) "." else " connected to " + targets.joinToString(", ") { it.name } + ".")
+    }
+
+    /** Adds tables to a category, creating it when it does not exist; [remove] takes them out instead. */
+    fun setCategory(d: Diagram, category: String, tableNames: List<String>, remove: Boolean = false): OpResult {
+        val name = category.trim()
+        if (name.isEmpty()) fail("The category name is empty.")
+        val tables = tableNames.map { d.findTable(it) }
+        val existing = d.categories.firstOrNull { it.name == name } ?: d.categories.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        if (existing == null) {
+            if (remove) fail("There is no category named \"$name\". Existing: " + d.categories.joinToString(", ") { it.name }.ifEmpty { "none" } + ".")
+            val created = Category(DiagramEdits.newId("g"), name, tables.map { it.id }.distinct())
+            return OpResult(d.copy(categories = d.categories + created), "Created category $name with " + tables.joinToString(", ") { it.name } + ".")
+        }
+        val result = CategoryEdits.setMembership(d, existing.id, tables.map { it.id }, member = !remove)
+        return OpResult(result, (if (remove) "Removed from" else "Added to") + " category ${existing.name}: " + tables.joinToString(", ") { it.name } + ".")
+    }
+
+    // ------------------------------------------------------------ Helpers
+
+    private fun fail(message: String): Nothing = throw AiOpException(message)
+
+    private inline fun require(condition: Boolean, message: () -> String) {
+        if (!condition) fail(message())
+    }
+
+    /** Evaluates [block] with English texts (model check findings, SQL headings) without switching the UI. */
+    private fun <T> english(block: () -> T): T = Texts.inBothLanguages(block).second
+
+    private fun Diagram.findTable(name: String): Table {
+        val wanted = name.trim()
+        val (schema, plain) = if ('.' in wanted) wanted.substringBefore('.') to wanted.substringAfter('.') else null to wanted
+        val defaultSchema = DialectConfig.of(database).identifiers.defaultSchema
+        fun matches(t: Table, ignoreCase: Boolean) = t.name.equals(plain, ignoreCase) &&
+            (schema == null || (t.schema ?: defaultSchema).equals(schema, ignoreCase))
+        val exact = tables.filter { matches(it, false) }
+        val found = exact.ifEmpty { tables.filter { matches(it, true) } }
+        return when (found.size) {
+            1 -> found.single()
+            0 -> fail("There is no table or view named \"$wanted\". Existing: " + tables.joinToString(", ") { qualified(it) }.ifEmpty { "none" } + ".")
+            else -> fail("\"$wanted\" is ambiguous; write it with the schema: " + found.joinToString(", ") { qualified(it) } + ".")
+        }
+    }
+
+    private fun Table.findColumn(name: String): Column {
+        val wanted = name.trim()
+        return columns.firstOrNull { it.name == wanted } ?: columns.firstOrNull { it.name.equals(wanted, ignoreCase = true) }
+            ?: fail("${this.name} has no column named \"$wanted\". Columns: " + columns.joinToString(", ") { it.name }.ifEmpty { "none" } + ".")
+    }
+
+    private fun checkColumnNames(names: List<String>, existing: List<String>, table: String) {
+        val clean = names.map { it.trim() }
+        if (clean.any { it.isEmpty() }) fail("A column name is empty.")
+        val taken = existing.map { it.lowercase() }.toSet()
+        clean.firstOrNull { it.lowercase() in taken }?.let { fail("$table has a column named \"$it\" already.") }
+        clean.groupBy { it.lowercase() }.values.firstOrNull { it.size > 1 }?.let { fail("The column \"${it.first()}\" is given twice.") }
+    }
+
+    private fun column(d: Diagram, spec: ColumnSpec): Column {
+        if (spec.type.isBlank()) fail("Column ${spec.name.trim()}: the type is missing.")
+        return Column(
+            id = DiagramEdits.newId("c"),
+            name = spec.name.trim(),
+            type = spec.type.trim(),
+            notNull = spec.notNull || spec.primaryKey,
+            primaryKey = spec.primaryKey,
+            unique = spec.unique,
+            default = spec.default?.trim()?.ifEmpty { null }?.let { ColumnDefault.Expression(it) },
+            identity = spec.identity?.let { identity(d, it) },
+            comment = spec.comment,
+        )
+    }
+
+    private fun identity(d: Diagram, value: String): Identity? {
+        val v = value.trim().lowercase().replace(' ', '_').replace('-', '_')
+        if (v.isEmpty() || v == "none") return null
+        val kind = when (v) {
+            "always" -> Identity.ALWAYS
+            "by_default", "default" -> Identity.BY_DEFAULT
+            "autoincrement", "auto_increment" -> Identity.AUTOINCREMENT
+            else -> fail("Unknown identity \"$value\"; use always, by_default, autoincrement or none.")
+        }
+        val offered = DialectConfig.of(d.database).keyGeneration
+        if (kind !in offered) {
+            fail("${DialectConfig.of(d.database).name} does not offer identity \"$v\"; it offers: " +
+                offered.joinToString(", ") { it.name.lowercase() }.ifEmpty { "none" } + ".")
+        }
+        return kind
+    }
+
+    private fun action(sql: String?): ReferentialAction? {
+        val v = sql?.trim()?.ifEmpty { null } ?: return null
+        return ReferentialAction.parse(v.replace('_', ' '))
+            ?: fail("Unknown referential action \"$v\"; use one of " + ReferentialAction.entries.joinToString(", ") { it.sql } + ".")
+    }
+
+    private fun qualified(t: Table) = if (t.schema != null) "${t.schema}.${t.name}" else t.name
+
+    private fun comment(text: String) = if (text.isBlank()) "" else " -- " + text.lines().joinToString(" ")
+
+    private fun columnLine(c: Column): String = buildString {
+        append(c.name).append(' ').append(c.type)
+        if (c.primaryKey) append(" PK")
+        if (c.notNull && !c.primaryKey) append(" NOT NULL")
+        if (c.unique) append(" UNIQUE")
+        c.identity?.let { append(" ").append(it.name.lowercase().replace('_', ' ')).append(" identity") }
+        when (val def = c.default) {
+            is ColumnDefault.Expression -> append(" DEFAULT ").append(def.sql)
+            is ColumnDefault.Literal -> append(" DEFAULT '").append(def.value).append("'")
+            null -> {}
+        }
+    }
+
+    private fun relationshipLine(d: Diagram, r: Relationship): String {
+        val parent = d.table(r.parentTableId)
+        val child = d.table(r.childTableId)
+        val pairs = r.columns.joinToString(", ") { p -> "${child?.column(p.childColumnId)?.name} -> ${parent?.column(p.parentColumnId)?.name}" }
+        val actions = listOfNotNull(r.onDelete?.let { "ON DELETE ${it.sql}" }, r.onUpdate?.let { "ON UPDATE ${it.sql}" }).joinToString(" ")
+        return "${child?.name} -> ${parent?.name} ($pairs)" + if (actions.isEmpty()) "" else " $actions"
+    }
+}

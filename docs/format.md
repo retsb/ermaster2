@@ -81,6 +81,10 @@ types, names and features the app offers and checks, and which SQL it exports.
 
 ## Editing with an AI while the app is open
 
+With the app's AI interface (MCP, "Settings → AI interface (MCP)", see the manual) an AI changes the open model through
+tools that address tables and columns by name, without touching the file. Editing the file as described here works
+without that setup:
+
 1. Open the `.erm2` file in ERMaster2.
 2. Let the AI (e.g. Claude Code) edit the same file. Give it this page and the schema as instructions.
 3. The app notices the change, checks it and shows it at once: new and changed elements get a green halo, a bar above

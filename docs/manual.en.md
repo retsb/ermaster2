@@ -311,6 +311,44 @@ Another program may edit an open `.erm2` file at the same time, for example an A
   status bar.
 - ERMaster2's own saving does not count as a change from outside.
 
+### AI interface (MCP)
+
+Instead of editing the file, an AI can also read and change the open model directly through the
+[Model Context Protocol](https://modelcontextprotocol.io/) (MCP). It addresses tables and columns by name. It needs to
+know neither IDs nor the file format, and the app checks every step at once.
+
+**Switching it on:** **Settings → AI interface (MCP) on**. The dialog **Set up AI interface (MCP)…** shows the state,
+the port (default 7413) and the command that adds the server to Claude Code. Run the command once in a terminal. Other
+MCP clients get the address and token as JSON. The setting is kept; the server runs again at the next start.
+
+![AI interface dialog](images/mcp-dialog-en.png)
+
+- The server can only be reached from this computer (`127.0.0.1`), and every request needs the **token**. Anyone who
+  knows the token can read and change the open model. **New token** invalidates earlier setups.
+- If the port is taken, the dialog names the error. Enter another port then and click **Apply**.
+- The AI always works on the model that is open at the moment. Saving stays up to you.
+
+Changes by the AI appear at once, like changes from outside: highlighted in green, with the bar "Change by the AI".
+All of the AI's steps together form **one undo step** until you click **Keep** or **Discard** or go on editing
+yourself. So **Discard** takes back all of the AI's steps at once.
+
+![Change by the AI](images/ai-change-en.png)
+
+The AI's tools:
+
+| Tool | Effect |
+|---|---|
+| `get_model`, `describe_table` | overview of the model, details of one table |
+| `validate_model`, `generate_ddl` | the same check and hints as in the app; DDL for the model's database |
+| `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
+| `add_columns`, `update_column`, `drop_columns` | add, change and delete columns |
+| `add_relationship`, `drop_relationship` | create foreign keys (with new or existing columns) and delete them |
+| `add_index`, `add_foreign_key_indexes` | create indexes, add missing indexes on foreign key columns |
+| `add_note`, `set_category` | create notes, put tables into categories |
+
+If the app refuses a step, e.g. because a table is missing or a name would be taken twice, the model stays unchanged.
+The AI then gets an answer that names what exists.
+
 ## Selecting and editing
 
 - **Click** selects an element, **Shift+click** or **Ctrl+click** extends the selection. **Dragging on an empty area**

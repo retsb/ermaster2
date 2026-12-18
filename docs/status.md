@@ -93,6 +93,7 @@ naming of pasted tables (not decided yet).
 | Convenience | Type completion in the column type field (types used in the diagram, then PostgreSQL built-in types; all of them checked in PostgreSQL 18/19), hints on foreign keys without a supporting index (table, relationship and overview panel; "create index" / "create all indexes"), model check against PostgreSQL (`ModelCheck`: errors such as missing/malformed types, blank/duplicate/padded names, identity on non-integer types make saving and exporting ask for confirmation; warnings such as unknown types, names needing quotes, skipped elements, mismatching FK types; type classification verified in PostgreSQL 18/19), exports require a saved model, search (Ctrl+F; tables, columns, comments, notes, relationships, indexes, constraints; hits highlighted, current hit selected and scrolled into view) |
 | Alignment | Align buttons in the panel of a multiple selection and under Bearbeiten → Ausrichten (left/center/right/top/middle/bottom, same width, distribute horizontally/vertically); reference = element clicked last (double selection frame), after marquee selection the whole selection; snapping of edges and centers to other tables and views (not notes) while dragging with dashed guides (6 screen px, Ctrl while dragging suspends it, setting under Einstellungen) |
 | AI integration, stage 1 | The open `.erm2` is watched (`FileWatcher`); a change from outside (AI, editor, git) is checked, repaired and adopted as one undo step, new/changed elements get a green halo, a bar offers keep/discard, saving confirms; own saving is ignored |
+| AI integration, stage 2 | MCP server inside the app (2026-12-18, branch `feature/ai-mcp-server`): Kotlin MCP SDK 0.16.0 on Ktor CIO, stateless Streamable HTTP on `127.0.0.1` only, bearer token; off by default, "Einstellungen → KI-Schnittstelle (MCP)" with port (default 7413), status, token renewal and the `claude mcp add` command; 16 name-based tools on the pure module `core/ai-ops` (`ModelOps`: read, validate incl. FK index hints, DDL, tables, columns, relationships, indexes, notes, categories; refusals explain what exists); changes go through `EditorState.applyAiChange`: highlighted like a file change, all calls of a round form one undo step until kept, discarded or edited on |
 | Export | PostgreSQL DDL (tables, indexes, foreign keys, views and materialized views, comments) with options dialog (DROP first, schemas, FKs, indexes, comments, serial → IDENTITY; options remembered per user), live preview with highlighting, copy and save (Ctrl+Shift+E); PNG, SVG |
 | Web viewer | `web` module (Compose for Web, Kotlin/Wasm): open `.erm2` via button, drag and drop or `?file=<address>`, pan/zoom, category tabs, read-only details of tables, views, notes, relationships and categories, download PNG (current tab) and PostgreSQL DDL; bundled Noto Sans (OFL); CI artifact `ermaster2-viewer`. Core modules (`core/model`, `core/edit`, `core/format`, `render`, `dialect/postgres`) are multiplatform; JVM only: file access, SVG export, view column derivation (JSqlParser), `.erm` import (JDK XML parser) |
 | Quality | 272 tests: import against 14 ERMaster reference SQL files, DDL against the same files and executed in PostgreSQL 18/19, format roundtrip of all test models, UI tests; real app checked via Xvfb/xdotool |
@@ -154,12 +155,11 @@ naming of pasted tables (not decided yet).
 
 The same items are tracked in the GitHub project (https://github.com/users/retsb/projects/2).
 
-0. **AI integration** (decision 2026-12-16, analysis by a subagent): stage 1 done (file round trip, see above). Stage 2:
-   MCP server inside the running app (Streamable HTTP on 127.0.0.1 with a token, `io.modelcontextprotocol:kotlin-sdk-server`
-   0.16.0, Ktor) with name-based tools (`get_model_summary`, `add_table`, `add_columns`, `add_relationship`, `generate_ddl`,
-   `validate` …) in a pure module `core/ai-ops`; changes as a pending proposal with highlighting, accept/reject, save
-   confirms. Optional: DDL import (`CREATE TABLE …` → model, JSqlParser), standalone stdio MCP server on `core/ai-ops`.
-   Not planned for now: chat panel with direct API calls.
+0. **AI integration** (decision 2026-12-16, analysis by a subagent): stage 1 (file round trip) and stage 2 (MCP server in
+   the app, see above) done; decisions 2026-12-18: AI changes apply at once with highlighting and keep/discard (no separate
+   proposal state), server off by default, fixed changeable port. Next options: views, unique/check constraints and
+   moving elements as tools; DDL import as a tool (`CREATE TABLE …` → model via `DdlImporter`); standalone stdio MCP server
+   on `core/ai-ops` (works without the app, on `.erm2` files). Not planned for now: chat panel with direct API calls.
 1. ~~Remaining palette tools~~ (done 2026-12-16).
 2. **Convenience:** ~~type completion, FK-without-index hints, search~~ (done 2026-12-16). Model check on save/export done
    2026-12-16. Open, lowest priority (decision 2026-12-16): SQL export for selected tables only or for a category. Quick add from TSV moved to the import

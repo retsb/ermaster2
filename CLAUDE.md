@@ -40,6 +40,7 @@ and update it after larger steps.
 | `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`) | no UI; deleting cleans up dependents |
 | `core/erm-import` | `.erm` importer; `testFixtures`: parser for reference DDL | reads direct child elements only |
 | `core/db-import` | schema import from a database (`PostgresImporter`: system catalog; `MysqlImporter`: `information_schema` of MySQL and MariaDB, MariaDB Connector/J; `SqliteImporter`: pragmas plus the stored `CREATE` text via `SqlTokens`) and from an SQL file (`DdlImporter`, own parser on `SqlTokens`, no database) | JVM only; never writes to the database; round trip tests against the dialect's export; JDBC drivers are not shipped: `JdbcDrivers` downloads them (pinned version and SHA-256) or loads a local jar, for the session only |
+| `core/ai-ops` | operations for an AI by name instead of ID (`ModelOps`: read, validate, DDL, tables, columns, relationships …); refusals throw `AiOpException` with an English message that names what exists | pure, no UI or network; the MCP server (`app`: `McpServer`, `McpService`, Ktor CIO on 127.0.0.1 with a bearer token) maps its tools onto it |
 | `core/format` | `.erm2` (JSON with `format`/`version`/`database`), own transfer classes | reflect every model change here; incompatible → raise `FORMAT_VERSION` (migration only if the user asks; version 1 was dropped without one) |
 | `core/dialect` | one configuration file per database (`src/commonMain/dialects/<id>.json`, schema `dialect.schema.json`; embedded as `DialectSources` at build time), `TypeSystem`, `Naming`, `ModelCheck`, `Dialect` interface, `DdlOptions`; JVM: `ViewColumns` (view columns from the query, JSqlParser) | database knowledge that is data goes into the JSON, not into code; never hard-code PostgreSQL elsewhere, ask `DialectConfig.of(diagram.database)` |
 | `dialect/postgres` | DDL generator (`PostgresDialect`) | add every new SQL feature to the database test |
@@ -52,7 +53,7 @@ and update it after larger steps.
 
 Adding a database: follow the checklist `docs/adding-a-database.md` and extend it.
 
-`core/model`, `core/edit`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
+`core/model`, `core/edit`, `core/ai-ops`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
 code goes to `commonMain` unless it needs the JDK (then `jvmMain`, e.g. file access, SVG export, `ViewColumns`
 with JSqlParser); tests live in `jvmTest`. Text in `render` is measured and drawn via `textWidth`/`text`
 (`Text.kt`): Skiko's simple text functions do not work in the Wasm build. The browser has no system fonts; the viewer
@@ -95,7 +96,10 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 
 ## Git, GitHub, packages
 
-- Remote `origin` = `git@github.com:retsb/ermaster2.git`, branch `main`. The repo uses **SHA-256 object IDs** (a GitHub repo for it must be
+- Branches (git flow, without the git-flow tool, since 2026-12-18): `main` holds releases only, `develop` is the
+  integration branch, work happens on `feature/<name>` branches from `develop` and is merged back into `develop`;
+  a release merges `develop` into `main` and tags it there.
+- Remote `origin` = `git@github.com:retsb/ermaster2.git`, branches `main` and `develop`. The repo uses **SHA-256 object IDs** (a GitHub repo for it must be
   created via REST with `hash_algorithm=sha256`; `gh repo create` makes SHA-1 repos, and the algorithm cannot be changed).
 - GitHub project: https://github.com/users/retsb/projects/2 (views "Board" and "Backlog", draft items with Status Todo/In Progress/Done;
   README/short description via GraphQL `updateProjectV2`, items via `addProjectV2DraftIssue`/`updateProjectV2ItemFieldValue`).
