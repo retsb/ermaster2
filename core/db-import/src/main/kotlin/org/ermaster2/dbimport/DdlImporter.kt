@@ -409,6 +409,8 @@ object DdlImporter {
             c.accept("IF", "NOT", "EXISTS")
             val name = qualifiedName(c)
             when {
+                // the database's own tables, e.g. sqlite_sequence in the output of `sqlite3 .schema`
+                config.identifiers.internalPrefix?.let { name.second.startsWith(it, ignoreCase = true) } == true -> return
                 c.at("PARTITION", "OF") -> { partitions += display(name); return }
                 !c.isSymbol("(") -> {
                     warn(s.line, "Tabelle „${display(name)}“ (CREATE TABLE … ${c.peek()?.text?.uppercase()}) nicht übernommen: Spalten stehen nicht in der Datei.",

@@ -36,9 +36,11 @@ class PortableTypesTest {
         assertEquals(PortableKind.entries.toSet(), config(db).types.portable!!.to.keys, "${db.id}: a target for every kind")
         PortableKind.entries.filter { it != PortableKind.ARRAY }.forEach { kind ->
             listOf(null, sampleArguments[kind]).distinct().forEach { arguments ->
-                val target = assertNotNull(types.fromPortable(PortableType(kind, arguments)), "${db.id}: $kind")
-                assertTrue(types.classify(target.type) is TypeCheck.Known, "${db.id}: $kind$arguments → ${target.type} is a built-in type")
-                assertTrue(!types.missingLength(target.type), "${db.id}: $kind$arguments → ${target.type} has its length")
+                types.choices(kind).indices.forEach { choice ->
+                    val target = assertNotNull(types.fromPortable(PortableType(kind, arguments), choice), "${db.id}: $kind")
+                    assertTrue(types.classify(target.type) is TypeCheck.Known, "${db.id}: $kind$arguments ($choice) → ${target.type} is a built-in type")
+                    assertTrue(!types.missingLength(target.type), "${db.id}: $kind$arguments ($choice) → ${target.type} has its length")
+                }
             }
         }
         val array = types.fromPortable(PortableType(PortableKind.TEXT, array = true))!!
@@ -63,6 +65,17 @@ class PortableTypesTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `standard expressions are recognized in any spelling and written in the database's`() {
+        val pg = config(Database.POSTGRESQL).typeSystem
+        val mysql = config(Database.MYSQL).typeSystem
+        assertEquals("currentTimestamp", pg.standardExpression(" NOW( ) "))
+        assertEquals("CURRENT_TIMESTAMP", mysql.expression("currentTimestamp"))
+        assertEquals("(uuid())", mysql.expression(pg.standardExpression("gen_random_uuid()")!!))
+        assertNull(config(Database.SQLITE).typeSystem.expression("randomUuid"))
+        assertNull(pg.standardExpression("random()"))
     }
 
     private fun translate(type: String, from: Database, to: Database): TargetType? =
@@ -95,6 +108,8 @@ class PortableTypesTest {
         assertEquals(TargetType("timestamp"), translate("datetime", mysql, pg))
         assertEquals(TargetType("timestamptz"), translate("timestamp", mysql, pg))
         assertEquals(TargetType("integer"), translate("int(11)", mysql, pg), "display width dropped")
+        assertEquals(TargetType("time", TypeLoss.TIME_ZONE), translate("timetz", pg, mysql), "the source type loses its zone")
+        assertEquals(TargetType("mediumtext"), config(mysql).typeSystem.fromPortable(PortableType(PortableKind.TEXT), 1))
         assertEquals(TargetType("bigint"), translate("int unsigned", mysql, pg), "unsigned needs the wider kind")
         assertEquals(TargetType("numeric(20)"), translate("bigint unsigned", mysql, pg))
         assertEquals(TargetType("text"), translate("tinytext", mysql, pg))

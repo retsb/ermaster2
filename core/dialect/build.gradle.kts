@@ -38,7 +38,8 @@ kotlin {
             kotlin.srcDir(generateDialectSources)
             dependencies {
                 api(project(":core:model"))
-                implementation(libs.kotlinx.serialization.json)
+                // api: the configuration classes (DialectConfig, PortableKind …) are @Serializable
+                api(libs.kotlinx.serialization.json)
             }
         }
         jvmMain.dependencies {

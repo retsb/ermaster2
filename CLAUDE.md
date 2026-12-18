@@ -37,7 +37,7 @@ and update it after larger steps.
 | Module | Content | Rule |
 |---|---|---|
 | `core/model` | immutable domain model, references by ID only | free of UI and serialization |
-| `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`) | no UI; deleting cleans up dependents |
+| `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`), saving for another database (`DatabaseConversion`: types through `types.portable`, report, choices per rule) | no UI; deleting cleans up dependents |
 | `core/erm-import` | `.erm` importer; `testFixtures`: parser for reference DDL | reads direct child elements only |
 | `core/db-import` | schema import from a database (`PostgresImporter`: system catalog; `MysqlImporter`: `information_schema` of MySQL and MariaDB, MariaDB Connector/J; `SqliteImporter`: pragmas plus the stored `CREATE` text via `SqlTokens`) and from an SQL file (`DdlImporter`, own parser on `SqlTokens`, no database) | JVM only; never writes to the database; round trip tests against the dialect's export; JDBC drivers are not shipped: `JdbcDrivers` downloads them (pinned version and SHA-256) or loads a local jar, for the session only |
 | `core/ai-ops` | operations for an AI by name instead of ID (`ModelOps`: read, validate, DDL, tables, columns, relationships …); refusals throw `AiOpException` with an English message that names what exists | pure, no UI or network; the MCP tools (`mcp`) map onto it |

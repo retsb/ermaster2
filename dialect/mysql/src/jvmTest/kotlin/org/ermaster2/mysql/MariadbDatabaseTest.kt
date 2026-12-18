@@ -20,7 +20,6 @@ class MariadbDatabaseTest : MysqlFamilyDatabaseTest(Database.MARIADB) {
     override val newerTypes = setOf("vector")
     // MariaDB takes geometry(4326)
     override val refusedTypes = listOf("varchar", "varbinary", "text unsigned", "enum(1, 2)", "int character set ascii", "json(5)")
-    override val uuidType = "uuid"
     override val sslMode = "disable"
 
     override fun behavior(c: Connection, back: Diagram) {

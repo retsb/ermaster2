@@ -297,7 +297,7 @@ object ModelCheck {
     fun keyLabel(kind: Identity, config: DialectConfig): String = if (kind == Identity.AUTOINCREMENT) config.autoIncrementKeyword else "Identity"
 
     /** The column is the first one of the primary key (in table order), a unique constraint or an index of [t]. */
-    private fun startsKey(t: Table, columnId: String): Boolean =
+    fun startsKey(t: Table, columnId: String): Boolean =
         t.primaryKey.firstOrNull()?.id == columnId ||
             t.columns.any { it.id == columnId && it.unique } ||
             t.uniqueConstraints.any { it.columnIds.firstOrNull() == columnId } ||
@@ -307,7 +307,7 @@ object ModelCheck {
      * Columns of [t] in a key: primary key, unique columns and constraints, plain indexes (not full-text or spatial ones,
      * not expressions) and both sides of foreign keys; with [primaryAndForeignOnly] the primary key and foreign keys only.
      */
-    private fun keyColumns(d: Diagram, t: Table, plainMethod: String?, primaryAndForeignOnly: Boolean = false): List<Column> {
+    fun keyColumns(d: Diagram, t: Table, plainMethod: String?, primaryAndForeignOnly: Boolean = false): List<Column> {
         val ids = buildSet {
             t.columns.filter { it.primaryKey || (it.unique && !primaryAndForeignOnly) }.forEach { add(it.id) }
             if (!primaryAndForeignOnly) {

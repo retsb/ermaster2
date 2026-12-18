@@ -25,6 +25,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 ### Fixed
 - Saving an `.erm2` file keeps its permissions; a new file gets the usual ones instead of being readable by its owner
   only (#43).
+- Importing an SQL file with a SQLite schema (such as the output of `sqlite3 .schema`) no longer takes SQLite's own
+  table `sqlite_sequence` into the model (#47).
 
 ## [1.0.0] – 2026-12-18
 
