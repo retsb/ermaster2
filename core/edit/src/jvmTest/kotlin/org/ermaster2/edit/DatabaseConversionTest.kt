@@ -40,6 +40,7 @@ class DatabaseConversionTest {
             Column("c8", "active", "boolean", default = ColumnDefault.Literal("FALSE")),
             Column("c9", "score", "numeric(10, 2)", default = ColumnDefault.Expression("random() * 10")),
             Column("c10", "counter", "serial"),
+            Column("c11", "remark", "varchar"),
         ),
         indexes = listOf(
             Index("i1", "customer_settings", method = "gin", columns = listOf(IndexColumn("c5"))),
@@ -73,7 +74,7 @@ class DatabaseConversionTest {
         assertTrue(d.tables.all { it.schema == null })
         val c = d.t("customer")
         assertEquals(
-            listOf("bigint", "varchar(255)", "datetime", "json", "json", "char(36)", "varchar(255)", "boolean", "decimal(10,2)", "int"),
+            listOf("bigint", "varchar(255)", "datetime", "json", "json", "char(36)", "varchar(255)", "boolean", "decimal(10,2)", "int", "varchar(255)"),
             c.columns.map { it.type },
         )
         assertEquals(Identity.AUTOINCREMENT, c.c("id").identity)
@@ -128,7 +129,8 @@ class DatabaseConversionTest {
     fun `rules offer choices and apply them`() {
         val result = DatabaseConversion.convert(pg, Database.MYSQL)
         val rules = result.rules.associateBy { it.key }
-        assertEquals(setOf("timestamptz", "array", "uuid", "varchar", "text"), rules.keys)
+        assertEquals(setOf("timestamptz", "array", "uuid", "varchar"), rules.keys, "text only in a key here: the choice cannot apply")
+        assertEquals(1, rules.getValue("varchar").columns, "nickname is in a unique constraint")
         val time = rules.getValue("timestamptz")
         assertEquals("timestamptz", time.label)
         assertEquals(1, time.columns)
@@ -139,8 +141,6 @@ class DatabaseConversionTest {
             ),
             time.options,
         )
-        assertEquals(listOf("longtext", "mediumtext", "text"), rules.getValue("text").options.map { it.type })
-        assertEquals("bis 4 GB", rules.getValue("text").options.first().note)
         assertEquals(listOf("varchar(255)", "longtext"), rules.getValue("varchar").options.map { it.type }, "only varchar without length")
 
         val chosen = DatabaseConversion.convert(pg, Database.MYSQL, mapOf("timestamptz" to 1, "uuid" to 1, "varchar" to 1, "text" to 9))
@@ -148,8 +148,19 @@ class DatabaseConversionTest {
         assertEquals("timestamp", c.c("created").type)
         assertEquals("binary(16)", c.c("token").type)
         assertEquals("varchar(255)", c.c("nickname").type, "in a unique constraint: MySQL needs a varchar there")
-        assertEquals(0, chosen.rules.single { it.key == "text" }.chosen, "an index out of range takes the default")
+        assertEquals("longtext", c.c("remark").type)
         assertEquals(1, chosen.rules.single { it.key == "timestamptz" }.chosen)
+    }
+
+    @Test
+    fun `text choices with sizes, and an index out of range takes the default`() {
+        val d = Diagram(tables = listOf(Table("t1", "doc", at, columns = listOf(Column("c1", "body", "text")))), database = Database.POSTGRESQL)
+        val rule = DatabaseConversion.convert(d, Database.MYSQL).rules.single()
+        assertEquals(listOf("longtext", "mediumtext", "text"), rule.options.map { it.type })
+        assertEquals(listOf("bis 4 GB", "bis 16 MB", "bis 64 KB"), rule.options.map { it.note })
+        val chosen = DatabaseConversion.convert(d, Database.MYSQL, mapOf("text" to 9))
+        assertEquals(0, chosen.rules.single().chosen)
+        assertEquals("longtext", chosen.diagram.tables.single().columns.single().type)
     }
 
     private val mysql = Diagram(
@@ -211,7 +222,7 @@ class DatabaseConversionTest {
         val result = DatabaseConversion.convert(pg, Database.SQLITE)
         val c = result.diagram.t("customer")
         assertEquals(
-            listOf("INTEGER", "TEXT", "DATETIME", "TEXT", "TEXT", "TEXT", "VARCHAR", "BOOLEAN", "DECIMAL(10,2)", "INTEGER"),
+            listOf("INTEGER", "TEXT", "DATETIME", "TEXT", "TEXT", "TEXT", "VARCHAR", "BOOLEAN", "DECIMAL(10,2)", "INTEGER", "VARCHAR"),
             c.columns.map { it.type },
         )
         assertEquals(Identity.AUTOINCREMENT, c.c("id").identity)
@@ -236,6 +247,24 @@ class DatabaseConversionTest {
         assertEquals("char(36)", result.diagram.t("a").c("id").type)
         assertEquals(ColumnDefault.Expression("uuid()"), result.diagram.t("a").c("id").default)
         assertEquals(listOf("Spalte a.id: uuid → char(36) (als Text gespeichert, ohne Prüfung des Formats)"), result.notes.map { it.message })
+    }
+
+    @Test
+    fun `columns that lose the same are one line of the report`() {
+        val d = Diagram(
+            tables = listOf(
+                Table("t1", "a", at, columns = listOf(Column("c1", "created", "timestamptz"), Column("c2", "changed", "timestamptz"))),
+                Table("t2", "b", at, columns = listOf(Column("d1", "created", "timestamptz"), Column("d2", "at", "time with time zone"))),
+            ),
+            database = Database.POSTGRESQL,
+        )
+        assertEquals(
+            listOf(
+                "3 Spalten timestamptz → DATETIME (die Zeitzone wird nicht gespeichert): a.created, a.changed, b.created",
+                "Spalte b.at: time with time zone → TEXT (als Text gespeichert, ohne Prüfung des Formats)",
+            ),
+            DatabaseConversion.convert(d, Database.SQLITE).messages(NoteKind.CHANGED),
+        )
     }
 
     @Test
