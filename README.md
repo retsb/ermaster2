@@ -59,6 +59,8 @@ User manual: [English](docs/manual.en.md), [German](docs/manual.md)
 - Saves in its own format `.erm2`: readable, diff-friendly JSON with a [description](docs/format.md) and a
   [JSON schema](docs/erm2.schema.json), so models can live in git and be edited by hand or by an AI tool. ERMaster2
   notices when the open file changes outside, shows what changed and takes it over as one undo step.
+- An optional AI interface ([MCP](https://modelcontextprotocol.io/), local only, with a token) lets an AI such as Claude
+  Code read and change the open model by name; its changes show up highlighted, and you keep or discard them.
 - A read-only web viewer shows `.erm2` files in the browser, for people who do not have the app.
 
 A sample model to try: [samples/shop.erm2](samples/shop.erm2).

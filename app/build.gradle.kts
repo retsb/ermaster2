@@ -19,6 +19,10 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.coroutines.swing)
+    // MCP server for AI clients (Settings → AI interface), local only
+    implementation(project(":core:ai-ops"))
+    implementation(libs.mcp.kotlin.sdk.server)
+    implementation(libs.ktor.server.cio)
     testImplementation(libs.compose.ui.test)
     testImplementation(libs.sqlite.jdbc)
 }
