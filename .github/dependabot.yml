@@ -1,0 +1,27 @@
+# Monthly version updates, bundled into few pull requests.
+# Not covered: the JDBC driver versions and checksums in JdbcDrivers (a JDBC update here fails JdbcDriversTest until
+# JdbcDrivers names the same version and its SHA-256), the Docker images of the database tests and the Temurin JDK.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      kotlin-and-compose:
+        patterns: ["org.jetbrains.kotlin*", "org.jetbrains.compose*", "org.jetbrains.kotlinx*"]
+      jdbc-drivers:
+        patterns: ["org.postgresql*", "org.xerial*", "org.mariadb*"]
+      test-libraries:
+        patterns: ["org.testcontainers*", "org.junit*", "com.networknt*"]
+      other:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

@@ -40,7 +40,11 @@ As of: 2026-12-18 (preparing the first public release). Please keep this up to d
      manual) and a pull request template (2026-12-18).
    - [ ] After going public: enable private vulnerability reporting, which SECURITY.md points to
      (`gh api -X PUT repos/retsb/ermaster2/private-vulnerability-reporting`; 404 while private).
-   - [ ] Dependabot (Gradle, GitHub Actions); branch protection for `main`.
+   - [x] Dependabot version updates `.github/dependabot.yml` (2026-12-18): Gradle and GitHub Actions, monthly, grouped
+     (Kotlin/Compose, JDBC drivers, test libraries, other; all actions). A JDBC driver update fails `JdbcDriversTest`
+     until `JdbcDrivers` names the new version and SHA-256. Not covered: Docker images of the tests, Temurin.
+   - [ ] After going public: enable Dependabot alerts and security updates (Settings → Code security); branch
+     protection for `main` (not available for private repositories on GitHub Free).
    - [x] Review `CLAUDE.md`, `docs/status.md` and `ermaster2.code-workspace` for anything that should not be public
      (2026-12-18; personal notes moved to the ignored `CLAUDE.local.md`).
    - [ ] GitHub project: review the items, then switch it to public (separate from the repo).
