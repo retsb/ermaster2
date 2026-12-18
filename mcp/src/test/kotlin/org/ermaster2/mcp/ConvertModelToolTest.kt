@@ -3,6 +3,7 @@ package org.ermaster2.mcp
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import org.ermaster2.aiops.AiOpException
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.read
@@ -119,7 +120,8 @@ class ConvertModelToolTest {
         assertEquals("The model has no file yet; give path for the new file.",
             assertFailsWith<AiOpException> { call(memory, """{"database": "mysql"}""") }.message)
         val target = dir.resolve("memory-mysql.erm2")
-        call(memory, """{"database": "mysql", "path": "$target"}""")
+        // a JSON string: Windows paths have backslashes
+        call(memory, """{"database": "mysql", "path": ${JsonPrimitive(target.toString())}}""")
         assertTrue(Files.exists(target))
     }
 }
