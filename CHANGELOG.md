@@ -11,6 +11,10 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   notes, categories, model check and DDL. Its changes are highlighted, form one undo step and can be kept or
   discarded.
 
+### Fixed
+- Saving an `.erm2` file keeps its permissions; a new file gets the usual ones instead of being readable by its owner
+  only (#43).
+
 ## [1.0.0] – 2026-12-18
 
 First public release.
