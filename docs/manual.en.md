@@ -644,11 +644,14 @@ create a self relationship; there is the tool **Self relationship** for that.
 Connect the parent and the child table with **1:N relationship**. For each primary key column of the parent table, the
 child table gets an FK column `<parent>_<column>` (e.g. `project_id`) right after its primary key, NOT NULL and with the
 base type (`bigserial` → `bigint`). The parent table needs a primary key.
+If the name is taken, for example by a second relationship to the same parent table, the role is numbered:
+`project2_id`, `project3_id` … (with a multi-column key, all columns of the relationship get the same number).
 
 ### Self relationship
 
 Click on a table with **Self relationship**. The FK column is called `parent_<column>`, may be NULL, and the parent side
-is `0..1` (e.g. for tree structures).
+is `0..1` (e.g. for tree structures). Further self relationships of the same table get `parent2_<column>`,
+`parent3_<column>` ….
 
 ![Two self relationships, one of them enlarged](images/self-relationship-en.png)
 
@@ -686,7 +689,7 @@ Connect the two tables with **N:M relationship**. In the middle between them the
 
 - The FK columns together form the **primary key** of the junction table, so each pair occurs only once.
 - Both foreign keys have **ON DELETE CASCADE**: when a row on one side is deleted, its assignments disappear.
-- A table with itself is possible too (e.g. `person_person` with `person_id` and `person_id1`).
+- A table with itself is possible too (e.g. `person_person` with `person_id` and `person2_id`).
 - Both tables need a primary key. Ctrl+Z undoes everything in one step.
 
 ### Editing a relationship

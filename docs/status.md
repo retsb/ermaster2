@@ -58,8 +58,8 @@ Note: GitHub Actions on the private repository uses the Free plan's minutes (mac
 ran out ("recent account payments have failed or your spending limit needs to be increased"), so CI did not start.
 Public repositories run Actions for free; solved since the repository went public on 2026-12-18.
 
-Open question: the FK column of a second self relationship is named `parent_id1`; `parent_id_2` would match the
-naming of pasted tables (not decided yet).
+Decided 2026-12-18 (#31): an additional FK column to the same parent numbers the role, not the column: `parent2_id`,
+`project2_id`, one number for all columns of a relationship (formerly `parent_id1`).
 
 ## 1. Decisions
 
