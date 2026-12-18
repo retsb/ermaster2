@@ -95,7 +95,6 @@
   "features": {
     "schemas": true,
     "comments": true,
-    "materializedViews": true,
     "nullsNotDistinct": true,
     "foreignKeyIndexes": true,
     "indexNamesApartFromTables": true,

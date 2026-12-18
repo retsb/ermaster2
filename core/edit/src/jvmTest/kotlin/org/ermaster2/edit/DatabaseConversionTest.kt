@@ -249,7 +249,8 @@ class DatabaseConversionTest {
         assertTrue("Spalte customer.email: varchar statt clob, weil die Spalte in einem Schlüssel oder Index steht" in result.messages(NoteKind.CHANGED), result.messages(NoteKind.CHANGED).toString())
         assertEquals(listOf("shop", "sales", "archive"), result.diagram.tables.take(3).map { it.schema }, "H2 has schemas")
         assertEquals(emptyList(), c.indexes.filter { it.where != null || it.method == "gin" }.map { it.name }, "no partial and no gin indexes in H2")
-        assertTrue(result.diagram.tables.single { it.isView }.view!!.materialized, "H2 has materialized views")
+        assertEquals(false, result.diagram.tables.single { it.isView }.view!!.materialized, "H2's materialized views do not survive closing a file database")
+        assertTrue("View big_customers: wird eine normale View (H2 hat keine materialisierten Views)" in result.messages(NoteKind.CHANGED), result.messages(NoteKind.CHANGED).toString())
         assertEquals(ReferentialAction.SET_DEFAULT, result.diagram.relationships.single().onDelete)
         assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
     }

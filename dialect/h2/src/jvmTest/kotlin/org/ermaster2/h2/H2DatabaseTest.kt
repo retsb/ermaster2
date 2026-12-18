@@ -36,14 +36,22 @@ abstract class H2DatabaseTest {
     protected abstract val driver: Driver
     /** Short name of the version, for the output folder. */
     protected abstract val version: String
-    /** H2 before 2.5 leaves the storage of a dropped materialized view behind, so it cannot be created again. */
-    protected open val recreatesMaterializedViews = true
 
     private val config = H2Dialect.config
     private val outDir get() = Path.of("build/test-output/sql/h2-$version")
 
     /** A new private in-memory database. */
     private fun <T> db(block: (Connection) -> T): T = driver.connect("jdbc:h2:mem:", Properties()).use(block)
+
+    /** A new database file in a temporary folder, as an application keeps its data; [block] may open it several times. */
+    private fun <T> file(block: (open: () -> Connection) -> T): T {
+        val dir = Files.createTempDirectory("h2-test")
+        try {
+            return block { driver.connect("jdbc:h2:${dir.resolve("db").toAbsolutePath()}", Properties()) }
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
 
     /** Runs a script with several statements, as H2's own RUNSCRIPT does. */
     private fun Connection.script(sql: String, name: String = "script") {
@@ -69,13 +77,23 @@ abstract class H2DatabaseTest {
     }
 
     @Test
-    fun `the sample model runs and H2 stores what the model says`() = db { c ->
+    fun `the sample model runs and H2 stores what the model says`() = file { open ->
         assertEquals(emptyList(), ModelCheck.check(H2Samples.diagram).filter { it.isError }.map { it.message })
         val sql = H2DdlGenerator.generate(H2Samples.diagram, DdlOptions(dropTables = true))
+        open().use { c -> sample(c, sql) }
+        // the file opens again with every table and view (H2's materialized views would break this, see the generator)
+        open().use { c ->
+            assertEquals(
+                listOf("ACTIVE_CUSTOMER VIEW", "CUSTOMER BASE TABLE", "CUSTOMER_TOTAL VIEW", "PURCHASE BASE TABLE", "TAG BASE TABLE"),
+                c.lines("SELECT TABLE_NAME, TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'SHOP' ORDER BY 1"),
+            )
+            c.script(sql, "features")
+        }
+    }
+
+    private fun sample(c: Connection, sql: String) {
         // DROP … IF EXISTS makes the script repeatable
-        val first = if (recreatesMaterializedViews) H2Samples.diagram
-        else H2Samples.diagram.copy(tables = H2Samples.diagram.tables.filter { it.view?.materialized != true })
-        c.script(H2DdlGenerator.generate(first, DdlOptions(dropTables = true)), "features-first")
+        c.script(sql, "features")
         c.script(sql, "features")
 
         assertEquals(
@@ -153,7 +171,6 @@ abstract class H2DatabaseTest {
         assertTrue(c.refuses("INSERT INTO shop.purchase (customer_id, amount) VALUES (1, 9.5)"), "unique (customer_id, amount)")
         c.update("DELETE FROM shop.tag WHERE name = 'sale'")
         assertEquals(listOf(listOf("none")), c.rows("SELECT tag_name FROM shop.purchase"), "ON DELETE SET DEFAULT")
-        c.update("REFRESH MATERIALIZED VIEW shop.customer_total")
         assertEquals(1, c.rows("SELECT * FROM shop.customer_total").size)
         c.update("DELETE FROM shop.customer WHERE id = 1")
         assertEquals(0L, (c.rows("SELECT COUNT(*) FROM shop.purchase").single().single() as Number).toLong(), "ON DELETE CASCADE")
@@ -273,5 +290,4 @@ class H2OldestDatabaseTest : H2DatabaseTest() {
         loader.loadClass("org.h2.Driver").getDeclaredConstructor().newInstance() as Driver
     }
     override val version = "oldest"
-    override val recreatesMaterializedViews = false
 }

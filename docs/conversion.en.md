@@ -23,7 +23,7 @@ Principles:
 | Column types | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) |
 | Key generation (serial, identity, autoincrement) | identity | AUTOINCREMENT only on the single `INTEGER` primary key | AUTO_INCREMENT: one column per table, the first of a key, without default | like MySQL | identity |
 | Views | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query |
-| Materialized views | kept | plain view | plain view | plain view | kept |
+| Materialized views | kept | plain view | plain view | plain view | plain view |
 | Check constraints | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression |
 | Unique constraints | kept | kept, without DEFERRABLE and NULLS NOT DISTINCT | like SQLite | like SQLite | kept, without DEFERRABLE |
 | Index methods | btree, hash, gin, gist, brin, spgist, hnsw, ivfflat | only the usual one: an index with a special method (gin, hash …) is dropped | btree, fulltext, spatial; others: index dropped | like MySQL | btree, hash, spatial; others: index dropped |

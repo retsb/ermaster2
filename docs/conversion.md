@@ -23,7 +23,7 @@ Grundsätze:
 | Spaltentypen | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) |
 | Schlüsselerzeugung (serial, Identity, Autoincrement) | Identity | AUTOINCREMENT nur beim einzigen `INTEGER`-Primärschlüssel | AUTO_INCREMENT: eine Spalte je Tabelle, die erste eines Schlüssels, ohne Default | wie MySQL | Identity |
 | Views | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen |
-| materialisierte Views | bleiben | normale View | normale View | normale View | bleiben |
+| materialisierte Views | bleiben | normale View | normale View | normale View | normale View |
 | Check-Constraints | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen |
 | Unique-Constraints | bleiben | bleiben, ohne DEFERRABLE und NULLS NOT DISTINCT | wie SQLite | wie SQLite | bleiben, ohne DEFERRABLE |
 | Index-Methoden | btree, hash, gin, gist, brin, spgist, hnsw, ivfflat | nur die übliche: ein Index mit besonderer Methode (gin, hash …) entfällt | btree, fulltext, spatial; andere: Index entfällt | wie MySQL | btree, hash, spatial; andere: Index entfällt |

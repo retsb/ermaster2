@@ -4,7 +4,7 @@ CREATE SCHEMA IF NOT EXISTS shop;
 
 /* Tabellen löschen */
 
-DROP MATERIALIZED VIEW IF EXISTS shop.customer_total;
+DROP VIEW IF EXISTS shop.customer_total CASCADE;
 DROP VIEW IF EXISTS shop.active_customer CASCADE;
 DROP TABLE IF EXISTS shop.tag CASCADE;
 DROP TABLE IF EXISTS shop.purchase CASCADE;
@@ -85,7 +85,7 @@ ALTER TABLE shop.tag
 CREATE VIEW shop.active_customer AS
 SELECT c.id, c.email, c.created AS since FROM shop.customer c WHERE c.status = 'active';
 
-CREATE MATERIALIZED VIEW shop.customer_total AS
+CREATE VIEW shop.customer_total AS
 SELECT p.customer_id, SUM(p.amount) AS total FROM shop.purchase p GROUP BY p.customer_id;
 
 
@@ -96,6 +96,6 @@ of the shop';
 COMMENT ON COLUMN shop.customer.email IS 'login';
 COMMENT ON INDEX shop.customer_status IS 'for the status list';
 COMMENT ON VIEW shop.active_customer IS 'Who buys';
-COMMENT ON TABLE shop.customer_total IS 'Turnover per customer';
+COMMENT ON VIEW shop.customer_total IS 'Turnover per customer';
 
 

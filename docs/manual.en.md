@@ -316,11 +316,10 @@ tested with 2.3.232 and 2.5.252):
   NULLS NOT DISTINCT works with unique constraints and unique indexes. **Not available**: indexes on expressions,
   partial indexes (WHERE), INCLUDE, operator classes, index options, COLLATE on columns, DEFERRABLE; the check warns and
   the export leaves them out.
-- All five actions for ON DELETE/ON UPDATE, `SET DEFAULT` included; materialized views exist. H2 (from 2.5) cannot store
-  comments on view columns; the export leaves them out.
-- H2 before version 2.5 has a bug: after `DROP MATERIALIZED VIEW` an internal table stays behind, so the materialized
-  view cannot be created again in the same database. A second run of the script with **Drop tables first** then fails;
-  with H2 2.5 it works.
+- All five actions for ON DELETE/ON UPDATE, `SET DEFAULT` included. H2 (from 2.5) cannot store comments on view
+  columns; the export leaves them out.
+- ERMaster2 exports **materialized views** as normal views, and the check warns. H2 has them, but they do not survive
+  closing a database file: H2 2.3 and 2.4 cannot open the file at all afterwards, H2 2.5 loses the view.
 
 ### Save for another database
 
@@ -923,7 +922,7 @@ indexes on expressions are missing (MariaDB has none).
 
 | Option (H2) | Effect |
 |---|---|
-| Drop tables first | `DROP VIEW … CASCADE` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` before creating |
+| Drop tables first | `DROP VIEW` / `DROP TABLE IF EXISTS … CASCADE` before creating |
 | Create schemas | `CREATE SCHEMA IF NOT EXISTS` for all schemas used, at the very beginning |
 | Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` (H2 creates an index for it itself) |
 | Indexes | `CREATE INDEX`, `CREATE HASH INDEX`, `CREATE SPATIAL INDEX`, `CREATE UNIQUE NULLS NOT DISTINCT INDEX` |

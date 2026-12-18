@@ -41,10 +41,7 @@ object H2DdlGenerator {
                 schemas.forEach { line("CREATE SCHEMA IF NOT EXISTS ${quoteIdentifier(it)};") }
             }
             if (o.dropTables) section(tr("Tabellen löschen", "Drop tables")) {
-                views.asReversed().forEach {
-                    // H2 refuses CASCADE for a materialized view
-                    line(if (it.view!!.materialized) "DROP MATERIALIZED VIEW IF EXISTS ${it.qualifiedName()};" else "DROP VIEW IF EXISTS ${it.qualifiedName()} CASCADE;")
-                }
+                views.asReversed().forEach { line("DROP VIEW IF EXISTS ${it.qualifiedName()} CASCADE;") }
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()} CASCADE;") }
             }
             section(tr("Tabellen", "Tables")) { tables.forEach { createTable(it); line() } }
@@ -115,7 +112,9 @@ object H2DdlGenerator {
             if (sql.isEmpty()) {
                 line(tr("/* View ${v.qualifiedName()}: keine Abfrage, übersprungen */", "/* View ${v.qualifiedName()}: no query, skipped */"))
             } else {
-                line("CREATE ${if (v.view!!.materialized) "MATERIALIZED VIEW" else "VIEW"} ${v.qualifiedName()} AS")
+                // a materialized view becomes a normal one: H2's do not survive closing a file database (2.3 and 2.4
+                // cannot open the file again, 2.5 loses the view)
+                line("CREATE VIEW ${v.qualifiedName()} AS")
                 line("$sql;")
             }
             line()
@@ -167,8 +166,8 @@ object H2DdlGenerator {
         }
 
         private fun comments(t: Table): List<String> = buildList {
-            // a materialized view takes its comment as a table; view columns take none (H2 2.5 refuses them)
-            val kind = if (t.isView && !t.view!!.materialized) "VIEW" else "TABLE"
+            // view columns take no comment (H2 2.5 refuses them)
+            val kind = if (t.isView) "VIEW" else "TABLE"
             if (t.comment.isNotBlank()) add("COMMENT ON $kind ${t.qualifiedName()} IS ${literal(t.comment)};")
             if (t.isView) return@buildList
             t.columns.filter { it.comment.isNotBlank() }.forEach {

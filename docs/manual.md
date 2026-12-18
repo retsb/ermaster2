@@ -318,11 +318,11 @@ getestet mit 2.3.232 und 2.5.252):
   NULLS NOT DISTINCT geht bei Unique-Constraints und eindeutigen Indizes. **Nicht vorhanden**: Indizes über Ausdrücke,
   partielle Indizes (WHERE), INCLUDE, Operator-Klassen, Index-Optionen, COLLATE bei Spalten, DEFERRABLE; die Prüfung
   warnt, der Export lässt sie weg.
-- Alle fünf Aktionen für ON DELETE/ON UPDATE, auch `SET DEFAULT`; materialisierte Views gibt es. Kommentare an Spalten
-  von Views kann H2 (ab 2.5) nicht speichern; der Export lässt sie weg.
-- H2 vor Version 2.5 hat einen Fehler: Nach `DROP MATERIALIZED VIEW` bleibt eine interne Tabelle zurück, sodass sich die
-  materialisierte View in derselben Datenbank nicht neu anlegen lässt. Ein zweiter Lauf des Skripts mit **Tabellen vorher
-  löschen** scheitert dann; mit H2 2.5 geht es.
+- Alle fünf Aktionen für ON DELETE/ON UPDATE, auch `SET DEFAULT`. Kommentare an Spalten von Views kann H2 (ab 2.5)
+  nicht speichern; der Export lässt sie weg.
+- **Materialisierte Views** exportiert ERMaster2 als normale Views, und die Prüfung warnt. H2 kennt sie zwar, aber sie
+  überstehen das Schließen einer Datenbankdatei nicht: H2 2.3 und 2.4 können die Datei danach gar nicht mehr öffnen,
+  H2 2.5 verliert die View.
 
 ### Für andere Datenbank speichern
 
@@ -937,7 +937,7 @@ Ausdrücke fehlen (MariaDB kennt sie nicht).
 
 | Option (H2) | Wirkung |
 |---|---|
-| Tabellen vorher löschen | `DROP VIEW … CASCADE` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` vor dem Anlegen |
+| Tabellen vorher löschen | `DROP VIEW` / `DROP TABLE IF EXISTS … CASCADE` vor dem Anlegen |
 | Schemas anlegen | `CREATE SCHEMA IF NOT EXISTS` für alle verwendeten Schemas, ganz am Anfang |
 | Fremdschlüssel | `ALTER TABLE … ADD FOREIGN KEY` (H2 legt dazu selbst einen Index an) |
 | Indizes | `CREATE INDEX`, `CREATE HASH INDEX`, `CREATE SPATIAL INDEX`, `CREATE UNIQUE NULLS NOT DISTINCT INDEX` |

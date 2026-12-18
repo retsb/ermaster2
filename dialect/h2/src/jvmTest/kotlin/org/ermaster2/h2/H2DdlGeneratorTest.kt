@@ -10,6 +10,7 @@ import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
+import org.ermaster2.model.ViewDefinition
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -46,13 +47,15 @@ class H2DdlGeneratorTest {
             ),
             uniqueConstraints = listOf(UniqueConstraint("u1", "item_code", listOf("c3"), deferrable = true)),
         )
-        val d = Diagram(tables = listOf(t), database = Database.H2)
-        val sql = H2DdlGenerator.generate(d)
+        val mv = Table("v1", "item_count", Bounds(0, 0), view = ViewDefinition("SELECT COUNT(*) AS n FROM item", materialized = true))
+        val d = Diagram(tables = listOf(t, mv), database = Database.H2)
+        val sql = H2DdlGenerator.generate(d, DdlOptions(dropTables = true))
+        assertTrue("CREATE VIEW item_count AS\n" in sql && "DROP VIEW IF EXISTS item_count CASCADE;" in sql, sql)
         assertTrue("\tname varchar(20),\n" in sql, sql)
         assertTrue("CONSTRAINT item_code UNIQUE (code)\n" in sql, sql)
         assertTrue("CREATE INDEX item_partial ON item (name);" in sql, sql)
-        listOf("item_lower", "COLLATE", "INCLUDE", "WHERE", "WITH", "DEFERRABLE").forEach { assertTrue(it !in sql, "$it in $sql") }
+        listOf("item_lower", "COLLATE", "INCLUDE", "WHERE", "WITH", "DEFERRABLE", "MATERIALIZED").forEach { assertTrue(it !in sql, "$it in $sql") }
         val messages = ModelCheck.check(d).map { it.message }
-        listOf("Ausdrücke im Index", "INCLUDE", "WHERE", "Index-Optionen (WITH)", "COLLATE", "DEFERRABLE").forEach { word -> assertTrue(messages.any { word in it }, "$word: $messages") }
+        listOf("Ausdrücke im Index", "INCLUDE", "WHERE", "Index-Optionen (WITH)", "COLLATE", "DEFERRABLE", "materialisierte Views gibt es in H2 nicht").forEach { word -> assertTrue(messages.any { word in it }, "$word: $messages") }
     }
 }
