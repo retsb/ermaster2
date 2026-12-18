@@ -23,6 +23,11 @@ but contains no code from it and is not affiliated with the original ERMaster pr
 | [Skiko](https://github.com/JetBrains/skiko) (Kotlin bindings and native libraries) | 0.156.1 | Apache-2.0 |
 | [Skia](https://skia.org/), contained in Skiko's native libraries together with the libraries Skia builds on | | BSD-3-Clause; licenses of the bundled libraries: see the Skia and Skiko repositories |
 | [JSqlParser](https://github.com/JSQLParser/JSqlParser) | 5.4 | dual-licensed LGPL-2.1 or Apache-2.0; used under Apache-2.0 |
+| [MCP Kotlin SDK](https://github.com/modelcontextprotocol/kotlin-sdk) (server and core), © 2024-2026 Model Context Protocol a Series of LF Projects, LLC | 0.16.0 | Apache-2.0 (text in LICENSE), older contributions MIT (text below) |
+| [Ktor](https://github.com/ktor/ktor) (server core, CIO engine, SSE, WebSockets, content negotiation, serialization) | 3.5.2 | Apache-2.0 |
+| [kotlin-logging](https://github.com/oshai/kotlin-logging) | 8.0.4 | Apache-2.0 |
+| [SLF4J API](https://www.slf4j.org/), © 2004-2022 QOS.ch Sarl (Switzerland) | 2.0.18 | MIT (text below) |
+| [kotlinx-io](https://github.com/Kotlin/kotlinx-io), [kotlinx.collections.immutable](https://github.com/Kotlin/kotlinx.collections.immutable) (transitive) | | Apache-2.0 |
 | [JetBrains Java Annotations](https://github.com/JetBrains/java-annotations) | | Apache-2.0 |
 | [JSpecify](https://jspecify.dev/) | 1.0.0 | Apache-2.0 |
 | Java runtime ([Eclipse Temurin](https://adoptium.net/) 25, reduced with jlink) | 25 | GPL-2.0 with Classpath Exception; the notices of the runtime are in its `legal/` folder inside the package |
@@ -52,3 +57,21 @@ running session only. The user may load a local driver jar instead.
 Gradle (Apache-2.0), JUnit (EPL-2.0), Testcontainers (MIT), networknt json-schema-validator (Apache-2.0), the JDBC
 drivers above as test dependencies, and the container images used by the database tests (PostgreSQL with pgvector,
 MySQL, MariaDB), which are pulled from Docker Hub by the tests and are not part of this repository.
+
+## MIT license text
+
+Applies to the MCP Kotlin SDK (contributions not yet relicensed to Apache-2.0) and the SLF4J API, with the copyright
+lines given in the table above:
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+> documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+> rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+> persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+> Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+> WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+> COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+> OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

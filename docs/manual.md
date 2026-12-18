@@ -312,6 +312,45 @@ als Anleitung für die KI gedacht).
   **Hinweise** in der Statusleiste.
 - Das eigene Speichern von ERMaster2 gilt nicht als Änderung von außen.
 
+### KI-Schnittstelle (MCP)
+
+Statt die Datei zu bearbeiten, kann eine KI das offene Modell auch direkt über das
+[Model Context Protocol](https://modelcontextprotocol.io/) (MCP) lesen und ändern. Dabei spricht sie Tabellen und Spalten
+mit ihrem Namen an. Sie muss weder IDs noch das Dateiformat kennen, und die App prüft jeden Schritt sofort.
+
+**Einschalten:** **Einstellungen → KI-Schnittstelle (MCP) aktiv**. Der Dialog **KI-Schnittstelle (MCP) einrichten…**
+zeigt den Zustand, den Port (Vorgabe 7413) und den Befehl, der den Server in Claude Code einträgt. Der Befehl wird einmal
+im Terminal ausgeführt. Andere MCP-Clients erhalten Adresse und Token als JSON. Die Einstellung bleibt gespeichert;
+beim nächsten Start läuft der Server wieder.
+
+![Dialog der KI-Schnittstelle](images/mcp-dialog.png)
+
+- Der Server ist nur von diesem Rechner aus erreichbar (`127.0.0.1`), und jede Anfrage braucht das **Token**. Wer das Token
+  kennt, kann das offene Modell lesen und ändern. **Neues Token** macht alte Einrichtungen ungültig.
+- Ist der Port belegt, nennt der Dialog den Fehler. Dann einen anderen Port eintragen und **Übernehmen** klicken.
+- Die KI arbeitet immer auf dem Modell, das gerade offen ist. Speichern bleibt Ihre Sache.
+
+Änderungen der KI erscheinen sofort, wie Änderungen von außen: grün hinterlegt, mit der Leiste „Änderung durch die KI“.
+Alle Schritte der KI bilden zusammen **einen Rückgängig-Schritt**, bis Sie **Behalten** oder **Verwerfen** klicken oder
+selbst weiterarbeiten. **Verwerfen** nimmt also alle Schritte der KI auf einmal zurück.
+
+![Änderung durch die KI](images/ai-change.png)
+
+Die Werkzeuge der KI:
+
+| Werkzeug | Wirkung |
+|---|---|
+| `get_model`, `describe_table` | Überblick über das Modell, Einzelheiten einer Tabelle |
+| `validate_model`, `generate_ddl` | dieselbe Prüfung und dieselben Hinweise wie in der App; DDL für die Datenbank des Modells |
+| `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
+| `add_columns`, `update_column`, `drop_columns` | Spalten anlegen, ändern, löschen |
+| `add_relationship`, `drop_relationship` | Fremdschlüssel anlegen (mit neuen oder vorhandenen Spalten) und löschen |
+| `add_index`, `add_foreign_key_indexes` | Indizes anlegen, fehlende Indizes auf Fremdschlüsselspalten ergänzen |
+| `add_note`, `set_category` | Notizen anlegen, Tabellen Kategorien zuordnen |
+
+Lehnt die App einen Schritt ab, etwa weil eine Tabelle fehlt oder ein Name doppelt wäre, bleibt das Modell unverändert.
+Die KI bekommt dann eine Antwort, die nennt, was es gibt.
+
 ## Auswählen und Bearbeiten
 
 - **Klick** wählt ein Element aus, **Umschalt-Klick** oder **Strg-Klick** erweitert die Auswahl.

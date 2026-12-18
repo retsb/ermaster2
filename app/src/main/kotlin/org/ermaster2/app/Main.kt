@@ -86,6 +86,11 @@ private fun app(args: Array<String>) = application {
     var showNewModel by remember { mutableStateOf(false) }
     var showTsv by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    var showMcp by remember { mutableStateOf(false) }
+    // MCP server for AI clients: always works on the editor that is open at the time of a call
+    val editorRef = remember { arrayOfNulls<EditorState>(1) }
+    editorRef[0] = editor
+    val mcp = remember { McpService { editorRef[0]!! }.also { it.startIfEnabled() } }
     /** SQL file waiting for the choice of its database. */
     var sqlImport by remember { mutableStateOf<SqlFile?>(null) }
     /** Driver for the PostgreSQL import dialog; `null` = dialog closed. */
@@ -103,7 +108,7 @@ private fun app(args: Array<String>) = application {
     // The window is only known inside the content, but the close confirmation needs it here already
     val windowRef = remember { arrayOfNulls<FrameWindowScope>(1) }
     Window(
-        onCloseRequest = { if (windowRef[0]?.confirmDiscard(editor) != false) exitApplication() },
+        onCloseRequest = { if (windowRef[0]?.confirmDiscard(editor) != false) { mcp.stop(); exitApplication() } },
         title = "ERMaster2 – ${editor.name}" + if (editor.dirty) " *" else "",
         state = rememberWindowState(width = 1400.dp, height = 860.dp),
         icon = AppIcon.painter,
@@ -176,7 +181,7 @@ private fun app(args: Array<String>) = application {
                     Item(tr("Speichern", "Save"), shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
                     Item(tr("Speichern unter…", "Save As…"), shortcut = KeyShortcut(Key.S, ctrl = true, shift = true)) { window.save(editor, choose = true) }
                     Separator()
-                    Item(tr("Beenden", "Exit")) { if (window.confirmDiscard(editor)) exitApplication() }
+                    Item(tr("Beenden", "Exit")) { if (window.confirmDiscard(editor)) { mcp.stop(); exitApplication() } }
                 }
                 Menu(tr("Bearbeiten", "Edit")) {
                     Item(tr("Rückgängig", "Undo"), enabled = editor.history.canUndo, shortcut = KeyShortcut(Key.Z, ctrl = true)) { editor.undo() }
@@ -252,6 +257,12 @@ private fun app(args: Array<String>) = application {
                         RadioButtonItem(tr("Hell", "Light"), selected = themeSetting == ThemeSetting.LIGHT) { choose(ThemeSetting.LIGHT) }
                         RadioButtonItem(tr("Dunkel", "Dark"), selected = themeSetting == ThemeSetting.DARK) { choose(ThemeSetting.DARK) }
                     }
+                    Separator()
+                    CheckboxItem(tr("KI-Schnittstelle (MCP) aktiv", "AI interface (MCP) on"), checked = mcp.settings.enabled) { on ->
+                        mcp.update(mcp.settings.copy(enabled = on))
+                        if (on) showMcp = true
+                    }
+                    Item(tr("KI-Schnittstelle (MCP) einrichten…", "Set up AI interface (MCP)…")) { showMcp = true }
                 }
                 Menu(tr("Hilfe", "Help")) {
                     Item(tr("Handbuch (im Browser)", "Manual (in the browser)")) {
@@ -262,6 +273,7 @@ private fun app(args: Array<String>) = application {
                 }
             }
             if (showAbout) AboutDialog(onClose = { showAbout = false })
+            if (showMcp) McpDialog(mcp, onClose = { showMcp = false })
             if (showSqlExport) {
                 SqlExportDialog(
                     diagram = editor.diagram,
@@ -562,7 +574,7 @@ private fun FrameWindowScope.showWarnings(editor: EditorState) {
     JOptionPane.showMessageDialog(window, JScrollPane(text), title, JOptionPane.INFORMATION_MESSAGE)
 }
 
-/** Bar above the canvas after the open file was changed outside: summary, problems, keep or discard. */
+/** Bar above the canvas after the open file was changed outside or an AI changed the model: summary, problems, keep or discard. */
 @Composable
 internal fun ExternalChangeBar(editor: EditorState) {
     val change = editor.externalChange ?: return
@@ -573,7 +585,8 @@ internal fun ExternalChangeBar(editor: EditorState) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                tr("Datei von außen geändert: ${change.diff.summary}", "File changed outside: ${change.diff.summary}"),
+                if (change.fromAi) tr("Änderung durch die KI: ${change.diff.summary}", "Change by the AI: ${change.diff.summary}")
+                else tr("Datei von außen geändert: ${change.diff.summary}", "File changed outside: ${change.diff.summary}"),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             if (change.problems.isNotEmpty()) {

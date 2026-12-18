@@ -58,6 +58,22 @@ object AppSettings {
         runCatching { ui.putBoolean("snapping", on); ui.flush() }
     }
 
+    private val mcp: Preferences by lazy { Preferences.userRoot().node("org/ermaster2/mcp") }
+
+    /** MCP server for AI clients: on or off (default: off), port and token. */
+    fun loadMcp(): McpSettings = runCatching {
+        McpSettings(mcp.getBoolean("enabled", false), mcp.getInt("port", McpServer.DEFAULT_PORT), mcp.get("token", null))
+    }.getOrDefault(McpSettings())
+
+    fun saveMcp(settings: McpSettings) {
+        runCatching {
+            mcp.putBoolean("enabled", settings.enabled)
+            mcp.putInt("port", settings.port)
+            if (settings.token != null) mcp.put("token", settings.token) else mcp.remove("token")
+            mcp.flush()
+        }
+    }
+
     /** Database for new models: the one chosen last (default: PostgreSQL). */
     fun loadDatabase(): Database = runCatching { Database.ofId(ui.get("database", Database.POSTGRESQL.id)) }.getOrNull() ?: Database.POSTGRESQL
 

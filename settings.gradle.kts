@@ -23,6 +23,7 @@ dependencyResolutionManagement {
 include(
     ":core:model",
     ":core:edit",
+    ":core:ai-ops",
     ":core:erm-import",
     ":core:db-import",
     ":core:dialect",
