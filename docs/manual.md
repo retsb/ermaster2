@@ -649,11 +649,14 @@ dieselbe Tabelle legt keine Selbstbeziehung an; dafür gibt es das Werkzeug **Se
 Mit **1:N-Beziehung** Eltern- und Kindtabelle verbinden. Für jede Primärschlüsselspalte der Elterntabelle
 entsteht in der Kindtabelle eine FK-Spalte `<eltern>_<spalte>` (z. B. `project_id`) direkt hinter deren
 Primärschlüssel, NOT NULL und mit dem Basistyp (`bigserial` → `bigint`). Die Elterntabelle braucht einen Primärschlüssel.
+Gibt es den Namen schon, etwa bei einer zweiten Beziehung zur selben Elterntabelle, wird die Rolle nummeriert:
+`project2_id`, `project3_id` … (bei mehrspaltigem Schlüssel für alle Spalten der Beziehung dieselbe Nummer).
 
 ### Selbstbeziehung
 
 Mit **Selbstbeziehung** auf eine Tabelle klicken. Die FK-Spalte heißt `parent_<spalte>`, darf NULL sein
-und die Elternseite ist `0..1` (z. B. für Baumstrukturen).
+und die Elternseite ist `0..1` (z. B. für Baumstrukturen). Weitere Selbstbeziehungen derselben Tabelle
+bekommen `parent2_<spalte>`, `parent3_<spalte>` ….
 
 ![Zwei Selbstbeziehungen, eine davon vergrößert](images/self-relationship.png)
 
@@ -692,7 +695,7 @@ Mit **N:M-Beziehung** die beiden Tabellen verbinden. Mittig dazwischen entsteht 
 
 - Die FK-Spalten bilden zusammen den **Primärschlüssel** der Verbindungstabelle, jedes Paar kommt also nur einmal vor.
 - Beide Fremdschlüssel haben **ON DELETE CASCADE**: Wird eine Zeile auf einer Seite gelöscht, verschwinden ihre Zuordnungen.
-- Auch eine Tabelle mit sich selbst ist möglich (z. B. `person_person` mit `person_id` und `person_id1`).
+- Auch eine Tabelle mit sich selbst ist möglich (z. B. `person_person` mit `person_id` und `person2_id`).
 - Beide Tabellen brauchen einen Primärschlüssel. Strg+Z nimmt alles in einem Schritt zurück.
 
 ### Beziehung bearbeiten

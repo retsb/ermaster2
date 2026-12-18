@@ -249,7 +249,9 @@ object DiagramEdits {
 
     /**
      * 1:N relationship as in ERMaster: for each primary key column of the parent table, an FK column
-     * is created in the child table (name `<parent>_<column>`, type without serial/identity).
+     * is created in the child table (name `<parent>_<column>`, `parent_<column>` for a self relationship, type without
+     * serial/identity). If one of these names is taken, the relationship's role is numbered for all its columns:
+     * `<parent>2_<column>`, `<parent>3_<column>` ….
      * Returns `null` if the parent table has no primary key or one of the two is a view.
      */
     fun addRelationship(d: Diagram, parentId: String, childId: String): Pair<Diagram, String>? {
@@ -257,12 +259,14 @@ object DiagramEdits {
         val child = d.table(childId) ?: return null
         if (parent.primaryKey.isEmpty() || parent.isView || child.isView) return null
         val self = parentId == childId
-        val names = child.columns.map { it.name }.toMutableList()
+        val taken = child.columns.map { it.name.lowercase() }.toSet()
+        val role = if (self) "parent" else parent.name
+        // one number per relationship, put after the role: parent_id, parent2_id, parent3_id …
+        val prefix = (sequenceOf(role) + generateSequence(2) { it + 1 }.map { "$role$it" })
+            .first { p -> parent.primaryKey.none { "${p}_${it.name}".lowercase() in taken } }
         val pairs = mutableListOf<ColumnPair>()
         val fkColumns = parent.primaryKey.map { pk ->
-            val name = uniqueName(if (self) "parent_${pk.name}" else "${parent.name}_${pk.name}", names, firstPlain = true)
-            names += name
-            Column(newId("c"), name, foreignKeyType(d, pk.type), notNull = !self).also { pairs += ColumnPair(it.id, pk.id) }
+            Column(newId("c"), "${prefix}_${pk.name}", foreignKeyType(d, pk.type), notNull = !self).also { pairs += ColumnPair(it.id, pk.id) }
         }
         val relationship = Relationship(
             id = newId("r"), parentTableId = parentId, childTableId = childId, columns = pairs,

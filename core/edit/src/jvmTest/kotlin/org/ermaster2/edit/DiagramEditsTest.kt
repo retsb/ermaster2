@@ -119,7 +119,7 @@ class DiagramEditsTest {
     fun `N to M of a table with itself and without primary key`() {
         val (d, jid) = DiagramEdits.addManyToMany(base, "t1", "t1", 0, 0)!!
         assertEquals("project_project", d.table(jid)!!.name)
-        assertEquals(listOf("project_id", "project_id1"), d.table(jid)!!.columns.map { it.name })
+        assertEquals(listOf("project_id", "project2_id"), d.table(jid)!!.columns.map { it.name })
         val noPk = base.copy(tables = base.tables + Table("t3", "log", Bounds(0, 0), columns = listOf(Column("l1", "text", "text"))))
         assertNull(DiagramEdits.addManyToMany(noPk, "t1", "t3", 0, 0))
     }
@@ -137,7 +137,7 @@ class DiagramEditsTest {
         assertEquals("p1", r.columns.single().parentColumnId)
         // a second relationship gets its own column name
         val (d2, _) = DiagramEdits.addRelationship(d, "t1", "t2")!!
-        assertEquals(listOf("id", "project_id1", "project_id", "title"), d2.table("t2")!!.columns.map { it.name })
+        assertEquals(listOf("id", "project2_id", "project_id", "title"), d2.table("t2")!!.columns.map { it.name })
     }
 
     @Test
@@ -146,6 +146,24 @@ class DiagramEditsTest {
         val fk = d.table("t1")!!.columns.single { it.name == "parent_id" }
         assertFalse(fk.notNull)
         assertEquals(Cardinality.ZERO_OR_ONE, d.relationships.single { it.id == rid }.parentCardinality)
+    }
+
+    @Test
+    fun `further self relationships number the role`() {
+        val d = (1..3).fold(base) { acc, _ -> DiagramEdits.addRelationship(acc, "t1", "t1")!!.first }
+        assertEquals(listOf("id", "parent3_id", "parent2_id", "parent_id", "name"), d.table("t1")!!.columns.map { it.name })
+    }
+
+    @Test
+    fun `a composite key gets one number for all its FK columns`() {
+        val order = Table(
+            "t3", "order_line", Bounds(0, 0),
+            columns = listOf(Column("o1", "a", "int", primaryKey = true), Column("o2", "b", "int", primaryKey = true)),
+        )
+        // only parent_b is taken, yet the whole relationship moves on to parent2_
+        val withB = order.copy(columns = order.columns + Column("o3", "Parent_B", "int"))
+        val (d, _) = DiagramEdits.addRelationship(Diagram(tables = listOf(withB)), "t3", "t3")!!
+        assertEquals(listOf("a", "b", "parent2_a", "parent2_b", "Parent_B"), d.table("t3")!!.columns.map { it.name })
     }
 
     @Test
