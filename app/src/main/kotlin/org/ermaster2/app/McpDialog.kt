@@ -39,17 +39,17 @@ import org.ermaster2.model.tr
 fun McpDialog(service: McpService, onClose: () -> Unit) {
     DialogWindow(
         onCloseRequest = onClose, title = tr("KI-Schnittstelle (MCP)", "AI interface (MCP)"), icon = AppIcon.painter,
-        state = rememberDialogState(width = 720.dp, height = 600.dp),
+        state = rememberDialogState(width = 720.dp, height = 760.dp),
     ) {
         AppTheme {
             Surface(Modifier.fillMaxSize()) {
-                McpPanel(service.settings, service.runningUrl, service.error, service::update, service::renewToken, SystemClipboard, onClose)
+                McpPanel(service.settings, service.runningUrl, service.error, service::update, service::renewToken, SystemClipboard, McpServer.installedLauncher(), onClose)
             }
         }
     }
 }
 
-/** Switch, port, status, token and the setup for AI clients of the MCP server. */
+/** Switch, port, status, token and the setup for AI clients of the MCP server; [launcher]: path of the installed program, for the stdio server. */
 @Composable
 internal fun McpPanel(
     settings: McpSettings,
@@ -58,11 +58,13 @@ internal fun McpPanel(
     onUpdate: (McpSettings) -> Unit,
     onRenewToken: () -> Unit,
     clipboard: TextClipboard,
+    launcher: String?,
     onClose: () -> Unit,
 ) {
     var portText by remember(settings.port) { mutableStateOf(settings.port.toString()) }
     val port = portText.trim().toIntOrNull()?.takeIf { it in 1024..65535 }
     var copied by remember { mutableStateOf<String?>(null) }
+    var stdioCopied by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()).testTag("mcp")) {
         Text(
@@ -132,6 +134,36 @@ internal fun McpPanel(
                 OutlinedButton(onClick = { onRenewToken(); copied = null }, Modifier.testTag("mcp-renew")) { Text(tr("Neues Token", "New token")) }
                 copied?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
             }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(tr("Ohne laufende App (stdio)", "Without the app running (stdio)"), style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            tr("Der KI-Client startet das installierte Programm selbst und bearbeitet damit .erm2-Dateien, auch wenn ERMaster2 nicht läuft. " +
+                "Dafür braucht es weder den Server oben noch ein Token. Einmal im Terminal ausführen:",
+                "The AI client starts the installed program itself and edits .erm2 files with it, even when ERMaster2 is not running. " +
+                    "This needs neither the server above nor a token. Run once in a terminal:"),
+            style = MaterialTheme.typography.bodySmall, color = muted,
+        )
+        Spacer(Modifier.height(4.dp))
+        if (launcher != null) {
+            val stdioCommand = McpServer.claudeCodeStdioCommand(launcher)
+            Code(stdioCommand, "mcp-stdio-command")
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { clipboard.text = stdioCommand; stdioCopied = true }, Modifier.testTag("mcp-copy-stdio")) {
+                    Text(tr("Befehl kopieren", "Copy command"))
+                }
+                if (stdioCopied) Text(tr("Befehl kopiert.", "Command copied."), style = MaterialTheme.typography.bodySmall, color = muted)
+            }
+        } else {
+            Text(
+                tr("Nur im installierten Programm verfügbar: diese Sitzung wurde nicht über dessen Starter gestartet (z. B. aus Gradle). " +
+                    "Die Pfade je System nennt das Handbuch.",
+                    "Only available in the installed program: this session was not started through its launcher (e.g. from Gradle). " +
+                        "The manual lists the paths for each system."),
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("mcp-stdio-missing"),
+            )
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth()) {

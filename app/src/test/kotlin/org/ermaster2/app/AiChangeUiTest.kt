@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import org.ermaster2.aiops.AiOpException
@@ -96,20 +97,23 @@ class AiChangeUiTest {
     private val sample = McpSettings(enabled = true, port = McpServer.DEFAULT_PORT, token = "6f1d3c0b9a8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a392817060504")
 
     @Test
-    fun `MCP settings show the status and the setup for Claude Code`() = runDesktopComposeUiTest(width = 720, height = 600) {
+    fun `MCP settings show the status and the setup for Claude Code`() = runDesktopComposeUiTest(width = 720, height = 760) {
         var settings by mutableStateOf(sample)
         val clipboard = MemoryClipboard()
         var renewed = false
         setContent {
             AppTheme {
                 Surface {
-                    McpPanel(settings, "http://127.0.0.1:${settings.port}/mcp", null, { settings = it }, { renewed = true }, clipboard, onClose = {})
+                    McpPanel(settings, "http://127.0.0.1:${settings.port}/mcp", null, { settings = it }, { renewed = true }, clipboard, "/opt/ermaster2/bin/ermaster2", onClose = {})
                 }
             }
         }
         onNodeWithTag("mcp-status").assertTextContains("Läuft: http://127.0.0.1:7413/mcp", substring = true)
         onNodeWithTag("mcp-command").assertTextContains(McpServer.claudeCodeCommand(7413, sample.token!!))
+        onNodeWithTag("mcp-stdio-command").assertTextContains("claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio")
         manualShot("mcp-dialog") { onRoot().captureToImage().toAwtImage() }
+        onNodeWithTag("mcp-copy-stdio").performScrollTo().performClick()
+        assertEquals("claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio", clipboard.text)
 
         onNodeWithTag("mcp-copy-command").performClick()
         assertEquals(McpServer.claudeCodeCommand(7413, sample.token!!), clipboard.text)
@@ -133,7 +137,19 @@ class AiChangeUiTest {
     @Test
     fun `MCP status reports a port that is taken`() = runDesktopComposeUiTest(width = 720, height = 600) {
         Texts.language = Language.ENGLISH
-        setContent { AppTheme { Surface { McpPanel(sample, null, "Address already in use", {}, {}, MemoryClipboard(), onClose = {}) } } }
+        setContent { AppTheme { Surface { McpPanel(sample, null, "Address already in use", {}, {}, MemoryClipboard(), launcher = null, onClose = {}) } } }
         onNodeWithTag("mcp-status").assertTextContains("Start failed (port 7413 in use?): Address already in use")
+    }
+
+    @Test
+    fun `without the installed launcher the dialog explains the stdio setup`() = runDesktopComposeUiTest(width = 720, height = 760) {
+        setContent { AppTheme { Surface { McpPanel(sample.copy(enabled = false), null, null, {}, {}, MemoryClipboard(), launcher = null, onClose = {}) } } }
+        onNodeWithTag("mcp-stdio-command").assertDoesNotExist()
+        onNodeWithTag("mcp-stdio-missing").assertTextContains("Nur im installierten Programm verfügbar", substring = true)
+        // a path with blanks (Windows user folders) is quoted
+        assertEquals(
+            "claude mcp add ermaster2-files -- \"C:\\Users\\Max Muster\\AppData\\Local\\ermaster2\\ermaster2.exe\" --mcp-stdio",
+            McpServer.claudeCodeStdioCommand("C:\\Users\\Max Muster\\AppData\\Local\\ermaster2\\ermaster2.exe"),
+        )
     }
 }
