@@ -36,7 +36,9 @@ As of: 2026-12-18 (repository public since 2026-12-18; release 1.0.0 next). Plea
      upload by hand under Settings → General → Social preview (no API for it). The section only appears once the
      repository is public (private repositories cannot get a first image), so do it after going public.
 4. Contributors
-   - [x] `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1, reports via GitHub's "Report content"), `ACCESSIBILITY.md`
+   - [x] `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1, reports via GitHub's "Report content" to GitHub Support; the
+     repository setting "Reported content", which would send reports to the maintainer, needs an organization and stays
+     off on purpose: moving the repository would break the Pages address and leave the user-owned project behind), `ACCESSIBILITY.md`
      (what works, known limitations, reporting barriers) (2026-12-18). The community profile does not count the YAML
      issue forms as issue templates; left as is.
    - [x] `CONTRIBUTING.md`, `SECURITY.md`, issue forms (bug report, feature request, links to security reporting and

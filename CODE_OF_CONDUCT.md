@@ -36,7 +36,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported through GitHub: use "Report content" on the comment, issue or pull request concerned and report it to the repository maintainer, who is responsible for enforcement here (or to GitHub Support). The maintainer can hide content and block users. All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported through GitHub: use "Report content" on the comment, issue or pull request concerned; the report goes to GitHub Support. The maintainer of this project, who is responsible for enforcement here, can hide or delete content, lock conversations, limit interactions and block users. All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the reporter of any incident.
 
