@@ -6,10 +6,25 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 ## [Unreleased]
 
 ### Added
+- The AI interface dialog shows the ready command that registers the stdio MCP server of the installed program in
+  Claude Code (#41).
 - AI interface (MCP): an optional server inside the app (Settings → AI interface (MCP), local only, with a token)
   lets an AI such as Claude Code read and change the open model by name: tables, columns, relationships, indexes,
   notes, categories, model check and DDL. Its changes are highlighted, form one undo step and can be kept or
-  discarded.
+  discarded (#3).
+- AI interface (MCP): more tools for views, unique and check constraints, deleting indexes, positions and automatic
+  arrangement, and for taking over tables, indexes and foreign keys from SQL DDL into the open model (#37).
+- AI without the running app: the installed program started with `--mcp-stdio` serves the same tools over stdio and
+  works on `.erm2` files, saving every change at once; an app with the same file open shows the changes highlighted
+  (#38).
+
+### Changed
+- A further foreign key column to the same parent table numbers the role instead of the column: `project2_id`,
+  `parent2_id` instead of `project_id1`, one number for all columns of a relationship (#32).
+
+### Fixed
+- Saving an `.erm2` file keeps its permissions; a new file gets the usual ones instead of being readable by its owner
+  only (#43).
 
 ### Fixed
 - Importing an SQL file with a SQLite schema (such as the output of `sqlite3 .schema`) no longer takes SQLite's own
