@@ -74,7 +74,36 @@
     "identityTypes": ["tinyint", "smallint", "mediumint", "int", "bigint"],
     "compatible": [
       ["char", "varchar"]
-    ]
+    ],
+    "portable": {
+      "widerWith": ["unsigned"],
+      "from": {"tinyint": "int16", "smallint": "int16", "mediumint": "int32", "int": "int32", "bigint": "int64", "decimal": "decimal", "float": "float32", "double": "float64", "boolean": "boolean", "char": "char", "varchar": "varchar", "text": "text", "tinytext": "text", "mediumtext": "text", "longtext": "text", "binary": "binary", "varbinary": "varbinary", "blob": "blob", "tinyblob": "blob", "mediumblob": "blob", "longblob": "blob", "date": "date", "time": "time", "datetime": "timestamp", "timestamp": "timestamptz", "json": "json", "uuid": "uuid"},
+      "to": {
+        "int16": "smallint",
+        "int32": "int",
+        "int64": "bigint",
+        "decimal": "decimal",
+        "float32": "float",
+        "float64": "double",
+        "boolean": "boolean",
+        "char": "char",
+        "varchar": {"type": "varchar", "withoutArguments": "varchar(255)"},
+        "text": "longtext",
+        "binary": "binary",
+        "varbinary": {"type": "varbinary", "withoutArguments": "varbinary(255)"},
+        "blob": {"type": "longblob", "arguments": false},
+        "date": "date",
+        "time": "time",
+        "timestamp": "datetime",
+        "timestamptz": {"type": "datetime", "loss": "timeZone"},
+        "interval": {"type": "varchar(64)", "arguments": false, "loss": "text"},
+        "uuid": "uuid",
+        "json": "json",
+        "xml": {"type": "longtext", "arguments": false, "loss": "text"},
+        "array": {"type": "json", "arguments": false, "loss": "arrayAsJson"}
+      },
+      "withoutEquivalent": ["year", "bit", "enum", "set", "geometry", "point", "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geometrycollection", "inet4", "inet6", "vector"]
+    }
   },
   "keyGeneration": ["AUTOINCREMENT"],
   "autoIncrementKeyword": "AUTO_INCREMENT",

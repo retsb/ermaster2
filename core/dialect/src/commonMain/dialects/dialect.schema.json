@@ -74,7 +74,41 @@
           }
         },
         "defaultAffinity": { "description": "Affinity when no rule matches.", "type": "string" },
-        "strictTypes": { "description": "Types allowed in STRICT tables (SQLite).", "$ref": "#/$defs/words" }
+        "strictTypes": { "description": "Types allowed in STRICT tables (SQLite).", "$ref": "#/$defs/words" },
+        "portable": {
+          "description": "Translation of column types between databases through neutral kinds (saving a model for another database).",
+          "type": "object", "additionalProperties": false, "required": ["from", "to", "withoutEquivalent"],
+          "properties": {
+            "from": {
+              "description": "Base type of this database (as the type system names it, lower case) → neutral kind.",
+              "type": "object", "additionalProperties": { "$ref": "#/$defs/portableKind" }
+            },
+            "to": {
+              "description": "Neutral kind → type of this database, as a name or with details; every kind needs one.",
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/portableKind" },
+              "additionalProperties": {
+                "oneOf": [
+                  { "type": "string", "minLength": 1 },
+                  {
+                    "type": "object", "additionalProperties": false, "required": ["type"],
+                    "properties": {
+                      "type": { "type": "string", "minLength": 1 },
+                      "arguments": { "description": "The source type's modifier, e.g. (20) of varchar(20), is kept (default true).", "type": "boolean" },
+                      "withoutArguments": { "description": "Type to use when the source type has no modifier, e.g. varchar(255).", "type": "string" },
+                      "loss": {
+                        "description": "What the translation loses: timeZone, text (stored as text), jsonValidation, arrayAsJson, arrayAsText.",
+                        "enum": ["timeZone", "text", "jsonValidation", "arrayAsJson", "arrayAsText"]
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "withoutEquivalent": { "description": "Built-in types with no neutral kind; they are kept as written and reported.", "$ref": "#/$defs/words" },
+            "widerWith": { "description": "Suffix words of integer types that need the next wider kind (unsigned: int32 → int64 → decimal(20)).", "$ref": "#/$defs/words" }
+          }
+        }
       }
     },
     "extensions": {
@@ -224,6 +258,10 @@
   "$defs": {
     "words": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "names": { "type": "object", "additionalProperties": { "type": "string" } },
-    "range": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 }
+    "range": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+    "portableKind": {
+      "enum": ["int16", "int32", "int64", "decimal", "float32", "float64", "boolean", "char", "varchar", "text", "binary", "varbinary",
+        "blob", "date", "time", "timestamp", "timestamptz", "interval", "uuid", "json", "xml", "array"]
+    }
   }
 }

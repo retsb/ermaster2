@@ -27,6 +27,11 @@ The database test becomes an abstract base class with one subclass per member (`
   - features: schemas, comments, collation, index methods, partial/expression indexes, referential actions,
     deferrable constraints, materialized views …
   - export: offered options with hints, `examples` (placeholders), `keywords` for highlighting
+- [ ] `types.portable`: the database's types in neutral kinds (`PortableKind`), used to save a model for another database.
+  `from`: every built-in type → its kind, or listed in `withoutEquivalent`; `to`: a type for every kind, with
+  `withoutArguments` where a length is required and `loss` where the type keeps less (time zone, stored as text …);
+  `widerWith` for suffix words such as `unsigned`. `PortableTypesTest` checks completeness and validity; add the new
+  database's pairs to its examples.
 - [ ] New settings in the JSON need fields in `DialectConfig.kt` and in `dialect.schema.json`.
 - [ ] **Reserved words are checked against the real database** (see `SqliteDatabaseTest`: every keyword is tried as a
       plain name); do not copy lists from documentation unchecked. If the database lists its keywords itself (MySQL:
