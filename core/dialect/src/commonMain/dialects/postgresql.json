@@ -5,6 +5,7 @@
   "identifiers": {
     "maxBytes": 63,
     "constraintNamesPerTable": true,
+    "keyNamesPerSchema": true,
     "plain": "[a-z_][a-z0-9_$]*",
     "quote": "\"",
     "defaultSchema": "public",

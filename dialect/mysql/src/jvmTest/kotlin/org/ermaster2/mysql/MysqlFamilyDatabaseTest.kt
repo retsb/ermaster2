@@ -38,6 +38,7 @@ import kotlin.io.path.extension
 import kotlin.io.path.name
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -151,6 +152,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                 "foreignKeyNamesPerDatabase".takeIf { ids.foreignKeyNamesPerDatabase },
                 "checkNamesPerDatabase".takeIf { ids.checkNamesPerDatabase },
                 "constraintNamesPerTable".takeIf { ids.constraintNamesPerTable },
+                "checkNamesApartFromConstraints".takeIf { ids.checkNamesApartFromConstraints },
             )
             assertEquals(configured, nameRules.values.flatten().toSet())
         }
@@ -223,8 +225,14 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
         nameRules[image] = setOfNotNull(
             "foreignKeyNamesPerDatabase".takeIf { refuses("CREATE TABLE nb (id int, CONSTRAINT nfk FOREIGN KEY (id) REFERENCES np (id))") },
             "checkNamesPerDatabase".takeIf { refuses("CREATE TABLE nc (x int, CONSTRAINT nck CHECK (x > 0))") },
-            "constraintNamesPerTable".takeIf { refuses("CREATE TABLE nd (id int, x int, CONSTRAINT same CHECK (x > 0), CONSTRAINT same FOREIGN KEY (id) REFERENCES np (id))") },
+            "constraintNamesPerTable".takeIf {
+                refuses("CREATE TABLE nd (id int, x int, KEY (id), CONSTRAINT same UNIQUE (x), CONSTRAINT same FOREIGN KEY (id) REFERENCES np (id))")
+            },
+            "checkNamesApartFromConstraints".takeIf { refuses("CREATE TABLE ng (id int, x int, CONSTRAINT same CHECK (x > 0), CONSTRAINT same FOREIGN KEY (id) REFERENCES np (id))") },
         )
+        // an index and a check may share a name; so may a foreign key and the index it uses
+        assertFalse(refuses("CREATE TABLE nh (x int, KEY nh_x (x), CONSTRAINT nh_x CHECK (x > 0))"))
+        assertFalse(refuses("CREATE TABLE ni (id int, KEY ni_p (id), CONSTRAINT ni_p FOREIGN KEY (id) REFERENCES np (id))"))
         // the index the server creates for a foreign key without one takes the foreign key's name
         assertTrue(config.features.foreignKeyIndexes)
         assertTrue(refuses("CREATE TABLE ne (id int, x int, CONSTRAINT ee FOREIGN KEY (id) REFERENCES np (id), CONSTRAINT ee UNIQUE (x))"))

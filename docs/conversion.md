@@ -12,7 +12,8 @@ Grundsätze:
 - **SQL-Text** (Abfragen von Views, Check-Constraints, Defaults mit Funktionen, Bedingungen von Indizes) wird nicht
   übersetzt, sondern übernommen und unter **Bitte prüfen** aufgeführt. Ausnahme: übliche Defaults wie `now()`.
 - Wie viel verloren geht, hängt vor allem vom **Ziel** ab: PostgreSQL kann am meisten, MySQL und MariaDB am wenigsten.
-  Zwischen MySQL und MariaDB bleibt das SQL, wie es ist.
+  Zwischen MySQL und MariaDB bleiben SQL und Typen, wie sie sind; übersetzt wird nur, was das Ziel nicht kennt (etwa
+  `uuid` von MariaDB nach MySQL).
 
 ## Überblick nach Zieldatenbank
 
@@ -47,14 +48,16 @@ Grundsätze:
 | Groß-/Kleinschreibung | unterschieden | gleich | gleich (Spalten, Indizes) | gleich (Spalten, Indizes) |
 | Indexnamen gelten | je Schema | je Datenbank | je Tabelle | je Tabelle |
 | Namen von Fremdschlüsseln gelten | je Tabelle | – | in der ganzen Datenbank | in der ganzen Datenbank² |
-| Namen von Check-Constraints gelten | je Tabelle | – | in der ganzen Datenbank | je Tabelle |
-| Constraints einer Tabelle teilen sich die Namen | ja | nein | nein | ja, auch mit den Indizes |
+| Namen von Check-Constraints gelten | je Tabelle | – | in der ganzen Datenbank | je Tabelle, verschieden von Unique-Constraints und Fremdschlüsseln der Tabelle |
+| Constraints einer Tabelle teilen sich die Namen | ja | nein | nein | nur die Check-Constraints (Zeile darüber) |
+| Primärschlüssel und Unique-Constraints | heißen wie Indizes: eindeutig im Schema, auch gegenüber Tabellen | – | Primärschlüssel heißt `PRIMARY` | wie MySQL |
 
 ² Neuere MariaDB-Versionen (getestet: 13.1) erlauben denselben Namen in verschiedenen Tabellen; ERMaster2 folgt der
 strengeren Regel älterer Versionen wie 10.11.
 
 Zu lange Namen werden gekürzt, doppelte bekommen `_2`, `_3` …, etwa wenn nach dem Wegfall der Schemas zwei Tabellen
-gleich heißen. Jede Umbenennung steht im Bericht.
+gleich heißen. Jede Umbenennung steht im Bericht. Wird eine Spalte umbenannt und kommt ihr alter Name in SQL-Text vor
+(Check, View, Index-Ausdruck …), steht dieser zusätzlich unter **Bitte prüfen**.
 
 ## Typen
 
@@ -65,14 +68,14 @@ Bericht nennt es), „wählbar“ die Alternativen im Dialog.
 | Art (Beispiele) | → PostgreSQL | → SQLite | → MySQL | → MariaDB |
 |---|---|---|---|---|
 | Ganzzahlen (`smallint`, `int`, `bigint`, `serial`) | `smallint`, `integer`, `bigint` | `INTEGER` | `smallint`, `int`, `bigint` | wie MySQL |
-| Dezimalzahl (`numeric(10,2)`) | `numeric` | `DECIMAL` | `decimal` | `decimal` |
+| Dezimalzahl (`numeric(10,2)`) | `numeric` | `DECIMAL` | `decimal`; ohne Angabe `decimal(65,30)` | wie MySQL |
 | Gleitkomma (`real`, `double precision`) | `real`, `double precision` | `REAL` | `float`, `double` | wie MySQL |
 | `boolean` | `boolean` | `BOOLEAN` | `boolean` | `boolean` |
-| `char(n)`, `varchar(n)` | `char`, `varchar` | `VARCHAR` | `char`, `varchar`; ohne Länge `varchar(255)`, wählbar `longtext` | wie MySQL |
+| `char(n)`, `varchar(n)` | `char`, `varchar` | `VARCHAR` | `char`, `varchar`; ohne Länge `longtext`, wählbar `varchar(255)` ⚠ | wie MySQL |
 | langer Text (`text`) | `text` | `TEXT` | `longtext`, wählbar `mediumtext`, `text` | wie MySQL |
 | Binärdaten (`bytea`, `blob`) | `bytea` | `BLOB` | `longblob`, wählbar `mediumblob`, `blob` | wie MySQL |
-| `date`, `time`, `timestamp` | `date`, `time`, `timestamp` | `DATE`, `TEXT` ⚠, `DATETIME` | `date`, `time`, `datetime` | wie MySQL |
-| Zeitpunkt mit Zeitzone (`timestamptz`) | `timestamptz` | `DATETIME` ⚠ | `datetime` ⚠, wählbar `timestamp` (bis 2038) | wie MySQL |
+| `date`, `time`, `timestamp` | `date`, `time`, `timestamp` | `DATE`, `TEXT` ⚠, `DATETIME` | `date`, `time(6)`, `datetime(6)` | wie MySQL |
+| Zeitpunkt mit Zeitzone (`timestamptz`) | `timestamptz` | `DATETIME` ⚠ | `datetime(6)` ⚠, wählbar `timestamp(6)` (bis 2038) | wie MySQL |
 | `interval` | `interval` | `TEXT` ⚠ | `varchar(64)` ⚠ | wie MySQL |
 | `uuid` | `uuid` | `TEXT` ⚠ | `char(36)` ⚠, wählbar `binary(16)` | `uuid` |
 | JSON (`json`, `jsonb`) | `jsonb`, wählbar `json` | `TEXT` ⚠ | `json` | `json` |
@@ -82,13 +85,18 @@ Bericht nennt es), „wählbar“ die Alternativen im Dialog.
 Weitere Regeln:
 
 - **`unsigned`** (MySQL, MariaDB): eine Ganzzahl ohne Vorzeichen wird die nächstgrößere (`int unsigned` → `bigint`,
-  `bigint unsigned` → `numeric(20)`); wählbar ist dieselbe Größe, dann passen große Werte nicht mehr.
+  `bigint unsigned` → `numeric(20)`); wählbar ist dieselbe Größe, dann passen große Werte nicht mehr. Schlüssel,
+  Fremdschlüssel und Spalten mit Schlüsselerzeugung bleiben Ganzzahlen: `bigint unsigned AUTO_INCREMENT` wird `bigint`
+  mit Identity.
+- **Genauigkeit:** Ohne Angabe speichert PostgreSQL Mikrosekunden und beliebig viele Stellen; nach MySQL und MariaDB
+  wird daraus `datetime(6)`, `time(6)` und `decimal(65,30)`, weil `datetime` und `decimal` dort ohne Angabe nur ganze
+  Sekunden und Zahlen ohne Nachkommastellen halten.
 - **Schlüssel:** Steht eine Spalte in einem Schlüssel, Unique-Constraint oder Index und erlaubt das Ziel den Typ dort
   nicht (MySQL: `text`, `json`, `blob`), wird sie `varchar(255)` bzw. `varbinary(255)`.
 - **Ohne Entsprechung** bleiben eigene Typen, Domains, Typen von Erweiterungen und Sondertypen wie `inet`, `money`,
   Bereichstypen, `enum(…)` und Geometrie. Sie stehen unter **Bitte prüfen**; lehnt das Ziel sie ab (MySQL kennt keine
   eigenen Typen), zusätzlich unter **Fehler im Ergebnis**.
-- Längen und Genauigkeiten bleiben (`varchar(20)`, `numeric(10,2)`, `timestamp(3)`); Anzeigebreiten wie `int(11)` und
+- Angegebene Längen und Genauigkeiten bleiben (`varchar(20)`, `numeric(10,2)`, `timestamp(3)`); Anzeigebreiten wie `int(11)` und
   die Genauigkeit von Gleitkommazahlen in MySQL entfallen.
 
 ## Defaults

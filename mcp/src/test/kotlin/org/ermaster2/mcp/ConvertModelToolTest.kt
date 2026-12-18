@@ -16,6 +16,7 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Table
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
@@ -62,13 +63,13 @@ class ConvertModelToolTest {
             """
             Dry run for MySQL, nothing written.
             Choices (pass "choices": {rule: number} to change them; * = used):
-            - timestamptz: timestamptz, 1 column(s): 0 = datetime (the time zone is not stored) *; 1 = timestamp (converted to UTC, only points in time up to 2038)
+            - timestamptz: timestamptz, 1 column(s): 0 = datetime(6) (the time zone is not stored) *; 1 = timestamp(6) (converted to UTC, only points in time up to 2038)
             - text: text, 1 column(s): 0 = longtext (up to 4 GB) *; 1 = mediumtext (up to 16 MB); 2 = text (up to 64 KB)
             Removed (2):
             - Table customer: schema shop removed
             - Table customer: index customer_profile removed (MySQL has no method gin)
             Changed (1):
-            - Column customer.created: timestamptz → datetime (the time zone is not stored)
+            - Column customer.created: timestamptz → datetime(6) (the time zone is not stored)
             """.trimIndent(),
             answer,
         )
@@ -83,7 +84,7 @@ class ConvertModelToolTest {
         assertTrue(answer.startsWith("Saved the model for MySQL to $file; the open model is unchanged."), answer)
         val saved = NativeFormat.read(file)
         assertEquals(Database.MYSQL, saved.database)
-        assertEquals(listOf("bigint", "datetime", "text"), saved.tables.single().columns.map { it.type })
+        assertEquals(listOf("bigint", "datetime(6)", "text"), saved.tables.single().columns.map { it.type })
         assertEquals(Identity.AUTOINCREMENT, saved.tables.single().columns[0].identity)
         assertEquals(Database.POSTGRESQL, NativeFormat.read(dir.resolve("shop-postgresql.erm2")).database)
         assertEquals(dir.resolve("shop-postgresql.erm2"), host.path)
@@ -123,5 +124,34 @@ class ConvertModelToolTest {
         // a JSON string: Windows paths have backslashes
         call(memory, """{"database": "mysql", "path": ${JsonPrimitive(target.toString())}}""")
         assertTrue(Files.exists(target))
+    }
+
+    @Test
+    fun `choices that match no rule are named in the answer`() {
+        val answer = call(host(), """{"database": "mysql", "dry_run": true, "choices": {"txt": 1, "text": 7, "timestamptz": 1}}""")
+        assertTrue(answer.lines()[1] == "Ignored choices: txt (no such rule); text: 7 (options 0 to 2); rules: timestamptz, text.", answer)
+        assertTrue("1 = timestamp(6) (converted to UTC, only points in time up to 2038) *" in answer, "valid choices apply")
+    }
+
+    @Test
+    fun `links are not followed`() {
+        val host = host()
+        val outside = Files.createDirectories(dir.resolve("outside")).resolve("notes.txt")
+        Files.writeString(outside, "keep")
+        val link = dir.resolve("notes.erm2")
+        val linkedDir = dir.resolve("same")
+        try {
+            Files.createSymbolicLink(link, outside)
+            Files.createSymbolicLink(linkedDir, dir)
+        } catch (e: Exception) {
+            assumeTrue(false, "no symbolic links here: ${e.message}")
+        }
+        assertEquals("$link is a symbolic link; give the path of a plain file.",
+            assertFailsWith<AiOpException> { call(host, """{"database": "mysql", "path": "notes.erm2", "overwrite": true}""") }.message)
+        assertEquals("keep", Files.readString(outside))
+        // the open model reached through a linked folder
+        assertTrue(assertFailsWith<AiOpException> { call(host, """{"database": "mysql", "path": "same/shop-postgresql.erm2", "overwrite": true}""") }
+            .message!!.endsWith("is the open model."))
+        assertEquals(Database.POSTGRESQL, NativeFormat.read(dir.resolve("shop-postgresql.erm2")).database)
     }
 }

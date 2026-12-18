@@ -509,6 +509,8 @@ probable mistake.
 | Space at the start or end, control character in the name | `order ` |
 | Duplicate name: tables and views in the same schema, columns of a table | two tables `public.item` |
 | Index name already taken (indexes, tables and views share the names of a schema) | index `item` next to table `item` |
+| PostgreSQL: duplicate constraint name in the table; primary keys and unique constraints also share the names with the schema's tables and indexes | unique constraint `uk_code` in two tables |
+| Constraint name too long (MySQL, MariaDB: over 64 characters) | |
 | Type missing | empty field **Type** |
 | Type invalid | `varchar(x)`, `big int`, `numeric(1)(2)`, `text[` |
 | Identity with a type other than smallint, integer, bigint | `text` with identity |
@@ -518,6 +520,8 @@ probable mistake.
 | MySQL: `text`, `blob` or `json` in a key, unique constraint, foreign key or normal index | `text` as primary key |
 | MySQL: AUTO_INCREMENT on several columns, not as the first column of a key, or together with a default | |
 | MySQL: duplicate index name in the table (indexes and unique constraints share the names) | two indexes `by_name` |
+| MySQL and MariaDB: duplicate foreign key name in the database | `fk_parent` in two tables |
+| MySQL: duplicate check constraint name in the database; MariaDB: a check constraint has the name of another constraint of its table | `positive` in two tables |
 | MySQL and MariaDB: a column of a foreign key with ON UPDATE CASCADE/SET NULL or ON DELETE SET NULL appears in a check constraint | `CHECK (customer_id > 0)` with ON DELETE SET NULL |
 | MariaDB: `text`, `blob` or `json` in the primary or a foreign key; the other MySQL errors apply too | `text` as primary key |
 | Index uses something its method does not support: UNIQUE, several elements, INCLUDE, DESC | UNIQUE with gin, two columns with hash |
@@ -528,7 +532,8 @@ probable mistake.
 |---|---|
 | unknown type (own type or extension?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
 | name needs quotes in SQL (upper case, special characters, reserved word) | `Mail Address`, `order` |
-| name longer than 63 bytes (PostgreSQL truncates it) | |
+| name longer than 63 bytes (PostgreSQL truncates it), constraints too | |
+| MySQL and MariaDB: a foreign key has the name of an index of its table; without a fitting index the database creates one with the foreign key's name, which is then a duplicate | foreign key and index `by_customer` |
 | element is skipped on export | index without columns, view without query, empty check constraint |
 | foreign key column does not match the type of the referenced column | `text` → `bigint` |
 | the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB |

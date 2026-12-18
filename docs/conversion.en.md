@@ -12,7 +12,8 @@ Principles:
 - **SQL text** (view queries, check constraints, defaults with functions, index conditions) is not translated but taken
   over and listed under **Please check**. Exception: common defaults such as `now()`.
 - How much is lost depends mainly on the **target**: PostgreSQL can do the most, MySQL and MariaDB the least. Between
-  MySQL and MariaDB the SQL stays as it is.
+  MySQL and MariaDB SQL and types stay as they are; only what the target does not have is translated (e.g. `uuid`
+  from MariaDB to MySQL).
 
 ## Overview by target database
 
@@ -47,14 +48,16 @@ Principles:
 | Upper/lower case | different | the same | the same (columns, indexes) | the same (columns, indexes) |
 | Index names apply | per schema | per database | per table | per table |
 | Foreign key names apply | per table | – | to the whole database | to the whole database² |
-| Check constraint names apply | per table | – | to the whole database | per table |
-| The constraints of a table share their names | yes | no | no | yes, with the indexes too |
+| Check constraint names apply | per table | – | to the whole database | per table, different from the table's unique constraints and foreign keys |
+| The constraints of a table share their names | yes | no | no | only the check constraints (row above) |
+| Primary keys and unique constraints | are named like indexes: unique in the schema, tables included | – | the primary key is `PRIMARY` | like MySQL |
 
 ² Newer MariaDB versions (tested: 13.1) allow the same name in different tables; ERMaster2 follows the stricter rule of
 older versions such as 10.11.
 
 Names that are too long are shortened, duplicates get `_2`, `_3` …, e.g. when two tables have the same name once the
-schemas are gone. Every renaming is in the report.
+schemas are gone. Every renaming is in the report. When a column is renamed and its old name occurs in SQL text (a
+check, view, index expression …), that is listed under **Please check** too.
 
 ## Types
 
@@ -65,14 +68,14 @@ names it), "or" lists the alternatives offered in the dialog.
 | Kind (examples) | → PostgreSQL | → SQLite | → MySQL | → MariaDB |
 |---|---|---|---|---|
 | Integers (`smallint`, `int`, `bigint`, `serial`) | `smallint`, `integer`, `bigint` | `INTEGER` | `smallint`, `int`, `bigint` | like MySQL |
-| Decimal (`numeric(10,2)`) | `numeric` | `DECIMAL` | `decimal` | `decimal` |
+| Decimal (`numeric(10,2)`) | `numeric` | `DECIMAL` | `decimal`; without precision `decimal(65,30)` | like MySQL |
 | Floating point (`real`, `double precision`) | `real`, `double precision` | `REAL` | `float`, `double` | like MySQL |
 | `boolean` | `boolean` | `BOOLEAN` | `boolean` | `boolean` |
-| `char(n)`, `varchar(n)` | `char`, `varchar` | `VARCHAR` | `char`, `varchar`; without length `varchar(255)`, or `longtext` | like MySQL |
+| `char(n)`, `varchar(n)` | `char`, `varchar` | `VARCHAR` | `char`, `varchar`; without length `longtext`, or `varchar(255)` ⚠ | like MySQL |
 | Long text (`text`) | `text` | `TEXT` | `longtext`, or `mediumtext`, `text` | like MySQL |
 | Binary data (`bytea`, `blob`) | `bytea` | `BLOB` | `longblob`, or `mediumblob`, `blob` | like MySQL |
-| `date`, `time`, `timestamp` | `date`, `time`, `timestamp` | `DATE`, `TEXT` ⚠, `DATETIME` | `date`, `time`, `datetime` | like MySQL |
-| Point in time with time zone (`timestamptz`) | `timestamptz` | `DATETIME` ⚠ | `datetime` ⚠, or `timestamp` (up to 2038) | like MySQL |
+| `date`, `time`, `timestamp` | `date`, `time`, `timestamp` | `DATE`, `TEXT` ⚠, `DATETIME` | `date`, `time(6)`, `datetime(6)` | like MySQL |
+| Point in time with time zone (`timestamptz`) | `timestamptz` | `DATETIME` ⚠ | `datetime(6)` ⚠, or `timestamp(6)` (up to 2038) | like MySQL |
 | `interval` | `interval` | `TEXT` ⚠ | `varchar(64)` ⚠ | like MySQL |
 | `uuid` | `uuid` | `TEXT` ⚠ | `char(36)` ⚠, or `binary(16)` | `uuid` |
 | JSON (`json`, `jsonb`) | `jsonb`, or `json` | `TEXT` ⚠ | `json` | `json` |
@@ -82,13 +85,18 @@ names it), "or" lists the alternatives offered in the dialog.
 More rules:
 
 - **`unsigned`** (MySQL, MariaDB): an integer without sign becomes the next larger one (`int unsigned` → `bigint`,
-  `bigint unsigned` → `numeric(20)`); the same size can be chosen instead, then large values no longer fit.
+  `bigint unsigned` → `numeric(20)`); the same size can be chosen instead, then large values no longer fit. Keys,
+  foreign keys and columns with key generation stay integers: `bigint unsigned AUTO_INCREMENT` becomes `bigint` with
+  identity.
+- **Precision:** without one, PostgreSQL stores microseconds and any number of digits; for MySQL and MariaDB that
+  becomes `datetime(6)`, `time(6)` and `decimal(65,30)`, since `datetime` and `decimal` alone hold only whole seconds
+  and numbers without decimal places there.
 - **Keys:** where a column is part of a key, unique constraint or index and the target does not allow its type there
   (MySQL: `text`, `json`, `blob`), it becomes `varchar(255)` or `varbinary(255)`.
 - **Without a counterpart** stay own types, domains, extension types and special types such as `inet`, `money`, range
   types, `enum(…)` and geometry. They are listed under **Please check**; if the target refuses them (MySQL has no own
   types), under **Errors in the result** too.
-- Lengths and precisions stay (`varchar(20)`, `numeric(10,2)`, `timestamp(3)`); display widths such as `int(11)` and
+- Given lengths and precisions stay (`varchar(20)`, `numeric(10,2)`, `timestamp(3)`); display widths such as `int(11)` and
   the precision of floating point numbers in MySQL are dropped.
 
 ## Defaults

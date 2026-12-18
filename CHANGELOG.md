@@ -13,7 +13,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   and choices, as a new `.erm2` file; a dry run only reports (#49).
 - Model check: names of foreign keys and check constraints that the database keeps unique per database (MySQL,
   MariaDB) or per table together with the other constraints (PostgreSQL, MariaDB), and overlong constraint names.
-  Saving for another database shortens and renames them as needed; `docs/conversion.md` sums up what the conversion
+  Saving for another database shortens and renames them as needed, keeps the types between MySQL and MariaDB, keeps
+  unsigned keys integers and the precision of times and decimals; `docs/conversion.md` sums up what the conversion
   does per target database (#50).
 - The AI interface dialog shows the ready command that registers the stdio MCP server of the installed program in
   Claude Code (#41).

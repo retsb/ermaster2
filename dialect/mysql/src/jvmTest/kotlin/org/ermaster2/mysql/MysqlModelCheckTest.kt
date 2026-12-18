@@ -195,14 +195,34 @@ class MysqlModelCheckTest {
             ).sorted(),
             messages(p, a, b, relationships = fks).filter { "Fremdschlüssel" in it || "Check-Constraint" in it }.sorted(),
         )
-        // MariaDB: checks per table, but they share the names with the table's other constraints and keys
+        // MariaDB: checks per table, but a check's name differs from the table's unique constraints and foreign keys
+        val apart = "in MariaDB unterscheidet sich der Name eines Check-Constraints von den anderen Constraints der Tabelle"
         val shared = child("a", "same").copy(uniqueConstraints = listOf(UniqueConstraint("u", "same", listOf("x_a"))))
         assertEquals(
             listOf(
-                "ERROR Unique-Constraint same (a): Name schon vergeben (Check-Constraint same (a)); in MariaDB teilen sich die Constraints einer Tabelle die Namen",
-                "ERROR Check-Constraint same (a): Name schon vergeben (Unique-Constraint same (a)); in MariaDB teilen sich die Constraints einer Tabelle die Namen",
+                "ERROR Unique-Constraint same (a): Name schon vergeben (Check-Constraint same (a)); $apart",
+                "ERROR Check-Constraint same (a): Name schon vergeben (Unique-Constraint same (a)); $apart",
             ),
             messages(p, shared, child("b", "same"), database = Database.MARIADB).filter { "Constraint" in it },
+        )
+        val withFk = child("a", "fk_a")
+        assertEquals(
+            listOf(
+                "ERROR Check-Constraint fk_a (a): Name schon vergeben (Fremdschlüssel fk_a (a)); $apart",
+                "ERROR Fremdschlüssel fk_a (a): Name schon vergeben (Check-Constraint fk_a (a)); $apart",
+            ),
+            messages(p, withFk, relationships = listOf(Relationship("r_a", "fk_a", "t_p", "t_a", listOf(ColumnPair("c_a", "p1")))), database = Database.MARIADB)
+                .filter { it.startsWith("ERROR") }.sorted(),
+        )
+        // a foreign key may share its name with a unique constraint, and an index with a check, as long as the foreign key has an index
+        val fine = child("a", "nn").copy(
+            uniqueConstraints = listOf(UniqueConstraint("u", "fk_u", listOf("x_a"))),
+            indexes = listOf(Index("i", "nn", columns = listOf(IndexColumn("x_a"))), Index("j", "by_p", columns = listOf(IndexColumn("c_a")))),
+        )
+        assertEquals(
+            emptyList(),
+            messages(p, fine, relationships = listOf(Relationship("r_a", "fk_u", "t_p", "t_a", listOf(ColumnPair("c_a", "p1")))), database = Database.MARIADB)
+                .filter { it.startsWith("ERROR") },
         )
     }
 }
