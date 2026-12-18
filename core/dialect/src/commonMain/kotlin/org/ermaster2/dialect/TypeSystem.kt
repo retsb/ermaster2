@@ -155,6 +155,47 @@ class TypeSystem(private val config: DialectConfig) {
     /** Suffix words that foreign key columns must share with their parent column, e.g. `unsigned`; empty = none. */
     private fun significantSuffix(type: String): String = parts(type)?.takeIf { it.suffix?.significant == true }?.suffixText.orEmpty()
 
+    /**
+     * The type in neutral terms: its kind by [DialectConfig.PortableRules.from], its modifier and whether it is an array;
+     * `null` for types without a kind (own types, extension types, [DialectConfig.PortableRules.withoutEquivalent]).
+     */
+    fun portable(type: String): PortableType? {
+        val base = (classify(type) as? TypeCheck.Known)?.base ?: return null
+        val portable = rules.portable ?: return null
+        val kind = portable.from[base] ?: return null
+        val parts = parts(type)
+        val array = rules.arrays && isArray(type)
+        // unsigned integers need the next wider kind; integer display widths such as int(11) mean nothing elsewhere
+        val wider = parts?.suffixText?.split(' ')?.any { it in portable.widerWith } == true
+        return when (kind) {
+            PortableKind.INT16 -> PortableType(if (wider) PortableKind.INT32 else kind, null, array)
+            PortableKind.INT32 -> PortableType(if (wider) PortableKind.INT64 else kind, null, array)
+            PortableKind.INT64 -> if (wider) PortableType(PortableKind.DECIMAL, listOf("20"), array) else PortableType(kind, null, array)
+            // float(10), double(10, 2): MySQL's precision has no counterpart elsewhere
+            PortableKind.FLOAT32, PortableKind.FLOAT64 -> PortableType(kind, null, array)
+            else -> PortableType(kind, parts?.args, array)
+        }
+    }
+
+    /**
+     * The type of this database for [type]; `null` if the configuration has none for its kind. An array becomes an
+     * array of the element type where the database has arrays, otherwise the type for [PortableKind.ARRAY].
+     */
+    fun fromPortable(type: PortableType): TargetType? {
+        val targets = rules.portable?.to ?: return null
+        if (type.array && !rules.arrays) {
+            val target = targets[PortableKind.ARRAY] ?: return null
+            return TargetType(target.type, target.loss)
+        }
+        val target = targets[type.kind] ?: return null
+        val spelled = when {
+            !target.arguments -> target.type
+            type.arguments != null -> target.type + "(" + type.arguments.joinToString(",") + ")"
+            else -> target.withoutArguments ?: target.type
+        }
+        return TargetType(if (type.array) "$spelled[]" else spelled, target.loss)
+    }
+
     /** The type is allowed in a STRICT table (base name without modifiers, any case). */
     fun allowedInStrictTable(type: String): Boolean = type.trim().lowercase() in strictTypes
 

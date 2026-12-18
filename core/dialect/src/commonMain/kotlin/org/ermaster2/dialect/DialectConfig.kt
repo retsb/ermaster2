@@ -131,6 +131,32 @@ data class DialectConfig(
         val strictTypes: List<String> = emptyList(),
         /** Types with one numeric modifier → smallest and largest value, e.g. `vector` → 1, 16000. */
         val argumentRanges: Map<String, List<Int>> = emptyMap(),
+        /** Translation of types to and from other databases; `null` = not described. */
+        val portable: PortableRules? = null,
+    )
+
+    /** Types of this database in neutral terms ([PortableKind]), for saving a model for another database. */
+    @Serializable
+    data class PortableRules(
+        /** Base type (lower case, as [TypeSystem.classify] names it) → kind. */
+        val from: Map<String, PortableKind> = emptyMap(),
+        /** Kind → type of this database. */
+        val to: PortableTargets = emptyMap(),
+        /** Built-in types without a kind: kept as written and reported. */
+        val withoutEquivalent: List<String> = emptyList(),
+        /** Suffix words of integer types that need the next wider kind, e.g. `unsigned` (MySQL). */
+        val widerWith: List<String> = emptyList(),
+    )
+
+    /** A type of this database for a [PortableKind]. */
+    @Serializable
+    data class PortableTarget(
+        val type: String,
+        /** The modifier of the source type is kept, e.g. `(20)` of `varchar(20)`. */
+        val arguments: Boolean = true,
+        /** Used when the source type has no modifier, e.g. `varchar(255)` where a length is required. */
+        val withoutArguments: String? = null,
+        val loss: TypeLoss? = null,
     )
 
     @Serializable
