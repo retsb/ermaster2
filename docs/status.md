@@ -215,6 +215,8 @@ below are the issue numbers.
    vocabulary `types.portable` in every configuration (`PortableKind`, `TypeSystem.portable`/`fromPortable`, `PortableTypesTest`).
    Step 2 done 2026-12-18: `DatabaseConversion` (core/edit) with report and choices per rule; the corpus tests for SQLite,
    MySQL and MariaDB convert with it instead of hand-written translations.
+   Step 3 done 2026-12-18: File → Save for another database… (`ConvertDialog`: target, choices per rule, report; file
+   `<name>-<database>.erm2`, then asks to open it; choices remembered per target). Open: MCP tool `convert_model`.
 7. **More databases** (#7)**:** ~~MySQL~~ (#29), ~~MariaDB~~ (#30) (done 2026-12-17), then Oracle, SQL Server, H2 (one `dialect` module per database, one
    configuration file each). Checklist `docs/adding-a-database.md` of every place a new database touches, referenced
    from CLAUDE.md (decision 2026-12-17: a checklist instead of a skill, since CLAUDE.md is loaded anyway); tried out

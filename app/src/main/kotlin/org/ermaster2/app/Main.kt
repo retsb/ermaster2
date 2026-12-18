@@ -48,6 +48,7 @@ import org.ermaster2.dbimport.JdbcDrivers
 import org.ermaster2.dbimport.SqliteImporter
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.render.AutoArrange
+import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.read
 import org.ermaster2.format.write
@@ -91,6 +92,7 @@ private fun app(args: Array<String>) = application {
     var showTsv by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var showMcp by remember { mutableStateOf(false) }
+    var showConvert by remember { mutableStateOf(false) }
     // MCP server for AI clients: always works on the editor that is open at the time of a call
     val editorRef = remember { arrayOfNulls<EditorState>(1) }
     editorRef[0] = editor
@@ -184,6 +186,7 @@ private fun app(args: Array<String>) = application {
                     Separator()
                     Item(tr("Speichern", "Save"), shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
                     Item(tr("Speichern unter…", "Save As…"), shortcut = KeyShortcut(Key.S, ctrl = true, shift = true)) { window.save(editor, choose = true) }
+                    Item(tr("Für andere Datenbank speichern…", "Save for another database…"), enabled = editor.diagram.tables.isNotEmpty()) { showConvert = true }
                     Separator()
                     Item(tr("Beenden", "Exit")) { if (window.confirmDiscard(editor)) { mcp.stop(); exitApplication() } }
                 }
@@ -278,6 +281,20 @@ private fun app(args: Array<String>) = application {
             }
             if (showAbout) AboutDialog(onClose = { showAbout = false })
             if (showMcp) McpDialog(mcp, onClose = { showMcp = false })
+            if (showConvert) {
+                ConvertDialog(
+                    editor.diagram,
+                    onSave = { target, choices, result ->
+                        AppSettings.saveConvert(target, choices)
+                        val saved = window.saveConverted(editor, target, result)
+                        if (saved != null) {
+                            showConvert = false
+                            if (window.askOpenConverted(saved, target)) replace { open(saved) }
+                        }
+                    },
+                    onClose = { showConvert = false },
+                )
+            }
             if (showSqlExport) {
                 SqlExportDialog(
                     diagram = editor.diagram,
@@ -485,6 +502,39 @@ private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false):
         window.showError(tr("Speichern fehlgeschlagen:\n${e.message}", "Saving failed:\n${e.message}"))
         false
     }
+}
+
+/**
+ * Writes the model converted for [target] to a file the user picks (proposed: `<name>-<database>.erm2` next to the
+ * open file); the open model stays as it is. Returns the file, `null` if cancelled or failed.
+ */
+private fun FrameWindowScope.saveConverted(editor: EditorState, target: Database, result: DatabaseConversion.Result): Path? {
+    val name = DialectConfig.of(target).name
+    val chosen = FileChooser.save(
+        window, tr("Für $name speichern", "Save for $name"), editor.directory, convertedFileName(editor.name, target), listOf(NativeFormat.EXTENSION),
+    ) ?: return null
+    val file = if (chosen.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) chosen else chosen.resolveSibling("${chosen.fileName}.${NativeFormat.EXTENSION}")
+    if (editor.path != null && file.toAbsolutePath() == editor.path!!.toAbsolutePath()) {
+        window.showError(tr("Das Modell für $name braucht eine eigene Datei; die geöffnete bleibt unverändert.", "The model for $name needs a file of its own; the open one stays unchanged."))
+        return null
+    }
+    return try {
+        NativeFormat.write(result.diagram, file)
+        editor.say { tr("Für $name gespeichert: $file", "Saved for $name: $file") }
+        file
+    } catch (e: Exception) {
+        window.showError(tr("Speichern fehlgeschlagen:\n${e.message}", "Saving failed:\n${e.message}"))
+        null
+    }
+}
+
+/** Asks whether to open the model just saved for [target]. */
+private fun FrameWindowScope.askOpenConverted(file: Path, target: Database): Boolean {
+    val options = arrayOf(tr("Öffnen", "Open"), tr("Nicht öffnen", "Don't open"))
+    return JOptionPane.showOptionDialog(
+        window, tr("Das Modell für ${DialectConfig.of(target).name} ist gespeichert:\n$file\n\nJetzt öffnen?", "The model for ${DialectConfig.of(target).name} is saved:\n$file\n\nOpen it now?"),
+        tr("Für andere Datenbank gespeichert", "Saved for another database"), JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0],
+    ) == 0
 }
 
 private fun Window.chooseSqlite(editor: EditorState): Path? = FileChooser.open(
