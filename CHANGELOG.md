@@ -11,6 +11,10 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   notes, categories, model check and DDL. Its changes are highlighted, form one undo step and can be kept or
   discarded.
 
+### Fixed
+- Importing an SQL file with a SQLite schema (such as the output of `sqlite3 .schema`) no longer takes SQLite's own
+  table `sqlite_sequence` into the model (#47).
+
 ## [1.0.0] – 2026-12-18
 
 First public release.
