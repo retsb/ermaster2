@@ -5,6 +5,7 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.PortableKind
 import org.ermaster2.dialect.PortableType
 import org.ermaster2.dialect.TargetType
+import org.ermaster2.dialect.TypeLoss
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -67,6 +68,9 @@ object DatabaseConversion {
 
         class RuleUse(val sourceType: String, val options: List<Option>)
 
+        /** Type translations that lose something → the columns (table id, `table.column`): one line in the report each. */
+        val losses = linkedMapOf<Triple<String, String, TypeLoss>, MutableList<Pair<String, String>>>()
+
         fun note(kind: NoteKind, id: String?, de: String, en: String) {
             notes += Note(kind, id, tr(de, en))
         }
@@ -77,6 +81,15 @@ object DatabaseConversion {
             val structured = source.copy(database = target, tables = tables, relationships = relationships())
             val typed = structured.copy(tables = structured.tables.map { types(structured, it) })
             val keyed = typed.copy(tables = typed.tables.map { keys(it) })
+            losses.forEach { (translation, columns) ->
+                val (raw, type, loss) = translation
+                val single = columns.singleOrNull()
+                if (single != null) note(NoteKind.CHANGED, single.first, "Spalte ${single.second}: $raw → $type (${loss.message})", "Column ${single.second}: $raw → $type (${loss.message})")
+                else {
+                    val list = columns.joinToString { it.second }
+                    note(NoteKind.CHANGED, null, "${columns.size} Spalten $raw → $type (${loss.message}): $list", "${columns.size} columns $raw → $type (${loss.message}): $list")
+                }
+            }
             val rules = ruleColumns.map { (key, uses) ->
                 val first = uses.first()
                 Rule(key, uses.map { it.sourceType }.distinct().joinToString(), first.options, choiceOf(key, first.options.size), uses.size)
@@ -200,7 +213,7 @@ object DatabaseConversion {
         }
 
         fun index(t: Table, i: Index): Index? {
-            val what = "${t.label()}: Index ${i.name}"
+            val what = tr("${t.label()}: Index ${i.name}", "${t.label()}: index ${i.name}")
             val method = i.method?.trim()?.lowercase()?.ifEmpty { null }?.takeIf { it != from.indexMethods.default }
             if (method != null && method !in to.indexMethods.all) {
                 note(NoteKind.REMOVED, t.id, "$what entfernt (${to.name} hat die Methode $method nicht)", "$what removed (${to.name} has no method $method)")
@@ -349,7 +362,9 @@ object DatabaseConversion {
             val kind = if (portable.array && !to.types.arrays) PortableKind.ARRAY else portable.kind
             val choices = toTypes.choices(kind)
             val spelled = choices.indices.map { toTypes.fromPortable(portable, it)!! }
-            if (!t.isView && spelled.map { it.type }.distinct().size > 1) {
+            // a column in a key takes a key type anyway where the target refuses a choice there: the rule does not apply to it
+            val choiceApplies = !inKey || spelled.none { toTypes.notInKeys(it.type) }
+            if (!t.isView && choiceApplies && spelled.map { it.type }.distinct().size > 1) {
                 val options = choices.zip(spelled).map { (target, result) -> option(result, target.size) }
                 ruleColumns.getOrPut(kind.id) { mutableListOf() } += RuleUse(sourceLabel(raw), options)
             }
@@ -363,9 +378,7 @@ object DatabaseConversion {
                     return keyType.type
                 }
             }
-            if (result.loss != null && !t.isView) {
-                note(NoteKind.CHANGED, t.id, "$what: $raw → ${result.type} (${result.loss!!.message})", "$what: $raw → ${result.type} (${result.loss!!.message})")
-            }
+            if (result.loss != null && !t.isView) losses.getOrPut(Triple(raw, result.type, result.loss!!)) { mutableListOf() } += t.id to "${t.name}.${c.name}"
             return result.type
         }
 

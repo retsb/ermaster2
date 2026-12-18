@@ -106,6 +106,31 @@ object AppSettings {
         }
     }
 
+    private fun convert(database: Database): Preferences = Preferences.userRoot().node("org/ermaster2/convert/${database.id}")
+
+    /** Target last chosen in "Save for another database"; a database other than [source]. */
+    fun loadConvertTarget(source: Database): Database = runCatching { Database.ofId(ui.get("convert-target", "")) }.getOrNull()
+        ?.takeIf { it != source } ?: Database.entries.first { it != source }
+
+    /** Choices per rule of the conversion to [target] (rule key → option). */
+    fun loadConvertChoices(target: Database): Map<String, Int> = runCatching {
+        val p = convert(target)
+        p.keys().associateWith { p.getInt(it, 0) }
+    }.getOrDefault(emptyMap())
+
+    /** Errors while saving (e.g. read-only profile) are harmless and ignored. */
+    fun saveConvert(target: Database, choices: Map<String, Int>) {
+        try {
+            ui.put("convert-target", target.id)
+            ui.flush()
+            val p = convert(target)
+            p.clear()
+            choices.forEach { (key, option) -> p.putInt(key, option) }
+            p.flush()
+        } catch (_: Exception) {
+        }
+    }
+
     fun loadDdlOptions(database: Database): DdlOptions {
         val d = DdlOptions()
         return runCatching {

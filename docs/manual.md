@@ -65,6 +65,7 @@ Inhalt:
 | **Importieren → SQL-Datei (DDL)…** | SQL-Skript mit `CREATE TABLE` usw. als neues Modell einlesen, siehe [Import aus einer SQL-Datei](#import-aus-einer-sql-datei) |
 | **Speichern** (Strg+S) | speichert als `.erm2` |
 | **Speichern unter…** (Strg+Umschalt+S) | neuer Dateiname |
+| **Für andere Datenbank speichern…** | Kopie des Modells für eine andere Datenbank als neue `.erm2`, siehe [Für andere Datenbank speichern](#für-andere-datenbank-speichern) |
 
 - **Speichern** schreibt die Datei erst vollständig neben die alte und ersetzt sie dann in einem Schritt; ein Abbruch
   hinterlässt keine halbe Datei. Zugriffsrechte der Datei bleiben erhalten, eine neue Datei bekommt die üblichen Rechte.
@@ -236,8 +237,8 @@ Export erzeugt. Die Statusleiste zeigt sie rechts unten an, die Übersicht (nich
 - **Datei → Neu…** fragt nach der Datenbank; vorausgewählt ist die zuletzt gewählte. Auch beim Programmstart ohne Datei
   beginnt ein leeres Modell mit dieser Datenbank.
 - Solange das Modell **keine Tabellen und Views** hat, lässt sich die Datenbank in der Übersicht noch umstellen (z. B.
-  nach einem Verklicken); mit Tabellen wird sie nur angezeigt. Ein Modell mit Inhalt auf eine andere Datenbank
-  umzustellen (als zweite `.erm2`) ist geplant.
+  nach einem Verklicken); mit Tabellen wird sie nur angezeigt. Ein Modell mit Inhalt lässt sich als neue Datei für eine
+  andere Datenbank speichern, siehe [Für andere Datenbank speichern](#für-andere-datenbank-speichern).
 - Beim **Import** einer `.erm` übernimmt ERMaster2 die dort eingestellte Datenbank. Andere Datenbanken als PostgreSQL,
   SQLite und MySQL werden als PostgreSQL importiert; das steht in den Import-Hinweisen. Bei MySQL-Modellen kommen die
   Typen aus der MySQL-Spalte der ERMaster-Typtabelle, dazu `AUTO_INCREMENT`, `unsigned`/`zerofill` sowie Engine,
@@ -293,6 +294,38 @@ diesen Abweichungen:
   auch hier).
 - **Reservierte Wörter** unterscheiden sich etwas: z. B. sind `offset` und `returning` reserviert, `function` und `row`
   nicht.
+
+### Für andere Datenbank speichern
+
+**Datei → Für andere Datenbank speichern…** legt eine Kopie des Modells für eine andere Datenbank als neue `.erm2`-Datei
+an, z. B. ein PostgreSQL-Modell für MySQL. Das geöffnete Modell bleibt unverändert.
+
+![Für andere Datenbank speichern: Auswahl und Bericht](images/convert.png)
+
+- **Zieldatenbank** oben wählen; Auswahl und Bericht darunter folgen der Wahl sofort.
+- **Typen** werden über neutrale Arten übersetzt (`timestamptz` → `datetime`, `bigserial` → `bigint` mit
+  `AUTO_INCREMENT`, `int unsigned` → `bigint` …). Wo eine Spalte in einem Schlüssel oder Index steht und die
+  Zieldatenbank den Typ dort nicht erlaubt (MySQL: `text`, `json`), wird sie `varchar(255)`. Typen ohne Entsprechung
+  (z. B. `inet`, eigene Typen) bleiben, wie sie sind, und stehen unter **Bitte prüfen**.
+- **Auswahl:** Wo es mehrere sinnvolle Typen gibt, wählen Sie einmal je Regel, nicht je Spalte; die Zahl in Klammern
+  nennt die betroffenen Spalten. Vorausgewählt ist, was keine Daten verliert, etwa `longtext` statt `text` (MySQL: bis
+  64 KB), `datetime` statt `timestamp` (nur bis 2038) oder bei `unsigned`-Zahlen der nächstgrößere Typ. ERMaster2 merkt
+  sich die Auswahl je Zieldatenbank. Einzelne Spalten ändern Sie danach im Editor.
+- **Bericht:**
+  - **Fehler im Ergebnis**: was die Prüfung im neuen Modell als Fehler meldet.
+  - **Bitte prüfen**: SQL-Text, der für die alte Datenbank geschrieben ist (Abfragen von Views, Check-Constraints,
+    Defaults mit Funktionen, Bedingungen von Indizes) und unverändert übernommen wird. Übliche Defaults wie `now()`
+    werden übersetzt (`CURRENT_TIMESTAMP`).
+  - **Entfernt**: was die Zieldatenbank nicht kennt, z. B. Schemas, Index-Methoden wie `gin`, Operator-Klassen,
+    INCLUDE, DEFERRABLE, NULLS NOT DISTINCT, Sortierfolgen, Tabellenoptionen, Schlüsselerzeugung an Stellen, an denen
+    sie dort nicht geht.
+  - **Geändert**: Typen mit Verlust (z. B. Zeitzone), umbenannte Tabellen und Indizes, normale statt materialisierte
+    Views, Indizes ohne WHERE.
+- **Namen** werden auf die Länge gekürzt, die die Zieldatenbank erlaubt (MySQL: 64 Zeichen); doppelte Namen, etwa nach
+  dem Wegfall der Schemas, bekommen `_2`, `_3` ….
+- **Speichern unter…** schlägt den bisherigen Namen mit der Zieldatenbank vor: aus `shop.erm2` wird `shop-mysql.erm2`,
+  aus `shop-postgresql.erm2` ebenfalls `shop-mysql.erm2`. Danach fragt ERMaster2, ob das neue Modell geöffnet werden
+  soll.
 
 ### Änderungen von außen, z. B. durch eine KI
 

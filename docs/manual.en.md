@@ -66,6 +66,7 @@ Contents:
 | **Import → SQL file (DDL)…** | read an SQL script with `CREATE TABLE` etc. as a new model, see [Import from an SQL file](#import-from-an-sql-file) |
 | **Save** (Ctrl+S) | saves as `.erm2` |
 | **Save As…** (Ctrl+Shift+S) | new file name |
+| **Save for another database…** | copy of the model for another database as a new `.erm2`, see [Save for another database](#save-for-another-database) |
 
 - **Save** first writes the whole file next to the old one, then replaces it in one step; an interruption leaves no
   half-written file. The file keeps its permissions, and a new file gets the usual ones.
@@ -238,8 +239,8 @@ The status bar shows it at the bottom right, the overview (nothing selected) und
 - **File → New…** asks for the database; the one chosen last is preselected. A program start without a file also
   begins an empty model with this database.
 - As long as the model has **no tables and views**, the database can still be switched in the overview (e.g. after a
-  wrong click); with tables it is only shown. Switching a model with content to another database (as a second `.erm2`)
-  is planned.
+  wrong click); with tables it is only shown. A model with content can be saved as a new file for another database,
+  see [Save for another database](#save-for-another-database).
 - When **importing** an `.erm`, ERMaster2 takes over the database set there. Databases other than PostgreSQL, SQLite and
   MySQL are imported as PostgreSQL; the import notes say so. For MySQL models, the types come from the MySQL column of
   ERMaster's type table, plus `AUTO_INCREMENT`, `unsigned`/`zerofill` and engine, character set and collation as table
@@ -293,6 +294,35 @@ differences:
 - **AUTO_INCREMENT** as in MySQL; foreign keys and check constraints too (the rule about ON UPDATE CASCADE applies
   here as well).
 - **Reserved words** differ a little: e.g. `offset` and `returning` are reserved, `function` and `row` are not.
+
+### Save for another database
+
+**File → Save for another database…** creates a copy of the model for another database as a new `.erm2` file, e.g. a
+PostgreSQL model for MySQL. The open model stays unchanged.
+
+![Save for another database: choices and report](images/convert-en.png)
+
+- Pick the **target database** at the top; the choices and the report below follow at once.
+- **Types** are translated through neutral kinds (`timestamptz` → `datetime`, `bigserial` → `bigint` with
+  `AUTO_INCREMENT`, `int unsigned` → `bigint` …). Where a column is part of a key or index and the target does not allow
+  the type there (MySQL: `text`, `json`), it becomes `varchar(255)`. Types without a counterpart (e.g. `inet`, own types)
+  stay as they are and are listed under **Please check**.
+- **Choices:** where several types make sense, you choose once per rule, not per column; the number in brackets counts
+  the columns concerned. Preselected is what loses no data, such as `longtext` instead of `text` (MySQL: up to 64 KB),
+  `datetime` instead of `timestamp` (only up to 2038) or the next larger type for `unsigned` numbers. ERMaster2
+  remembers the choices per target database. Change single columns afterwards in the editor.
+- **Report:**
+  - **Errors in the result**: what the check reports as errors in the new model.
+  - **Please check**: SQL text written for the old database (view queries, check constraints, defaults with functions,
+    index conditions), taken over unchanged. Common defaults such as `now()` are translated (`CURRENT_TIMESTAMP`).
+  - **Removed**: what the target does not have, e.g. schemas, index methods such as `gin`, operator classes, INCLUDE,
+    DEFERRABLE, NULLS NOT DISTINCT, collations, table options, key generation where it is not possible there.
+  - **Changed**: types with a loss (e.g. the time zone), renamed tables and indexes, plain instead of materialized
+    views, indexes without WHERE.
+- **Names** are shortened to the length the target allows (MySQL: 64 characters); duplicate names, e.g. once the
+  schemas are gone, get `_2`, `_3` ….
+- **Save As…** proposes the current name with the target database: `shop.erm2` becomes `shop-mysql.erm2`, and so does
+  `shop-postgresql.erm2`. Afterwards ERMaster2 asks whether to open the new model.
 
 ### Changes from outside, e.g. by an AI
 
