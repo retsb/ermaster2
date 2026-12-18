@@ -685,8 +685,9 @@ Categories are named partial views of the diagram, e.g. for subject areas.
 
 - **Creating:** draw a frame with the tool **Category**. This creates "Category 1" with all tables and notes that lie
   completely inside the frame. The area of the category then follows its content.
-- **Selecting and moving:** via the title strip of the category in the tab "All". Dragging the title strip moves the
-  category together with its content. The rest of the area stays free for frame selection.
+- **Selecting and moving:** in the tab "All", via the title strip of the category (the colored bar with its name and
+  the grip dots ⠿) or its frame; there the mouse pointer turns into the move cross. Dragging moves the category together
+  with its content. The free area inside the category stays free for frame selection.
 - **Changing membership:** set the check boxes under **Categories** in the panel of a table or note, or remove an element
   with **✕** in the panel of the category. An element can belong to several categories.
 - **Panel of the category:** name, color, list of members. **Fit area to content** is available for categories with a

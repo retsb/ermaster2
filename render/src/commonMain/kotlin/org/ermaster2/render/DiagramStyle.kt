@@ -66,6 +66,8 @@ class DiagramStyle(
         val defaultCategory: Int = Color.makeRGB(0xB0, 0xB8, 0xD0),
         /** Opacity of the category areas (0–255). */
         val categoryAlpha: Int = 0x70,
+        /** Opacity of the title strip of a category, drawn on top of the area (0–255). */
+        val categoryStripAlpha: Int = 0xC0,
         /** Text on light backgrounds (notes, light headers) in both schemes. */
         val darkText: Int = Color.makeRGB(0x22, 0x22, 0x22),
     ) {
@@ -97,6 +99,7 @@ class DiagramStyle(
                 referencingHighlight = Color.makeRGB(0x26, 0x4D, 0x2B),
                 defaultCategory = Color.makeRGB(0x8C, 0x96, 0xB4),
                 categoryAlpha = 0x48,
+                categoryStripAlpha = 0x80,
             )
 
             /** Perceived brightness 0–255. */

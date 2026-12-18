@@ -690,8 +690,9 @@ Kategorien sind benannte Teilansichten des Diagramms, z. B. für fachliche Berei
 
 - **Anlegen:** Mit dem Werkzeug **Kategorie** einen Rahmen ziehen. Es entsteht „Kategorie 1“ mit allen Tabellen und
   Notizen, die vollständig im Rahmen liegen. Die Fläche der Kategorie passt sich danach ihrem Inhalt an.
-- **Auswählen und Verschieben:** über die Titelleiste der Kategorie im Reiter „Alle“. Ziehen an der Titelleiste
-  verschiebt die Kategorie mitsamt ihrem Inhalt. Der Rest der Fläche bleibt frei für die Rahmenauswahl.
+- **Auswählen und Verschieben:** im Reiter „Alle“ über die Titelleiste der Kategorie (der farbige Balken mit dem Namen
+  und den Griffpunkten ⠿) oder ihren Rand; dort wird der Mauszeiger zum Verschiebe-Kreuz. Ziehen verschiebt die
+  Kategorie mitsamt ihrem Inhalt. Die freie Fläche innerhalb der Kategorie bleibt für die Rahmenauswahl.
 - **Zugehörigkeit ändern:** Im Panel einer Tabelle oder Notiz die Häkchen unter **Kategorien** setzen,
   oder im Panel der Kategorie mit **✕** ein Element entfernen. Ein Element kann zu mehreren Kategorien gehören.
 - **Panel der Kategorie:** Name, Farbe, Mitgliederliste. **Bereich an Inhalt anpassen** gibt es bei Kategorien mit fester

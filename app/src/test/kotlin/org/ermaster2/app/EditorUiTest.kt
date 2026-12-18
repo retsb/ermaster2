@@ -255,6 +255,17 @@ class EditorUiTest {
         waitForIdle()
         assertEquals(listOf(Bounds(50, 150), Bounds(350, 150), Bounds(600, 0)), editor.diagram.tables.map { it.bounds })
 
+        // the frame is a grip too, even with something else selected
+        editor.selection = setOf("t3")
+        val area = sharedRenderer.layout(editor.diagram).categories.single().rect
+        onNodeWithTag("diagram").performMouseInput {
+            moveTo(at(area.left.toInt() + 1, area.top.toInt() + 60)); press()
+            moveTo(at(area.left.toInt() - 10, area.top.toInt() + 60)); moveTo(at(area.left.toInt() - 49, area.top.toInt() + 60)); release()
+        }
+        waitForIdle()
+        assertEquals(listOf(Bounds(0, 150), Bounds(300, 150), Bounds(600, 0)), editor.diagram.tables.map { it.bounds })
+        assertEquals(setOf(category.id), editor.selection)
+
         // the tab shows the members only; a table created there joins the category
         onNodeWithText("Kategorie 1 (2)").performClick()
         waitForIdle()

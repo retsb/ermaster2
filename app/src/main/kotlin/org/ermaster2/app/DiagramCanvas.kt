@@ -112,6 +112,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
         Viewport(layout.bounds?.let { Offset(MARGIN - it.left, MARGIN - it.top) } ?: Offset(MARGIN, MARGIN))
     }
     var marquee by remember { mutableStateOf<Rect?>(null) }
+    // the mouse is over the grip of a category (title strip or frame): the cursor shows that it can be moved
+    var overCategoryGrip by remember { mutableStateOf(false) }
     var guides by remember { mutableStateOf(emptyList<Snapping.Guide>()) }
     var connector by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
     // first element of a click-click connection and where it was clicked (model coordinates)
@@ -176,7 +178,19 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 .onSizeChanged { canvasSize = it }
                 .clipToBounds()
                 .background(extraColors.canvas)
-                .pointerHoverIcon(if (editor.tool == Tool.SELECT) PointerIcon.Default else PointerIcon.Crosshair)
+                .onPointerEvent(PointerEventType.Move) { e ->
+                    val m = viewport.toModel(e.changes.first().position)
+                    val hit = currentLayout.elementAt(m.x, m.y, tolerance = 5f / viewport.zoom)
+                    overCategoryGrip = hit != null && currentLayout.categories.any { it.category.id == hit }
+                }
+                .onPointerEvent(PointerEventType.Exit) { overCategoryGrip = false }
+                .pointerHoverIcon(
+                    when {
+                        editor.tool != Tool.SELECT -> PointerIcon.Crosshair
+                        overCategoryGrip -> MOVE_ICON
+                        else -> PointerIcon.Default
+                    },
+                )
                 .focusRequester(focus)
                 .focusable()
                 .onKeyEvent { e ->
@@ -694,6 +708,8 @@ private class ClickTracker {
         return result
     }
 }
+
+private val MOVE_ICON = PointerIcon(java.awt.Cursor(java.awt.Cursor.MOVE_CURSOR))
 
 /** One renderer for the canvas and for calculations in the properties panel (fonts are loaded only once). */
 internal val sharedRenderer by lazy { DiagramRenderer() }

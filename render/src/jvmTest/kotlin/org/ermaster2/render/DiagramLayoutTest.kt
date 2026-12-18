@@ -196,10 +196,14 @@ class DiagramLayoutTest {
     }
 
     @Test
-    fun `a category is hit on its title strip only`() {
+    fun `a category is hit on its title strip and its frame, not inside`() {
         val l = layout(categories = listOf(Category("k1", "Kern", emptyList(), Bounds(0, 300, 400, 200))))
-        assertEquals("k1", l.elementAt(200f, 310f))
-        assertEquals(null, l.elementAt(200f, 400f))
+        assertEquals("k1", l.elementAt(200f, 310f)) // title strip
+        assertEquals("k1", l.elementAt(2f, 400f)) // left edge
+        assertEquals("k1", l.elementAt(403f, 400f)) // just outside the right edge
+        assertEquals("k1", l.elementAt(200f, 498f)) // bottom edge
+        assertEquals(null, l.elementAt(200f, 400f)) // inside: free for frame selection
+        assertEquals(null, l.elementAt(200f, 520f)) // outside
     }
 
     @Test

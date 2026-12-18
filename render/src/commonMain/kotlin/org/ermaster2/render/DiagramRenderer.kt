@@ -164,12 +164,30 @@ class DiagramRenderer(
         val base = box.category.color?.toSkia() ?: colors.defaultCategory
         val r = box.rect
         canvas.drawRect(r, fill(Color.withA(base, colors.categoryAlpha)))
+        // the title strip is the grip that moves the category: a stronger bar with grip dots next to the name
+        val strip = box.title
+        canvas.drawRect(strip, fill(Color.withA(base, colors.categoryStripAlpha)))
         canvas.drawRect(r, stroke(Color.withA(base, 0xC0), 1f))
         val title = box.category.name
         val width = style.font.textWidth(title)
         val titleRow = Rect.makeXYWH(r.left, r.top + 2f, r.width, style.headerHeight)
-        drawText(canvas, title, r.left + (r.width - width) / 2, titleRow, style.font, if (colors.isDark) lighter(base) else darker(base))
+        val textColor = if (colors.isDark) lighter(base) else darker(base)
+        val textLeft = r.left + (r.width - width) / 2
+        drawText(canvas, title, textLeft, titleRow, style.font, textColor)
+        if (r.width > width + 4 * GRIP_SPACE) {
+            val cy = strip.top + strip.height / 2
+            drawGrip(canvas, textLeft - GRIP_SPACE, cy, textColor)
+            drawGrip(canvas, textLeft + width + GRIP_SPACE - 2 * GRIP_DOT, cy, textColor)
+        }
         if (selected) drawSelection(canvas, r, 0f)
+    }
+
+    /** Two columns of three dots, the usual sign for "can be dragged"; [x] is the left edge, [cy] the middle. */
+    private fun drawGrip(canvas: Canvas, x: Float, cy: Float, color: Int) {
+        val paint = fill(Color.withA(color, 0xB0))
+        for (col in 0..1) for (row in -1..1) {
+            canvas.drawCircle(x + col * 2 * GRIP_DOT + GRIP_DOT / 2, cy + row * 2 * GRIP_DOT, GRIP_DOT / 2, paint)
+        }
     }
 
     private fun darker(color: Int) =
@@ -272,3 +290,7 @@ class DiagramRenderer(
     private fun stroke(color: Int, width: Float) =
         Paint().apply { this.color = color; mode = PaintMode.STROKE; strokeWidth = width; isAntiAlias = true }
 }
+
+// grip dots on the title strip of a category: dot size and distance from the name
+private const val GRIP_DOT = 2.2f
+private const val GRIP_SPACE = 12f

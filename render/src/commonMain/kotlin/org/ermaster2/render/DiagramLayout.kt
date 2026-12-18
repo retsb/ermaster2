@@ -26,7 +26,7 @@ class TableBox(val table: Table, val rect: Rect, val header: Rect, val rows: Lis
 
 class NoteBox(val note: Note, val rect: Rect, val lines: List<String>)
 
-/** Area of a category; [title] is the strip at the top used to select and drag it. */
+/** Area of a category; [title] is the strip at the top used to select and drag it (as is the frame). */
 class CategoryBox(val category: Category, val rect: Rect, val title: Rect = Rect.makeXYWH(rect.left, rect.top, rect.width, 0f))
 
 /** Handles on selected elements. */
@@ -84,16 +84,24 @@ class DiagramLayout(
 
     /**
      * Topmost element at the point: tables (drawn on top), then relationship lines, note connections, notes,
-     * and finally the title strips of categories (the rest of a category area stays free for marquee selection).
-     * [tolerance] is the snap radius for lines.
+     * and finally the grips of categories: title strip and frame (the rest of a category area stays free for marquee
+     * selection). [tolerance] is the snap radius for lines and category frames.
      */
     fun elementAt(x: Float, y: Float, tolerance: Float = 4f): String? {
         tables.values.reversed().firstOrNull { it.rect.contains(x, y) }?.let { return it.table.id }
         relationshipAt(x, y, tolerance)?.let { return it }
         noteConnections.lastOrNull { distanceToSegment(x, y, it.from, it.to) <= tolerance }?.let { return it.connection.id }
         notes.reversed().firstOrNull { it.rect.contains(x, y) }?.note?.id?.let { return it }
-        return categories.reversed().firstOrNull { it.title.contains(x, y) }?.category?.id
+        return categoryGripAt(x, y, tolerance)
     }
+
+    /** Category whose title strip or frame (within [tolerance]) is at the point; these parts move the category. */
+    fun categoryGripAt(x: Float, y: Float, tolerance: Float = 4f): String? = categories.reversed().firstOrNull { box ->
+        val r = box.rect
+        val nearFrame = x >= r.left - tolerance && x <= r.right + tolerance && y >= r.top - tolerance && y <= r.bottom + tolerance &&
+            (x <= r.left + tolerance || x >= r.right - tolerance || y <= r.top + tolerance || y >= r.bottom - tolerance)
+        box.title.contains(x, y) || nearFrame
+    }?.category?.id
 
     fun relationshipAt(x: Float, y: Float, tolerance: Float): String? = relationships.lastOrNull { line ->
         line.points.zipWithNext().any { (a, b) -> distanceToSegment(x, y, a, b) <= tolerance }
