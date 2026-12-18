@@ -6,6 +6,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 ## [Unreleased]
 
 ### Added
+- The AI interface dialog shows the ready command that registers the stdio MCP server of the installed program in
+  Claude Code (#41).
 - AI interface (MCP): an optional server inside the app (Settings → AI interface (MCP), local only, with a token)
   lets an AI such as Claude Code read and change the open model by name: tables, columns, relationships, indexes,
   notes, categories, model check and DDL. Its changes are highlighted, form one undo step and can be kept or
