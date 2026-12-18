@@ -111,7 +111,8 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
   Pull requests go into `develop`, the default branch, so that `Closes` closes the issue on merging.
   `main` and `develop` are protected: no force push, no deletion (also for admins).
   `gh pr edit` fails on this repo (Projects classic is deprecated); change pull requests with `gh api -X PATCH repos/retsb/ermaster2/pulls/<n>`.
-- CI (`.github/workflows/build.yml`): build and tests on Linux, Windows, macOS; packages for Linux (`.deb`, `.rpm`),
+- CI (`.github/workflows/build.yml`): build and tests on Linux, Windows, macOS for pull requests, pushes to `develop`/`main`
+  and `v*` tags (not for pushes to feature branches; documentation-only changes are skipped; by hand via `gh workflow run build.yml --ref <branch>`); packages for Linux (`.deb`, `.rpm`),
   Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts. The version lives in `gradle.properties` only;
   the Windows `upgradeUuid` in `app/build.gradle.kts` must never change. Check results with `gh run list` / `gh run view <id> --log-failed`.
 - Release: add the version's section to `CHANGELOG.md`, push tag `v<version>` → `.github/workflows/release.yml` builds the packages and
