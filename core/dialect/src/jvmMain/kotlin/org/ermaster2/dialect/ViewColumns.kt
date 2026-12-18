@@ -41,9 +41,10 @@ sealed interface ViewAnalysis {
  * Derives the columns of a view from its query, without a database: the parser splits the SELECT list, and types
  * come from the tables and views of the diagram the query reads from (FROM, JOIN, subqueries, WITH).
  * Names follow the rules of the model's database: PostgreSQL uses alias, column name, function name, otherwise
- * `?column?`, and folds unquoted names to lower case; SQLite and MySQL use alias, column name, otherwise the expression
- * text, and compare names case-insensitively. Computed expressions get a type only in obvious cases: in PostgreSQL casts,
- * `count`, literals, `coalesce` …; in SQLite only casts (other expressions have no declared type there); in MySQL `count`.
+ * `?column?`, and folds unquoted names to lower case; SQLite, MySQL and H2 use alias, column name, otherwise the
+ * expression text (SQLite and MySQL compare names case-insensitively). Computed expressions get a type only in obvious
+ * cases: in PostgreSQL casts, `count`, literals, `coalesce` …; in SQLite only casts (other expressions have no declared
+ * type there); in MySQL `count`; in H2 casts and `count`.
  */
 object ViewColumns {
 
@@ -110,6 +111,7 @@ object ViewColumns {
         private val sqlite = d.database == Database.SQLITE
         private val mysql = config.family == "mysql"
         private val postgres = d.database == Database.POSTGRESQL
+        private val h2 = d.database == Database.H2
 
         /** Unquoted identifiers fold to lower case in PostgreSQL; quoted ones keep their spelling. SQLite and MySQL keep both. */
         fun identifier(name: String): String {
@@ -202,6 +204,13 @@ object ViewColumns {
         } else if (mysql) {
             when (e) {
                 is SqlColumn -> column(e, sources)
+                is Function -> if (e.name.equals("count", ignoreCase = true)) "bigint" else null
+                else -> null
+            }
+        } else if (h2) {
+            when (e) {
+                is SqlColumn -> column(e, sources)
+                is CastExpression -> e.colDataType.toString().lowercase()
                 is Function -> if (e.name.equals("count", ignoreCase = true)) "bigint" else null
                 else -> null
             }

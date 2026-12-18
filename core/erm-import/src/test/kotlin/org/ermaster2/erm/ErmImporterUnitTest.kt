@@ -95,6 +95,25 @@ class ErmImporterUnitTest {
     }
 
     @Test
+    fun `an H2 model gets H2 types and identity instead of serial`() {
+        val result = import(erm(
+            database = "H2",
+            words = word(1, "id", "bigserial") + word(2, "amount", "integer") + word(3, "note", "text") + word(4, "since", "timestamp with time zone") +
+                word(5, "born", "datetime") + word(6, "span", "interval day to second"),
+            tables = table(1, "item", column(10, wordId = 1, pk = true, notNull = true) + column(11, wordId = 2) + column(12, wordId = 3) +
+                column(13, wordId = 4) + column(14, wordId = 5) + column(15, wordId = 6)) +
+                table(2, "part", column(20, referenced = listOf(10), relations = listOf(100), notNull = true), connections = relation(100, source = 1, target = 2)),
+        ))
+        assertEquals(Database.H2, result.diagram.database)
+        val item = result.diagram.t("item")
+        assertEquals(listOf("bigint", "integer", "clob", "timestamp with time zone", "timestamp", "interval day to second"), item.columns.map { it.type })
+        assertEquals(listOf(Identity.BY_DEFAULT, null, null, null, null, null), item.columns.map { it.identity })
+        val fk = result.diagram.t("part").columns.single()
+        assertEquals("bigint" to null, fk.type to fk.identity)
+        assertEquals(emptyList(), result.warnings)
+    }
+
+    @Test
     fun `FK column inherits name, type and comment, serial becomes integer`() {
         val result = import(erm(
             words = word(1, "id", "serial", description = "Schlüssel"),

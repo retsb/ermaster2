@@ -51,6 +51,10 @@ enum class TypeLoss {
     @SerialName("utcUntil2038") UTC_UNTIL_2038,
     @SerialName("binaryUuid") BINARY_UUID,
     @SerialName("length") LENGTH,
+    /** An interval of days to seconds: no months or years (H2). */
+    @SerialName("intervalDayToSecond") INTERVAL_DAY_TO_SECOND,
+    /** An interval of years and months: no days or times (H2). */
+    @SerialName("intervalYearToMonth") INTERVAL_YEAR_TO_MONTH,
 
     /** An integer without its wider kind: large values no longer fit (`int unsigned` → `integer`). */
     RANGE;
@@ -66,6 +70,8 @@ enum class TypeLoss {
             UTC_UNTIL_2038 -> tr("in UTC umgerechnet, nur Zeitpunkte bis 2038", "converted to UTC, only points in time up to 2038")
             BINARY_UUID -> tr("16 Byte, in SQL nicht lesbar", "16 bytes, not readable in SQL")
             LENGTH -> tr("die Länge ist begrenzt, längere Werte passen nicht", "the length is limited, longer values do not fit")
+            INTERVAL_DAY_TO_SECOND -> tr("nur Tage bis Sekunden, keine Monate und Jahre", "days to seconds only, no months or years")
+            INTERVAL_YEAR_TO_MONTH -> tr("nur Jahre und Monate, keine Tage und Uhrzeiten", "years and months only, no days or times")
             RANGE -> tr("große Werte passen nicht mehr", "large values no longer fit")
         }
 }

@@ -21,13 +21,13 @@ structure is in the JSON Schema [`erm2.schema.json`](erm2.schema.json); this pag
 }
 ```
 
-Every model is built for one database, named in `database` (required): `postgresql`, `sqlite`, `mysql` or `mariadb`. It decides which column
+Every model is built for one database, named in `database` (required): `postgresql`, `sqlite`, `mysql`, `mariadb` or `h2`. It decides which column
 types, names and features the app offers and checks, and which SQL it exports.
 
 | Element | Required | Notes |
 |---|---|---|
 | table | `id`, `name` | `columns`, `indexes`, `uniqueConstraints`, `checkConstraints`, `comment`, `schema` (not in SQLite, MySQL and MariaDB), `color` (`#rrggbb`), `bounds`; SQLite: `strict`, `withoutRowid`. With `view` it is a view. |
-| column | `id`, `name`, `type` | `type` as in the DDL of the model's database, e.g. for PostgreSQL (`bigint`, `varchar(64)`, `timestamptz`, `numeric(10,2)`, `text[]` …). Flags `primaryKey`, `notNull`, `unique`; `identity` (PostgreSQL `ALWAYS`/`BY_DEFAULT`, SQLite `AUTOINCREMENT`, MySQL and MariaDB `AUTOINCREMENT` for `AUTO_INCREMENT`); `defaultValue` (literal) or `defaultSql` (expression such as `now()`); `comment`. |
+| column | `id`, `name`, `type` | `type` as in the DDL of the model's database, e.g. for PostgreSQL (`bigint`, `varchar(64)`, `timestamptz`, `numeric(10,2)`, `text[]` …; H2 writes arrays as `integer array`). Flags `primaryKey`, `notNull`, `unique`; `identity` (PostgreSQL and H2 `ALWAYS`/`BY_DEFAULT`, SQLite `AUTOINCREMENT`, MySQL and MariaDB `AUTOINCREMENT` for `AUTO_INCREMENT`); `defaultValue` (literal) or `defaultSql` (expression such as `now()`); `comment`. |
 | index | `id`, `name` | `columns` (each a `column` ID or an `expression`, with `operatorClass`, `descending`), `unique`, `method` (PostgreSQL `btree` (default), `hash`, `gin`, `gist`, `brin`, `spgist`; with pgvector `hnsw`, `ivfflat`), `include` (column IDs), `where`, `nullsNotDistinct`, `options` (storage parameters written as `WITH (…)`, e.g. `m = 16, ef_construction = 64`), `comment`. |
 | relationship | `id`, `parent`, `child`, `columns` | A foreign key from the **child** table to the **parent** table. `columns` pairs a child column ID with a parent column ID (`{"child": …, "parent": …}`); the child's FK columns must exist in the child table, the parent columns should be its primary key or unique. `onDelete`/`onUpdate`: `NO_ACTION`, `RESTRICT`, `CASCADE`, `SET_NULL`, `SET_DEFAULT`. Cardinalities: `ONE`, `ZERO_OR_ONE`, `ZERO_OR_MANY`, `ONE_OR_MANY` (defaults: parent `ONE`, child `ZERO_OR_MANY`). |
 | view | `view.sql` | A table with `"view": {"sql": "SELECT …", "materialized": false}`. Its columns are derived from the query by the app; no keys or constraints. Views take part in no relationship. |

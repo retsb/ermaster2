@@ -50,7 +50,7 @@ class DatabaseUiTest {
     )
 
     @Test
-    fun `a new model asks for its database`() = runDesktopComposeUiTest(width = 520, height = 440) {
+    fun `a new model asks for its database`() = runDesktopComposeUiTest(width = 520, height = 500) {
         var created: Database? = null
         var cancelled = false
         setContent { AppTheme { Surface { NewModelPanel(Database.POSTGRESQL, { created = it }, { cancelled = true }) } } }
@@ -58,6 +58,7 @@ class DatabaseUiTest {
         onNodeWithText("PostgreSQL").assertExists()
         onNodeWithText("MySQL").assertExists()
         onNodeWithText("MariaDB").assertExists()
+        onNodeWithText("H2").assertExists()
         onNodeWithTag("database-sqlite").performClick()
         waitForIdle()
         manualShot("new-model") { onRoot().captureToImage().toAwtImage() }
@@ -288,6 +289,52 @@ class DatabaseUiTest {
     }
 
     @Test
+    fun `an H2 table keeps schema and identity, its indexes offer hash and spatial but no INCLUDE`() = runDesktopComposeUiTest(width = 1400, height = 900) {
+        val table = Table(
+            "t1", "tag", Bounds(40, 40), schema = "shop",
+            columns = listOf(
+                Column("c1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT),
+                Column("c2", "name", "varchar(100)", notNull = true),
+                Column("c3", "aliases", "varchar(100) array"),
+            ),
+            indexes = listOf(Index("i1", "tag_name", unique = true, method = "hash", columns = listOf(IndexColumn("c2")))),
+        )
+        val editor = EditorState(Diagram(tables = listOf(table), database = Database.H2))
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        editor.selection = setOf("t1")
+        waitForIdle()
+        onNodeWithTag("status-database").assertTextEquals("H2")
+        onNodeWithText("Schema").assertExists()
+        onNodeWithTag("strict").assertDoesNotExist()
+        editor.focusedColumnId = "c1"
+        waitForIdle()
+        manualShot("h2-table") { onRoot().captureToImage().toAwtImage() }
+        onNodeWithText("▸ tag_name (name) – UNIQUE, hash").performClick()
+        waitForIdle()
+        onNodeWithText("Methode").assertExists()
+        onNodeWithText("INCLUDE (zusätzlich gespeicherte Spalten)").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the H2 export writes H2`() = runDesktopComposeUiTest(width = 1100, height = 700) {
+        val diagram = Diagram(
+            tables = listOf(
+                Table(
+                    "t1", "tag", Bounds(40, 40), schema = "shop",
+                    columns = listOf(Column("c1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT), Column("c2", "aliases", "varchar(100) array")),
+                ),
+            ),
+            database = Database.H2,
+        )
+        setContent { AppTheme { Surface { SqlExportPanel(diagram, DdlOptions(dropTables = true), {}, {}, {}) } } }
+        onNodeWithText("Schemas anlegen").assertExists()
+        onNodeWithText("serial als IDENTITY").assertDoesNotExist()
+        onNodeWithText("Erweiterungen anlegen").assertDoesNotExist()
+        onNodeWithText("CREATE TABLE shop.tag", substring = true).assertExists()
+        manualShot("sql-export-h2") { onAllNodes(isRoot())[0].captureToImage().toAwtImage() }
+    }
+
+    @Test
     fun `a model read from a database counts as unsaved and is named after the database`() {
         val editor = importedEditor(DbImportResult(Diagram(tables = listOf(liteTable)), listOf("1 Trigger nicht übernommen: t")), "shop", "shop@localhost")
         assertTrue(editor.dirty)
@@ -333,7 +380,7 @@ class DatabaseUiTest {
     }
 
     @Test
-    fun `an SQL file is imported for the database chosen in the dialog`() = runDesktopComposeUiTest(width = 520, height = 480) {
+    fun `an SQL file is imported for the database chosen in the dialog`() = runDesktopComposeUiTest(width = 520, height = 540) {
         val file = Files.createTempDirectory("ui-sql").resolve("shop.sql")
         // Windows-1252 with umlauts, as old scripts often are
         Files.write(

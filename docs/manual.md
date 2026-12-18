@@ -2,7 +2,7 @@
 
 ERMaster2 ist ein eigenständiger Editor für ER-Diagramme, angelehnt an das Eclipse-Plugin ERMaster.
 Er öffnet bestehende ERMaster-Modelle (`.erm`), liest das Schema von PostgreSQL-, MySQL-, MariaDB- und SQLite-Datenbanken ein, speichert im eigenen Format `.erm2` und erzeugt
-DDL für PostgreSQL, MySQL, MariaDB oder SQLite sowie Bilder (PNG, SVG).
+DDL für PostgreSQL, MySQL, MariaDB, SQLite oder H2 sowie Bilder (PNG, SVG).
 
 English version: [manual.en.md](manual.en.md).
 
@@ -228,7 +228,7 @@ entfernt, Notizen bleiben stehen. **Strg+Z** nimmt es zurück.
 
 ### Datenbank
 
-Jedes Modell gehört zu genau einer Datenbank: **PostgreSQL**, **SQLite**, **MySQL** oder **MariaDB**. Sie bestimmt, welche Typen vorgeschlagen
+Jedes Modell gehört zu genau einer Datenbank: **PostgreSQL**, **SQLite**, **MySQL**, **MariaDB** oder **H2**. Sie bestimmt, welche Typen vorgeschlagen
 und geprüft werden, welche Felder das Panel zeigt, wie Namen in Anführungszeichen gesetzt werden und welches SQL der
 Export erzeugt. Die Statusleiste zeigt sie rechts unten an, die Übersicht (nichts ausgewählt) unter **Datenbank**.
 
@@ -240,9 +240,11 @@ Export erzeugt. Die Statusleiste zeigt sie rechts unten an, die Übersicht (nich
   nach einem Verklicken); mit Tabellen wird sie nur angezeigt. Ein Modell mit Inhalt lässt sich als neue Datei für eine
   andere Datenbank speichern, siehe [Für andere Datenbank speichern](#für-andere-datenbank-speichern).
 - Beim **Import** einer `.erm` übernimmt ERMaster2 die dort eingestellte Datenbank. Andere Datenbanken als PostgreSQL,
-  SQLite und MySQL werden als PostgreSQL importiert; das steht in den Import-Hinweisen. Bei MySQL-Modellen kommen die
+  SQLite, MySQL und H2 werden als PostgreSQL importiert; das steht in den Import-Hinweisen. Bei MySQL-Modellen kommen die
   Typen aus der MySQL-Spalte der ERMaster-Typtabelle, dazu `AUTO_INCREMENT`, `unsigned`/`zerofill` sowie Engine,
-  Zeichensatz und Collation als Tabellenoptionen.
+  Zeichensatz und Collation als Tabellenoptionen. Bei H2-Modellen kommen die Typen aus der H2-Spalte, angepasst an
+  H2 2.x (z. B. `datetime` → `timestamp`, `double` → `double precision`); `serial`/`bigserial` werden zu `integer`/`bigint`
+  mit Identity `BY DEFAULT`.
 
 Unterschiede bei **SQLite**:
 
@@ -294,6 +296,33 @@ diesen Abweichungen:
   auch hier).
 - **Reservierte Wörter** unterscheiden sich etwas: z. B. sind `offset` und `returning` reserviert, `function` und `row`
   nicht.
+
+Unterschiede bei **H2** (Java-Datenbank, eingebettet in eine Anwendung oder als Server; unterstützt ab Version 2.3,
+getestet mit 2.3.232 und 2.5.252):
+
+![H2-Tabelle im Panel](images/h2-table.png)
+
+- **Neue Tabellen** bekommen `id bigint` mit **Identity** `BY DEFAULT`, wie bei PostgreSQL; Identity geht bei `tinyint`,
+  `smallint`, `integer` und `bigint`.
+- **Typen:** die eingebauten Typen von H2, z. B. `varchar(100)`, `clob`, `blob`, `decfloat`, `uuid`, `json`,
+  `timestamp with time zone`, `interval day to second` (ein Intervall braucht seine Felder), `enum('neu', 'alt')`,
+  `varchar_ignorecase(30)` (vergleicht ohne Groß- und Kleinschreibung), `geometry(point, 4326)`. **Arrays** schreibt H2
+  als `integer array` (nicht `integer[]`), auch mit Höchstlänge: `integer array[3]`. Übliche Namen anderer Datenbanken
+  wie `text`, `int`, `datetime` oder `bytea` versteht H2 auch; es speichert sie unter seinem eigenen Namen. `clob` und
+  `blob` passen nicht in Schlüssel und Indizes.
+- **Namen** ohne Anführungszeichen speichert H2 in Großbuchstaben (`kunde` → `KUNDE`); da der Export alle Namen gleich
+  schreibt, stört das nicht. Namen sind höchstens 256 Zeichen lang. **Alle Constraints eines Schemas** (Primärschlüssel,
+  Fremdschlüssel, Unique- und Check-Constraints) teilen sich die Namen; Indexnamen gelten je Schema, getrennt von den
+  Tabellen.
+- **Indizes:** Methoden btree (Standard), hash und spatial (nur über eine `geometry`-Spalte, ohne UNIQUE und DESC).
+  NULLS NOT DISTINCT geht bei Unique-Constraints und eindeutigen Indizes. **Nicht vorhanden**: Indizes über Ausdrücke,
+  partielle Indizes (WHERE), INCLUDE, Operator-Klassen, Index-Optionen, COLLATE bei Spalten, DEFERRABLE; die Prüfung
+  warnt, der Export lässt sie weg.
+- Alle fünf Aktionen für ON DELETE/ON UPDATE, auch `SET DEFAULT`; materialisierte Views gibt es. Kommentare an Spalten
+  von Views kann H2 (ab 2.5) nicht speichern; der Export lässt sie weg.
+- H2 vor Version 2.5 hat einen Fehler: Nach `DROP MATERIALIZED VIEW` bleibt eine interne Tabelle zurück, sodass sich die
+  materialisierte View in derselben Datenbank nicht neu anlegen lässt. Ein zweiter Lauf des Skripts mit **Tabellen vorher
+  löschen** scheitert dann; mit H2 2.5 geht es.
 
 ### Für andere Datenbank speichern
 
@@ -532,6 +561,8 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | MySQL: Name eines Check-Constraints in der Datenbank doppelt; MariaDB: Check-Constraint heißt wie ein anderer Constraint seiner Tabelle | `positive` in zwei Tabellen |
 | MySQL und MariaDB: Spalte eines Fremdschlüssels mit ON UPDATE CASCADE/SET NULL oder ON DELETE SET NULL steht in einem Check-Constraint | `CHECK (kunde_id > 0)` bei ON DELETE SET NULL |
 | MariaDB: `text`, `blob` oder `json` im Primär- oder Fremdschlüssel; die übrigen MySQL-Fehler gelten auch | `text` als Primärschlüssel |
+| H2: Name eines Constraints im Schema doppelt (alle Constraints eines Schemas teilen sich die Namen); Indexname im Schema doppelt | Check-Constraint `positive` in zwei Tabellen |
+| H2: `clob` oder `blob` in einem Schlüssel, Unique-Constraint, Fremdschlüssel oder Index | `clob` als Primärschlüssel |
 | Index kann etwas nicht, was die Methode nicht kennt: UNIQUE, mehrere Elemente, INCLUDE, DESC | UNIQUE bei gin, zwei Spalten bei hash |
 | Index-Option unbekannt, außerhalb ihres Bereichs oder nicht in der Form `name = Wert` | `fillfactor = 5`, `lists` bei hnsw |
 | pgvector: Spaltentyp passt nicht zur Methode, fehlende oder zu große Dimension, fehlende oder unpassende Operator-Klasse | hnsw über `vector` ohne Dimension, `vector_l1_ops` bei ivfflat |
@@ -544,7 +575,7 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | MySQL und MariaDB: Fremdschlüssel heißt wie ein Index seiner Tabelle; ohne passenden Index legt die Datenbank einen mit seinem Namen an, der dann doppelt ist | Fremdschlüssel und Index `by_customer` |
 | Element wird beim Export übersprungen | Index ohne Spalten, View ohne Abfrage, leerer Check-Constraint |
 | Fremdschlüsselspalte passt im Typ nicht zur referenzierten Spalte | `text` → `bigint` |
-| Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin`, Index-Optionen oder DEFERRABLE in einem SQLite-Modell, Index über `lower(email)` bei MariaDB |
+| Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin`, Index-Optionen oder DEFERRABLE in einem SQLite-Modell, Index über `lower(email)` bei MariaDB oder H2 |
 
 Bekannte Typen (PostgreSQL) schließen die gängigen Schreibweisen ein: `int`, `int8`, `character varying(20)`,
 `timestamp(3) with time zone`, `double precision`, `interval day to second`, Arrays wie `text[]` oder `bigint ARRAY`,
@@ -583,8 +614,8 @@ Im Panel einer Tabelle:
 - **Spaltendetails:** Ein Klick auf eine Zeile klappt sie auf:
   - **Default** als Wert (wird als Literal geschrieben, z. B. `medium` → `'medium'`) oder mit Häkchen **SQL** als
     Ausdruck (z. B. `now()`, `'{}'::jsonb`).
-  - **Identity** (PostgreSQL): `ALWAYS` oder `BY DEFAULT`. Nur bei `smallint`, `integer` und `bigint` (auch `int`, `int8` …) wählbar,
-    nicht bei Arrays und nicht bei `serial`-Typen, die schon selbst zählen. Wird der Typ einer Identity-Spalte später
+  - **Identity** (PostgreSQL, H2): `ALWAYS` oder `BY DEFAULT`. Nur bei `smallint`, `integer` und `bigint` (auch `int`, `int8` …) wählbar,
+    bei H2 auch `tinyint`; nicht bei Arrays und nicht bei `serial`-Typen, die schon selbst zählen. Wird der Typ einer Identity-Spalte später
     geändert, bleibt die Identity stehen und die Prüfung meldet einen Fehler; die Auswahl lässt sich dann auf **keine** setzen.
   - **Autoincrement** (SQLite): `AUTOINCREMENT` beim einzigen `INTEGER`-Primärschlüssel. (MySQL, MariaDB): `AUTO_INCREMENT` bei
     einer Ganzzahlspalte je Tabelle, die erste Spalte eines Schlüssels oder Index sein muss.
@@ -836,7 +867,7 @@ mit **Trotzdem exportieren**.
 
 ### SQL
 
-**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…** bzw. **SQL (SQLite)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und
+**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…** bzw. **SQL (H2)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und
 einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und werden je Datenbank gemerkt.
 
 ![SQL-Export mit Vorschau](images/sql-export.png)
@@ -900,6 +931,22 @@ einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und werden
 **MariaDB:** Optionen und Aufbau wie bei MySQL. Defaults stehen auch bei `text` und `json` ohne Klammern; Indizes über
 Ausdrücke fehlen (MariaDB kennt sie nicht).
 
+**H2:**
+
+![SQL-Export für H2](images/sql-export-h2.png)
+
+| Option (H2) | Wirkung |
+|---|---|
+| Tabellen vorher löschen | `DROP VIEW … CASCADE` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` vor dem Anlegen |
+| Schemas anlegen | `CREATE SCHEMA IF NOT EXISTS` für alle verwendeten Schemas, ganz am Anfang |
+| Fremdschlüssel | `ALTER TABLE … ADD FOREIGN KEY` (H2 legt dazu selbst einen Index an) |
+| Indizes | `CREATE INDEX`, `CREATE HASH INDEX`, `CREATE SPATIAL INDEX`, `CREATE UNIQUE NULLS NOT DISTINCT INDEX` |
+| Kommentare | `COMMENT ON` für Tabellen, Views, Spalten und Indizes |
+
+- Die Schemas stehen vor dem Löschen, weil H2 `DROP … IF EXISTS` in einem fehlenden Schema ablehnt. Sonst ist die
+  Reihenfolge wie bei PostgreSQL: Tabellen, Indizes, Fremdschlüssel, Views, Kommentare.
+- Das Skript läuft z. B. mit `RUNSCRIPT FROM 'modell.sql'` oder in der H2-Konsole.
+
 ### Bilder
 
 **Export → Bild (PNG)…** oder **Bild (SVG)…** speichert das Diagramm als Bild. Exportiert wird, was der aktive
@@ -925,7 +972,7 @@ speichern.
   rechts deren Eigenschaften: bei Tabellen alle Spalten mit Typ, NOT NULL, UNIQUE, Identity, Default und Kommentar
   sowie die Indizes, bei Views die Abfrage, bei Beziehungen die Spalten und ON DELETE/ON UPDATE.
 - **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**,
-  **SQL (MySQL)**, **SQL (MariaDB)** bzw. **SQL (SQLite)** das DDL des ganzen Modells mit den Standardoptionen. Die Übersicht nennt die Datenbank.
+  **SQL (MySQL)**, **SQL (MariaDB)**, **SQL (SQLite)** bzw. **SQL (H2)** das DDL des ganzen Modells mit den Standardoptionen. Die Übersicht nennt die Datenbank.
 - **Sprache:** wie die Sprache des Browsers (Deutsch, sonst Englisch).
 - **Darstellung:** Die Schaltfläche **Darstellung** bietet „Wie der Browser“ (Standard), „Hell“ und „Dunkel“. Die Wahl
   merkt sich der Browser. Der PNG-Download ist immer hell.
