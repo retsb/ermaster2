@@ -14,7 +14,7 @@ three ideas:
 - **Quick and pleasant to work with, without clutter.** What made the Eclipse plugin
   [ERMaster](https://ermaster.sourceforge.net/) a joy to use, as a standalone app and rewritten from scratch.
 - **Everything your database can do.** Not a lowest common denominator of all databases: each model belongs to one
-  database (PostgreSQL, MySQL, MariaDB or SQLite), and ERMaster2 offers what that database offers.
+  database (PostgreSQL, MySQL, MariaDB, SQLite or H2), and ERMaster2 offers what that database offers.
 - **Design together with your AI.** An AI assistant such as Claude Code works on the open model through a built-in
   [MCP](https://modelcontextprotocol.io/) server: you ask, the diagram changes in front of you, highlighted, and you
   keep or discard it with one click. Without the app running, the same tools work on `.erm2` files over stdio.
@@ -49,12 +49,13 @@ User manual: [English](docs/manual.en.md), [German](docs/manual.md)
 - Types, keys and indexes as the chosen database knows them, for example in PostgreSQL identity columns, expression and
   partial indexes, INCLUDE, operator classes, GIN/GiST/BRIN, NULLS NOT DISTINCT and
   [pgvector](https://github.com/pgvector/pgvector) with HNSW/IVFFlat indexes; in MySQL and MariaDB `AUTO_INCREMENT`,
-  `unsigned`, `enum`/`set`; in SQLite STRICT and WITHOUT ROWID tables.
+  `unsigned`, `enum`/`set`; in SQLite STRICT and WITHOUT ROWID tables; in H2 arrays, `enum`, `geometry`, intervals
+  and HASH/SPATIAL indexes.
 - Whatever a table definition can say beyond that (table options such as partitioning or engines, special
   constraints such as EXCLUDE) is written as SQL in its place and kept through import, saving and export.
 - The model check knows the database: reserved words, type rules, length limits, missing foreign key indexes.
 - The generated DDL is tested against the real databases: PostgreSQL 18 and 19, MySQL 8.4 and 9.7, MariaDB 10.11 and
-  13.1, SQLite. Reading the schema back gives the same model.
+  13.1, SQLite, H2 2.3 and 2.5. Reading the schema back gives the same model.
 
 ### Designing with an AI
 
@@ -68,11 +69,11 @@ User manual: [English](docs/manual.en.md), [German](docs/manual.md)
 
 ### Getting models in and out
 
-- Opens ERMaster `.erm` files (read only), reads the schema of a running PostgreSQL, MySQL or MariaDB server or of an
-  SQLite file, and reads SQL scripts (DDL, `mysqldump`). JDBC drivers are downloaded on first use and checked against
+- Opens ERMaster `.erm` files (read only), reads the schema of a running PostgreSQL, MySQL, MariaDB or H2 server or of
+  an SQLite or H2 file, and reads SQL scripts (DDL, `pg_dump`, `mysqldump`, H2's `SCRIPT`). JDBC drivers are downloaded on first use and checked against
   a pinned checksum.
 - Exports DDL with an options dialog and live preview, and images as PNG and SVG.
-- Saves a copy of a model for another database (PostgreSQL, MySQL, MariaDB, SQLite): types, key generation and names
+- Saves a copy of a model for another database (PostgreSQL, MySQL, MariaDB, SQLite, H2): types, key generation and names
   are translated, and a report lists what changed and which SQL to check
   ([what it does per database](docs/conversion.en.md)).
 - Saves in its own format `.erm2`: readable, diff-friendly JSON with a [description](docs/format.md) and a
@@ -147,12 +148,13 @@ opens a model right away.
 | `core/model` | domain model (immutable, no UI) |
 | `core/edit` | editing steps, undo/redo history, copy/paste (no UI) |
 | `core/erm-import` | importer for ERMaster files |
-| `core/db-import` | reads the schema of a database (PostgreSQL, MySQL, MariaDB, SQLite file) or of an SQL file into a model; JDBC drivers are fetched on first use, not shipped |
+| `core/db-import` | reads the schema of a database (PostgreSQL, MySQL, MariaDB, H2; SQLite or H2 file) or of an SQL file into a model; JDBC drivers are fetched on first use, not shipped |
 | `core/format` | native file format `.erm2` (JSON, versioned) |
 | `core/dialect` | one configuration file per database (types, names, features; `src/commonMain/dialects/*.json`), model check |
 | `dialect/postgres` | PostgreSQL DDL generation, tested against real PostgreSQL 18 and 19 |
 | `dialect/sqlite` | SQLite DDL generation, tested against real SQLite (in-process) |
 | `dialect/mysql` | MySQL and MariaDB DDL generation, tested against MySQL 8.4 and 9.7 and MariaDB 10.11 and 13.1 (Testcontainers) |
+| `dialect/h2` | H2 DDL generation, tested against real H2 2.3 and 2.5 (in-process) |
 | `dialect/all` | lookup of the dialect of a model's database |
 | `render` | diagram layout and drawing (Skia): screen and export |
 | `app` | desktop UI (Compose) |
