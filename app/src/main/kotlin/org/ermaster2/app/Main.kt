@@ -315,7 +315,11 @@ private fun app(args: Array<String>) = application {
                 ServerImportDialog(
                     database, driver,
                     onImported = { connection, result ->
-                        editor = importedEditor(result, connection.database, "${connection.database}@${connection.host}")
+                        editor = if (connection.host.isEmpty()) {
+                            // an H2 database file: named after the file without H2's .mv.db
+                            val file = Path.of(connection.database).fileName.toString()
+                            importedEditor(result, file.removeSuffix(".mv.db"), file)
+                        } else importedEditor(result, connection.database, "${connection.database}@${connection.host}")
                         serverImport = null
                     },
                     onClose = { serverImport = null },

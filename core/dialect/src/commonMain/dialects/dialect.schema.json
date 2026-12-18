@@ -278,7 +278,7 @@
       }
     },
     "keywords": { "description": "Words highlighted in the DDL preview (upper case).", "$ref": "#/$defs/words" },
-    "ddlMarkers": { "description": "Regular expressions (case ignored) typical of DDL for this database; importing an SQL file preselects the database with the most matches.", "$ref": "#/$defs/words" }
+    "ddlMarkers": { "description": "Regular expressions (case ignored unless the expression switches it on again, e.g. `(?-i)`) typical of DDL for this database; importing an SQL file preselects the database with the most matches.", "$ref": "#/$defs/words" }
   },
   "$defs": {
     "words": { "type": "array", "items": { "type": "string", "minLength": 1 } },

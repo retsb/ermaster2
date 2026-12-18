@@ -1,5 +1,7 @@
 package org.ermaster2.h2
 
+import org.ermaster2.dbimport.DdlImporter
+import org.ermaster2.dbimport.H2Importer
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
@@ -7,7 +9,11 @@ import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.erm.ErmImporter
+import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.ReferentialAction
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
@@ -96,6 +102,13 @@ abstract class H2DatabaseTest {
         c.script(sql, "features")
         c.script(sql, "features")
 
+        // the import reads back what the model says
+        val back = H2Importer.import(c)
+        assertEquals(emptyList(), back.warnings)
+        assertEquals(Database.H2, back.diagram.database)
+        assertStored(H2Samples.diagram, back.diagram)
+        ddlImport(c, sql, back.diagram, "features")
+
         assertEquals(
             listOf(
                 "ID BIGINT NO YES BY DEFAULT null null", "EMAIL CHARACTER VARYING NO NO null null login",
@@ -174,6 +187,66 @@ abstract class H2DatabaseTest {
         assertEquals(1, c.rows("SELECT * FROM shop.customer_total").size)
         c.update("DELETE FROM shop.customer WHERE id = 1")
         assertEquals(0L, (c.rows("SELECT COUNT(*) FROM shop.purchase").single().single() as Number).toLong(), "ON DELETE CASCADE")
+    }
+
+    /**
+     * The DDL import reads the export (the same script again) and what H2's `SCRIPT NODATA` writes (the same as the
+     * database import, [fromDatabase]).
+     */
+    private fun ddlImport(c: Connection, sql: String, fromDatabase: Diagram, name: String) {
+        val fromFile = DdlImporter.import(sql, Database.H2)
+        assertEquals(emptyList(), fromFile.warnings)
+        assertEquals(sql, H2DdlGenerator.generate(fromFile.diagram, DdlOptions(dropTables = true)))
+        val dump = c.rows("SCRIPT NODATA NOPASSWORDS NOSETTINGS").joinToString("\n") { it.single().toString() }
+        Files.writeString(outDir.resolve("$name-dump.sql"), dump)
+        assertEquals(Database.H2, DdlImporter.guessDatabase(dump))
+        val fromDump = DdlImporter.import(dump, Database.H2)
+        assertEquals(emptyList(), fromDump.warnings)
+        assertStored(fromDatabase, fromDump.diagram)
+    }
+
+    /** [actual] keeps what [expected] says; a failure lists only the lines that differ. */
+    private fun assertStored(expected: Diagram, actual: Diagram) {
+        val e = stored(expected)
+        val a = stored(actual)
+        assertEquals(e - a.toSet() to a - e.toSet(), emptyList<String>() to emptyList<String>(), "lines only in the model, lines only in H2")
+        assertEquals(e, a)
+    }
+
+    /** What H2 keeps of a model, one line per element, independent of ids, order and spelling. */
+    private fun stored(d: Diagram): List<String> {
+        val tables = d.tables.associateBy { it.id }
+        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
+        fun sql(text: String) = text.lowercase().replace(Regex("""[\s"]"""), "")
+        fun type(t: String) = config.typeSystem.normalize(t).let { if (it == "char") "char(1)" else it }
+        fun default(c: Column) = when (val v = c.default) {
+            null -> ""
+            is ColumnDefault.Literal -> "'${v.value}'"
+            is ColumnDefault.Expression -> sql(v.sql)
+        }
+        // H2 treats RESTRICT like NO ACTION, and 2.3 reports a missing action as RESTRICT
+        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION && it != ReferentialAction.RESTRICT }
+        return (d.tables.flatMap { t ->
+            val name = listOfNotNull(t.schema, t.name).joinToString(".")
+            if (t.isView) return@flatMap listOf("view $name -- ${t.comment}")
+            listOf("table $name pk=${t.primaryKeyName} -- ${t.comment}") +
+                t.columns.map { c ->
+                    "column $name.${c.name} ${type(c.type)} nn=${c.notNull || c.primaryKey} pk=${c.primaryKey} ${c.identity} default=${default(c)} " +
+                        "raw=${sql(c.rawConstraint)} -- ${c.comment}"
+                } +
+                (t.columns.filter { it.unique }.map { Triple(it.uniqueName, listOf(it.name), false) } +
+                    t.uniqueConstraints.map { u -> Triple(u.name, u.columnIds.map(columns::getValue), u.nullsNotDistinct) })
+                    .map { (n, cols, nnd) -> "unique $name $n $cols nnd=$nnd" } +
+                t.checkConstraints.map { "check $name ${it.name} ${sql(it.expression).removeSurrounding("(", ")")}" } +
+                // the export skips an index without columns (the model check warns)
+                t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
+                    "index $name.${i.name} unique=${i.unique} method=${i.method} nnd=${i.nullsNotDistinct} " +
+                        i.columns.map { columns.getValue(it.columnId!!) + if (it.descending) " DESC" else "" } + " -- ${i.comment}"
+                }
+        } + d.relationships.map { r ->
+            "fk ${r.name} ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
+                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
+        }).sorted()
     }
 
     @Test
@@ -257,6 +330,10 @@ abstract class H2DatabaseTest {
                 db { c ->
                     c.script(sql, file.name.removeSuffix(".erm"))
                     c.script(sql, file.name.removeSuffix(".erm"))
+                    val back = H2Importer.import(c)
+                    assertEquals(emptyList(), back.warnings)
+                    assertStored(diagram, back.diagram)
+                    ddlImport(c, sql, back.diagram, file.name.removeSuffix(".erm"))
                 }
             }
         }
