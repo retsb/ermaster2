@@ -12,7 +12,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   models made for H2. Tested against H2 2.3 and 2.5 (#52) (#54).
 - Import from H2: File → Import → H2 database… reads the schema of an H2 database file (read-only, left unchanged) or
   of an H2 server; the SQL file import reads H2 scripts, also the output of H2's `SCRIPT NODATA`. Names H2 stored in
-  upper case come back in lower case (#52).
+  upper case come back in lower case (#52) (#57).
 
 ## [1.1.0] – 2026-12-18
 
