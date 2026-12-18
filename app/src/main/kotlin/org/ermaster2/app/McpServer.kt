@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -32,7 +33,12 @@ import org.ermaster2.aiops.ColumnChange
 import org.ermaster2.aiops.ColumnSpec
 import org.ermaster2.aiops.ModelOps
 import org.ermaster2.aiops.OpResult
+import org.ermaster2.aiops.Position
+import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Texts
+import org.ermaster2.render.AutoArrange
+import kotlin.math.roundToInt
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -97,8 +103,11 @@ internal object McpTools {
         "ERMaster2 is an ER diagram editor; these tools read and change the model that is open in it right now. " +
             "Tables, columns and relationships are addressed by name (schema.table when names repeat across schemas). " +
             "Start with get_model to see the database and what exists. Write column types as the model's database spells " +
-            "them (e.g. bigint, varchar(128), timestamptz for PostgreSQL). Changes appear at once, highlighted, and the user " +
+            "them (e.g. bigint, varchar(128), timestamptz for PostgreSQL). Several tables at once can come as DDL through " +
+            "import_ddl. New elements are placed below the content; get_layout shows positions and sizes, move_elements " +
+            "and auto_arrange lay them out. Changes appear at once, highlighted, and the user " +
             "keeps or discards them; saving the file is up to the user. Run validate_model after larger changes."
+
 
     fun server(host: ModelHost): Server {
         val server = Server(
@@ -141,6 +150,8 @@ internal object McpTools {
         fun string(name: String): String = optString(name) ?: throw IllegalArgumentException("Missing argument \"$name\".")
         fun optString(name: String): String? = (json[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
         fun optBoolean(name: String): Boolean? = (json[name] as? JsonPrimitive)?.booleanOrNull
+        fun int(name: String): Int = (json[name] as? JsonPrimitive)?.takeIf { !it.isString }?.let { it.intOrNull ?: it.content.toDoubleOrNull()?.roundToInt() }
+            ?: throw IllegalArgumentException("Missing argument \"$name\" (number).")
         fun strings(name: String): List<String> = optStrings(name) ?: throw IllegalArgumentException("Missing argument \"$name\" (array of strings).")
         fun optStrings(name: String): List<String>? = (json[name] as? JsonArray)?.map {
             (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: throw IllegalArgumentException("\"$name\" must be an array of strings.")
@@ -159,6 +170,9 @@ internal object McpTools {
 
     private fun JsonObjectBuilder.boolean(name: String, description: String) =
         putJsonObject(name) { put("type", "boolean"); put("description", description) }
+
+    private fun JsonObjectBuilder.integer(name: String, description: String) =
+        putJsonObject(name) { put("type", "integer"); put("description", description) }
 
     private fun JsonObjectBuilder.strings(name: String, description: String) =
         putJsonObject(name) { put("type", "array"); put("description", description); putJsonObject("items") { put("type", "string") } }
@@ -315,6 +329,10 @@ internal object McpTools {
             host.change { ModelOps.addIndex(it, a.string("table"), a.strings("columns"), a.optBoolean("unique") ?: false, a.optString("name"), a.optString("method"), a.optString("where")) }
         },
         Tool(
+            "drop_index", "Deletes an index of a table.",
+            props { string("table", "Table name"); string("index", "Index name") }, listOf("table", "index"), destructive = true,
+        ) { host, a -> host.change { ModelOps.dropIndex(it, a.string("table"), a.string("index")) } },
+        Tool(
             "add_foreign_key_indexes", "Creates the missing indexes on foreign key columns that validate_model reports.",
             props {}, emptyList(),
         ) { host, _ -> host.change { ModelOps.addForeignKeyIndexes(it) } },
@@ -331,5 +349,116 @@ internal object McpTools {
             },
             listOf("category", "tables"),
         ) { host, a -> host.change { ModelOps.setCategory(it, a.string("category"), a.strings("tables"), a.optBoolean("remove") ?: false) } },
+        Tool(
+            "add_view", "Creates a view from a query; its columns follow from the query. It is placed below the existing content.",
+            props {
+                string("name", "View name")
+                string("query", "The query after AS, e.g. SELECT id, email FROM customer")
+                boolean("materialized", "Materialized view (where the database has them)")
+                string("comment", "View comment")
+                string("schema", "Schema, if the database has schemas and it is not the default one")
+            },
+            listOf("name", "query"),
+        ) { host, a ->
+            host.change { ModelOps.addView(it, a.string("name"), a.string("query"), a.optBoolean("materialized") ?: false, a.optString("comment") ?: "", a.optString("schema")) }
+        },
+        Tool(
+            "update_view", "Changes the query or the materialized flag of a view (rename, comment, schema: update_table).",
+            props {
+                string("view", "View name")
+                string("query", "New query")
+                boolean("materialized", "Materialized view")
+            },
+            listOf("view"),
+        ) { host, a -> host.change { ModelOps.updateView(it, a.string("view"), a.optString("query"), a.optBoolean("materialized")) } },
+        Tool(
+            "add_unique_constraint", "Creates a unique constraint over columns of a table (for one column, unique in add_columns/update_column is simpler).",
+            props {
+                string("table", "Table name")
+                strings("columns", "Columns in order")
+                string("name", "Constraint name; empty lets the database name it")
+            },
+            listOf("table", "columns"),
+        ) { host, a -> host.change { ModelOps.addUniqueConstraint(it, a.string("table"), a.strings("columns"), a.optString("name")) } },
+        Tool(
+            "add_check_constraint", "Creates a check constraint with a condition as SQL, e.g. price >= 0.",
+            props {
+                string("table", "Table name")
+                string("expression", "Condition as SQL")
+                string("name", "Constraint name; empty lets the database name it")
+            },
+            listOf("table", "expression"),
+        ) { host, a -> host.change { ModelOps.addCheckConstraint(it, a.string("table"), a.string("expression"), a.optString("name")) } },
+        Tool(
+            "drop_constraint", "Deletes a unique or check constraint: by name, or an unnamed one by its columns (unique) or expression (check).",
+            props {
+                string("table", "Table name")
+                string("name", "Constraint name")
+                strings("columns", "Columns of an unnamed unique constraint")
+                string("expression", "Condition of an unnamed check constraint")
+            },
+            listOf("table"), destructive = true,
+        ) { host, a -> host.change { ModelOps.dropConstraint(it, a.string("table"), a.optString("name"), a.optStrings("columns"), a.optString("expression")) } },
+        Tool(
+            "get_layout", "Positions and sizes of tables, views, notes and category areas (model coordinates, x to the right, y down).",
+            props {}, emptyList(), readOnly = true,
+        ) { host, _ -> host.read { layout(it) } },
+        Tool(
+            "move_elements", "Puts tables, views and notes at positions (top left corner, as get_layout gives them).",
+            props {
+                putJsonObject("positions") {
+                    put("type", "array")
+                    put("description", "Where each element goes")
+                    putJsonObject("items") {
+                        put("type", "object")
+                        putJsonObject("properties") {
+                            string("element", "Table or view name, or note <n> as get_layout numbers the notes")
+                            integer("x", "Left edge")
+                            integer("y", "Top edge")
+                        }
+                        putJsonArray("required") { add(JsonPrimitive("element")); add(JsonPrimitive("x")); add(JsonPrimitive("y")) }
+                    }
+                }
+            },
+            listOf("positions"),
+        ) { host, a ->
+            val positions = (a.objects("positions") ?: throw IllegalArgumentException("Missing argument \"positions\".")).map { Position(it.string("element"), it.int("x"), it.int("y")) }
+            host.change { ModelOps.moveElements(it, positions) }
+        },
+        Tool(
+            "auto_arrange", "Arranges the whole diagram anew: tables in layers along their foreign keys, unconnected tables and views to the right.",
+            props {}, emptyList(),
+        ) { host, _ -> host.change { OpResult(AutoArrange.arrange(it, sharedRenderer.style), "Arranged ${it.tables.size} table(s) and view(s).") } },
+        Tool(
+            "import_ddl",
+            "Adds tables, views, indexes and foreign keys from SQL DDL (CREATE TABLE, CREATE INDEX, ALTER TABLE … ADD FOREIGN KEY, " +
+                "COMMENT ON, CREATE VIEW) written for the model's database. Foreign keys may reference tables of the model; " +
+                "tables that exist already are not changed. Statements that are not understood come back as warnings.",
+            props { string("sql", "The DDL script") },
+            listOf("sql"),
+        ) { host, a ->
+            host.change { d ->
+                // the importer's warnings in English, whatever language the app shows
+                val result = Texts.inBothLanguages { DdlImporter.import(a.string("sql"), d.database, existing = d.tables) }.second
+                ModelOps.addImported(d, result.diagram, result.warnings)
+            }
+        },
     )
+
+    /** Positions and sizes as the editor draws them. */
+    private fun layout(d: Diagram): String = buildString {
+        val layout = sharedRenderer.layout(d)
+        fun box(r: org.jetbrains.skia.Rect) = "x=${r.left.roundToInt()} y=${r.top.roundToInt()} width=${r.width.roundToInt()} height=${r.height.roundToInt()}"
+        appendLine("Tables and views:")
+        d.tables.forEach { t -> layout.tables[t.id]?.let { appendLine("- ${t.schema?.let { s -> "$s." } ?: ""}${t.name}: ${box(it.rect)}") } }
+        if (d.notes.isNotEmpty()) {
+            appendLine("Notes:")
+            d.notes.forEachIndexed { i, n -> layout.notes.firstOrNull { it.note.id == n.id }?.let { appendLine("- note ${i + 1} (${ModelOps.noteText(n.text)}): ${box(it.rect)}") } }
+        }
+        if (layout.categories.isNotEmpty()) {
+            appendLine("Category areas:")
+            layout.categories.forEach { appendLine("- ${it.category.name}: ${box(it.rect)}") }
+        }
+        layout.bounds?.let { append("Whole diagram: ${box(it)}") } ?: append("The diagram is empty.")
+    }.trimEnd()
 }

@@ -5,6 +5,7 @@ import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.Identity
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.Texts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -12,6 +13,40 @@ import kotlin.test.assertTrue
 
 /** DDL written by hand: what the export and pg_dump do not produce (see the round trip tests in the dialect modules). */
 class DdlImporterTest {
+
+    @Test
+    fun `a script added to a model references its tables but leaves them alone`() {
+        val model = DdlImporter.import(
+            "CREATE TABLE customer (id bigint PRIMARY KEY, email text); CREATE TABLE orders (id bigint PRIMARY KEY);",
+            Database.POSTGRESQL,
+        ).diagram
+        val sql = """
+            CREATE TABLE invoice (id bigint PRIMARY KEY, customer_id bigint NOT NULL REFERENCES public.customer);
+            CREATE TABLE customer (id int);
+            ALTER TABLE orders ADD COLUMN invoice_id bigint;
+            ALTER TABLE orders ADD CONSTRAINT orders_customer FOREIGN KEY (id) REFERENCES customer (id);
+            DROP TABLE orders;
+        """.trimIndent()
+        val result = Texts.inBothLanguages { DdlImporter.import(sql, Database.POSTGRESQL, existing = model.tables) }.second
+        assertEquals(listOf("invoice"), result.diagram.tables.map { it.name })
+        val customer = model.tables.single { it.name == "customer" }
+        val orders = model.tables.single { it.name == "orders" }
+        val invoice = result.diagram.tables.single()
+        val toCustomer = result.diagram.relationships.single { it.childTableId == invoice.id }
+        val fromOrders = result.diagram.relationships.single { it.childTableId != invoice.id }
+        // a foreign key to an existing table keeps its IDs, also one that an existing table gets
+        assertEquals(customer.id, toCustomer.parentTableId)
+        assertEquals(customer.primaryKey.single().id, toCustomer.columns.single().parentColumnId)
+        assertEquals(orders.id, fromOrders.childTableId)
+        assertEquals(
+            listOf(
+                "Line 2: “customer” exists in the model already; not taken over.",
+                "“orders” exists in the model and is not dropped.",
+                "changes to the existing table “orders” not taken over.",
+            ),
+            result.warnings,
+        )
+    }
 
     @Test
     fun `a hand-written PostgreSQL script with routines, data and psql commands`() {

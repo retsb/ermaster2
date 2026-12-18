@@ -1,10 +1,16 @@
 package org.ermaster2.aiops
 
+import org.ermaster2.model.Bounds
+import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
+import org.ermaster2.model.Point
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.Relationship
+import org.ermaster2.model.Table
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -124,5 +130,88 @@ class ModelOpsTest {
         val ddl = ModelOps.ddl(d)
         assertContains(ddl, "CREATE TABLE customer")
         assertContains(ddl, "/* Tables */")
+    }
+
+    @Test
+    fun `views by query`() {
+        var d = ModelOps.addView(shop(), "open_orders", "SELECT id, status FROM orders WHERE status = 'open'").diagram
+        val view = d.tables.single { it.name == "open_orders" }
+        assertEquals("SELECT id, status FROM orders WHERE status = 'open'", view.view!!.sql)
+        assertTrue(view.bounds != d.tables.first().bounds, "placed apart")
+        d = ModelOps.updateView(d, "open_orders", materialized = true).diagram
+        assertEquals(true, d.tables.single { it.name == "open_orders" }.view!!.materialized)
+        assertContains(ModelOps.summary(d), "- open_orders (materialized): ")
+        assertEquals("customer is a table, not a view.", assertFailsWith<AiOpException> { ModelOps.updateView(d, "customer", query = "SELECT 1") }.message)
+        assertFailsWith<AiOpException> { ModelOps.addView(d, "Orders", "SELECT 1") }
+        assertFailsWith<AiOpException> { ModelOps.addUniqueConstraint(d, "open_orders", listOf("id")) }
+    }
+
+    @Test
+    fun `unique and check constraints, by name or by content`() {
+        var d = ModelOps.addColumns(shop(), "orders", listOf(ColumnSpec("number", "int"), ColumnSpec("total", "numeric(10,2)"))).diagram
+        d = ModelOps.addUniqueConstraint(d, "orders", listOf("customer_id", "number"), name = "orders_number_key").diagram
+        d = ModelOps.addUniqueConstraint(d, "orders", listOf("number")).diagram
+        d = ModelOps.addCheckConstraint(d, "orders", "(total >= 0)").diagram
+        val described = ModelOps.describeTable(d, "orders")
+        assertContains(described, "Unique orders_number_key: (customer_id, number)")
+        assertContains(described, "Unique: (number)")
+        assertContains(described, "Check: total >= 0")
+        assertContains(ModelOps.ddl(d), "CHECK (total >= 0)")
+        assertFailsWith<AiOpException> { ModelOps.addUniqueConstraint(d, "orders", listOf("number")) }
+        val unknown = assertFailsWith<AiOpException> { ModelOps.dropConstraint(d, "orders", name = "nope") }
+        assertEquals("orders has no such constraint. Constraints: unique orders_number_key (customer_id, number); unique (number); check total >= 0.", unknown.message)
+        d = ModelOps.dropConstraint(d, "orders", name = "ORDERS_NUMBER_KEY").diagram
+        d = ModelOps.dropConstraint(d, "orders", columns = listOf("number")).diagram
+        d = ModelOps.dropConstraint(d, "orders", expression = "total >= 0").diagram
+        val orders = d.tables.single { it.name == "orders" }
+        assertTrue(orders.uniqueConstraints.isEmpty() && orders.checkConstraints.isEmpty())
+    }
+
+    @Test
+    fun `indexes are dropped by name`() {
+        var d = ModelOps.addIndex(shop(), "orders", listOf("status")).diagram
+        assertEquals("orders has no index named \"x\". Indexes: orders_status_idx.", assertFailsWith<AiOpException> { ModelOps.dropIndex(d, "orders", "x") }.message)
+        d = ModelOps.dropIndex(d, "orders", "orders_status_idx").diagram
+        assertTrue(d.tables.single { it.name == "orders" }.indexes.isEmpty())
+    }
+
+    @Test
+    fun `elements move to positions, lines follow`() {
+        var d = ModelOps.addNote(shop(), "Shop\nsecond line").diagram
+        val r = d.relationships.single()
+        d = d.copy(relationships = listOf(r.copy(bendpoints = listOf(Point(500, 500)))))
+        assertContains(ModelOps.summary(d), "- note 1: Shop")
+        // both tables move by the same distance: the bendpoint goes along
+        val customer = d.tables.single { it.name == "customer" }.bounds
+        val orders = d.tables.single { it.name == "orders" }.bounds
+        var moved = ModelOps.moveElements(d, listOf(Position("customer", customer.x + 10, customer.y), Position("orders", orders.x + 10, orders.y), Position("note 1", 0, 0))).diagram
+        assertEquals(listOf(Point(510, 500)), moved.relationships.single().bendpoints)
+        assertEquals(Bounds(0, 0), moved.notes.single().bounds.copy(width = null, height = null))
+        // only one table moves: the line is routed anew
+        moved = ModelOps.moveElements(d, listOf(Position("customer", 900, 40))).diagram
+        assertEquals(Bounds(900, 40), moved.tables.single { it.name == "customer" }.bounds.copy(width = null, height = null))
+        assertTrue(moved.relationships.single().bendpoints.isEmpty())
+        assertEquals("There is no note 2; the model has 1 note(s).", assertFailsWith<AiOpException> { ModelOps.moveElements(d, listOf(Position("note 2", 0, 0))) }.message)
+    }
+
+    @Test
+    fun `imported tables get new IDs and may reference existing ones`() {
+        val d = shop()
+        val customer = d.tables.single { it.name == "customer" }
+        // as DdlImporter returns it: its own short IDs, the existing customer referenced by its IDs
+        val invoice = Table("t1", "invoice", Bounds(0, 0), columns = listOf(Column("c1", "id", "bigint", primaryKey = true), Column("c2", "customer_id", "bigint")))
+        val imported = Diagram(
+            tables = listOf(invoice),
+            relationships = listOf(Relationship("r1", parentTableId = customer.id, childTableId = "t1", columns = listOf(ColumnPair("c2", customer.columns.first().id)))),
+        )
+        val result = ModelOps.addImported(d, imported, listOf("Line 3: trigger not taken over."))
+        assertEquals("Added invoice and 1 relationship(s).\nWarnings:\n- Line 3: trigger not taken over.", result.message)
+        val added = result.diagram.tables.single { it.name == "invoice" }
+        assertTrue(added.id != "t1" && added.columns.none { it.id == "c1" || it.id == "c2" }, "new IDs")
+        val r = result.diagram.relationships.last()
+        assertEquals(added.id, r.childTableId)
+        assertEquals(ColumnPair(added.columns[1].id, customer.columns.first().id), r.columns.single())
+        assertContains(ModelOps.ddl(result.diagram), "REFERENCES customer")
+        assertFailsWith<AiOpException> { ModelOps.addImported(d, Diagram(), emptyList()) }
     }
 }
