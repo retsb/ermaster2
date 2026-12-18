@@ -14,6 +14,10 @@ allprojects {
     // version: from gradle.properties
 }
 
+/** Whether a Docker daemon is likely reachable (Testcontainers' database tests are skipped otherwise). */
+val dockerAvailable: Boolean = System.getenv("DOCKER_HOST") != null ||
+    listOf("/var/run/docker.sock", "${System.getProperty("user.home")}/.docker/run/docker.sock", "\\\\.\\pipe\\docker_engine").any { file(it).exists() }
+
 // Common settings for all Kotlin modules: JVM modules and the JVM part of multiplatform modules
 subprojects {
     val libs = rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs")
@@ -40,6 +44,10 @@ subprojects {
         jvmArgs("--enable-native-access=ALL-UNNAMED") // Skia loads native libraries
         // test data lives in the project root directory
         systemProperty("ermaster2.testdata", rootProject.file("testdata").absolutePath)
+        // inputs for the build cache besides the code: the local test corpus (corpus tests are skipped without it)
+        // and whether Docker is there (the database tests are skipped without it), so that neither skip is reused
+        inputs.dir(rootProject.file("testdata")).withPathSensitivity(PathSensitivity.RELATIVE).optional().withPropertyName("testdata")
+        inputs.property("dockerAvailable", dockerAvailable)
         testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     }
 }
