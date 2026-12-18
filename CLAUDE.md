@@ -69,6 +69,8 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 ## Build and test
 
 - Everything: `./gradlew build`; a single module e.g. `./gradlew :core:erm-import:test` (multiplatform modules: `:core:edit:jvmTest`).
+  The build cache is on (`gradle.properties`): unchanged tests are not run again (`FROM-CACHE`); force them with
+  `--rerun-tasks` or `cleanTest`. Test inputs besides the code: `testdata/` and whether Docker is reachable (root `build.gradle.kts`).
 - App: `./gradlew :app:run --args="<path.erm or .erm2>"`.
 - Test data via the system property `ermaster2.testdata` (→ `testdata/`); without it the corpus tests are skipped.
 - `dialect/postgres` runs the DDL in PostgreSQL 18 and 19 via Testcontainers (images `pgvector/pgvector:pg18`/`pg19`:
@@ -112,7 +114,9 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
   `main` and `develop` are protected: no force push, no deletion (also for admins).
   `gh pr edit` fails on this repo (Projects classic is deprecated); change pull requests with `gh api -X PATCH repos/retsb/ermaster2/pulls/<n>`.
 - CI (`.github/workflows/build.yml`): build and tests on Linux, Windows, macOS for pull requests, pushes to `develop`/`main`
-  and `v*` tags (not for pushes to feature branches; documentation-only changes are skipped; by hand via `gh workflow run build.yml --ref <branch>`); packages for Linux (`.deb`, `.rpm`),
+  and `v*` tags (not for pushes to feature branches; documentation-only changes are skipped; by hand via `gh workflow run build.yml --ref <branch>`);
+  the Gradle build cache comes from the `develop` builds (pull requests only read it); packages and the web viewer only after merging, not in pull requests;
+  packages for Linux (`.deb`, `.rpm`),
   Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts. The version lives in `gradle.properties` only;
   the Windows `upgradeUuid` in `app/build.gradle.kts` must never change. Check results with `gh run list` / `gh run view <id> --log-failed`.
 - Release: add the version's section to `CHANGELOG.md`, push tag `v<version>` → `.github/workflows/release.yml` builds the packages and
