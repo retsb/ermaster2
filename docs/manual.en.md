@@ -343,7 +343,11 @@ The AI's tools:
 | `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
 | `add_columns`, `update_column`, `drop_columns` | add, change and delete columns |
 | `add_relationship`, `drop_relationship` | create foreign keys (with new or existing columns) and delete them |
-| `add_index`, `add_foreign_key_indexes` | create indexes, add missing indexes on foreign key columns |
+| `add_index`, `drop_index`, `add_foreign_key_indexes` | create and delete indexes, add missing indexes on foreign key columns |
+| `add_unique_constraint`, `add_check_constraint`, `drop_constraint` | create and delete unique and check constraints |
+| `add_view`, `update_view` | create and change views with their query; the app derives the columns from the query |
+| `import_ddl` | take over tables, views, indexes and foreign keys from SQL (`CREATE TABLE …`) for the model's database; foreign keys may reference existing tables, existing tables stay unchanged, and whatever is not understood comes back to the AI as a warning |
+| `get_layout`, `move_elements`, `auto_arrange` | read positions and sizes, move tables, views and notes, arrange everything automatically (like **Edit → Arrange all automatically**) |
 | `add_note`, `set_category` | create notes, put tables into categories |
 
 If the app refuses a step, e.g. because a table is missing or a name would be taken twice, the model stays unchanged.

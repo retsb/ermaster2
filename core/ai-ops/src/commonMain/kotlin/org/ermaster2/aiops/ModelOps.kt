@@ -11,16 +11,20 @@ import org.ermaster2.edit.ForeignKeyIndexes
 import org.ermaster2.model.AutoPlacement
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Category
+import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Point
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 import org.ermaster2.model.Texts
+import org.ermaster2.model.UniqueConstraint
+import org.ermaster2.model.ViewDefinition
 
 /** A request the model cannot carry out; [message] tells the AI what is wrong and what exists. */
 class AiOpException(message: String) : Exception(message)
@@ -44,6 +48,9 @@ data class ColumnSpec(
 )
 
 /** Changes to a column; `null` leaves a property as it is. An empty [default] or [identity] `none` removes it. */
+/** Where an element goes: [element] is a table or view name, or `note <n>` (numbered as get_layout lists them). */
+data class Position(val element: String, val x: Int, val y: Int)
+
 data class ColumnChange(
     val newName: String? = null,
     val type: String? = null,
@@ -81,7 +88,11 @@ object ModelOps {
             appendLine("Categories (${d.categories.size}):")
             d.categories.forEach { c -> appendLine("- ${c.name}: " + c.nodeIds.mapNotNull { id -> d.table(id)?.name ?: d.notes.firstOrNull { it.id == id }?.let { "note" } }.joinToString(", ")) }
         }
-        if (d.notes.isNotEmpty()) append("Notes: ${d.notes.size}") else append("Notes: none")
+        if (d.notes.isEmpty()) append("Notes: none")
+        else {
+            appendLine("Notes (${d.notes.size}):")
+            append(d.notes.withIndex().joinToString("\n") { (i, n) -> "- note ${i + 1}: " + noteText(n.text) })
+        }
     }
 
     /** Everything about one table or view: columns, keys, indexes, constraints, relationships. */
@@ -99,8 +110,8 @@ object ModelOps {
                     appendLine("- ${i.name}${if (i.unique) " UNIQUE" else ""}${i.method?.let { " USING $it" } ?: ""} ($cols)${i.where?.let { " WHERE $it" } ?: ""}")
                 }
             }
-            t.uniqueConstraints.forEach { u -> appendLine("Unique: (" + u.columnIds.mapNotNull { t.column(it)?.name }.joinToString(", ") + ")") }
-            t.checkConstraints.forEach { appendLine("Check: ${it.expression}") }
+            t.uniqueConstraints.forEach { u -> appendLine("Unique${u.name?.let { " $it" } ?: ""}: (" + u.columnIds.mapNotNull { t.column(it)?.name }.joinToString(", ") + ")") }
+            t.checkConstraints.forEach { appendLine("Check${it.name?.let { n -> " $n" } ?: ""}: ${it.expression}") }
             t.rawConstraints.forEach { appendLine("Constraint (SQL): $it") }
             if (t.rawOptions.isNotBlank()) appendLine("Table options (SQL): ${t.rawOptions}")
             val related = d.relationships.filter { it.parentTableId == t.id || it.childTableId == t.id }
@@ -159,6 +170,29 @@ object ModelOps {
     fun dropTables(d: Diagram, names: List<String>): OpResult {
         val tables = names.map { d.findTable(it) }
         return OpResult(DiagramEdits.delete(d, tables.map { it.id }.toSet()), "Deleted " + tables.joinToString(", ") { qualified(it) } + ".")
+    }
+
+    // ------------------------------------------------------------ Views
+
+    /** View with its query; the app derives its columns from the query. */
+    fun addView(d: Diagram, name: String, query: String, materialized: Boolean = false, comment: String = "", schema: String? = null): OpResult {
+        val clean = name.trim()
+        require(clean.isNotEmpty()) { "The view name is empty." }
+        if (query.isBlank()) fail("The query of view $clean is empty.")
+        val schemaName = schema?.trim()?.ifEmpty { null }
+        if (d.tables.any { it.name.equals(clean, ignoreCase = true) && it.schema == schemaName }) fail("A table or view named \"$clean\" exists already.")
+        val view = Table(DiagramEdits.newId("t"), clean, Bounds(0, 0), schema = schemaName, comment = comment, view = ViewDefinition(query.trim(), materialized))
+        val result = AutoPlacement.place(d.copy(tables = d.tables + view), setOf(view.id))
+        return OpResult(result, "Created ${if (materialized) "materialized " else ""}view ${qualified(view)}; its columns follow from the query (describe_table shows them).")
+    }
+
+    /** Changes the query or the materialized flag of a view (name, comment and schema: [updateTable]). */
+    fun updateView(d: Diagram, name: String, query: String? = null, materialized: Boolean? = null): OpResult {
+        val v = d.findTable(name)
+        val old = v.view ?: fail("${v.name} is a table, not a view.")
+        if (query != null && query.isBlank()) fail("The query of view ${v.name} is empty.")
+        val result = DiagramEdits.updateTable(d, v.id) { it.copy(view = ViewDefinition(query?.trim() ?: old.sql, materialized ?: old.materialized)) }
+        return OpResult(result, "Updated view ${qualified(v)}.")
     }
 
     // ------------------------------------------------------------ Columns
@@ -269,6 +303,146 @@ object ModelOps {
         return OpResult(result, "Created index ${index.name} on ${t.name} (" + columns.joinToString(", ") { it.name } + ").")
     }
 
+    /** Deletes an index of a table by its name. */
+    fun dropIndex(d: Diagram, tableName: String, indexName: String): OpResult {
+        val t = d.findTable(tableName)
+        val wanted = indexName.trim()
+        val index = t.indexes.firstOrNull { it.name == wanted } ?: t.indexes.firstOrNull { it.name.equals(wanted, ignoreCase = true) }
+            ?: fail("${t.name} has no index named \"$wanted\". Indexes: " + t.indexes.joinToString(", ") { it.name }.ifEmpty { "none" } + ".")
+        return OpResult(DiagramEdits.deleteTableItem(d, t.id, index.id), "Deleted index ${index.name} on ${t.name}.")
+    }
+
+    // ------------------------------------------------------------ Constraints
+
+    /** Unique constraint over columns of a table; without [name] the database names it. */
+    fun addUniqueConstraint(d: Diagram, tableName: String, columnNames: List<String>, name: String? = null): OpResult {
+        val t = d.findTable(tableName)
+        if (t.isView) fail("${t.name} is a view; views have no constraints.")
+        if (columnNames.isEmpty()) fail("Give at least one column for the unique constraint.")
+        val columns = columnNames.map { t.findColumn(it) }
+        if (columns.map { it.id }.toSet().size != columns.size) fail("A column is given twice.")
+        if (t.uniqueConstraints.any { it.columnIds.toSet() == columns.map { c -> c.id }.toSet() }) {
+            fail("${t.name} has a unique constraint over (" + columns.joinToString(", ") { it.name } + ") already.")
+        }
+        val constraint = UniqueConstraint(DiagramEdits.newId("u"), name?.trim()?.ifEmpty { null }, columns.map { it.id })
+        val result = DiagramEdits.updateTable(d, t.id) { it.copy(uniqueConstraints = it.uniqueConstraints + constraint) }
+        return OpResult(result, "Created unique constraint${constraint.name?.let { " $it" } ?: ""} on ${t.name} (" + columns.joinToString(", ") { it.name } + ").")
+    }
+
+    /** Check constraint with a condition as SQL; without [name] the database names it. */
+    fun addCheckConstraint(d: Diagram, tableName: String, expression: String, name: String? = null): OpResult {
+        val t = d.findTable(tableName)
+        if (t.isView) fail("${t.name} is a view; views have no constraints.")
+        val condition = expression.trim().removeSurrounding("(", ")").trim().ifEmpty { fail("The condition is empty.") }
+        val constraint = CheckConstraint(DiagramEdits.newId("k"), name?.trim()?.ifEmpty { null }, condition)
+        val result = DiagramEdits.updateTable(d, t.id) { it.copy(checkConstraints = it.checkConstraints + constraint) }
+        return OpResult(result, "Created check constraint${constraint.name?.let { " $it" } ?: ""} on ${t.name}: $condition.")
+    }
+
+    /**
+     * Deletes a unique or check constraint: by its [name], or an unnamed one by its [columns] (unique) or its
+     * [expression] (check), as describe_table lists them.
+     */
+    fun dropConstraint(d: Diagram, tableName: String, name: String? = null, columns: List<String>? = null, expression: String? = null): OpResult {
+        val t = d.findTable(tableName)
+        val wanted = name?.trim()?.ifEmpty { null }
+        val columnIds = columns?.takeIf { it.isNotEmpty() }?.map { t.findColumn(it).id }?.toSet()
+        val condition = expression?.trim()?.removeSurrounding("(", ")")?.trim()?.ifEmpty { null }
+        val unique = t.uniqueConstraints.filter { u ->
+            (wanted != null && u.name.equals(wanted, ignoreCase = true)) || (wanted == null && columnIds != null && u.columnIds.toSet() == columnIds)
+        }
+        val check = t.checkConstraints.filter { k ->
+            (wanted != null && k.name.equals(wanted, ignoreCase = true)) || (wanted == null && condition != null && k.expression.trim() == condition)
+        }
+        val ids = unique.map { it.id } + check.map { it.id }
+        if (ids.size != 1) {
+            val existing = t.uniqueConstraints.map { u -> "unique " + (u.name?.let { "$it " } ?: "") + "(" + u.columnIds.mapNotNull { t.column(it)?.name }.joinToString(", ") + ")" } +
+                t.checkConstraints.map { k -> "check " + (k.name?.let { "$it " } ?: "") + k.expression }
+            val problem = when {
+                wanted == null && columnIds == null && condition == null -> "Give the constraint's name, or the columns or expression of an unnamed one."
+                ids.isEmpty() -> "${t.name} has no such constraint."
+                else -> "Several constraints of ${t.name} match; give the name."
+            }
+            fail("$problem Constraints: " + existing.joinToString("; ").ifEmpty { "none" } + ".")
+        }
+        return OpResult(DiagramEdits.deleteTableItem(d, t.id, ids.single()), "Deleted the constraint from ${t.name}.")
+    }
+
+    // ------------------------------------------------------------ Positions
+
+    /**
+     * Puts tables, views and notes at the given positions (top left corner, model coordinates). Bendpoints of a line
+     * move along when both of its tables move by the same distance; otherwise a line with bendpoints is routed anew.
+     */
+    fun moveElements(d: Diagram, positions: List<Position>): OpResult {
+        if (positions.isEmpty()) fail("Give at least one element to move.")
+        val moves = positions.associate { p ->
+            val node = d.findNode(p.element)
+            val bounds = d.table(node)?.bounds ?: d.notes.first { it.id == node }.bounds
+            node to Point(p.x - bounds.x, p.y - bounds.y)
+        }
+        fun Bounds.moved(id: String) = moves[id]?.let { copy(x = x + it.x, y = y + it.y) } ?: this
+        val result = d.copy(
+            tables = d.tables.map { it.copy(bounds = it.bounds.moved(it.id)) },
+            notes = d.notes.map { it.copy(bounds = it.bounds.moved(it.id)) },
+            relationships = d.relationships.map { r ->
+                val parent = moves[r.parentTableId]
+                val child = moves[r.childTableId]
+                when {
+                    parent == null && child == null -> r
+                    parent == child -> r.copy(bendpoints = r.bendpoints.map { Point(it.x + parent!!.x, it.y + parent.y) })
+                    r.bendpoints.isEmpty() && r.parentAnchor == null && r.childAnchor == null -> r
+                    else -> r.copy(bendpoints = emptyList(), parentAnchor = null, childAnchor = null)
+                }
+            },
+        )
+        return OpResult(result, "Moved " + positions.joinToString(", ") { "${it.element.trim()} to (${it.x}, ${it.y})" } + ".")
+    }
+
+    // ------------------------------------------------------------ DDL import
+
+    /**
+     * Adds what a DDL script describes ([imported], read for the model's database with the model's tables as existing
+     * ones) to the model: tables and views get new IDs and are placed below the content; relationships may reference
+     * existing tables. [warnings] are passed on to the AI.
+     */
+    fun addImported(d: Diagram, imported: Diagram, warnings: List<String>): OpResult {
+        val existing = d.tables.map { it.id }.toSet()
+        val added = imported.tables.filter { it.id !in existing }
+        val notes = if (warnings.isEmpty()) "" else "\nWarnings:\n" + warnings.joinToString("\n") { "- $it" }
+        if (added.isEmpty() && imported.relationships.isEmpty()) fail("The script creates no tables or views.$notes")
+        val tableIds = added.associate { it.id to DiagramEdits.newId("t") }
+        val columnIds = added.associate { t -> t.id to t.columns.associate { it.id to DiagramEdits.newId("c") } }
+        fun column(tableId: String, columnId: String) = columnIds[tableId]?.get(columnId) ?: columnId
+        val tables = added.map { t ->
+            val ids = columnIds.getValue(t.id)
+            t.copy(
+                id = tableIds.getValue(t.id),
+                columns = t.columns.map { it.copy(id = ids.getValue(it.id)) },
+                indexes = t.indexes.map { i ->
+                    i.copy(
+                        id = DiagramEdits.newId("i"),
+                        columns = i.columns.map { it.copy(columnId = it.columnId?.let(ids::getValue)) },
+                        includeColumnIds = i.includeColumnIds.map(ids::getValue),
+                    )
+                },
+                uniqueConstraints = t.uniqueConstraints.map { u -> u.copy(id = DiagramEdits.newId("u"), columnIds = u.columnIds.map(ids::getValue)) },
+                checkConstraints = t.checkConstraints.map { it.copy(id = DiagramEdits.newId("k")) },
+            )
+        }
+        val relationships = imported.relationships.map { r ->
+            r.copy(
+                id = DiagramEdits.newId("r"),
+                parentTableId = tableIds[r.parentTableId] ?: r.parentTableId,
+                childTableId = tableIds[r.childTableId] ?: r.childTableId,
+                columns = r.columns.map { ColumnPair(column(r.childTableId, it.childColumnId), column(r.parentTableId, it.parentColumnId)) },
+            )
+        }
+        val result = AutoPlacement.place(d.copy(tables = d.tables + tables, relationships = d.relationships + relationships), tables.map { it.id }.toSet())
+        val names = tables.joinToString(", ") { qualified(it) }.ifEmpty { "no tables" }
+        return OpResult(result, "Added $names and ${relationships.size} relationship(s).$notes")
+    }
+
     /** Indexes on the FK columns of every relationship that has none (databases that do not create them themselves). */
     fun addForeignKeyIndexes(d: Diagram): OpResult {
         val missing = ForeignKeyIndexes.missing(d)
@@ -329,6 +503,16 @@ object ModelOps {
         }
     }
 
+    /** ID of a table or view by name, or of a note written `note <n>` (1-based, in the model's order). */
+    private fun Diagram.findNode(name: String): String {
+        val wanted = name.trim()
+        Regex("""note\s*#?\s*(\d+)""", RegexOption.IGNORE_CASE).matchEntire(wanted)?.let { m ->
+            val n = m.groupValues[1].toInt()
+            return notes.getOrNull(n - 1)?.id ?: fail("There is no note $n; the model has ${notes.size} note(s).")
+        }
+        return findTable(wanted).id
+    }
+
     private fun Table.findColumn(name: String): Column {
         val wanted = name.trim()
         return columns.firstOrNull { it.name == wanted } ?: columns.firstOrNull { it.name.equals(wanted, ignoreCase = true) }
@@ -380,6 +564,9 @@ object ModelOps {
         return ReferentialAction.parse(v.replace('_', ' '))
             ?: fail("Unknown referential action \"$v\"; use one of " + ReferentialAction.entries.joinToString(", ") { it.sql } + ".")
     }
+
+    /** First line of a note, shortened, for listings. */
+    fun noteText(text: String): String = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.let { if (it.length > 60) it.take(60) + " …" else it } ?: ""
 
     private fun qualified(t: Table) = if (t.schema != null) "${t.schema}.${t.name}" else t.name
 
