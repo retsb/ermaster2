@@ -1,8 +1,21 @@
 name: Build
 
+# Feature branches are built through their pull request (which tests the merge with develop), develop and main
+# after every merge, release tags for release.yml. Changes to documentation only start no build (paths-ignore
+# does not apply to tags). Branches without a pull request can be built by hand (workflow_dispatch).
 on:
-  push:
   pull_request:
+    paths-ignore: ['docs/**', '**.md']
+  push:
+    branches: [main, develop]
+    tags: ['v*']
+    paths-ignore: ['docs/**', '**.md']
+  workflow_dispatch:
+
+# a newer push to the same branch or pull request cancels the build still running
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
