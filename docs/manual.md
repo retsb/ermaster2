@@ -66,6 +66,8 @@ Inhalt:
 | **Speichern** (Strg+S) | speichert als `.erm2` |
 | **Speichern unter…** (Strg+Umschalt+S) | neuer Dateiname |
 
+- **Speichern** schreibt die Datei erst vollständig neben die alte und ersetzt sie dann in einem Schritt; ein Abbruch
+  hinterlässt keine halbe Datei. Zugriffsrechte der Datei bleiben erhalten, eine neue Datei bekommt die üblichen Rechte.
 - **`.erm` wird nur gelesen.** Nach dem Import fragt **Speichern** nach einer neuen `.erm2`-Datei; die `.erm` bleibt unverändert.
 - Was der Import nicht übernehmen kann (Sequenzen, Trigger, eingefügte Bilder, Beziehungen mit Views …) oder umdeuten musste
   (z. B. abweichende logische Namen, die in den Kommentar wandern), steht unter **Import-Hinweise** rechts in der Statusleiste.
@@ -361,7 +363,8 @@ Eine KI kann `.erm2`-Dateien auch bearbeiten, wenn ERMaster2 gar nicht läuft, e
 Dazu startet der KI-Client das installierte Programm selbst, mit der Option `--mcp-stdio`. Es öffnet dann kein Fenster,
 sondern spricht MCP über Standardein- und -ausgabe. Port, Token und die Einstellung oben sind dafür nicht nötig.
 
-Eintragen in Claude Code, einmal im Terminal (Pfad je nach System):
+Eintragen in Claude Code, einmal im Terminal. Den fertigen Befehl mit dem Pfad des installierten Programms zeigt der Dialog
+**KI-Schnittstelle (MCP) einrichten…** unter **Ohne laufende App (stdio)**, mit **Befehl kopieren**. Von Hand (Pfad je nach System):
 
 ```
 claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio

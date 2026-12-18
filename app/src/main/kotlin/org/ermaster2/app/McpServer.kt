@@ -10,6 +10,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.response.respondText
 import io.modelcontextprotocol.kotlin.sdk.server.mcpStatelessStreamableHttp
 import org.ermaster2.mcp.McpTools
+import org.ermaster2.mcp.STDIO_OPTION
 import org.ermaster2.mcp.ModelHost
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -51,6 +52,18 @@ class McpServer(private val host: ModelHost, val port: Int, private val token: S
 
         /** Random token, 32 bytes as hex. */
         fun newToken(): String = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+        /**
+         * Command that registers the stdio server (the installed program started with `--mcp-stdio`) in Claude Code;
+         * [launcher] is the program's path, quoted when it contains blanks.
+         */
+        fun claudeCodeStdioCommand(launcher: String): String {
+            val program = if (launcher.any { it.isWhitespace() }) "\"$launcher\"" else launcher
+            return "claude mcp add ermaster2-files -- $program $STDIO_OPTION"
+        }
+
+        /** Path of the installed program's launcher; `null` when not started through it (e.g. from Gradle). */
+        fun installedLauncher(): String? = System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
 
         /** Command that registers the server in Claude Code. */
         fun claudeCodeCommand(port: Int, token: String) =
