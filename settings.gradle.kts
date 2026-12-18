@@ -33,6 +33,7 @@ include(
     ":dialect:mysql",
     ":dialect:all",
     ":render",
+    ":mcp",
     ":app",
     ":web",
 )
