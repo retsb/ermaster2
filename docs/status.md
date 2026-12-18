@@ -218,6 +218,13 @@ below are the issue numbers.
    Step 3 done 2026-12-18: File → Save for another database… (`ConvertDialog`: target, choices per rule, report; file
    `<name>-<database>.erm2`, then asks to open it; choices remembered per target). Step 4 done 2026-12-18: MCP tool
    `convert_model` for both servers (dry run, choices, path, overwrite; writes a new file, the open model stays).
+   Follow-up 2026-12-18: constraint name rules per database from probing the servers (`foreignKeyNamesPerDatabase`,
+   `checkNamesPerDatabase`, `constraintNamesPerTable`) in the model check and the conversion (foreign key names shortened
+   and made unique); per-target overview `docs/conversion.md`/`.en.md`, linked from the manuals. Review of the whole
+   feature (2026-12-18) fixed in #50: same family keeps its types, unsigned keys stay integers, PostgreSQL key names per
+   schema, MariaDB check names (probed again), precision of `numeric`/`timestamp`/`time` for MySQL, `longtext` for
+   `varchar` without length, renamed columns flag SQL text, `convert_model` refuses links and the open file by any path
+   and names unknown choices.
 7. **More databases** (#7)**:** ~~MySQL~~ (#29), ~~MariaDB~~ (#30) (done 2026-12-17), then Oracle, SQL Server, H2 (one `dialect` module per database, one
    configuration file each). Checklist `docs/adding-a-database.md` of every place a new database touches, referenced
    from CLAUDE.md (decision 2026-12-17: a checklist instead of a skill, since CLAUDE.md is loaded anyway); tried out

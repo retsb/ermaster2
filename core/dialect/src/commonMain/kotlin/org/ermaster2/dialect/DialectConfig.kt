@@ -80,6 +80,16 @@ data class DialectConfig(
         val defaultSchema: String? = null,
         /** Names of the database's own tables start with it (SQLite `sqlite_sequence` …); imports skip them. */
         val internalPrefix: String? = null,
+        /** Foreign key names are unique in the whole database, not per table (MySQL; older MariaDB such as 10.11). */
+        val foreignKeyNamesPerDatabase: Boolean = false,
+        /** Check constraint names are unique in the whole database, not per table (MySQL). */
+        val checkNamesPerDatabase: Boolean = false,
+        /** The constraints of a table (primary key, unique, check, foreign key) share one set of names (PostgreSQL). */
+        val constraintNamesPerTable: Boolean = false,
+        /** A check constraint's name differs from the table's other checks, unique constraints and foreign keys (MariaDB). */
+        val checkNamesApartFromConstraints: Boolean = false,
+        /** Primary key and unique constraint names are index names: unique in the schema with indexes, tables and views (PostgreSQL). */
+        val keyNamesPerSchema: Boolean = false,
         /** `a` and `A` are the same name, even quoted (SQLite). */
         val caseInsensitive: Boolean = false,
         /** How the database stores unquoted names: `lower` (PostgreSQL), `upper`, `null` = as written. */
@@ -150,6 +160,8 @@ data class DialectConfig(
         val widerWith: List<String> = emptyList(),
         /** Standard expressions of defaults (`currentTimestamp` …) → spellings; the first is written, all are recognized. */
         val expressions: Map<String, List<String>> = emptyMap(),
+        /** Standard expressions that take the fractional seconds of their column: `CURRENT_TIMESTAMP(6)` for `datetime(6)` (MySQL). */
+        val precisionExpressions: List<String> = emptyList(),
     )
 
     /** The kind of a type of this database, and what the type has that the kind does not. */
@@ -164,6 +176,8 @@ data class DialectConfig(
         val arguments: Boolean = true,
         /** Used when the source type has no modifier, e.g. `varchar(255)` where a length is required. */
         val withoutArguments: String? = null,
+        /** What [withoutArguments] loses, e.g. [TypeLoss.LENGTH] for `varchar(255)` from a `varchar` without length. */
+        val withoutArgumentsLoss: TypeLoss? = null,
         /** Largest value, shown with the choices, e.g. `4 GB`. */
         val size: String? = null,
         val loss: TypeLoss? = null,

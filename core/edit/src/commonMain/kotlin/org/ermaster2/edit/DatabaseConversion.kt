@@ -64,6 +64,23 @@ object DatabaseConversion {
         /** SQL text of the source is written for another family and should be looked at. */
         val foreignSql = (from.family ?: from.id) != (to.family ?: to.id)
         val notes = mutableListOf<Note>()
+        val sourceTables = source.tables.associateBy { it.id }
+        /** Columns that keys are made of or refer to, and generated ones: an unsigned type there stays an integer. */
+        val keyColumns: Set<String> = buildSet {
+            source.tables.forEach { t ->
+                addAll(t.primaryKey.map { it.id })
+                t.columns.filter { it.identity != null }.forEach { add(it.id) }
+            }
+            source.relationships.forEach { r -> r.columns.forEach { add(it.childColumnId); add(it.parentColumnId) } }
+        }
+        /** SQL text of the source (views, checks, constraints, defaults, indexes): renamed columns may occur in it. */
+        val sqlTexts: List<String> by lazy {
+            source.tables.flatMap { t ->
+                listOfNotNull(t.view?.sql) + t.checkConstraints.map { it.expression } + t.rawConstraints +
+                    t.columns.map { it.rawConstraint } + t.columns.mapNotNull { (it.default as? ColumnDefault.Expression)?.sql } +
+                    t.indexes.flatMap { i -> i.columns.mapNotNull { it.expression } + listOfNotNull(i.where) }
+            }.filter { it.isNotBlank() }
+        }
         val ruleColumns = linkedMapOf<String, MutableList<RuleUse>>()
 
         class RuleUse(val sourceType: String, val options: List<Option>)
@@ -78,7 +95,7 @@ object DatabaseConversion {
         fun run(): Result {
             var tables = source.tables.map { structure(it) }
             tables = names(tables)
-            val structured = source.copy(database = target, tables = tables, relationships = relationships())
+            val structured = constraintNames(source.copy(database = target, tables = tables, relationships = relationships()))
             val typed = structured.copy(tables = structured.tables.map { types(structured, it) })
             val keyed = typed.copy(tables = typed.tables.map { keys(it) })
             losses.forEach { (translation, columns) ->
@@ -92,7 +109,11 @@ object DatabaseConversion {
             }
             val rules = ruleColumns.map { (key, uses) ->
                 val first = uses.first()
-                Rule(key, uses.map { it.sourceType }.distinct().joinToString(), first.options, choiceOf(key, first.options.size), uses.size)
+                // the unsigned rule covers several types: an option names what each of them becomes
+                val options = if (key != UNSIGNED) first.options else first.options.indices.map { i ->
+                    Option(uses.map { it.options[i].type }.distinct().joinToString(", "), uses.mapNotNull { it.options[i].note }.distinct().joinToString(", ").ifEmpty { null })
+                }
+                Rule(key, uses.map { it.sourceType }.distinct().joinToString(), options, choiceOf(key, options.size), uses.size)
             }
             return Result(keyed, notes.toList(), rules, ModelCheck.check(keyed))
         }
@@ -287,8 +308,13 @@ object DatabaseConversion {
                 val taken = mutableSetOf<String>()
                 val columns = t.columns.map { c ->
                     val name = fit(c.name, taken)
-                    if (name != c.name) note(NoteKind.CHANGED, t.id, "Spalte ${t.name}.${c.name}: umbenannt in $name", "Column ${t.name}.${c.name}: renamed to $name")
-                    c.copy(name = name, uniqueName = c.uniqueName?.let { short(it) })
+                    if (name != c.name) {
+                        note(NoteKind.CHANGED, t.id, "Spalte ${t.name}.${c.name}: umbenannt in $name", "Column ${t.name}.${c.name}: renamed to $name")
+                        val word = Regex("""(?i)(?<![\w$])${Regex.escape(c.name)}(?![\w$])""")
+                        if (sqlTexts.any { word.containsMatchIn(it) }) note(NoteKind.CHECK, t.id, "Spalte ${t.name}.${c.name}: SQL-Text mit dem alten Namen prüfen",
+                            "Column ${t.name}.${c.name}: check SQL text that uses the old name")
+                    }
+                    c.copy(name = name)
                 }
                 val space = if (features.indexNamesPerTable) mutableSetOf("primary") else indexNames.getOrPut(namespace(t)) { relations[namespace(t)]!!.toMutableSet() }
                 val indexes = t.indexes.map { i ->
@@ -296,12 +322,42 @@ object DatabaseConversion {
                     if (name != i.name) note(NoteKind.CHANGED, t.id, "${t.label()}: Index ${i.name} umbenannt in $name", "${t.label()}: index ${i.name} renamed to $name")
                     i.copy(name = name)
                 }
-                t.copy(
-                    columns = columns, indexes = indexes, primaryKeyName = t.primaryKeyName?.let { short(it) },
-                    uniqueConstraints = t.uniqueConstraints.map { it.copy(name = it.name?.let { n -> short(n) }) },
-                    checkConstraints = t.checkConstraints.map { it.copy(name = it.name?.let { n -> short(n) }) },
-                )
+                t.copy(columns = columns, indexes = indexes)
             }
+        }
+
+        /**
+         * Names of constraints the target refuses or truncates are shortened; names that clash in one of the target's
+         * name sets ([ModelCheck.nameKeys]: foreign keys per database in MySQL, constraints per table in PostgreSQL …)
+         * get `_2`, `_3` …
+         */
+        fun constraintNames(d: Diagram): Diagram {
+            val all = ModelCheck.named(d, to)
+            val fixed = setOf(ModelCheck.NameKind.TABLE, ModelCheck.NameKind.INDEX)
+            val taken = all.filter { it.kind in fixed }.flatMap { ModelCheck.nameKeys(it, to) }.toMutableSet()
+            val renamed = mutableMapOf<String, String>()
+            for (n in all.filter { it.kind !in fixed }) {
+                var candidate = short(n.name)
+                var i = 2
+                while (ModelCheck.nameKeys(n.copy(name = candidate), to).any { it in taken }) candidate = short(n.name, "_${i++}")
+                taken += ModelCheck.nameKeys(n.copy(name = candidate), to)
+                if (candidate != n.name) {
+                    renamed[n.elementId] = candidate
+                    note(NoteKind.CHANGED, n.id, "${n.label}: umbenannt in $candidate", "${n.label}: renamed to $candidate")
+                }
+            }
+            if (renamed.isEmpty()) return d
+            return d.copy(
+                tables = d.tables.map { t ->
+                    t.copy(
+                        primaryKeyName = renamed[t.id] ?: t.primaryKeyName,
+                        columns = t.columns.map { c -> renamed[c.id]?.let { c.copy(uniqueName = it) } ?: c },
+                        uniqueConstraints = t.uniqueConstraints.map { u -> renamed[u.id]?.let { u.copy(name = it) } ?: u },
+                        checkConstraints = t.checkConstraints.map { k -> renamed[k.id]?.let { k.copy(name = it) } ?: k },
+                    )
+                },
+                relationships = d.relationships.map { r -> renamed[r.id]?.let { r.copy(name = it) } ?: r },
+            )
         }
 
         fun key(name: String) = if (to.identifiers.caseInsensitive) name.lowercase() else name
@@ -339,7 +395,12 @@ object DatabaseConversion {
                         else -> null
                     }
                 } ?: c.default
-                c.copy(type = type(t, c, c.id in inKeys), default = default)
+                val type = type(t, c, c.id in inKeys)
+                // MySQL wants the column's fractional seconds in CURRENT_TIMESTAMP(6)
+                val sized = (default as? ColumnDefault.Expression)?.takeIf { foreignSql }?.let { d ->
+                    toTypes.standardExpression(d.sql)?.let { name -> toTypes.expression(name, type) }?.let { ColumnDefault.Expression(it) }
+                } ?: default
+                c.copy(type = type, default = sized)
             })
         }
 
@@ -347,12 +408,16 @@ object DatabaseConversion {
             val what = tr("Spalte ${t.name}.${c.name}", "Column ${t.name}.${c.name}")
             val raw = c.type.trim()
             if (raw.isEmpty() || raw == "?") return c.type
+            // within a family (MySQL, MariaDB) a type the target knows stays as it is
+            if (!foreignSql && toTypes.classify(raw) is TypeCheck.Known) return c.type
             val wide = fromTypes.hasWideningSuffix(raw)
-            val unsigned = if (wide) {
+            // an unsigned key stays an integer (bigint unsigned → bigint, not numeric), so that key generation and foreign keys keep working
+            val keepsInteger = c.id in keyColumns && fromTypes.portable(raw, true)?.kind == PortableKind.DECIMAL
+            val unsigned = if (wide && !keepsInteger) {
                 val options = listOf(true, false).map { widen -> option(fromTypes.portable(raw, widen)?.let { toTypes.fromPortable(it) }, null) }
                 if (!t.isView && options.distinct().size > 1) ruleColumns.getOrPut(UNSIGNED) { mutableListOf() } += RuleUse(raw.lowercase(), options)
                 choiceOf(UNSIGNED, 2) == 0
-            } else true
+            } else !wide
             val portable = fromTypes.portable(raw, unsigned)
             if (portable == null) {
                 if (!t.isView) note(NoteKind.CHECK, t.id, "$what: Typ $raw hat keine Entsprechung in ${to.name}, unverändert übernommen",
@@ -371,8 +436,9 @@ object DatabaseConversion {
             val result = spelled[choiceOf(kind.id, choices.size)]
             if (inKey && toTypes.notInKeys(result.type)) {
                 val binary = portable.kind in setOf(PortableKind.BINARY, PortableKind.VARBINARY, PortableKind.BLOB)
-                val keyType = toTypes.fromPortable(PortableType(if (binary) PortableKind.VARBINARY else PortableKind.VARCHAR))
-                if (keyType != null && !toTypes.notInKeys(keyType.type)) {
+                val keyKind = if (binary) PortableKind.VARBINARY else PortableKind.VARCHAR
+                val keyType = toTypes.choices(keyKind).indices.mapNotNull { toTypes.fromPortable(PortableType(keyKind), it) }.firstOrNull { !toTypes.notInKeys(it.type) }
+                if (keyType != null) {
                     note(NoteKind.CHANGED, t.id, "$what: ${keyType.type} statt ${result.type}, weil die Spalte in einem Schlüssel oder Index steht",
                         "$what: ${keyType.type} instead of ${result.type}, because the column is part of a key or index")
                     return keyType.type
@@ -394,7 +460,7 @@ object DatabaseConversion {
             if (t.isView) return t
             var generated = false
             val columns = t.columns.map { c ->
-                val original = source.table(t.id)?.column(c.id) ?: return@map c
+                val original = sourceTables[t.id]?.column(c.id) ?: return@map c
                 val base = (fromTypes.classify(original.type) as? TypeCheck.Known)?.base
                 val wanted = original.identity ?: if (base != null && base in from.types.autoIncrement) Identity.BY_DEFAULT else null
                 if (wanted == null) return@map c.copy(identity = null)

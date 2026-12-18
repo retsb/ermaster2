@@ -32,6 +32,7 @@ import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.write
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
 import org.ermaster2.render.AutoArrange
 import org.ermaster2.render.DiagramRenderer
@@ -446,23 +447,46 @@ object McpTools {
         val id = a.string("database").trim().lowercase()
         val target = Database.ofId(id)
             ?: throw IllegalArgumentException("Unknown database \"$id\"; use one of " + Database.entries.joinToString(", ") { it.id } + ".")
-        val diagram = host.read { it }
         val name = DialectConfig.of(target).name
-        if (diagram.database == target) throw AiOpException("The model is already for $name; pick another database.")
-        val result = Texts.inBothLanguages { DatabaseConversion.convert(diagram, target, a.intMap("choices")) }.second
-        val report = conversionReport(result)
+        val choices = a.intMap("choices")
+        // on the host's thread (the UI thread in the app), where the report's language may be switched
+        val result = host.read { diagram ->
+            if (diagram.database == target) throw AiOpException("The model is already for $name; pick another database.")
+            Texts.inLanguage(Language.ENGLISH) { DatabaseConversion.convert(diagram, target, choices) }
+        }
+        val report = listOfNotNull(ignoredChoices(result, choices), conversionReport(result)).joinToString("\n")
         if (a.optBoolean("dry_run") == true) return "Dry run for $name, nothing written.\n$report"
-        val modelFile = host.file()?.toAbsolutePath()
+        val modelFile = host.file()?.toAbsolutePath()?.normalize()
         val file = (a.optString("path")?.let { p -> modelFile?.parent?.resolve(p) ?: Path.of(p) }
             ?: modelFile?.resolveSibling(NativeFormat.fileNameFor(modelFile.fileName.toString(), target))
             ?: throw AiOpException("The model has no file yet; give path for the new file."))
             .toAbsolutePath().normalize()
         if (!file.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) throw AiOpException("The new file must end in .${NativeFormat.EXTENSION}: $file")
-        if (file == modelFile) throw AiOpException("The model for $name needs a file of its own; $file is the open model.")
+        if (file == modelFile || (modelFile != null && Files.exists(file) && Files.exists(modelFile) && Files.isSameFile(file, modelFile))) {
+            throw AiOpException("The model for $name needs a file of its own; $file is the open model.")
+        }
+        // the extension check is about the link's name; writing would replace the file it points to
+        if (Files.isSymbolicLink(file)) throw AiOpException("$file is a symbolic link; give the path of a plain file.")
         if (Files.exists(file) && a.optBoolean("overwrite") != true) throw AiOpException("$file exists already; pass overwrite: true or another path.")
         file.parent?.let { Files.createDirectories(it) }
         NativeFormat.write(result.diagram, file)
         return "Saved the model for $name to $file; the open model is unchanged.\n$report"
+    }
+
+    /** Choices that match no rule or option of [result]: named, so that a typo does not silently take the default. */
+    private fun ignoredChoices(result: DatabaseConversion.Result, choices: Map<String, Int>): String? {
+        val rules = result.rules.associateBy { it.key }
+        val ignored = choices.mapNotNull { (key, value) ->
+            val rule = rules[key]
+            when {
+                rule == null -> "$key (no such rule)"
+                value !in rule.options.indices -> "$key: $value (options 0 to ${rule.options.size - 1})"
+                else -> null
+            }
+        }
+        if (ignored.isEmpty()) return null
+        val known = if (rules.isEmpty()) "this conversion has no rules" else "rules: " + rules.keys.joinToString()
+        return "Ignored choices: ${ignored.joinToString("; ")}; $known."
     }
 
     /** The report of a conversion: choices with numbered options, then errors, things to check, removed and changed. */

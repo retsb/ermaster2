@@ -513,11 +513,19 @@ private fun FrameWindowScope.saveConverted(editor: EditorState, target: Database
     val chosen = FileChooser.save(
         window, tr("Für $name speichern", "Save for $name"), editor.directory, NativeFormat.fileNameFor(editor.name, target), listOf(NativeFormat.EXTENSION),
     ) ?: return null
-    val file = if (chosen.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) chosen else chosen.resolveSibling("${chosen.fileName}.${NativeFormat.EXTENSION}")
-    if (editor.path != null && file.toAbsolutePath() == editor.path!!.toAbsolutePath()) {
+    val appended = !chosen.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)
+    val file = if (appended) chosen.resolveSibling("${chosen.fileName}.${NativeFormat.EXTENSION}") else chosen
+    val open = editor.path
+    if (open != null && (file.toAbsolutePath().normalize() == open.toAbsolutePath().normalize() ||
+            (Files.exists(file) && Files.exists(open) && Files.isSameFile(file, open)))) {
         window.showError(tr("Das Modell für $name braucht eine eigene Datei; die geöffnete bleibt unverändert.", "The model for $name needs a file of its own; the open one stays unchanged."))
         return null
     }
+    // the file dialog asked about the name without the extension only
+    if (appended && Files.exists(file) && JOptionPane.showConfirmDialog(
+            window, tr("$file gibt es schon. Ersetzen?", "$file exists already. Replace it?"), tr("Für $name speichern", "Save for $name"), JOptionPane.YES_NO_OPTION,
+        ) != JOptionPane.YES_OPTION
+    ) return null
     return try {
         NativeFormat.write(result.diagram, file)
         editor.say { tr("Für $name gespeichert: $file", "Saved for $name: $file") }

@@ -99,7 +99,8 @@ The web viewer of a release (`ermaster2-viewer-<version>.zip`) is a folder of st
 
 ## Documentation
 
-- User manual: [English](docs/manual.en.md), [German](docs/manual.md)
+- User manual: [English](docs/manual.en.md), [German](docs/manual.md); what changes when a model is saved for another
+  database: [English](docs/conversion.en.md), [German](docs/conversion.md)
 - File format `.erm2`, also as a guide for editing models with an AI: [docs/format.md](docs/format.md),
   [docs/erm2.schema.json](docs/erm2.schema.json)
 - Changes per version: [CHANGELOG.md](CHANGELOG.md); current state and backlog: [docs/status.md](docs/status.md)

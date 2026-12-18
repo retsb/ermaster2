@@ -203,12 +203,14 @@ class TypeSystem(private val config: DialectConfig) {
         val all = choices(kind)
         val target = all.getOrNull(choice) ?: all.firstOrNull() ?: return null
         if (kind == PortableKind.ARRAY) return TargetType(target.type, target.loss ?: type.loss)
+        val without = target.arguments && type.arguments == null && target.withoutArguments != null
         val spelled = when {
             !target.arguments -> target.type
             type.arguments != null -> target.type + "(" + type.arguments.joinToString(",") + ")"
             else -> target.withoutArguments ?: target.type
         }
-        return TargetType(if (type.array) "$spelled[]" else spelled, target.loss ?: type.loss)
+        val loss = target.loss ?: target.withoutArgumentsLoss?.takeIf { without } ?: type.loss
+        return TargetType(if (type.array) "$spelled[]" else spelled, loss)
     }
 
     /**
@@ -216,12 +218,23 @@ class TypeSystem(private val config: DialectConfig) {
      * and blanks ignored; `null` if it is none.
      */
     fun standardExpression(sql: String): String? {
-        val key = sql.lowercase().replace(WHITESPACE, "")
+        val key = sql.lowercase().replace(WHITESPACE, "").replace(PRECISION, "")
         return rules.portable?.expressions?.entries?.firstOrNull { e -> e.value.any { it.lowercase().replace(WHITESPACE, "") == key } }?.key
     }
 
     /** How this database writes the standard expression [name]; `null` if it has none. */
     fun expression(name: String): String? = rules.portable?.expressions?.get(name)?.firstOrNull()
+
+    /**
+     * [expression] for a column of [type]: with the type's fractional seconds where the database asks for them
+     * ([DialectConfig.PortableRules.precisionExpressions]), e.g. `CURRENT_TIMESTAMP(6)` for `datetime(6)`.
+     */
+    fun expression(name: String, type: String): String? {
+        val spelled = expression(name) ?: return null
+        if (name !in rules.portable?.precisionExpressions.orEmpty()) return spelled
+        val precision = PRECISION_OF.find(type.trim())?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 } ?: return spelled
+        return "$spelled($precision)"
+    }
 
     /** The type is allowed in a STRICT table (base name without modifiers, any case). */
     fun allowedInStrictTable(type: String): Boolean = type.trim().lowercase() in strictTypes
@@ -229,6 +242,10 @@ class TypeSystem(private val config: DialectConfig) {
     private companion object {
         val INTEGER_KINDS = setOf(PortableKind.INT16, PortableKind.INT32, PortableKind.INT64)
         val WHITESPACE = Regex("""\s+""")
+        /** A precision after an expression, as in `current_timestamp(6)`. */
+        val PRECISION = Regex("""\(\d+\)$""")
+        /** The single modifier of a type, as in `datetime(6)`. */
+        val PRECISION_OF = Regex("""\(\s*(\d+)\s*\)$""")
         val NUMBER = Regex("-?\\d+")
         private const val STRING = """'([^'\\]|''|\\.)*'"""
         val STRING_ARGUMENTS = Regex("""$STRING(\s*,\s*$STRING)*""")

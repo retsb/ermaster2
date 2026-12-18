@@ -39,13 +39,14 @@ object Texts {
      * Evaluates [text] once in German and once in English, without switching the UI: a text that stays on screen
      * for a while (a status message) can then follow a later language switch.
      */
-    fun <T> inBothLanguages(text: () -> T): Pair<T, T> {
+    fun <T> inBothLanguages(text: () -> T): Pair<T, T> = inLanguage(Language.GERMAN, text) to inLanguage(Language.ENGLISH, text)
+
+    /** Evaluates [text] in [language], without switching the UI; on the UI thread, as [inBothLanguages]. */
+    fun <T> inLanguage(language: Language, text: () -> T): T {
         val outer = evaluating
         try {
-            evaluating = Language.GERMAN
-            val de = text()
-            evaluating = Language.ENGLISH
-            return de to text()
+            evaluating = language
+            return text()
         } finally {
             evaluating = outer
         }

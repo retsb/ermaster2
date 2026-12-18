@@ -319,10 +319,13 @@ PostgreSQL model for MySQL. The open model stays unchanged.
     DEFERRABLE, NULLS NOT DISTINCT, collations, table options, key generation where it is not possible there.
   - **Changed**: types with a loss (e.g. the time zone), renamed tables and indexes, plain instead of materialized
     views, indexes without WHERE.
-- **Names** are shortened to the length the target allows (MySQL: 64 characters); duplicate names, e.g. once the
-  schemas are gone, get `_2`, `_3` ….
+- **Names** are shortened to the length the target allows (MySQL: 64 characters); duplicate names get `_2`, `_3` …,
+  e.g. tables once the schemas are gone, or foreign keys, whose names may occur only once in a whole MySQL database.
 - **Save As…** proposes the current name with the target database: `shop.erm2` becomes `shop-mysql.erm2`, and so does
   `shop-postgresql.erm2`. Afterwards ERMaster2 asks whether to open the new model.
+
+What happens to views, constraints, indexes, foreign keys, names, types and defaults per target database is summed up
+in [Save for another database – what changes](conversion.en.md).
 
 ### Changes from outside, e.g. by an AI
 
@@ -381,7 +384,7 @@ The AI's tools:
 | `import_ddl` | take over tables, views, indexes and foreign keys from SQL (`CREATE TABLE …`) for the model's database; foreign keys may reference existing tables, existing tables stay unchanged, and whatever is not understood comes back to the AI as a warning |
 | `get_layout`, `move_elements`, `auto_arrange` | read positions and sizes, move tables, views and notes, arrange everything automatically (like **Edit → Arrange all automatically**) |
 | `add_note`, `set_category` | create notes, put tables into categories |
-| `convert_model` | save a copy of the model for another database as a new `.erm2`, like [Save for another database](#save-for-another-database); the open model stays unchanged. The default is `<name>-<database>.erm2` next to the model's file; the AI replaces an existing file only when it says so. With `dry_run` the AI only gets the report and the choices, with `choices` it picks other types |
+| `convert_model` | save a copy of the model for another database as a new `.erm2`, like [Save for another database](#save-for-another-database); the open model stays unchanged. The default is `<name>-<database>.erm2` next to the model's file; the AI replaces an existing file only when it says so. With `dry_run` the AI only gets the report and the choices, with `choices` it picks other types; what changes is in [conversion.en.md](conversion.en.md) |
 
 If the app refuses a step, e.g. because a table is missing or a name would be taken twice, the model stays unchanged.
 The AI then gets an answer that names what exists.
@@ -506,6 +509,8 @@ probable mistake.
 | Space at the start or end, control character in the name | `order ` |
 | Duplicate name: tables and views in the same schema, columns of a table | two tables `public.item` |
 | Index name already taken (indexes, tables and views share the names of a schema) | index `item` next to table `item` |
+| PostgreSQL: duplicate constraint name in the table; primary keys and unique constraints also share the names with the schema's tables and indexes | unique constraint `uk_code` in two tables |
+| Constraint name too long (MySQL, MariaDB: over 64 characters) | |
 | Type missing | empty field **Type** |
 | Type invalid | `varchar(x)`, `big int`, `numeric(1)(2)`, `text[` |
 | Identity with a type other than smallint, integer, bigint | `text` with identity |
@@ -515,6 +520,8 @@ probable mistake.
 | MySQL: `text`, `blob` or `json` in a key, unique constraint, foreign key or normal index | `text` as primary key |
 | MySQL: AUTO_INCREMENT on several columns, not as the first column of a key, or together with a default | |
 | MySQL: duplicate index name in the table (indexes and unique constraints share the names) | two indexes `by_name` |
+| MySQL and MariaDB: duplicate foreign key name in the database | `fk_parent` in two tables |
+| MySQL: duplicate check constraint name in the database; MariaDB: a check constraint has the name of another constraint of its table | `positive` in two tables |
 | MySQL and MariaDB: a column of a foreign key with ON UPDATE CASCADE/SET NULL or ON DELETE SET NULL appears in a check constraint | `CHECK (customer_id > 0)` with ON DELETE SET NULL |
 | MariaDB: `text`, `blob` or `json` in the primary or a foreign key; the other MySQL errors apply too | `text` as primary key |
 | Index uses something its method does not support: UNIQUE, several elements, INCLUDE, DESC | UNIQUE with gin, two columns with hash |
@@ -525,7 +532,8 @@ probable mistake.
 |---|---|
 | unknown type (own type or extension?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
 | name needs quotes in SQL (upper case, special characters, reserved word) | `Mail Address`, `order` |
-| name longer than 63 bytes (PostgreSQL truncates it) | |
+| name longer than 63 bytes (PostgreSQL truncates it), constraints too | |
+| MySQL and MariaDB: a foreign key has the name of an index of its table; without a fitting index the database creates one with the foreign key's name, which is then a duplicate | foreign key and index `by_customer` |
 | element is skipped on export | index without columns, view without query, empty check constraint |
 | foreign key column does not match the type of the referenced column | `text` → `bigint` |
 | the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB |

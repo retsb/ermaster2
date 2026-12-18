@@ -193,6 +193,8 @@ object ModelCheck {
             }
         }
 
+        constraintNames(d, config, ::error, ::warning)
+
         for (r in d.relationships) {
             val parent = d.table(r.parentTableId) ?: continue
             val child = d.table(r.childTableId) ?: continue
@@ -228,6 +230,114 @@ object ModelCheck {
     }
 
     private val CHECK = Regex("""(?i)\bCHECK\b""")
+
+    /** Kinds of named elements that may have to differ in name. */
+    enum class NameKind { TABLE, PRIMARY_KEY, UNIQUE, INDEX, CHECK, FOREIGN_KEY }
+
+    /**
+     * A named constraint or index: [table] is the table it belongs to (the child of a foreign key), [id] the element a
+     * finding goes to, [elementId] the element that has the name (column for a column's unique, table for its primary key).
+     */
+    data class Named(val kind: NameKind, val name: String, val table: Table, val id: String, val label: String, val elementId: String)
+
+    /** The tables and views, named constraints and indexes of [d]. */
+    fun named(d: Diagram, config: DialectConfig): List<Named> = buildList {
+        d.tables.filter { it.name.isNotBlank() }.forEach { add(Named(NameKind.TABLE, it.name, it, it.id, (if (it.isView) "View " else tr("Tabelle ", "Table ")) + it.name, it.id)) }
+        for (t in d.tables.filter { !it.isView }) {
+            if (config.features.namedPrimaryKey) t.primaryKeyName?.takeIf { it.isNotBlank() }?.let {
+                add(Named(NameKind.PRIMARY_KEY, it, t, t.id, tr("Primärschlüssel $it (${t.name})", "Primary key $it (${t.name})"), t.id))
+            }
+            t.columns.forEach { c -> c.uniqueName?.takeIf { c.unique && it.isNotBlank() }?.let {
+                add(Named(NameKind.UNIQUE, it, t, t.id, tr("Unique-Constraint $it (${t.name})", "Unique constraint $it (${t.name})"), c.id))
+            } }
+            t.uniqueConstraints.forEach { u -> u.name?.takeIf { it.isNotBlank() }?.let {
+                add(Named(NameKind.UNIQUE, it, t, t.id, tr("Unique-Constraint $it (${t.name})", "Unique constraint $it (${t.name})"), u.id))
+            } }
+            t.indexes.filter { it.name.isNotBlank() }.forEach { add(Named(NameKind.INDEX, it.name, t, t.id, "Index ${it.name} (${t.name})", it.id)) }
+            t.checkConstraints.forEach { k -> k.name?.takeIf { it.isNotBlank() }?.let {
+                add(Named(NameKind.CHECK, it, t, t.id, tr("Check-Constraint $it (${t.name})", "Check constraint $it (${t.name})"), k.id))
+            } }
+        }
+        for (r in d.relationships) {
+            val child = d.table(r.childTableId) ?: continue
+            r.name?.takeIf { it.isNotBlank() }?.let {
+                add(Named(NameKind.FOREIGN_KEY, it, child, r.id, tr("Fremdschlüssel $it (${child.name})", "Foreign key $it (${child.name})"), r.id))
+            }
+        }
+    }
+
+    /**
+     * Sets of names the database keeps apart ([DialectConfig.IdentifierRules]): a name must occur once in each set it
+     * is in. Indexes are checked with the tables (per table or per schema).
+     */
+    fun nameSets(d: Diagram, config: DialectConfig): Map<Named, List<String>> = named(d, config).associateWith { nameKeys(it, config) }
+
+    /** The sets [n] is in, as keys `<set>:<scope>:<name>`; two elements with a common key clash. */
+    fun nameKeys(n: Named, config: DialectConfig): List<String> {
+        val ids = config.identifiers
+        val features = config.features
+        val key = if (ids.caseInsensitive) n.name.lowercase() else n.name
+        val namespace = if (features.schemas) n.table.schema?.ifBlank { null } ?: ids.defaultSchema.orEmpty() else ""
+        val constraint = n.kind !in setOf(NameKind.TABLE, NameKind.INDEX)
+        return buildList {
+            if (n.kind == NameKind.FOREIGN_KEY && ids.foreignKeyNamesPerDatabase) add("fk:$namespace:$key")
+            if (n.kind == NameKind.CHECK && ids.checkNamesPerDatabase) add("check:$namespace:$key")
+            if (ids.constraintNamesPerTable && constraint) add("table:${n.table.id}:$key")
+            if (ids.checkNamesApartFromConstraints) {
+                if (n.kind == NameKind.CHECK || n.kind == NameKind.FOREIGN_KEY) add("checkfk:${n.table.id}:$key")
+                if (n.kind == NameKind.CHECK || n.kind == NameKind.UNIQUE) add("checkunique:${n.table.id}:$key")
+            }
+            if (ids.keyNamesPerSchema && n.kind != NameKind.CHECK && n.kind != NameKind.FOREIGN_KEY) add("relation:$namespace:$key")
+            // the database names the index it creates for a foreign key after it
+            if (features.foreignKeyIndexes && features.indexNamesPerTable && n.kind in setOf(NameKind.FOREIGN_KEY, NameKind.INDEX, NameKind.UNIQUE)) {
+                add("index:${n.table.id}:$key")
+            }
+        }
+    }
+
+    /** Lengths of constraint names and the name sets of [nameSets]. */
+    private fun constraintNames(d: Diagram, config: DialectConfig, error: (String, String, String?, Field?) -> Unit, warning: (String, String, String?, Field?) -> Unit) {
+        val maxChars = config.identifiers.maxChars
+        val maxBytes = config.identifiers.maxBytes
+        val sets = nameSets(d, config)
+        for (n in sets.keys.filter { it.kind != NameKind.INDEX && it.kind != NameKind.TABLE }) {
+            when {
+                maxChars != null && n.name.count { !it.isLowSurrogate() } > maxChars ->
+                    error(n.id, tr("${n.label}: Name länger als $maxChars Zeichen, ${config.name} lehnt ihn ab", "${n.label}: name longer than $maxChars characters, ${config.name} refuses it"), null, null)
+                maxBytes != null && n.name.encodeToByteArray().size > maxBytes ->
+                    warning(n.id, tr("${n.label}: Name länger als $maxBytes Byte, ${config.name} kürzt ihn", "${n.label}: name longer than $maxBytes bytes, ${config.name} truncates it"), null, null)
+            }
+        }
+        val bySet = sets.entries.flatMap { (n, keys) -> keys.map { it to n } }.groupBy({ it.first }, { it.second })
+        val reported = mutableSetOf<Triple<String, String, String>>()
+        for ((set, members) in bySet) {
+            if (members.size < 2) continue
+            val kind = set.substringBefore(':')
+            // tables, views and indexes among themselves are checked with the tables and indexes already
+            val checkedElsewhere = if (kind == "index") setOf(NameKind.INDEX, NameKind.UNIQUE) else setOf(NameKind.INDEX, NameKind.TABLE)
+            if (members.all { it.kind in checkedElsewhere }) continue
+            for (n in members) {
+                val others = members.filter { it !== n }.joinToString { it.label }
+                val (de, en) = when (kind) {
+                    "fk" -> "in ${config.name} gelten die Namen von Fremdschlüsseln in der ganzen Datenbank" to "in ${config.name} foreign key names apply to the whole database"
+                    "check" -> "in ${config.name} gelten die Namen von Check-Constraints in der ganzen Datenbank" to "in ${config.name} check constraint names apply to the whole database"
+                    "table" -> "in ${config.name} teilen sich die Constraints einer Tabelle die Namen" to "in ${config.name} the constraints of a table share their names"
+                    "checkfk", "checkunique" -> "in ${config.name} unterscheidet sich der Name eines Check-Constraints von den anderen Constraints der Tabelle" to
+                        "in ${config.name} a check constraint's name differs from the table's other constraints"
+                    "relation" -> "in ${config.name} sind Primärschlüssel und Unique-Constraints Indizes und teilen sich die Namen eines Schemas mit Tabellen, Views und Indizes" to
+                        "in ${config.name} primary keys and unique constraints are indexes and share the names of a schema with tables, views and indexes"
+                    else -> {
+                        if (n.kind == NameKind.FOREIGN_KEY && reported.add(Triple(n.table.id, n.elementId, kind))) warning(n.id, tr("${n.label}: heißt wie $others; ${config.name} legt für einen Fremdschlüssel ohne passenden Index einen Index mit seinem Namen an",
+                            "${n.label}: same name as $others; ${config.name} creates an index named after a foreign key that has no fitting index"), null, null)
+                        continue
+                    }
+                }
+                // tables and indexes clash with keys, but their own findings come from the table and index checks
+                if (n.kind == NameKind.TABLE || n.kind == NameKind.INDEX) continue
+                if (reported.add(Triple(n.table.id, n.elementId, de))) error(n.id, tr("${n.label}: Name schon vergeben ($others); $de", "${n.label}: name already taken ($others); $en"), null, null)
+            }
+        }
+    }
 
     /** What [i] asks of its method [method] beyond [rules]: one message per problem. */
     private fun methodRules(t: Table, i: Index, method: String, rules: DialectConfig.MethodRules, what: String, types: TypeSystem, options: Boolean): List<String> = buildList {
