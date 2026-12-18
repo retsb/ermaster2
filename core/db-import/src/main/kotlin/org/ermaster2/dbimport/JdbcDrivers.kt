@@ -104,8 +104,12 @@ object JdbcDrivers {
     private fun removeLeftovers() = runCatching {
         val dayAgo = java.time.Instant.now().minus(Duration.ofDays(1))
         Files.newDirectoryStream(Path.of(System.getProperty("java.io.tmpdir")), "$TEMP_PREFIX*.jar").use { files ->
-            for (old in files) runCatching {
-                if (Files.getLastModifiedTime(old).toInstant().isBefore(dayAgo)) Files.deleteIfExists(old)
+            for (old in files) {
+                try {
+                    if (Files.getLastModifiedTime(old).toInstant().isBefore(dayAgo)) Files.deleteIfExists(old)
+                } catch (_: Exception) {
+                    // still locked or already gone: a later session tries again
+                }
             }
         }
     }
