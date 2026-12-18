@@ -33,9 +33,13 @@ As of: 2026-12-18 (preparing the first public release). Please keep this up to d
    - [x] Repo settings (2026-12-18): description, homepage (web viewer demo, works once Pages is on), 14 topics,
      delete branches after merge.
    - [ ] Social preview image `.github/social-preview.png` (1280×640, icon, claim, diagram from `readme-light.png`):
-     upload by hand under Settings → General → Social preview (no API for it).
+     upload by hand under Settings → General → Social preview (no API for it). The section only appears once the
+     repository is public (private repositories cannot get a first image), so do it after going public.
 4. Contributors
-   - [ ] `CONTRIBUTING.md`, `SECURITY.md`, issue and pull request templates.
+   - [x] `CONTRIBUTING.md`, `SECURITY.md`, issue forms (bug report, feature request, links to security reporting and
+     manual) and a pull request template (2026-12-18).
+   - [ ] After going public: enable private vulnerability reporting, which SECURITY.md points to
+     (`gh api -X PUT repos/retsb/ermaster2/private-vulnerability-reporting`; 404 while private).
    - [ ] Dependabot (Gradle, GitHub Actions); branch protection for `main`.
    - [x] Review `CLAUDE.md`, `docs/status.md` and `ermaster2.code-workspace` for anything that should not be public
      (2026-12-18; personal notes moved to the ignored `CLAUDE.local.md`).

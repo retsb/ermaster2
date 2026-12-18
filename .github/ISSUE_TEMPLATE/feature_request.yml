@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest an idea or a database feature ERMaster2 does not support yet.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Please write in English if you can; German is fine too.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: The task or problem behind the idea; what is cumbersome or impossible today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How could it work?
+      description: Your idea of the solution; for SQL features, an example of the DDL you expect.
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database
+      multiple: true
+      options: [PostgreSQL, MySQL, MariaDB, SQLite, Another database, Independent of the database]

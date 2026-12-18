@@ -1,0 +1,59 @@
+# Contributing to ERMaster2
+
+Thank you for your interest! ERMaster2 is a small project maintained in spare time, so answers can take a few days.
+
+## Questions, bugs and ideas
+
+- **Bugs and feature requests:** open an [issue](https://github.com/retsb/ermaster2/issues/new/choose) with one of
+  the templates. Please write in English if you can; German is fine too.
+- **Security problems:** please do not open a public issue; see [SECURITY.md](SECURITY.md).
+- **Model files:** a small `.erm2`, `.erm` or SQL file that shows a problem helps a lot. Remove anything confidential
+  first: table and column names, comments and view queries end up in the issue.
+
+For larger changes, please open an issue first, so we can agree on the approach before you put work into it.
+
+## Building and testing
+
+Requirement: JDK 25; Gradle comes with the wrapper.
+
+```bash
+./gradlew build          # compile and run all tests
+./gradlew :app:run       # start the app
+```
+
+- The database tests start PostgreSQL, MySQL and MariaDB in Docker (Testcontainers); without Docker they are skipped.
+  SQLite runs in-process.
+- UI tests run headless and write screenshots to `app/build/test-output/`.
+- Tests with real ERMaster models use a local `testdata/` folder that is not part of the repository; without it they
+  are skipped.
+
+## Guidelines
+
+- **Language:** code, comments, commit messages, tests and documentation are in English.
+- **User interface texts** exist in German and English: every user-visible text is written as a pair
+  `tr("Deutsch", "English")` (`core/model` `Texts.kt`). Tests check the German texts verbatim.
+- **Manual:** a user-visible change also updates both manuals, `docs/manual.md` (German) and `docs/manual.en.md`
+  (English). Screenshots come from UI tests: `manualShot("name")` writes the German and the English image to
+  `app/build/test-output/`, from where they are copied to `docs/images/`.
+- **Architecture:** see the module table in the [README](README.md#modules). The core modules have no UI; every
+  diagram change in the app goes through `EditorState.edit`. Database knowledge that is data (types, reserved words,
+  features) belongs in the database's configuration file (`core/dialect/src/commonMain/dialects/<id>.json`), not in
+  code.
+- **SQL features:** every new feature of a DDL generator is added to that dialect's database test, which runs the
+  generated SQL in the real database and reads it back.
+- **New database:** follow the checklist [docs/adding-a-database.md](docs/adding-a-database.md).
+- **File formats:** `.erm` files are only read, never written. A model change is reflected in the `.erm2` format
+  (`core/format`, `docs/format.md`, `docs/erm2.schema.json`).
+- **Dependencies:** new libraries need a license compatible with Apache 2.0 and an entry in
+  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## Pull requests
+
+- Keep a pull request focused on one topic, with tests for the change.
+- `./gradlew build` passes locally (the CI runs it on Linux, Windows and macOS).
+- Add a line to the unreleased section of [CHANGELOG.md](CHANGELOG.md) for user-visible changes.
+
+## License
+
+By contributing, you agree that your contribution is licensed under the [Apache License 2.0](LICENSE), like the rest
+of the project.
