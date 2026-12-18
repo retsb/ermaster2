@@ -30,7 +30,10 @@ As of: 2026-12-18 (preparing the first public release). Please keep this up to d
      run the workflow, check https://retsb.github.io/ermaster2/?file=shop.erm2.
    - [x] Sample `.erm2` model in the repo: `samples/shop.erm2` (checked by `NativeFormatTest`), also used for the web viewer screenshot in the manual.
    - [x] English manual `docs/manual.en.md` (2026-12-18, full translation), linked from the README and the German manual.
-   - [ ] Repo settings: description, topics (`erd`, `database-design`, `postgresql`, `kotlin`, `compose-multiplatform` …), social preview image.
+   - [x] Repo settings (2026-12-18): description, homepage (web viewer demo, works once Pages is on), 14 topics,
+     delete branches after merge.
+   - [ ] Social preview image `.github/social-preview.png` (1280×640, icon, claim, diagram from `readme-light.png`):
+     upload by hand under Settings → General → Social preview (no API for it).
 4. Contributors
    - [ ] `CONTRIBUTING.md`, `SECURITY.md`, issue and pull request templates.
    - [ ] Dependabot (Gradle, GitHub Actions); branch protection for `main`.
