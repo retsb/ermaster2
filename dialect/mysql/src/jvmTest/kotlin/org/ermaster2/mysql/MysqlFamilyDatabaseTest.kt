@@ -8,6 +8,7 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -65,8 +66,6 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     protected open val refusedTypes = listOf("varchar", "varbinary", "text unsigned", "enum(1, 2)", "int character set ascii", "geometry(4326)")
     /** TLS of the test connection: MariaDB's image has none. */
     protected open val sslMode = "trust"
-    /** Type a PostgreSQL uuid column becomes. */
-    protected open val uuidType = "char(36)"
 
     protected val config = DialectConfig.of(database)
     private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
@@ -263,56 +262,15 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     // ------------------------------------------------------------ Test corpus
 
     /**
-     * A PostgreSQL model of the corpus switched to the database: types translated, PostgreSQL SQL (defaults other than strings,
-     * views, free-text parts, index methods) left out. Columns of type text or json in keys become varchar(255), as a
-     * MySQL user would do it.
+     * A PostgreSQL model of the corpus saved for the database as the app does it. Views and free-text constraints are
+     * PostgreSQL SQL the report lists for checking; they stay out (the corpus has a constraint over a column that does
+     * not exist).
      */
     private fun corpusModel(server: Server, image: String, file: Path) {
-        val imported = ErmImporter.import(file).diagram
-        val pg = DialectConfig.of(Database.POSTGRESQL).typeSystem
-        val keyColumns = imported.relationships.flatMap { r -> r.columns.flatMap { listOf(it.childColumnId, it.parentColumnId) } }.toSet() +
-            imported.tables.flatMap { t ->
-                t.columns.filter { it.primaryKey || it.unique }.map { it.id } + t.uniqueConstraints.flatMap { it.columnIds } +
-                    t.indexes.flatMap { i -> i.columns.mapNotNull { it.columnId } }
-            }
-        fun translate(t: Table, c: Column): Column {
-            val base = (pg.classify(c.type) as? TypeCheck.Known)?.base
-            val inKey = c.id in keyColumns
-            val array = pg.isArray(c.type)
-            val type = when {
-                array -> if (inKey) "varchar(255)" else "json"
-                base == "bigserial" || base == "bigint" -> "bigint"
-                base == "serial" || base == "integer" -> "int"
-                base == "smallserial" || base == "smallint" -> "smallint"
-                base == "timestamptz" || base == "timestamp" -> "datetime"
-                base == "timetz" || base == "time" -> "time"
-                base == "text" || base == "jsonb" || base == "json" || base == "xml" -> if (inKey) "varchar(255)" else if (base == "text") "text" else "json"
-                base == "uuid" -> uuidType
-                base == "bytea" -> if (inKey) "varbinary(255)" else "blob"
-                base == "varchar" && '(' !in c.type -> "varchar(255)"
-                else -> c.type.replace(Regex("(?i)^numeric"), "decimal").replace(Regex("(?i)^double precision"), "double")
-            }
-            val serial = base in setOf("bigserial", "serial", "smallserial") || c.identity != null
-            val autoIncrement = serial && t.primaryKey.firstOrNull()?.id == c.id && t.columns.firstOrNull { cc ->
-                cc.identity != null || (pg.classify(cc.type) as? TypeCheck.Known)?.base in setOf("bigserial", "serial", "smallserial")
-            }?.id == c.id
-            val stringDefault = (c.default as? ColumnDefault.Literal)?.takeIf { type.startsWith("varchar") || type.startsWith("char") || type == "text" }
-            return c.copy(
-                type = type, identity = if (autoIncrement) Identity.AUTOINCREMENT else null,
-                default = if (autoIncrement) null else stringDefault, rawConstraint = "", collation = null,
-            )
-        }
-        val diagram = imported.copy(
-            database = database,
-            tables = imported.tables.filter { !it.isView }.map { t ->
-                t.copy(
-                    schema = null, primaryKeyName = null, columns = t.columns.map { translate(t, it) }, rawConstraints = emptyList(), rawOptions = "",
-                    indexes = t.indexes.map { i -> i.copy(method = null, where = null, includeColumnIds = emptyList(), columns = i.columns.map { it.copy(operatorClass = null) }) },
-                )
-            },
-            relationships = imported.relationships.map { r ->
-                r.copy(onDelete = r.onDelete?.takeIf { it != ReferentialAction.SET_DEFAULT }, onUpdate = r.onUpdate?.takeIf { it != ReferentialAction.SET_DEFAULT })
-            },
+        val converted = DatabaseConversion.convert(ErmImporter.import(file).diagram, database).diagram
+        val diagram = converted.copy(
+            tables = converted.tables.filter { !it.isView }.map { it.copy(rawConstraints = emptyList()) },
+            relationships = converted.relationships,
         )
         val errors = ModelCheck.check(diagram).filter { it.isError }
         val sql = MysqlDdlGenerator.generate(diagram)

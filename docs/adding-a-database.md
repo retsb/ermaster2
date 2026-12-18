@@ -30,8 +30,12 @@ The database test becomes an abstract base class with one subclass per member (`
 - [ ] `types.portable`: the database's types in neutral kinds (`PortableKind`), used to save a model for another database.
   `from`: every built-in type → its kind, or listed in `withoutEquivalent`; `to`: a type for every kind, with
   `withoutArguments` where a length is required and `loss` where the type keeps less (time zone, stored as text …);
-  `widerWith` for suffix words such as `unsigned`. `PortableTypesTest` checks completeness and validity; add the new
-  database's pairs to its examples.
+  `widerWith` for suffix words such as `unsigned`; `from` entries can carry a `loss` too (PostgreSQL `timetz` → `time`).
+  `alternatives` on a `to` entry are the other types the user can pick in the conversion (with `size` such as `16 MB`
+  and `loss`); `expressions` lists the spellings of standard defaults (`currentTimestamp` …), the first one is written.
+  `PortableTypesTest` checks completeness and validity; add the new database's pairs to its examples, and a direction
+  to `DatabaseConversionTest` (`core/edit`).
+- [ ] `identifiers.internalPrefix` if the database keeps its own tables among the user's (SQLite `sqlite_`); the imports skip them.
 - [ ] New settings in the JSON need fields in `DialectConfig.kt` and in `dialect.schema.json`.
 - [ ] **Reserved words are checked against the real database** (see `SqliteDatabaseTest`: every keyword is tried as a
       plain name); do not copy lists from documentation unchecked. If the database lists its keywords itself (MySQL:

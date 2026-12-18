@@ -1,5 +1,6 @@
 package org.ermaster2.dbimport
 
+import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.CheckConstraint
@@ -79,7 +80,7 @@ object SqliteImporter {
 
             val read = mutableListOf<ReadTable>()
             for (e in schema.filter { it.type == "table" || it.type == "view" }) {
-                if (e.name.startsWith("sqlite_", ignoreCase = true)) continue
+                if (DialectConfig.of(Database.SQLITE).identifiers.internalPrefix?.let { e.name.startsWith(it, ignoreCase = true) } == true) continue
                 val (kind, withoutRowid, strict) = kinds[e.name] ?: continue
                 when (kind) {
                     "shadow" -> continue
