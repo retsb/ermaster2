@@ -355,6 +355,33 @@ Die Werkzeuge der KI:
 Lehnt die App einen Schritt ab, etwa weil eine Tabelle fehlt oder ein Name doppelt wäre, bleibt das Modell unverändert.
 Die KI bekommt dann eine Antwort, die nennt, was es gibt.
 
+### KI ohne laufende App (MCP über stdio)
+
+Eine KI kann `.erm2`-Dateien auch bearbeiten, wenn ERMaster2 gar nicht läuft, etwa im Terminal oder auf einem Server.
+Dazu startet der KI-Client das installierte Programm selbst, mit der Option `--mcp-stdio`. Es öffnet dann kein Fenster,
+sondern spricht MCP über Standardein- und -ausgabe. Port, Token und die Einstellung oben sind dafür nicht nötig.
+
+Eintragen in Claude Code, einmal im Terminal (Pfad je nach System):
+
+```
+claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio
+```
+
+| System | Programm |
+|---|---|
+| Linux (`.deb`, `.rpm`) | `/opt/ermaster2/bin/ermaster2` |
+| Windows | `%LOCALAPPDATA%\ermaster2\ermaster2.exe` |
+| macOS | `/Applications/ermaster2.app/Contents/MacOS/ermaster2` |
+
+- Es gibt dieselben Werkzeuge wie oben, dazu `open_model` (eine vorhandene `.erm2`-Datei öffnen) und `new_model`
+  (eine neue Datei für eine Datenbank anlegen). Relative Pfade gelten ab dem Arbeitsverzeichnis des KI-Clients.
+  Eine Datei hinter `--mcp-stdio` wird gleich geöffnet.
+- **Jede Änderung wird sofort gespeichert.** Die Datei wird vor jedem Schritt neu gelesen, Änderungen aus der App oder
+  von Hand gehen also nicht verloren. Ein Rückgängig gibt es im Server nicht; dafür eignet sich z. B. git.
+- Ist dieselbe Datei in der App offen, erscheinen die Änderungen dort wie
+  [Änderungen von außen](#änderungen-von-außen-z-b-durch-eine-ki): hervorgehoben, mit **Behalten** und **Verwerfen**.
+- Nur `.erm2`-Dateien; `.erm`-Dateien werden in der App importiert.
+
 ## Auswählen und Bearbeiten
 
 - **Klick** wählt ein Element aus, **Umschalt-Klick** oder **Strg-Klick** erweitert die Auswahl.
