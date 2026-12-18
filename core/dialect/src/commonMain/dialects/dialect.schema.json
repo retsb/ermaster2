@@ -22,6 +22,9 @@
         "quote": { "description": "Quote character for identifiers; doubled inside a name.", "type": "string", "minLength": 1, "maxLength": 1 },
         "defaultSchema": { "description": "Schema of tables without a schema. Missing = the database has no schemas.", "type": "string" },
         "internalPrefix": { "description": "Names of the database's own tables start with it (SQLite: sqlite_); imports skip them.", "type": "string", "minLength": 1 },
+        "foreignKeyNamesPerDatabase": { "description": "Foreign key names are unique in the whole database (schema), not per table (MySQL; older MariaDB such as 10.11).", "type": "boolean" },
+        "checkNamesPerDatabase": { "description": "Check constraint names are unique in the whole database (schema), not per table (MySQL).", "type": "boolean" },
+        "constraintNamesPerTable": { "description": "The constraints of a table (primary key, unique, check, foreign key; with indexNamesPerTable the indexes too) share one set of names (PostgreSQL, MariaDB).", "type": "boolean" },
         "caseInsensitive": { "description": "Names differing only in case are the same name, even quoted (SQLite; MySQL columns and indexes, and tables on Windows and macOS).", "type": "boolean" },
         "unquotedCase": { "description": "How the database stores unquoted names (CREATE TABLE Foo creates foo in PostgreSQL). Missing = as written.", "enum": ["lower", "upper"] },
         "reserved": { "description": "Reserved words (upper case); such names are quoted.", "$ref": "#/$defs/words" }

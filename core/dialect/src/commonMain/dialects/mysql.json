@@ -8,6 +8,8 @@
     "plain": "[A-Za-z_][A-Za-z0-9_$]*",
     "quote": "`",
     "caseInsensitive": true,
+    "foreignKeyNamesPerDatabase": true,
+    "checkNamesPerDatabase": true,
     "reserved": [
       "ACCESSIBLE", "ADD", "ALL", "ALTER", "ANALYZE", "AND", "AS", "ASC", "ASENSITIVE", "BEFORE", "BETWEEN",
       "BIGINT", "BINARY", "BLOB", "BOTH", "BY", "CALL", "CASCADE", "CASE", "CHANGE", "CHAR", "CHARACTER", "CHECK",

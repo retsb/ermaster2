@@ -73,6 +73,8 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     private val containers = mutableListOf<GenericContainer<*>>()
     /** Words each server refuses as plain names. */
     private val refused = mutableMapOf<String, Set<String>>()
+    /** Name rules each server enforces, by image. */
+    private val nameRules = mutableMapOf<String, Set<String>>()
 
     @AfterAll
     fun stop() = containers.forEach { it.stop() }
@@ -136,13 +138,23 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                     DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
                     DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
                     DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
+                    DynamicTest.dynamicTest("names of constraints") { constraintNames(server, image) },
                 ) + files.map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, image, file) } },
             )
         }
         val union = DynamicTest.dynamicTest("reserved words of the configuration are those of the servers together") {
             assertEquals(refused.values.flatten().toSortedSet(), config.identifiers.reserved.toSortedSet())
         }
-        return perVersion + union
+        val names = DynamicTest.dynamicTest("name rules of the configuration are those of the servers together") {
+            val ids = config.identifiers
+            val configured = setOfNotNull(
+                "foreignKeyNamesPerDatabase".takeIf { ids.foreignKeyNamesPerDatabase },
+                "checkNamesPerDatabase".takeIf { ids.checkNamesPerDatabase },
+                "constraintNamesPerTable".takeIf { ids.constraintNamesPerTable },
+            )
+            assertEquals(configured, nameRules.values.flatten().toSet())
+        }
+        return perVersion + union + names
     }
 
     // ------------------------------------------------------------ Sample model
@@ -197,6 +209,26 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                 if (allowed) c.run(sql).also { c.run("DROP TABLE fc_$i") } else assertFailsWith<SQLException>(sql) { c.run(sql) }
             }
         }
+    }
+
+    /** Which of the name rules of [DialectConfig.IdentifierRules] the server enforces; the configuration holds those of all versions. */
+    private fun constraintNames(server: Server, image: String) = server.connect(server.database()).use { c ->
+        fun refuses(sql: String) = try {
+            c.run(sql); false
+        } catch (_: SQLException) {
+            true
+        }
+        c.run("CREATE TABLE np (id int PRIMARY KEY)")
+        c.run("CREATE TABLE na (id int, x int, CONSTRAINT nfk FOREIGN KEY (id) REFERENCES np (id), CONSTRAINT nck CHECK (x > 0))")
+        nameRules[image] = setOfNotNull(
+            "foreignKeyNamesPerDatabase".takeIf { refuses("CREATE TABLE nb (id int, CONSTRAINT nfk FOREIGN KEY (id) REFERENCES np (id))") },
+            "checkNamesPerDatabase".takeIf { refuses("CREATE TABLE nc (x int, CONSTRAINT nck CHECK (x > 0))") },
+            "constraintNamesPerTable".takeIf { refuses("CREATE TABLE nd (id int, x int, CONSTRAINT same CHECK (x > 0), CONSTRAINT same FOREIGN KEY (id) REFERENCES np (id))") },
+        )
+        // the index the server creates for a foreign key without one takes the foreign key's name
+        assertTrue(config.features.foreignKeyIndexes)
+        assertTrue(refuses("CREATE TABLE ne (id int, x int, CONSTRAINT ee FOREIGN KEY (id) REFERENCES np (id), CONSTRAINT ee UNIQUE (x))"))
+        assertTrue(refuses("CREATE TABLE nf (id int, CONSTRAINT ${"f".repeat(65)} FOREIGN KEY (id) REFERENCES np (id))"))
     }
 
     private fun reservedWords(server: Server, image: String) = server.connect(server.database()).use { c ->

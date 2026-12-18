@@ -170,4 +170,39 @@ class MysqlModelCheckTest {
             messages(doc, database = Database.MARIADB),
         )
     }
+
+    @Test
+    fun `names of foreign keys and checks follow the servers' rules`() {
+        val p = table("p", Column("p1", "id", "int", primaryKey = true))
+        fun child(name: String, check: String) = table(name, Column("c_$name", "p_id", "int"), Column("x_$name", "x", "int"))
+            .copy(checkConstraints = listOf(CheckConstraint("k_$name", check, "x > 0")))
+        val a = child("a", "ck")
+        val b = child("b", "ck").copy(indexes = listOf(Index("i_b", "fk", columns = listOf(IndexColumn("x_b")))))
+        val fks = listOf(
+            Relationship("r_a", "fk", "t_p", "t_a", listOf(ColumnPair("c_a", "p1"))),
+            Relationship("r_b", "fk", "t_p", "t_b", listOf(ColumnPair("c_b", "p1"))),
+            Relationship("r_c", "x".repeat(65), "t_p", "t_b", listOf(ColumnPair("c_b", "p1"))),
+        )
+        // MySQL: foreign key and check names apply to the whole database
+        assertEquals(
+            listOf(
+                "ERROR Fremdschlüssel ${"x".repeat(65)} (b): Name länger als 64 Zeichen, MySQL lehnt ihn ab",
+                "ERROR Check-Constraint ck (a): Name schon vergeben (Check-Constraint ck (b)); in MySQL gelten die Namen von Check-Constraints in der ganzen Datenbank",
+                "ERROR Check-Constraint ck (b): Name schon vergeben (Check-Constraint ck (a)); in MySQL gelten die Namen von Check-Constraints in der ganzen Datenbank",
+                "ERROR Fremdschlüssel fk (a): Name schon vergeben (Fremdschlüssel fk (b)); in MySQL gelten die Namen von Fremdschlüsseln in der ganzen Datenbank",
+                "ERROR Fremdschlüssel fk (b): Name schon vergeben (Fremdschlüssel fk (a)); in MySQL gelten die Namen von Fremdschlüsseln in der ganzen Datenbank",
+                "WARNING Fremdschlüssel fk (b): heißt wie Index fk (b); MySQL legt für einen Fremdschlüssel ohne passenden Index einen Index mit seinem Namen an",
+            ).sorted(),
+            messages(p, a, b, relationships = fks).filter { "Fremdschlüssel" in it || "Check-Constraint" in it }.sorted(),
+        )
+        // MariaDB: checks per table, but they share the names with the table's other constraints and keys
+        val shared = child("a", "same").copy(uniqueConstraints = listOf(UniqueConstraint("u", "same", listOf("x_a"))))
+        assertEquals(
+            listOf(
+                "ERROR Unique-Constraint same (a): Name schon vergeben (Check-Constraint same (a)); in MariaDB teilen sich die Constraints einer Tabelle die Namen",
+                "ERROR Check-Constraint same (a): Name schon vergeben (Unique-Constraint same (a)); in MariaDB teilen sich die Constraints einer Tabelle die Namen",
+            ),
+            messages(p, shared, child("b", "same"), database = Database.MARIADB).filter { "Constraint" in it },
+        )
+    }
 }

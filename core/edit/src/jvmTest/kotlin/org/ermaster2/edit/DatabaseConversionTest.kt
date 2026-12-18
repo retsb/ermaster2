@@ -1,5 +1,6 @@
 package org.ermaster2.edit
 
+import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.edit.DatabaseConversion.NoteKind
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
@@ -282,5 +283,37 @@ class DatabaseConversionTest {
     @Test
     fun `the source database is refused as target`() {
         assertFailsWith<IllegalArgumentException> { DatabaseConversion.convert(pg, Database.POSTGRESQL) }
+    }
+
+    @Test
+    fun `constraint names are made unique where the target keeps them apart`() {
+        val p = Table("p", "p", at, columns = listOf(Column("p1", "id", "bigint", primaryKey = true)))
+        fun child(id: String) = Table(id, id, at, columns = listOf(Column("${id}1", "p_id", "bigint"), Column("${id}2", "x", "integer")),
+            checkConstraints = listOf(org.ermaster2.model.CheckConstraint("k$id", "positive", "x > 0")))
+        val d = Diagram(
+            tables = listOf(p, child("a"), child("b")),
+            relationships = listOf(
+                Relationship("ra", "fk_parent", "p", "a", listOf(ColumnPair("a1", "p1"))),
+                Relationship("rb", "fk_parent", "p", "b", listOf(ColumnPair("b1", "p1"))),
+                Relationship("rl", "f".repeat(70), "p", "b", listOf(ColumnPair("b1", "p1"))),
+            ),
+            database = Database.POSTGRESQL,
+        )
+        val result = DatabaseConversion.convert(d, Database.MYSQL)
+        assertEquals(listOf("fk_parent", "fk_parent_2", "f".repeat(64)), result.diagram.relationships.map { it.name })
+        assertEquals(listOf("positive", "positive_2"), result.diagram.tables.drop(1).map { it.checkConstraints.single().name })
+        assertTrue("Fremdschlüssel fk_parent (b): umbenannt in fk_parent_2" in result.messages(NoteKind.CHANGED))
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+
+        // MySQL keeps a foreign key and a check of one table apart, PostgreSQL does not
+        val mysql = Diagram(
+            tables = listOf(p, child("a").copy(checkConstraints = listOf(org.ermaster2.model.CheckConstraint("ka", "same", "x > 0")))),
+            relationships = listOf(Relationship("ra", "same", "p", "a", listOf(ColumnPair("a1", "p1")))),
+            database = Database.MYSQL,
+        )
+        assertEquals(emptyList(), ModelCheck.check(mysql).filter { it.isError }.map { it.message })
+        val pg = DatabaseConversion.convert(mysql, Database.POSTGRESQL)
+        assertEquals("same_2", pg.diagram.relationships.single().name)
+        assertEquals(emptyList(), pg.issues.filter { it.isError }.map { it.message })
     }
 }

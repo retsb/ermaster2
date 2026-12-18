@@ -1,0 +1,99 @@
+# Für andere Datenbank speichern – was sich ändert
+
+English version: [conversion.en.md](conversion.en.md). Zurück zum [Handbuch](manual.md#für-andere-datenbank-speichern).
+
+**Datei → Für andere Datenbank speichern…** legt eine Kopie des Modells für eine andere Datenbank an; die KI kann das
+mit dem Werkzeug `convert_model`. Diese Seite fasst zusammen, was dabei mit den einzelnen Teilen des Modells geschieht.
+Sie nennt die Regeln, nicht jeden Einzelfall; was in Ihrem Modell konkret geändert wird, zeigt der Bericht im Dialog.
+
+Grundsätze:
+
+- Was die Zieldatenbank nicht kennt, wird **entfernt** und im Bericht genannt, damit das neue Modell dort sofort läuft.
+- **SQL-Text** (Abfragen von Views, Check-Constraints, Defaults mit Funktionen, Bedingungen von Indizes) wird nicht
+  übersetzt, sondern übernommen und unter **Bitte prüfen** aufgeführt. Ausnahme: übliche Defaults wie `now()`.
+- Wie viel verloren geht, hängt vor allem vom **Ziel** ab: PostgreSQL kann am meisten, MySQL und MariaDB am wenigsten.
+  Zwischen MySQL und MariaDB bleibt das SQL, wie es ist.
+
+## Überblick nach Zieldatenbank
+
+| Teil des Modells | → PostgreSQL | → SQLite | → MySQL | → MariaDB |
+|---|---|---|---|---|
+| Schemas | bleiben | entfernt | entfernt | entfernt |
+| Spaltentypen | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) |
+| Schlüsselerzeugung (serial, Identity, Autoincrement) | Identity | AUTOINCREMENT nur beim einzigen `INTEGER`-Primärschlüssel | AUTO_INCREMENT: eine Spalte je Tabelle, die erste eines Schlüssels, ohne Default | wie MySQL |
+| Views | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen |
+| materialisierte Views | bleiben | normale View | normale View | normale View |
+| Check-Constraints | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen |
+| Unique-Constraints | bleiben | bleiben, ohne DEFERRABLE und NULLS NOT DISTINCT | wie SQLite | wie SQLite |
+| Index-Methoden | btree, hash, gin, gist, brin, spgist, hnsw, ivfflat | nur die übliche: ein Index mit besonderer Methode (gin, hash …) entfällt | btree, fulltext, spatial; andere: Index entfällt | wie MySQL |
+| Indizes mit WHERE | bleiben | bleiben | WHERE entfällt; ein Unique-Index mit WHERE entfällt ganz | wie MySQL |
+| Ausdrücke im Index, z. B. `lower(name)` | bleiben; prüfen | bleiben; prüfen | bleiben; prüfen | entfernt |
+| INCLUDE, Operator-Klassen, Index-Optionen | bleiben¹ | entfernt | entfernt | entfernt |
+| Fremdschlüssel | bleiben | bleiben | bleiben, ohne ON DELETE/UPDATE SET DEFAULT | wie MySQL |
+| Name des Primärschlüssels | bleibt | bleibt | entfällt (heißt immer `PRIMARY`) | wie MySQL |
+| Sortierfolgen (COLLATE) | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ |
+| Tabellenoptionen (Freitext) | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ |
+| STRICT, WITHOUT ROWID | entfernt | bleiben | entfernt | entfernt |
+| Kommentare | bleiben | bleiben (im SQL als `--`) | bleiben | bleiben |
+| Notizen, Kategorien, Layout, Farben | bleiben | bleiben | bleiben | bleiben |
+
+¹ Die Namen und Optionen sind je Datenbank verschieden; sie bleiben nur zwischen MySQL und MariaDB.
+
+## Namen
+
+| Regel | PostgreSQL | SQLite | MySQL | MariaDB |
+|---|---|---|---|---|
+| Länge | 63 Byte (längere kürzt PostgreSQL) | unbegrenzt | 64 Zeichen | 64 Zeichen |
+| Groß-/Kleinschreibung | unterschieden | gleich | gleich (Spalten, Indizes) | gleich (Spalten, Indizes) |
+| Indexnamen gelten | je Schema | je Datenbank | je Tabelle | je Tabelle |
+| Namen von Fremdschlüsseln gelten | je Tabelle | – | in der ganzen Datenbank | in der ganzen Datenbank² |
+| Namen von Check-Constraints gelten | je Tabelle | – | in der ganzen Datenbank | je Tabelle |
+| Constraints einer Tabelle teilen sich die Namen | ja | nein | nein | ja, auch mit den Indizes |
+
+² Neuere MariaDB-Versionen (getestet: 13.1) erlauben denselben Namen in verschiedenen Tabellen; ERMaster2 folgt der
+strengeren Regel älterer Versionen wie 10.11.
+
+Zu lange Namen werden gekürzt, doppelte bekommen `_2`, `_3` …, etwa wenn nach dem Wegfall der Schemas zwei Tabellen
+gleich heißen. Jede Umbenennung steht im Bericht.
+
+## Typen
+
+Die Typen werden über neutrale Arten übersetzt: aus `int unsigned` (MySQL) wird die Art „64-Bit-Ganzzahl“ und daraus
+`bigint` in PostgreSQL. Die Tabelle zeigt, was jede Art im Ziel wird; ⚠ heißt, dass dabei etwas verloren geht (der
+Bericht nennt es), „wählbar“ die Alternativen im Dialog.
+
+| Art (Beispiele) | → PostgreSQL | → SQLite | → MySQL | → MariaDB |
+|---|---|---|---|---|
+| Ganzzahlen (`smallint`, `int`, `bigint`, `serial`) | `smallint`, `integer`, `bigint` | `INTEGER` | `smallint`, `int`, `bigint` | wie MySQL |
+| Dezimalzahl (`numeric(10,2)`) | `numeric` | `DECIMAL` | `decimal` | `decimal` |
+| Gleitkomma (`real`, `double precision`) | `real`, `double precision` | `REAL` | `float`, `double` | wie MySQL |
+| `boolean` | `boolean` | `BOOLEAN` | `boolean` | `boolean` |
+| `char(n)`, `varchar(n)` | `char`, `varchar` | `VARCHAR` | `char`, `varchar`; ohne Länge `varchar(255)`, wählbar `longtext` | wie MySQL |
+| langer Text (`text`) | `text` | `TEXT` | `longtext`, wählbar `mediumtext`, `text` | wie MySQL |
+| Binärdaten (`bytea`, `blob`) | `bytea` | `BLOB` | `longblob`, wählbar `mediumblob`, `blob` | wie MySQL |
+| `date`, `time`, `timestamp` | `date`, `time`, `timestamp` | `DATE`, `TEXT` ⚠, `DATETIME` | `date`, `time`, `datetime` | wie MySQL |
+| Zeitpunkt mit Zeitzone (`timestamptz`) | `timestamptz` | `DATETIME` ⚠ | `datetime` ⚠, wählbar `timestamp` (bis 2038) | wie MySQL |
+| `interval` | `interval` | `TEXT` ⚠ | `varchar(64)` ⚠ | wie MySQL |
+| `uuid` | `uuid` | `TEXT` ⚠ | `char(36)` ⚠, wählbar `binary(16)` | `uuid` |
+| JSON (`json`, `jsonb`) | `jsonb`, wählbar `json` | `TEXT` ⚠ | `json` | `json` |
+| `xml` | `xml` | `TEXT` ⚠ | `longtext` ⚠ | wie MySQL |
+| Arrays (`text[]`) | bleiben | `TEXT` ⚠ | `json` ⚠, wählbar `longtext` | wie MySQL |
+
+Weitere Regeln:
+
+- **`unsigned`** (MySQL, MariaDB): eine Ganzzahl ohne Vorzeichen wird die nächstgrößere (`int unsigned` → `bigint`,
+  `bigint unsigned` → `numeric(20)`); wählbar ist dieselbe Größe, dann passen große Werte nicht mehr.
+- **Schlüssel:** Steht eine Spalte in einem Schlüssel, Unique-Constraint oder Index und erlaubt das Ziel den Typ dort
+  nicht (MySQL: `text`, `json`, `blob`), wird sie `varchar(255)` bzw. `varbinary(255)`.
+- **Ohne Entsprechung** bleiben eigene Typen, Domains, Typen von Erweiterungen und Sondertypen wie `inet`, `money`,
+  Bereichstypen, `enum(…)` und Geometrie. Sie stehen unter **Bitte prüfen**; lehnt das Ziel sie ab (MySQL kennt keine
+  eigenen Typen), zusätzlich unter **Fehler im Ergebnis**.
+- Längen und Genauigkeiten bleiben (`varchar(20)`, `numeric(10,2)`, `timestamp(3)`); Anzeigebreiten wie `int(11)` und
+  die Genauigkeit von Gleitkommazahlen in MySQL entfallen.
+
+## Defaults
+
+- Übliche Ausdrücke werden übersetzt: aktueller Zeitpunkt (`now()`, `CURRENT_TIMESTAMP`), aktuelles Datum und aktuelle
+  Uhrzeit, zufällige UUID (`gen_random_uuid()` ↔ `(uuid())`). SQLite kann keine UUID erzeugen; dort entfällt der Default.
+- `'{}'::jsonb` wird `'{}'`, ein als Text geschriebener Wahrheitswert (`'FALSE'`) wird `FALSE`.
+- Zahlen, Texte, `TRUE`, `FALSE` und `NULL` bleiben; alles andere bleibt ebenfalls, steht aber unter **Bitte prüfen**.

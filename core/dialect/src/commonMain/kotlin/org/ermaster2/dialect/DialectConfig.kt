@@ -80,6 +80,15 @@ data class DialectConfig(
         val defaultSchema: String? = null,
         /** Names of the database's own tables start with it (SQLite `sqlite_sequence` …); imports skip them. */
         val internalPrefix: String? = null,
+        /** Foreign key names are unique in the whole database, not per table (MySQL; older MariaDB such as 10.11). */
+        val foreignKeyNamesPerDatabase: Boolean = false,
+        /** Check constraint names are unique in the whole database, not per table (MySQL). */
+        val checkNamesPerDatabase: Boolean = false,
+        /**
+         * The constraints of a table (primary key, unique, check, foreign key) share one set of names; with
+         * [Features.indexNamesPerTable] the indexes too (PostgreSQL, MariaDB).
+         */
+        val constraintNamesPerTable: Boolean = false,
         /** `a` and `A` are the same name, even quoted (SQLite). */
         val caseInsensitive: Boolean = false,
         /** How the database stores unquoted names: `lower` (PostgreSQL), `upper`, `null` = as written. */
