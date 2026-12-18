@@ -1,6 +1,7 @@
 # Contributing to ERMaster2
 
 Thank you for your interest! ERMaster2 is a small project maintained in spare time, so answers can take a few days.
+Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Questions, bugs and ideas
 

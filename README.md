@@ -90,7 +90,8 @@ The web viewer of a release (`ermaster2-viewer-<version>.zip`) is a folder of st
 - File format `.erm2`, also as a guide for editing models with an AI: [docs/format.md](docs/format.md),
   [docs/erm2.schema.json](docs/erm2.schema.json)
 - Changes per version: [CHANGELOG.md](CHANGELOG.md); current state and backlog: [docs/status.md](docs/status.md)
-- Contributing: [CONTRIBUTING.md](CONTRIBUTING.md); reporting security problems: [SECURITY.md](SECURITY.md)
+- Contributing: [CONTRIBUTING.md](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md); reporting security problems:
+  [SECURITY.md](SECURITY.md); accessibility: [ACCESSIBILITY.md](ACCESSIBILITY.md)
 - Background: [docs/analysis.md](docs/analysis.md) (analysis of the original ERMaster and its file format),
   [docs/gui-concept.md](docs/gui-concept.md) (UI concept), [docs/adding-a-database.md](docs/adding-a-database.md)
   (checklist for supporting another database)
