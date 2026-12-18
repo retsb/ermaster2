@@ -228,7 +228,8 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             "constraintNamesPerTable".takeIf {
                 refuses("CREATE TABLE nd (id int, x int, KEY (id), CONSTRAINT same UNIQUE (x), CONSTRAINT same FOREIGN KEY (id) REFERENCES np (id))")
             },
-            "checkNamesApartFromConstraints".takeIf { refuses("CREATE TABLE ng (id int, x int, CONSTRAINT same CHECK (x > 0), CONSTRAINT same FOREIGN KEY (id) REFERENCES np (id))") },
+            // a name of its own: foreign key names apply to the whole database in the MySQL family
+            "checkNamesApartFromConstraints".takeIf { refuses("CREATE TABLE ng (id int, x int, CONSTRAINT ng_same CHECK (x > 0), CONSTRAINT ng_same FOREIGN KEY (id) REFERENCES np (id))") },
         )
         // an index and a check may share a name; so may a foreign key and the index it uses
         assertFalse(refuses("CREATE TABLE nh (x int, KEY nh_x (x), CONSTRAINT nh_x CHECK (x > 0))"))

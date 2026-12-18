@@ -395,7 +395,12 @@ object DatabaseConversion {
                         else -> null
                     }
                 } ?: c.default
-                c.copy(type = type(t, c, c.id in inKeys), default = default)
+                val type = type(t, c, c.id in inKeys)
+                // MySQL wants the column's fractional seconds in CURRENT_TIMESTAMP(6)
+                val sized = (default as? ColumnDefault.Expression)?.takeIf { foreignSql }?.let { d ->
+                    toTypes.standardExpression(d.sql)?.let { name -> toTypes.expression(name, type) }?.let { ColumnDefault.Expression(it) }
+                } ?: default
+                c.copy(type = type, default = sized)
             })
         }
 
