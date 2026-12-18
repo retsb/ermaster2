@@ -26,7 +26,7 @@ and update it after larger steps.
 - Commit and push only when the user asks.
 - The old ERMaster is a reference only; no code is taken over.
 - `.erm` is only read, never written. Saving uses the native format `.erm2`.
-- When a backlog item is finished, also move the matching item in the GitHub project to "Done".
+- When a backlog item is finished, also move the matching item in the GitHub project to "Done" (an issue closed by `Closes #…` moves there by itself).
 - Every user-visible feature or behavior change also updates `docs/manual.md` and `docs/manual.en.md` in the same commit. Screenshots for it
   live in `docs/images/` and are copied from the UI test output (`app/build/test-output/`). UI tests take them with `manualShot(name)`
   (`ManualShots.kt`), which writes `<name>.png` with the German UI for `manual.md` and `<name>-en.png` with the English UI for
@@ -101,8 +101,16 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
   a release merges `develop` into `main` and tags it there.
 - Remote `origin` = `git@github.com:retsb/ermaster2.git`, branches `main` and `develop`. The repo uses **SHA-256 object IDs** (a GitHub repo for it must be
   created via REST with `hash_algorithm=sha256`; `gh repo create` makes SHA-1 repos, and the algorithm cannot be changed).
-- GitHub project: https://github.com/users/retsb/projects/2 (views "Board" and "Backlog", draft items with Status Todo/In Progress/Done;
-  README/short description via GraphQL `updateProjectV2`, items via `addProjectV2DraftIssue`/`updateProjectV2ItemFieldValue`).
+- GitHub project: https://github.com/users/retsb/projects/2 (views "Board" and "Backlog", Status Todo/In Progress/Done;
+  README/short description via GraphQL `updateProjectV2`, status via `updateProjectV2ItemFieldValue`). Work items are
+  repository issues (since 2026-12-18, the former drafts converted; finished ones closed as completed); new items are created
+  as issues and added to the project (`addProjectV2ItemById`).
+- Everything is linked by the issue number, as a Jira key would be: branch `feature/<number>-<short-name>` from `develop`
+  (without a number only for small changes that have no issue), `#<number>` in commit messages, `Closes #<number>` in the
+  pull request (or `Part of #<number>` when the issue goes on), and `(#<pr>)` after the entry in `CHANGELOG.md`.
+  Pull requests go into `develop`, the default branch, so that `Closes` closes the issue on merging.
+  `main` and `develop` are protected: no force push, no deletion (also for admins).
+  `gh pr edit` fails on this repo (Projects classic is deprecated); change pull requests with `gh api -X PATCH repos/retsb/ermaster2/pulls/<n>`.
 - CI (`.github/workflows/build.yml`): build and tests on Linux, Windows, macOS; packages for Linux (`.deb`, `.rpm`),
   Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts. The version lives in `gradle.properties` only;
   the Windows `upgradeUuid` in `app/build.gradle.kts` must never change. Check results with `gh run list` / `gh run view <id> --log-failed`.
