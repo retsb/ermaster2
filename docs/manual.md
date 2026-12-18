@@ -62,6 +62,7 @@ Inhalt:
 | **Importieren → MySQL-Datenbank…** | Schema einer MySQL-Datenbank als neues Modell einlesen |
 | **Importieren → MariaDB-Datenbank…** | Schema einer MariaDB-Datenbank als neues Modell einlesen |
 | **Importieren → SQLite-Datenbank…** | Schema einer SQLite-Datenbankdatei als neues Modell einlesen |
+| **Importieren → H2-Datenbank…** | Schema einer H2-Datenbankdatei oder eines H2-Servers als neues Modell einlesen |
 | **Importieren → SQL-Datei (DDL)…** | SQL-Skript mit `CREATE TABLE` usw. als neues Modell einlesen, siehe [Import aus einer SQL-Datei](#import-aus-einer-sql-datei) |
 | **Speichern** (Strg+S) | speichert als `.erm2` |
 | **Speichern unter…** (Strg+Umschalt+S) | neuer Dateiname |
@@ -94,10 +95,10 @@ es nach dem passenden JDBC-Treiber:
 
 ![Datenbanktreiber](images/driver-dialog.png)
 
-- **Herunterladen** lädt die passende Treiberversion von Maven Central (PostgreSQL etwa 1 MB, MySQL etwa 1 MB, SQLite etwa 12 MB) und
+- **Herunterladen** lädt die passende Treiberversion von Maven Central (PostgreSQL etwa 1 MB, MySQL etwa 1 MB, SQLite etwa 12 MB, H2 etwa 3 MB) und
   prüft sie anhand ihrer Prüfsumme. Ein Proxy aus den Systemeinstellungen wird benutzt.
 - **Lokale jar-Datei …** nimmt einen Treiber von der Festplatte, z. B. ohne Internetzugang; er muss die übliche
-  Treiberklasse enthalten (`org.postgresql.Driver`, `org.mariadb.jdbc.Driver` bzw. `org.sqlite.JDBC`).
+  Treiberklasse enthalten (`org.postgresql.Driver`, `org.mariadb.jdbc.Driver`, `org.sqlite.JDBC` bzw. `org.h2.Driver`).
 - Der Treiber gilt bis zum Programmende, weitere Importe fragen nicht noch einmal. Gespeichert wird er nicht: Nach einem
   Neustart fragt ERMaster2 wieder.
 
@@ -188,27 +189,58 @@ SQLite-Modell ein. Die Datei wird nur gelesen, nie verändert; Daten (Zeilen) we
 - **Nicht übernommen** (steht in den Import-Hinweisen): Trigger, virtuelle Tabellen (z. B. FTS), Fremdschlüssel auf
   Tabellen, die es nicht gibt, die Spaltenliste hinter einem View-Namen.
 
+#### H2
+
+**Datei → Importieren → H2-Datenbank…** liest das Schema einer H2-Datenbank als neues H2-Modell ein. Unterstützt wird
+H2 ab Version 2.3 (getestet mit 2.3 und 2.5). Bei H2 ist der Treiber die Datenbank selbst; ERMaster2 lädt H2 2.5.
+
+![H2-Import](images/h2-import.png)
+
+- **Datei:** die Datenbankdatei (`….mv.db`) auswählen. H2 öffnet sie schreibgeschützt und verändert sie nicht, auch nicht,
+  wenn eine Anwendung sie gerade geöffnet hat; eine fehlende Datei wird nicht angelegt. Der übliche Benutzer ist `sa`.
+- **Server:** Host, Port (Standard 9092) und die Datenbank, wie der H2-Server sie nennt (z. B. `~/app` oder ein Name).
+- **Schemas:** leer liest alle Schemas außer `INFORMATION_SCHEMA`; das Schema `PUBLIC` erscheint im Modell ohne Namen.
+- **Übernommen** werden Tabellen und Views mit Spalten (Typen in der üblichen Schreibweise, z. B. `varchar(20) array`,
+  `enum('a','b')`, `geometry(point,4326)`, `interval day to second`; Defaults, Identity, berechnete Spalten und
+  `ON UPDATE` als Freitext, Kommentare), Primärschlüssel, Unique- und Check-Constraints (auch NULLS NOT DISTINCT),
+  Fremdschlüssel mit ON DELETE/ON UPDATE und Indizes (HASH, SPATIAL, DESC, Kommentare).
+- **Namen:** H2 speichert Namen ohne Anführungszeichen in Großbuchstaben. ERMaster2 schreibt sie wieder klein
+  (`KUNDE` → `kunde`), auch in Abfragen von Views, Checks und Defaults; der Export ergibt dann dieselben Namen in H2.
+  Namen mit Kleinbuchstaben oder Sonderzeichen (`"Order"`) bleiben, wie sie sind. Ein Name, der in H2 komplett
+  kleingeschrieben angelegt wurde (`"kunde"`), lässt sich so nicht wiederherstellen; die Import-Hinweise nennen ihn.
+- **Namen, die H2 selbst vergeben hat** (`CONSTRAINT_1A`) und die Indizes, die H2 für Constraints anlegt, bleiben im
+  Modell leer bzw. weg.
+- **ON DELETE/ON UPDATE:** H2 2.3 meldet eine nicht angegebene Aktion als `RESTRICT`; ERMaster2 liest `RESTRICT` als „nicht
+  angegeben“, für H2 ist das dasselbe.
+- **Nicht übernommen** (steht in den Import-Hinweisen): Sequenzen, Trigger, Funktionen, Synonyme, Konstanten, Domains
+  (Spalten behalten den Domain-Namen als Typ) und die Abfrage materialisierter Views, die H2 nicht herausgibt.
+
 ### Import aus einer SQL-Datei
 
 **Datei → Importieren → SQL-Datei (DDL)…** liest ein SQL-Skript (`.sql`, `.ddl`) als neues Modell ein, ohne
 Datenbankverbindung und ohne Treiber. Das kann ein SQL-Export von ERMaster2 sein, die Ausgabe von
-`pg_dump --schema-only`, `mysqldump --no-data`, `mariadb-dump --no-data` oder `sqlite3 … .schema` oder ein von Hand geschriebenes Skript. Die Datei wird nur gelesen.
+`pg_dump --schema-only`, `mysqldump --no-data`, `mariadb-dump --no-data`, `sqlite3 … .schema` oder H2s
+`SCRIPT NODATA` oder ein von Hand geschriebenes Skript. Die Datei wird nur gelesen.
 
 ![SQL-Datei importieren](images/sql-import.png)
 
 - Nach der Dateiauswahl fragt ERMaster2, **für welche Datenbank** das Skript geschrieben ist. Vorausgewählt ist die
   Datenbank, auf die typische Schlüsselwörter in der Datei hinweisen (z. B. `bigserial`, `COMMENT ON` oder `::` für
   PostgreSQL, `` `Name` ``, `AUTO_INCREMENT` oder `ENGINE=` für MySQL, dieselben und zusätzlich `/*M!`, `WITH SYSTEM VERSIONING` oder
-  `json_valid` für MariaDB, `AUTOINCREMENT` oder `WITHOUT ROWID` für SQLite).
+  `json_valid` für MariaDB, `AUTOINCREMENT` oder `WITHOUT ROWID` für SQLite, `CREATE CACHED TABLE`, `NOCHECK` oder
+  `RANDOM_UUID()` für H2).
   Sie bestimmt, wie Namen gelesen werden: PostgreSQL schreibt Namen ohne Anführungszeichen klein (`CREATE TABLE Kunde`
-  ergibt `kunde`), MySQL, MariaDB und SQLite lassen sie wie geschrieben.
+  ergibt `kunde`), MySQL, MariaDB und SQLite lassen sie wie geschrieben, bei H2 kommen sie wie beim H2-Import an
+  (`Kunde` und `"KUNDE"` ergeben `kunde`).
 - **Übernommen** wird, was die beiden Datenbankimporte übernehmen: `CREATE TABLE` mit Spalten, Schlüsseln,
   Unique-, Check- und Fremdschlüssel-Constraints, `ALTER TABLE … ADD CONSTRAINT`, `ALTER TABLE … ALTER COLUMN`
   (Default, NOT NULL, Identity), `CREATE INDEX`, `CREATE VIEW` und `CREATE MATERIALIZED VIEW`, Kommentare (PostgreSQL:
   `COMMENT ON`; MySQL: `COMMENT '…'`; SQLite: `--`-Kommentare wie beim SQLite-Import, bei Views und Indizes in den Zeilen
   direkt davor). Bei MySQL auch Schlüssel und Indizes innerhalb von `CREATE TABLE`, Tabellenoptionen wie `ENGINE=…`,
   die ausführbaren Kommentare `/*!50001 … */` von mysqldump (bei mariadb-dump auch `/*M!… */`) und `DELIMITER`. Bei
-  MariaDB wird `longtext` mit `CHECK (json_valid(…))` wieder zu `json`, Anzeigebreiten wie `int(11)` fallen weg. `DROP TABLE` und `DROP VIEW` entfernen
+  MariaDB wird `longtext` mit `CHECK (json_valid(…))` wieder zu `json`, Anzeigebreiten wie `int(11)` fallen weg. Bei H2
+  auch Kommentare in `CREATE TABLE`/`CREATE INDEX`/`CREATE VIEW` (`COMMENT '…'`), Typen in der Schreibweise von `SCRIPT`
+  (`CHARACTER VARYING(20) ARRAY` ergibt `varchar(20) array`), `HASH`- und `SPATIAL`-Indizes und `NOCHECK`. `DROP TABLE` und `DROP VIEW` entfernen
   vorher angelegte Objekte wieder (mysqldump legt Views zuerst als Platzhalter an).
   Eine `integer`/`bigint`-Spalte mit dem Default ihrer eigenen Sequenz wird zu `serial`/`bigserial`.
 - **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Trigger, Funktionen, eigene Typen,

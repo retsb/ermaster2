@@ -89,8 +89,9 @@ object AppSettings {
     fun loadServerImport(database: Database): Pair<ServerConnection, String> = runCatching {
         val p = serverImport(database)
         ServerConnection(
-            host = p.get("host", "localhost"), port = p.getInt("port", defaultPort(database)),
-            database = p.get("database", ""), user = p.get("user", System.getProperty("user.name").orEmpty()),
+            // H2: an empty host means a database file, the usual case; its usual user is sa
+            host = p.get("host", if (database == Database.H2) "" else "localhost"), port = p.getInt("port", defaultPort(database)),
+            database = p.get("database", ""), user = p.get("user", if (database == Database.H2) "sa" else System.getProperty("user.name").orEmpty()),
         ) to p.get("schemas", "")
     }.getOrDefault(ServerConnection(port = defaultPort(database)) to "")
 

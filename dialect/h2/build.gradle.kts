@@ -13,6 +13,7 @@ kotlin {
         jvmTest.dependencies {
             implementation(project(":core:erm-import"))
             implementation(project(":core:edit"))
+            implementation(project(":core:db-import"))
             // H2 runs inside the test process: no Docker needed
             implementation(libs.h2)
         }

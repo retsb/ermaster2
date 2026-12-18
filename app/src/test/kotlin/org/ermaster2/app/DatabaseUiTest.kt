@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
@@ -251,6 +252,39 @@ class DatabaseUiTest {
         waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("db-error")).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(ServerConnection("localhost", 3306, "shop", "shop_reader", "secret") to emptyList<String>(), asked)
         manualShot("mysql-import") { onRoot().captureToImage().toAwtImage() }
+    }
+
+    @Test
+    fun `the H2 import reads a database file or a server`() = runDesktopComposeUiTest(width = 480, height = 640) {
+        var asked: Pair<ServerConnection, List<String>>? = null
+        setContent {
+            AppTheme {
+                Surface {
+                    ServerImportPanel(
+                        Database.H2, ServerConnection(host = "", port = 9092, user = "sa"), "",
+                        read = { c, s -> asked = c to s; error("Wrong user name or password [28000-252]") },
+                        onImported = { _, _, _ -> }, onCancel = {},
+                        chooseFile = { "/home/me/app/data.mv.db" },
+                    )
+                }
+            }
+        }
+        // a file is the usual case: no host and port
+        onNodeWithTag("db-host").assertDoesNotExist()
+        onNodeWithText("Importieren").assertIsNotEnabled()
+        onNodeWithText("Durchsuchen…").performClick()
+        onNodeWithTag("db-schemas").performTextInput("shop")
+        onNodeWithText("Importieren").assertIsEnabled().performClick()
+        waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("db-error")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(ServerConnection("", 9092, "/home/me/app/data.mv.db", "sa", "") to listOf("shop"), asked)
+        manualShot("h2-import") { onRoot().captureToImage().toAwtImage() }
+        // or a server
+        onNodeWithTag("db-from-server").performClick()
+        onNodeWithTag("db-host").assertTextContains("localhost")
+        onNodeWithTag("db-database").performTextReplacement("~/app")
+        onNodeWithText("Importieren").performClick()
+        waitUntil(timeoutMillis = 5000) { asked?.first?.host == "localhost" }
+        assertEquals(ServerConnection("localhost", 9092, "~/app", "sa", "") to listOf("shop"), asked)
     }
 
     @Test

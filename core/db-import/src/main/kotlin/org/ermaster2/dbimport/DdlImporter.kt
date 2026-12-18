@@ -23,12 +23,14 @@ import org.ermaster2.model.tr
  * Reads a DDL script into a new model for a database, without connecting to one: `CREATE TABLE`, `ALTER TABLE`
  * (constraints, columns, defaults, identity), `CREATE INDEX`, `CREATE [MATERIALIZED] VIEW`, `COMMENT ON`, sequences owned
  * by a column (`serial`); MySQL: keys and indexes inside `CREATE TABLE`, `AUTO_INCREMENT`, `COMMENT '…'`, executable
- * comments (`/*!50001 … */`), `DELIMITER`. Scripts of ERMaster2's export and of `pg_dump --schema-only` /
- * `sqlite3 .schema` / `mysqldump --no-data` are read completely. A later `DROP TABLE`/`DROP VIEW` removes what an
+ * comments (`/*!50001 … */`), `DELIMITER`; H2: `CREATE CACHED TABLE … COMMENT …`, `COMMENT` on columns, qualified
+ * constraint and index names, `HASH`/`SPATIAL` indexes, `NOCHECK`, `U&'…'` strings. Scripts of ERMaster2's export and
+ * of `pg_dump --schema-only` / `sqlite3 .schema` / `mysqldump --no-data` / H2's `SCRIPT NODATA` are read completely. A later `DROP TABLE`/`DROP VIEW` removes what an
  * earlier statement created (mysqldump creates every view twice). Statements that do not describe the model are skipped: silently if they change nothing a diagram shows
  * (SET, GRANT, DROP, OWNER TO …), otherwise with a warning (triggers, functions, data, anything not understood).
  *
- * Unquoted names are stored as the database stores them (PostgreSQL: lower case). Comments: `COMMENT ON` where the
+ * Unquoted names are stored as the database stores them (PostgreSQL: lower case); H2 names come as the H2 import
+ * reads them (`CUSTOMER` and `customer` as `customer`, see [H2Importer.modelName]). Comments: `COMMENT ON` where the
  * database has it; otherwise `--` comments as SQLite keeps them (behind an item or on the line before it, and on the
  * lines directly before `CREATE VIEW`/`CREATE INDEX`).
  */
@@ -66,8 +68,9 @@ object DdlImporter {
      * psql meta commands (`\connect`, `\restrict` …) and the data of `COPY … FROM stdin` become empty lines. MySQL: the
      * content of executable comments `/*!50001 … */` becomes code, and `DELIMITER` lines go, their delimiter becomes `;`.
      */
-    private fun clean(sql: String, mysql: Boolean): Pair<String, Int> {
+    private fun clean(sql: String, mysql: Boolean, h2: Boolean = false): Pair<String, Int> {
         if (mysql) return clean(mysqlCode(sql), mysql = false)
+        if (h2) return clean(unicodeStrings(sql), mysql = false)
         var copies = 0
         var inCopy = false
         val copy = Regex("""^\s*COPY\b.*\bFROM\s+stdin\b.*;\s*$""", RegexOption.IGNORE_CASE)
@@ -112,10 +115,32 @@ object DdlImporter {
 
     private val EXECUTABLE = Regex("""/\*!\d*""")
 
+    /** H2 writes strings with line breaks as `U&'…\000a…'`: they become plain strings. */
+    private fun unicodeStrings(sql: String): String = UNICODE_STRING.replace(sql) { m ->
+        val body = m.groupValues[1].replace("''", "'")
+        val text = StringBuilder()
+        var k = 0
+        while (k < body.length) {
+            val ch = body[k]
+            when {
+                ch == '\\' && body.startsWith("\\\\", k) -> { text.append('\\'); k += 2 }
+                ch == '\\' && k + 1 < body.length && body[k + 1] == '+' && k + 8 <= body.length -> {
+                    text.appendCodePoint(body.substring(k + 2, k + 8).toInt(16)); k += 8
+                }
+                ch == '\\' && k + 5 <= body.length -> { text.append(body.substring(k + 1, k + 5).toInt(16).toChar()); k += 5 }
+                else -> { text.append(ch); k++ }
+            }
+        }
+        "'" + text.toString().replace("'", "''") + "'"
+    }
+
+    private val UNICODE_STRING = Regex("""\bU&'((?:[^']|'')*)'""")
+
     private val CONSTRAINT_START = setOf("CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN", "EXCLUDE")
     /** MySQL: indexes stand inside CREATE TABLE. */
     private val MYSQL_CONSTRAINT_START = CONSTRAINT_START + setOf("KEY", "INDEX", "FULLTEXT", "SPATIAL")
     private val COLUMN_KEYWORDS = setOf("CONSTRAINT", "PRIMARY", "NOT", "NULL", "UNIQUE", "CHECK", "DEFAULT", "COLLATE", "REFERENCES", "GENERATED", "AS")
+    private val H2_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("COMMENT", "ON", "INVISIBLE", "VISIBLE", "SELECTIVITY")
     private val MYSQL_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("CHARACTER", "CHARSET", "AUTO_INCREMENT", "COMMENT", "ON", "INVISIBLE", "VISIBLE",
         "KEY", "SRID", "STORAGE", "COLUMN_FORMAT", "ENGINE_ATTRIBUTE", "SECONDARY_ENGINE_ATTRIBUTE")
     private val SILENT = setOf("SET", "RESET", "SELECT", "BEGIN", "COMMIT", "END", "ROLLBACK", "START", "SAVEPOINT", "RELEASE", "PRAGMA",
@@ -168,10 +193,11 @@ object DdlImporter {
         /** MySQL and MariaDB. */
         private val mysql = config.family == "mysql"
         private val mariadb = database == Database.MARIADB
+        private val h2 = database == Database.H2
         private val constraintStart = if (mysql) MYSQL_CONSTRAINT_START else CONSTRAINT_START
-        private val columnKeywords = if (mysql) MYSQL_COLUMN_KEYWORDS else COLUMN_KEYWORDS
+        private val columnKeywords = if (mysql) MYSQL_COLUMN_KEYWORDS else if (h2) H2_COLUMN_KEYWORDS else COLUMN_KEYWORDS
         init {
-            val (text, count) = clean(source, mysql)
+            val (text, count) = clean(source, mysql, h2)
             sql = text
             copies = count
         }
@@ -212,6 +238,7 @@ object DdlImporter {
             }
             serials()
             if (mysql) tables.values.filter { it.external == null }.forEach(::dropForeignKeyIndexes)
+            if (h2) dropMaterializedStorage()
             tables.values.filter { it.partition }.forEach { partitions += display(it.table.schema to it.table.name) }
             tables.values.removeAll { it.partition }
             val relationships = tables.values.flatMap { foreignKeys(it) }
@@ -308,6 +335,8 @@ object DdlImporter {
                     c.accept("TEMP") || c.accept("TEMPORARY") || c.accept("GLOBAL") || c.accept("LOCAL") ||
                         c.accept("RECURSIVE") || c.accept("CONSTRAINT") -> Unit
                     c.accept("UNLOGGED") -> unlogged = true
+                    // H2: CREATE CACHED TABLE, CREATE FORCE VIEW
+                    h2 && (c.accept("CACHED") || c.accept("MEMORY") || c.accept("FORCE")) -> Unit
                     // MySQL: CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`%` SQL SECURITY DEFINER VIEW …
                     mysql && c.accept("ALGORITHM") -> { c.acceptSymbol("="); c.next() }
                     mysql && c.accept("DEFINER") -> {
@@ -321,6 +350,14 @@ object DdlImporter {
             }
             when {
                 c.accept("TABLE") -> createTable(s, c, unlogged)
+                h2 && (c.at("UNIQUE") || c.at("HASH") || c.at("SPATIAL")) -> {
+                    // H2: CREATE [UNIQUE [NULLS [NOT] DISTINCT]] [HASH | SPATIAL] INDEX
+                    val unique = c.accept("UNIQUE")
+                    val nullsNotDistinct = c.accept("NULLS", "NOT", "DISTINCT").also { if (!it) c.accept("NULLS", "DISTINCT") }
+                    val method = if (c.accept("HASH")) "hash" else if (c.accept("SPATIAL")) "spatial" else null
+                    require(c.accept("INDEX"))
+                    createIndex(s, c, unique, method, nullsNotDistinct)
+                }
                 c.accept("UNIQUE", "INDEX") -> createIndex(s, c, unique = true)
                 c.accept("INDEX") -> createIndex(s, c, unique = false)
                 mysql && c.accept("FULLTEXT", "INDEX") -> createIndex(s, c, unique = false, method = "fulltext")
@@ -335,6 +372,9 @@ object DdlImporter {
                     routines += display(qualifiedName(c))
                 }
                 c.accept("TYPE") || c.accept("DOMAIN") -> types += display(qualifiedName(c))
+                // H2: functions are aliases of Java methods; users and roles are not part of a model
+                h2 && c.accept("ALIAS") -> { c.accept("IF", "NOT", "EXISTS"); routines += display(qualifiedName(c)) }
+                h2 && (c.accept("USER") || c.accept("ROLE")) -> Unit
                 c.accept("SCHEMA") || c.accept("EXTENSION") || c.accept("DATABASE") -> Unit
                 else -> other(s)
             }
@@ -354,8 +394,8 @@ object DdlImporter {
 
         /** A name as the database stores it: quoted as written, unquoted folded where the database folds. */
         private fun ident(t: Token): String = when (t.kind) {
-            Token.Kind.QUOTED, Token.Kind.STRING -> t.name
-            Token.Kind.WORD -> when (config.identifiers.unquotedCase) {
+            Token.Kind.QUOTED, Token.Kind.STRING -> if (h2) H2Importer.modelName(t.name) else t.name
+            Token.Kind.WORD -> if (h2) t.text.lowercase() else when (config.identifiers.unquotedCase) {
                 "lower" -> t.text.lowercase()
                 "upper" -> t.text.uppercase()
                 else -> t.text
@@ -400,7 +440,9 @@ object DdlImporter {
                     mysql && suffix == "check" && Regex("${Regex.escape(table)}_chk_\\d+").matches(it) ||
                     // newer MariaDB: foreign keys 1, 2 …, check constraints CONSTRAINT_1 …
                     mariadb && suffix == "fkey" && Regex("\\d+").matches(it) ||
-                    mariadb && suffix == "check" && Regex("CONSTRAINT_\\d+").matches(it)
+                    mariadb && suffix == "check" && Regex("CONSTRAINT_\\d+").matches(it) ||
+                    // H2: CONSTRAINT_1A (folded to lower case like every name)
+                    h2 && Regex("constraint_[0-9a-f]+").matches(it)
             }
 
         // ------------------------------------------------------------ CREATE TABLE
@@ -408,6 +450,8 @@ object DdlImporter {
         private fun createTable(s: Statement, c: Cursor, unlogged: Boolean) {
             c.accept("IF", "NOT", "EXISTS")
             val name = qualifiedName(c)
+            // H2: CREATE CACHED TABLE t COMMENT '…' (…)
+            val h2Comment = if (h2 && c.accept("COMMENT")) c.next().name else null
             when {
                 // the database's own tables, e.g. sqlite_sequence in the output of `sqlite3 .schema`
                 config.identifiers.internalPrefix?.let { name.second.startsWith(it, ignoreCase = true) } == true -> return
@@ -434,6 +478,7 @@ object DdlImporter {
             val close = SqlTokens.closing(s.tokens, open)
             val (tableComment, items) = CreateTableText.items(s.tokens, open, close)
             if (inlineComments) holder.table = holder.table.copy(comment = tableComment)
+            h2Comment?.let { holder.table = holder.table.copy(comment = it) }
             val primaryKey = mutableListOf<String>()
             for ((item, comment) in items) {
                 val head = item.first()
@@ -547,7 +592,7 @@ object DdlImporter {
                             if (c.isSymbol("(")) c.k = SqlTokens.closing(c.t, c.k) + 1 else c.k++
                         }
                         val text = SqlTokens.text(sql, c.t.subList(start, c.k))
-                        column = column.copy(default = defaultOf(if (mysql) MysqlImporter.cleanExpression(text, null, database) else text))
+                        column = column.copy(default = defaultOf(if (mysql) MysqlImporter.cleanExpression(text, null, database) else if (h2) H2Importer.modelSql(text) else text))
                     }
                     c.accept("COLLATE") -> column = column.copy(collation = collation(c))
                     c.accept("REFERENCES") -> holder.fks += references(s, holder, constraint, listOf(name), c)
@@ -561,7 +606,7 @@ object DdlImporter {
                         } else {
                             c.group()
                             if (!c.accept("STORED")) c.accept("VIRTUAL")
-                            raw += SqlTokens.text(sql, c.t.subList(from, c.k))
+                            raw += SqlTokens.text(sql, c.t.subList(from, c.k)).let { if (h2) H2Importer.modelSql(it) else it }
                         }
                     }
                     c.isSymbol("(").not() && c.accept("AS") -> {
@@ -577,6 +622,16 @@ object DdlImporter {
                             val enforced = if (c.accept("NOT", "ENFORCED")) " NOT ENFORCED" else "".also { c.accept("ENFORCED") }
                             raw += "CHECK (${SqliteImporter.stripParentheses(MysqlImporter.cleanExpression(SqlTokens.text(sql, condition), null, database))})$enforced"
                         } else raw += SqlTokens.text(sql, c.t.subList(from, c.k))
+                    }
+                    h2 && c.accept("COMMENT") -> column = column.copy(comment = c.next().name)
+                    h2 && (c.accept("VISIBLE") || c.accept("INVISIBLE")) -> Unit
+                    h2 && c.accept("SELECTIVITY") -> c.next()
+                    h2 && c.accept("ON", "UPDATE") -> {
+                        val start = c.k
+                        while (!c.done && !(c.peek()!!.kind == Token.Kind.WORD && c.peek()!!.text.uppercase() in columnKeywords)) {
+                            if (c.isSymbol("(")) c.k = SqlTokens.closing(c.t, c.k) + 1 else c.k++
+                        }
+                        raw += "ON UPDATE " + H2Importer.modelSql(SqlTokens.text(sql, c.t.subList(start, c.k)))
                     }
                     mysql && (c.accept("CHARACTER", "SET") || c.accept("CHARSET")) -> c.next()
                     mysql && c.accept("AUTO_INCREMENT") -> column = column.copy(identity = Identity.AUTOINCREMENT)
@@ -616,6 +671,7 @@ object DdlImporter {
         }
 
         private fun type(written: String): String {
+            if (h2) return H2Importer.typeOf(written)
             if (!postgres) return written
             // pg_dump qualifies types: public.mood, pg_catalog."varchar"
             val unqualified = written.replace(Regex("""^(public|pg_catalog)\.""", RegexOption.IGNORE_CASE), "").removeSurrounding("\"")
@@ -673,6 +729,7 @@ object DdlImporter {
                     c.accept("ON", "DELETE") -> onDelete = action(c)
                     c.accept("MATCH") -> c.next()
                     c.accept("NOT", "VALID") -> Unit
+                    h2 && c.accept("NOCHECK") -> Unit
                     c.at("NOT", "DEFERRABLE") || c.at("DEFERRABLE") || c.at("INITIALLY") -> deferrable(c)
                     else -> break
                 }
@@ -692,7 +749,9 @@ object DdlImporter {
 
         private fun tableConstraint(s: Statement, holder: Holder, c: Cursor, primaryKey: MutableList<String>) {
             // MySQL: CONSTRAINT [name] …
-            val name = if (c.accept("CONSTRAINT")) (if (c.peek()?.kind == Token.Kind.WORD && c.peek()!!.text.uppercase() in constraintStart) null else ident(c.next())) else null
+            var name = if (c.accept("CONSTRAINT")) (if (c.peek()?.kind == Token.Kind.WORD && c.peek()!!.text.uppercase() in constraintStart) null else ident(c.next())) else null
+            // H2: ADD CONSTRAINT "SHOP"."NAME" …
+            while (h2 && name != null && c.acceptSymbol(".")) name = ident(c.next())
             val table = holder.table.name
             when {
                 mysql && (c.at("UNIQUE") || c.at("KEY") || c.at("INDEX") || c.at("FULLTEXT") || c.at("SPATIAL")) -> mysqlKey(s, holder, c, name)
@@ -708,6 +767,7 @@ object DdlImporter {
                     val columns = columnList(c.group())
                     skipIndexParameters(c)
                     skipConflict(c)
+                    if (h2) c.accept("NOCHECK")
                     val (deferrable, deferred) = deferrable(c)
                     val ids = columns.map { holder.column(it)?.id ?: throw IllegalArgumentException("no column $it") }
                     holder.table = holder.table.copy(uniqueConstraints = holder.table.uniqueConstraints +
@@ -716,6 +776,7 @@ object DdlImporter {
                 c.accept("CHECK") -> {
                     var expression = SqlTokens.text(sql, c.group())
                     if (mysql) expression = SqliteImporter.stripParentheses(MysqlImporter.cleanExpression(expression, null, database))
+                    if (h2) expression = H2Importer.modelSql(expression).also { c.accept("NOCHECK") }
                     if (mysql && c.accept("NOT", "ENFORCED")) {
                         // written like MysqlImporter does
                         val named = name?.let { "CONSTRAINT ${config.naming.quote(it)} " }.orEmpty()
@@ -928,7 +989,7 @@ object DdlImporter {
 
         // ------------------------------------------------------------ CREATE INDEX
 
-        private fun createIndex(s: Statement, c: Cursor, unique: Boolean, method: String? = null) {
+        private fun createIndex(s: Statement, c: Cursor, unique: Boolean, method: String? = null, nullsNotDistinctBefore: Boolean = false) {
             c.accept("CONCURRENTLY")
             c.accept("IF", "NOT", "EXISTS")
             val name = if (c.at("ON")) null else qualifiedName(c).second
@@ -943,12 +1004,14 @@ object DdlImporter {
                 return
             }
             val using = if (c.accept("USING")) c.next().text.lowercase().takeIf { it != "btree" && !(mysql && it == "hash") } else null
+            // H2: CREATE INDEX i ON t COMMENT '…' (…)
+            val h2Comment = if (h2 && c.accept("COMMENT")) c.next().name else null
             val elements = SqlTokens.splitTopLevel(c.group()).map { element(holder, it) }
             var include = emptyList<String>()
-            var nullsNotDistinct = false
+            var nullsNotDistinct = nullsNotDistinctBefore
             var where: String? = null
             var options = ""
-            var comment = if (inlineComments) leadingComment(s) else ""
+            var comment = h2Comment ?: if (inlineComments) leadingComment(s) else ""
             if (mysql) comment = mysqlIndexOptions(c)
             while (!c.done) {
                 when {
@@ -1032,6 +1095,14 @@ object DdlImporter {
             return result.asReversed().joinToString("\n")
         }
 
+        /** H2's `SCRIPT` writes the storage of a materialized view as a table of its own (`MV$1`): it is not part of the model. */
+        private fun dropMaterializedStorage() {
+            val views = tables.values.filter { it.table.view?.materialized == true }.map { it.table.schema to it.table.name }
+            tables.values.removeAll { h ->
+                h.external == null && !h.table.isView && views.any { (schema, name) -> schema == h.table.schema && Regex(Regex.escape(name) + "\\$\\d+").matches(h.table.name) }
+            }
+        }
+
         // ------------------------------------------------------------ CREATE VIEW
 
         private fun createView(s: Statement, c: Cursor, materialized: Boolean) {
@@ -1045,6 +1116,9 @@ object DdlImporter {
                 warn(s.line, "„${display(name)}“ ist doppelt; die erste Definition gilt.", "“${display(name)}” appears twice; the first definition is used.")
                 return
             }
+            // H2: CREATE FORCE VIEW v COMMENT '…' (columns) AS …: the columns are those of the query
+            val h2Comment = if (h2 && c.accept("COMMENT")) c.next().name else null
+            if (h2 && c.isSymbol("(")) c.group()
             if (c.isSymbol("(")) {
                 c.group()
                 warn(s.line, "View „${display(name)}“: Die Spaltenliste hinter dem Namen wird nicht übernommen; die Spalten heißen wie in der Abfrage.",
@@ -1063,8 +1137,8 @@ object DdlImporter {
             }
             val view = Table(
                 id("t"), name.second, Bounds(0, 0), schema = name.first,
-                comment = if (inlineComments) leadingComment(s) else "",
-                view = ViewDefinition(SqlTokens.text(sql, query).let { if (mysql) MysqlImporter.cleanExpression(it, null, database) else it }, materialized),
+                comment = h2Comment ?: if (inlineComments) leadingComment(s) else "",
+                view = ViewDefinition(SqlTokens.text(sql, query).let { if (mysql) MysqlImporter.cleanExpression(it, null, database) else if (h2) H2Importer.modelSql(it) else it }, materialized),
             )
             tables[key(name.first, name.second)] = Holder(view)
         }

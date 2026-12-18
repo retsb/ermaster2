@@ -63,6 +63,7 @@ Contents:
 | **Import → MySQL database…** | read the schema of a MySQL database as a new model |
 | **Import → MariaDB database…** | read the schema of a MariaDB database as a new model |
 | **Import → SQLite database…** | read the schema of a SQLite database file as a new model |
+| **Import → H2 database…** | read the schema of an H2 database file or H2 server as a new model |
 | **Import → SQL file (DDL)…** | read an SQL script with `CREATE TABLE` etc. as a new model, see [Import from an SQL file](#import-from-an-sql-file) |
 | **Save** (Ctrl+S) | saves as `.erm2` |
 | **Save As…** (Ctrl+Shift+S) | new file name |
@@ -97,9 +98,9 @@ matching JDBC driver:
 ![Database driver](images/driver-dialog-en.png)
 
 - **Download** fetches the matching driver version from Maven Central (PostgreSQL about 1 MB, MySQL about 1 MB, SQLite
-  about 12 MB) and checks it against its checksum. A proxy from the system settings is used.
+  about 12 MB, H2 about 3 MB) and checks it against its checksum. A proxy from the system settings is used.
 - **Local jar file …** takes a driver from disk, e.g. without internet access; it must contain the usual driver class
-  (`org.postgresql.Driver`, `org.mariadb.jdbc.Driver` or `org.sqlite.JDBC`).
+  (`org.postgresql.Driver`, `org.mariadb.jdbc.Driver`, `org.sqlite.JDBC` or `org.h2.Driver`).
 - The driver stays loaded until the program ends; further imports do not ask again. It is not stored: after a restart
   ERMaster2 asks again.
 
@@ -190,27 +191,57 @@ file is only read, never changed; data (rows) are not taken over.
 - **Not taken over** (listed in the import notes): triggers, virtual tables (e.g. FTS), foreign keys to tables that do
   not exist, the column list after a view name.
 
+#### H2
+
+**File → Import → H2 database…** reads the schema of an H2 database as a new H2 model. Supported is H2 from version 2.3
+(tested with 2.3 and 2.5). With H2 the driver is the database itself; ERMaster2 loads H2 2.5.
+
+![H2 import](images/h2-import-en.png)
+
+- **File:** choose the database file (`….mv.db`). H2 opens it read-only and leaves it unchanged, also while an
+  application has it open; a missing file is not created. The usual user is `sa`.
+- **Server:** host, port (default 9092) and the database as the H2 server names it (e.g. `~/app` or a name).
+- **Schemas:** empty reads all schemas but `INFORMATION_SCHEMA`; the schema `PUBLIC` appears in the model without a name.
+- **Taken over** are tables and views with columns (types in the usual spelling, e.g. `varchar(20) array`,
+  `enum('a','b')`, `geometry(point,4326)`, `interval day to second`; defaults, identity, computed columns and
+  `ON UPDATE` as free text, comments), primary keys, unique and check constraints (NULLS NOT DISTINCT too), foreign keys
+  with ON DELETE/ON UPDATE and indexes (HASH, SPATIAL, DESC, comments).
+- **Names:** H2 stores names without quotes in upper case. ERMaster2 turns them back into lower case (`CUSTOMER` →
+  `customer`), also in the queries of views, checks and defaults; the export then gives the same names in H2. Names
+  with lower-case letters or special characters (`"Order"`) stay as they are. A name created entirely in lower case in
+  H2 (`"customer"`) cannot be restored this way; the import notes name it.
+- **Names H2 chose itself** (`CONSTRAINT_1A`) and the indexes H2 creates for constraints stay empty or out of the
+  model.
+- **ON DELETE/ON UPDATE:** H2 2.3 reports an action that was not given as `RESTRICT`; ERMaster2 reads `RESTRICT` as
+  “not given”, which is the same for H2.
+- **Not taken over** (listed in the import notes): sequences, triggers, functions, synonyms, constants, domains
+  (columns keep the domain name as type) and the query of materialized views, which H2 does not give out.
+
 ### Import from an SQL file
 
 **File → Import → SQL file (DDL)…** reads an SQL script (`.sql`, `.ddl`) as a new model, without a database connection
 and without a driver. This can be an SQL export of ERMaster2, the output of `pg_dump --schema-only`,
-`mysqldump --no-data`, `mariadb-dump --no-data` or `sqlite3 … .schema`, or a hand-written script. The file is only read.
+`mysqldump --no-data`, `mariadb-dump --no-data`, `sqlite3 … .schema` or H2's `SCRIPT NODATA`, or a hand-written
+script. The file is only read.
 
 ![Import an SQL file](images/sql-import-en.png)
 
 - After choosing the file, ERMaster2 asks **which database** the script is written for. Preselected is the database that
   typical keywords in the file point to (e.g. `bigserial`, `COMMENT ON` or `::` for PostgreSQL, `` `name` ``,
   `AUTO_INCREMENT` or `ENGINE=` for MySQL, the same plus `/*M!`, `WITH SYSTEM VERSIONING` or `json_valid` for MariaDB,
-  `AUTOINCREMENT` or `WITHOUT ROWID` for SQLite).
+  `AUTOINCREMENT` or `WITHOUT ROWID` for SQLite, `CREATE CACHED TABLE`, `NOCHECK` or `RANDOM_UUID()` for H2).
   It decides how names are read: PostgreSQL turns names without quotes into lower case (`CREATE TABLE Customer` gives
-  `customer`), MySQL, MariaDB and SQLite keep them as written.
+  `customer`), MySQL, MariaDB and SQLite keep them as written, for H2 they come as in the H2 import (`Customer` and
+  `"CUSTOMER"` give `customer`).
 - **Taken over** is what the database imports take over: `CREATE TABLE` with columns, keys, unique, check and foreign
   key constraints, `ALTER TABLE … ADD CONSTRAINT`, `ALTER TABLE … ALTER COLUMN` (default, NOT NULL, identity),
   `CREATE INDEX`, `CREATE VIEW` and `CREATE MATERIALIZED VIEW`, comments (PostgreSQL: `COMMENT ON`; MySQL:
   `COMMENT '…'`; SQLite: `--` comments as in the SQLite import, for views and indexes on the lines right before them).
   For MySQL also keys and indexes inside `CREATE TABLE`, table options such as `ENGINE=…`, mysqldump's executable
   comments `/*!50001 … */` (for mariadb-dump also `/*M!… */`) and `DELIMITER`. For MariaDB, `longtext` with
-  `CHECK (json_valid(…))` becomes `json` again, and display widths such as `int(11)` are dropped. `DROP TABLE` and
+  `CHECK (json_valid(…))` becomes `json` again, and display widths such as `int(11)` are dropped. For H2 also comments
+  in `CREATE TABLE`/`CREATE INDEX`/`CREATE VIEW` (`COMMENT '…'`), types in the spelling of `SCRIPT`
+  (`CHARACTER VARYING(20) ARRAY` gives `varchar(20) array`), `HASH` and `SPATIAL` indexes and `NOCHECK`. `DROP TABLE` and
   `DROP VIEW` remove objects created before (mysqldump first creates views as placeholders).
   An `integer`/`bigint` column whose default is its own sequence becomes `serial`/`bigserial`.
 - **Not taken over** (listed in the import notes, with line number): triggers, functions, own types, standalone
