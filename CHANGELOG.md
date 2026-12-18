@@ -3,7 +3,7 @@
 All notable changes to ERMaster2. The version lives in `gradle.properties`; a tag `vX.Y.Z` builds the release
 (`.github/workflows/release.yml`), and its notes are the section of that version below.
 
-## [1.0.0] – unreleased
+## [1.0.0] – 2026-12-18
 
 First public release.
 

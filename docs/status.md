@@ -17,7 +17,7 @@ As of: 2026-12-18 (repository public since 2026-12-18; release 1.0.0 next). Plea
      zip with the samples, `SHA256SUMS.txt`, notes = the version's section of `CHANGELOG.md` plus
      `.github/release-footer.md`; creates a **draft** release to publish by hand. Not run yet: needs Actions minutes
      (see below), so best tag after going public.
-   - [x] `CHANGELOG.md` (2026-12-18) with the 1.0.0 section; replace "unreleased" by the date before tagging.
+   - [x] `CHANGELOG.md` (2026-12-18) with the 1.0.0 section, dated 2026-12-18; release 1.0.0 tagged as `v1.0.0`.
    - [x] README section "Installation" with how to start the unsigned packages (SmartScreen, Gatekeeper); real code
      signing stays open (backlog).
 3. First impression
