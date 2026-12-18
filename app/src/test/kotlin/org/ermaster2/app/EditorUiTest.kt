@@ -31,9 +31,6 @@ import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
 import org.ermaster2.postgres.PostgresDdlGenerator
 import org.ermaster2.dialect.DdlOptions
-import java.nio.file.Files
-import java.nio.file.Path
-import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -149,8 +146,7 @@ class EditorUiTest {
         assertEquals("t1" to "t2", editor.pendingRelationship)
         // project_id is suggested; the user picks owner instead
         onNodeWithText("project_id : bigint ▾").assertExists()
-        val dir = Path.of("build/test-output").also { Files.createDirectories(it) }
-        ImageIO.write(onNodeWithTag("existing-columns").captureToImage().toAwtImage(), "png", dir.resolve("existing-columns-dialog.png").toFile())
+        manualShot("existing-columns-dialog") { onNodeWithTag("existing-columns").captureToImage().toAwtImage() }
         onNodeWithTag("fk-column-0").performClick()
         onNodeWithText("owner : bigint").performClick()
         onNodeWithText("Anlegen").performClick()
@@ -188,8 +184,7 @@ class EditorUiTest {
         val layout = sharedRenderer.layout(editor.diagram)
         val r = layout.tables.getValue(junction.id).rect
         assertTrue(r.left > layout.tables.getValue("t1").rect.right && r.right < layout.tables.getValue("t2").rect.left, "$r")
-        val dir = Files.createDirectories(Path.of("build/test-output"))
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("many-to-many.png").toFile())
+        manualShot("many-to-many") { onRoot().captureToImage().toAwtImage() }
 
         // one undo step removes everything again
         editor.undo()
@@ -217,8 +212,7 @@ class EditorUiTest {
         assertEquals(Tool.SELECT, editor.tool)
         assertEquals("Notiz verbunden", editor.message)
         onNodeWithText("Notiz-Verbindung").assertExists()
-        val dir = Files.createDirectories(Path.of("build/test-output"))
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("note-connection.png").toFile())
+        manualShot("note-connection") { onRoot().captureToImage().toAwtImage() }
 
         // click on the dashed line selects it, Delete removes only the connection
         val line = sharedRenderer.layout(editor.diagram).noteConnections.single()
@@ -250,8 +244,7 @@ class EditorUiTest {
         assertEquals(listOf("t1", "t2"), category.nodeIds)
         assertEquals(setOf(category.id), editor.selection)
         onNodeWithText("Enthält 2 Element(e)").assertExists()
-        val dir = Files.createDirectories(Path.of("build/test-output"))
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("category-all.png").toFile())
+        manualShot("category-all") { onRoot().captureToImage().toAwtImage() }
 
         // dragging the title strip moves the members, not the other table
         val title = sharedRenderer.layout(editor.diagram).categories.single().title
@@ -272,7 +265,7 @@ class EditorUiTest {
         waitForIdle()
         assertEquals(3, editor.diagram.categories.single().nodeIds.size)
         assertEquals(3, editor.visibleDiagram.tables.size)
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("category-tab.png").toFile())
+        manualShot("category-tab") { onRoot().captureToImage().toAwtImage() }
 
         // undo removes the table and its membership in one step; back to "Alle"
         editor.undo()
@@ -311,8 +304,7 @@ class EditorUiTest {
         onNodeWithText("Aus der Abfrage ermittelt. Typ nur änderbar, wo er sich nicht ergibt.").assertExists()
         onNodeWithText("Materialisierte View").assertExists()
         assertTrue("CREATE MATERIALIZED VIEW view1 AS\nSELECT p.id AS project_id" in PostgresDdlGenerator.generate(editor.diagram))
-        val dir = Files.createDirectories(Path.of("build/test-output"))
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("view.png").toFile())
+        manualShot("view") { onRoot().captureToImage().toAwtImage() }
 
         // 1:N from a table to the view is refused
         onNodeWithText("1:N-Beziehung").performClick()
@@ -341,9 +333,7 @@ class EditorUiTest {
         onNodeWithTag("diagram").performMouseInput { click(screen(20, 40)) }
         waitForIdle()
         assertEquals("c1", editor.focusedColumnId)
-        val image = onRoot().captureToImage().toAwtImage()
-        val dir = Files.createDirectories(Path.of("build/test-output"))
-        ImageIO.write(image, "png", dir.resolve("editor.png").toFile())
+        manualShot("editor") { onRoot().captureToImage().toAwtImage() }
     }
 
     @Test
@@ -375,8 +365,7 @@ class EditorUiTest {
         // expand the index again and take a screenshot
         editor.expandedItemId = index.id
         waitForIdle()
-        val dir = Files.createDirectories(Path.of("build/test-output"))
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("index-editor.png").toFile())
+        manualShot("index-editor") { onRoot().captureToImage().toAwtImage() }
     }
 
     @Test
@@ -397,8 +386,7 @@ class EditorUiTest {
 
         onNodeWithText("Speichern…").performClick()
         assertTrue(saved!!.startsWith("/* Tabellen löschen */"))
-        val dir = Files.createDirectories(Path.of("build/test-output"))
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("sql-export.png").toFile())
+        manualShot("sql-export") { onRoot().captureToImage().toAwtImage() }
     }
 
     @Test

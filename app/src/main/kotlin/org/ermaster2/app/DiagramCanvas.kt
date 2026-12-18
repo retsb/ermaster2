@@ -275,7 +275,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                             Tool.SELF_RELATIONSHIP -> {
                                 follow(down) { }
                                 val table = l.tableAt(start)
-                                if (table == null) editor.message = tr("Bitte auf eine Tabelle klicken.", "Please click on a table.")
+                                if (table == null) editor.say { tr("Bitte auf eine Tabelle klicken.", "Please click on a table.") }
                                 else createRelationship(editor, table, table)
                             }
 
@@ -287,7 +287,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                 val area = marquee
                                 marquee = null
                                 if (area == null || area.width < 10f || area.height < 10f) {
-                                    editor.message = tr("Einen Rahmen um die Tabellen und Notizen der neuen Kategorie ziehen.", "Drag a frame around the tables and notes of the new category.")
+                                    editor.say { tr("Einen Rahmen um die Tabellen und Notizen der neuen Kategorie ziehen.", "Drag a frame around the tables and notes of the new category.") }
                                     return@awaitEachGesture
                                 }
                                 val members = l.nodesIn(area)
@@ -298,7 +298,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                 }
                                 editor.selection = setOfNotNull(created)
                                 editor.tool = Tool.SELECT
-                                editor.message = tr("Kategorie mit ${members.size} Element(en) angelegt", "Category with ${members.size} element(s) created")
+                                editor.say { tr("Kategorie mit ${members.size} Element(en) angelegt", "Category with ${members.size} element(s) created") }
                             }
 
                             // connections: drag from one element to the other, or click one and then the other (as in ERMaster)
@@ -328,7 +328,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                         null -> {
                                             pendingSource = null
                                             connector = null
-                                            editor.message = tr("Abgebrochen.", "Cancelled.")
+                                            editor.say { tr("Abgebrochen.", "Cancelled.") }
                                         }
                                         source -> editor.message = sameElement
                                         else -> connect(source, target)
@@ -339,8 +339,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                 val source = hit(start)
                                 if (source == null) {
                                     follow(down) { }
-                                    editor.message = if (notes) tr("Die Verbindung beginnt an einer Notiz oder Tabelle.", "The connection starts at a note or table.")
-                                    else tr("Die Beziehung beginnt an der Elterntabelle.", "The relationship starts at the parent table.")
+                                    editor.say { if (notes) tr("Die Verbindung beginnt an einer Notiz oder Tabelle.", "The connection starts at a note or table.")
+                                    else tr("Die Beziehung beginnt an der Elterntabelle.", "The relationship starts at the parent table.") }
                                     return@awaitEachGesture
                                 }
                                 val end = follow(down) { p -> connector = start to viewport.toModel(p) }
@@ -349,13 +349,13 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                     source -> {
                                         pendingSource = source to start
                                         connector = start to viewport.toModel(end)
-                                        editor.message = if (notes) tr("Jetzt auf das Element klicken, mit dem verbunden werden soll (Esc bricht ab).", "Now click the element to connect to (Esc cancels).")
-                                        else tr("Jetzt auf die Kindtabelle klicken (Esc bricht ab).", "Now click the child table (Esc cancels).")
+                                        editor.say { if (notes) tr("Jetzt auf das Element klicken, mit dem verbunden werden soll (Esc bricht ab).", "Now click the element to connect to (Esc cancels).")
+                                        else tr("Jetzt auf die Kindtabelle klicken (Esc bricht ab).", "Now click the child table (Esc cancels).") }
                                     }
                                     null -> {
                                         connector = null
-                                        editor.message = if (notes) tr("Zum Verbinden auf einer Tabelle oder Notiz loslassen.", "Release on a table or note to connect.")
-                                        else tr("Zum Anlegen der Beziehung auf der Kindtabelle loslassen.", "Release on the child table to create the relationship.")
+                                        editor.say { if (notes) tr("Zum Verbinden auf einer Tabelle oder Notiz loslassen.", "Release on a table or note to connect.")
+                                        else tr("Zum Anlegen der Beziehung auf der Kindtabelle loslassen.", "Release on the child table to create the relationship.") }
                                     }
                                     else -> connect(source, target)
                                 }
@@ -457,11 +457,11 @@ private fun connectNote(editor: EditorState, from: String, to: String) {
         created != null -> {
             editor.selection = setOf(created!!)
             editor.tool = Tool.SELECT
-            editor.message = tr("Notiz verbunden", "Note connected")
+            editor.say { tr("Notiz verbunden", "Note connected") }
         }
-        from == to -> editor.message = tr("Bitte zu einem anderen Element ziehen.", "Please drag to another element.")
-        !isNote(from) && !isNote(to) -> editor.message = tr("Eine der beiden Seiten muss eine Notiz sein.", "One of the two ends must be a note.")
-        else -> editor.message = tr("Diese Verbindung gibt es bereits.", "This connection already exists.")
+        from == to -> editor.say { tr("Bitte zu einem anderen Element ziehen.", "Please drag to another element.") }
+        !isNote(from) && !isNote(to) -> editor.say { tr("Eine der beiden Seiten muss eine Notiz sein.", "One of the two ends must be a note.") }
+        else -> editor.say { tr("Diese Verbindung gibt es bereits.", "This connection already exists.") }
     }
 }
 
@@ -477,7 +477,7 @@ private fun createRelationship(editor: EditorState, parent: String, child: Strin
         val result = DiagramEdits.addRelationship(it, parent, child)
         if (result == null) { failed = true; it } else { created = result.second; result.first }
     }
-    if (failed) editor.message = if (involvesView(editor, parent, child)) VIEW_MESSAGE else tr("Die Elterntabelle braucht einen Primärschlüssel.", "The parent table needs a primary key.")
+    if (failed) editor.say { if (involvesView(editor, parent, child)) VIEW_MESSAGE else tr("Die Elterntabelle braucht einen Primärschlüssel.", "The parent table needs a primary key.") }
     else {
         editor.selection = setOfNotNull(created)
         editor.tool = Tool.SELECT
@@ -498,11 +498,12 @@ private fun createManyToMany(editor: EditorState, layout: DiagramLayout, a: Stri
         val r = sharedRenderer.layout(added).tables.getValue(id).rect
         DiagramEdits.moveNodes(added, setOf(id), (center.x - r.width / 2).roundToInt(), (center.y - r.height / 2).roundToInt())
     }
-    if (created == null) editor.message = if (involvesView(editor, a, b)) VIEW_MESSAGE else tr("Beide Tabellen brauchen einen Primärschlüssel.", "Both tables need a primary key.")
+    if (created == null) editor.say { if (involvesView(editor, a, b)) VIEW_MESSAGE else tr("Beide Tabellen brauchen einen Primärschlüssel.", "Both tables need a primary key.") }
     else {
         editor.selection = setOf(created!!)
         editor.tool = Tool.SELECT
-        editor.message = tr("Verbindungstabelle „${editor.diagram.table(created!!)?.name}“ angelegt", "Junction table “${editor.diagram.table(created!!)?.name}” created")
+        val name = editor.diagram.table(created!!)?.name
+        editor.say { tr("Verbindungstabelle „$name“ angelegt", "Junction table “$name” created") }
     }
 }
 
@@ -510,10 +511,10 @@ private fun createManyToMany(editor: EditorState, layout: DiagramLayout, a: Stri
 private fun startExistingColumnsRelationship(editor: EditorState, parent: String, child: String) {
     val d = editor.diagram
     when {
-        involvesView(editor, parent, child) -> editor.message = VIEW_MESSAGE
+        involvesView(editor, parent, child) -> editor.say { VIEW_MESSAGE }
         ExistingColumnsRelationship.referenceKeys(d.table(parent)!!).isEmpty() ->
-            editor.message = tr("Die Elterntabelle braucht einen Primärschlüssel oder eine eindeutige Spalte.", "The parent table needs a primary key or a unique column.")
-        d.table(child)!!.columns.isEmpty() -> editor.message = tr("Die Kindtabelle hat noch keine Spalten.", "The child table has no columns yet.")
+            editor.say { tr("Die Elterntabelle braucht einen Primärschlüssel oder eine eindeutige Spalte.", "The parent table needs a primary key or a unique column.") }
+        d.table(child)!!.columns.isEmpty() -> editor.say { tr("Die Kindtabelle hat noch keine Spalten.", "The child table has no columns yet.") }
         else -> editor.pendingRelationship = parent to child
     }
 }

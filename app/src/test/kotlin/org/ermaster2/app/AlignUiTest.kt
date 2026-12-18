@@ -18,9 +18,6 @@ import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
-import java.nio.file.Files
-import java.nio.file.Path
-import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -55,7 +52,7 @@ class AlignUiTest {
         waitForIdle()
         assertEquals(setOf("t1", "t2", "t3"), editor.selection)
         onNodeWithText("Bezug: Tabelle orders (zuletzt angeklickt)").assertExists()
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", Files.createDirectories(Path.of("build/test-output")).resolve("align.png").toFile())
+        manualShot("align") { onRoot().captureToImage().toAwtImage() }
 
         onNodeWithText("Links").performClick()
         waitForIdle()

@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import org.ermaster2.model.Texts
 import org.ermaster2.model.tr
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -147,7 +148,7 @@ private fun Overview(editor: EditorState) {
             if (missing.size > 1) {
                 TextButton(onClick = {
                     editor.edit { ForeignKeyIndexes.addAll(it) }
-                    editor.message = tr("Indizes für ${missing.size} Fremdschlüssel angelegt", "Indexes for ${missing.size} foreign keys created")
+                    editor.say { tr("Indizes für ${missing.size} Fremdschlüssel angelegt", "Indexes for ${missing.size} foreign keys created") }
                 }) { Text(tr("Alle Indizes anlegen", "Create all indexes")) }
             }
         }
@@ -182,7 +183,7 @@ private fun DatabaseRow(editor: EditorState) {
             Dropdown(name, Database.entries, { DialectConfig.of(it).name }, Modifier.width(160.dp).testTag("database-choice")) { db ->
                 if (db != d.database) {
                     editor.edit { it.copy(database = db) }
-                    editor.message = tr("Datenbank auf ${DialectConfig.of(db).name} umgestellt", "Database switched to ${DialectConfig.of(db).name}")
+                    editor.say { tr("Datenbank auf ${DialectConfig.of(db).name} umgestellt", "Database switched to ${DialectConfig.of(db).name}") }
                 }
             }
         }
@@ -396,7 +397,7 @@ private fun ViewProperties(editor: EditorState, v: Table) {
     }
 
     // columns follow the query (EditorState.edit refreshes them); by hand only if it cannot be analyzed
-    val analysis = remember(editor.diagram, id) { ViewColumns.analyze(editor.diagram, v) }
+    val analysis = remember(editor.diagram, id, Texts.language) { ViewColumns.analyze(editor.diagram, v) }
     val derived = (analysis as? ViewAnalysis.Columns)?.columns
     when (analysis) {
         is ViewAnalysis.Columns -> analysis.hints.forEach { Hint(it) }
@@ -812,7 +813,7 @@ private fun ForeignKeyIndexHints(editor: EditorState, relationships: List<Relati
                 var created: String? = null
                 editor.edit { d -> ForeignKeyIndexes.addIndex(d, r.id)?.also { created = it.second }?.first ?: d }
                 if (!showTable) editor.expandedItemId = created
-                editor.message = tr("Index für $target angelegt", "Index for $target created")
+                editor.say { tr("Index für $target angelegt", "Index for $target created") }
             }) { Text(tr("Index anlegen", "Create index"), style = MaterialTheme.typography.bodySmall) }
         }
     }

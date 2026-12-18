@@ -32,6 +32,7 @@ import androidx.compose.ui.window.rememberDialogState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
+import org.ermaster2.model.Texts
 import org.ermaster2.edit.TsvTables
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.tr
@@ -60,7 +61,7 @@ fun TsvDialog(diagram: Diagram, defaultTable: String, onApply: (TsvTables.Plan) 
 internal fun TsvPanel(diagram: Diagram, initialText: String, initialTable: String, onApply: (TsvTables.Plan) -> Unit, onCancel: () -> Unit) {
     var text by remember { mutableStateOf(initialText) }
     var defaultTable by remember { mutableStateOf(initialTable) }
-    val plan = remember(text, defaultTable, diagram) { TsvTables.plan(text, diagram, defaultTable) }
+    val plan = remember(text, defaultTable, diagram, Texts.language) { TsvTables.plan(text, diagram, defaultTable) }
 
     Column(Modifier.padding(20.dp).fillMaxSize().testTag("tsv")) {
         Text(tr("Tabellen und Spalten aus einer Tabellenkalkulation einfügen", "Insert tables and columns from a spreadsheet"), style = MaterialTheme.typography.titleMedium)

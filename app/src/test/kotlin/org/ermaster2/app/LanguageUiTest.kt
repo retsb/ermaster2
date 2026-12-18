@@ -62,7 +62,7 @@ class LanguageUiTest {
         onNodeWithText("Delete table").assertExists()
         onNodeWithText("+ Column").assertExists()
         val dir = Files.createDirectories(Path.of("build/test-output"))
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("editor-en.png").toFile())
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("language-en.png").toFile())
 
         val sql = PostgresDdlGenerator.generate(editor.diagram)
         assertTrue("/* Tables */" in sql, sql)

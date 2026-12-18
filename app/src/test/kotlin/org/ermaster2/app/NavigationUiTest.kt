@@ -44,7 +44,7 @@ class NavigationUiTest {
         setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         onNodeWithTag("scrollbar-vertical").assertExists()
         onNodeWithTag("scrollbar-horizontal").assertExists()
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", Files.createDirectories(Path.of("build/test-output")).resolve("scrollbars.png").toFile())
+        manualShot("scrollbars") { onRoot().captureToImage().toAwtImage() }
 
         // invoice lies far outside; the tab "Planning" shows it at the top left
         onNodeWithText("Planning (1)").performClick()

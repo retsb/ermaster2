@@ -28,7 +28,9 @@ and update it after larger steps.
 - `.erm` is only read, never written. Saving uses the native format `.erm2`.
 - When a backlog item is finished, also move the matching item in the GitHub project to "Done".
 - Every user-visible feature or behavior change also updates `docs/manual.md` and `docs/manual.en.md` in the same commit. Screenshots for it
-  live in `docs/images/` and are copied from the UI test output (`app/build/test-output/`).
+  live in `docs/images/` and are copied from the UI test output (`app/build/test-output/`). UI tests take them with `manualShot(name)`
+  (`ManualShots.kt`), which writes `<name>.png` with the German UI for `manual.md` and `<name>-en.png` with the English UI for
+  `manual.en.md`. Status messages that should follow a language switch are set with `editor.say { tr(…) }`.
 
 ## Architecture
 

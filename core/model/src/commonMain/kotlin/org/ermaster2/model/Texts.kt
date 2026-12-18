@@ -19,8 +19,47 @@ enum class Language(val code: String) {
  * Default is German; the app sets the user's choice at start.
  */
 object Texts {
+    /** Where the language is kept; the desktop app plugs in observable state so that the UI follows a switch. */
+    var store: LanguageStore = PlainLanguageStore()
+        set(value) {
+            value.language = field.language
+            field = value
+        }
+
+    var language: Language
+        get() = evaluating ?: store.language
+        set(value) {
+            store.language = value
+        }
+
+    // set only while [inBothLanguages] runs; on the calling thread, which is the UI thread in the app
+    private var evaluating: Language? = null
+
+    /**
+     * Evaluates [text] once in German and once in English, without switching the UI: a text that stays on screen
+     * for a while (a status message) can then follow a later language switch.
+     */
+    fun <T> inBothLanguages(text: () -> T): Pair<T, T> {
+        val outer = evaluating
+        try {
+            evaluating = Language.GERMAN
+            val de = text()
+            evaluating = Language.ENGLISH
+            return de to text()
+        } finally {
+            evaluating = outer
+        }
+    }
+}
+
+/** Keeps the current UI language. */
+interface LanguageStore {
+    var language: Language
+}
+
+private class PlainLanguageStore : LanguageStore {
     @Volatile
-    var language: Language = Language.GERMAN
+    override var language: Language = Language.GERMAN
 }
 
 /** The text in the current language. */

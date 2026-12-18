@@ -12,7 +12,10 @@ import org.ermaster2.model.tr
  */
 object DiagramValidator {
 
-    data class Problem(val message: String, val repairable: Boolean)
+    /** A finding; it keeps both languages, so that a message shown for a while follows a language switch. */
+    data class Problem(val de: String, val en: String, val repairable: Boolean) {
+        val message: String get() = tr(de, en)
+    }
 
     data class Result(val diagram: Diagram, val problems: List<Problem>) {
         val repaired: List<Problem> get() = problems.filter { it.repairable }
@@ -23,8 +26,8 @@ object DiagramValidator {
 
     fun repair(d: Diagram): Result {
         val problems = mutableListOf<Problem>()
-        fun fixed(de: String, en: String) { problems += Problem(tr(de, en), repairable = true) }
-        fun reported(de: String, en: String) { problems += Problem(tr(de, en), repairable = false) }
+        fun fixed(de: String, en: String) { problems += Problem(de, en, repairable = true) }
+        fun reported(de: String, en: String) { problems += Problem(de, en, repairable = false) }
 
         // ---- IDs and names that cannot be repaired without guessing
         val elementIds = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id } +

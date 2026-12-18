@@ -12,6 +12,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import org.ermaster2.model.Language
+import org.ermaster2.model.LanguageStore
+import org.ermaster2.model.Texts
 import org.ermaster2.render.DiagramStyle
 import java.util.concurrent.TimeUnit
 
@@ -171,10 +174,29 @@ object Appearance {
  * setting, dialog windows simply follow.
  */
 @Composable
-fun AppTheme(dark: Boolean = Appearance.dark, content: @Composable () -> Unit) =
+fun AppTheme(dark: Boolean = Appearance.dark, content: @Composable () -> Unit) {
+    ObservableLanguage.install()
     CompositionLocalProvider(LocalExtraColors provides if (dark) DarkExtraColors else LightExtraColors) {
         MaterialTheme(colorScheme = if (dark) AppDarkColors else AppColors, content = content)
     }
+}
+
+/**
+ * The UI language as Compose state: composables that call `tr` recompose when it changes, and keep their state
+ * (expanded rows, open menus). Installed by [AppTheme], so it is in place before any text is read.
+ */
+internal object ObservableLanguage : LanguageStore {
+    private val state = mutableStateOf(Language.GERMAN)
+    override var language: Language
+        get() = state.value
+        set(value) {
+            state.value = value
+        }
+
+    fun install() {
+        if (Texts.store !== this) Texts.store = this
+    }
+}
 
 /**
  * Whether the operating system prefers a dark appearance. On Linux Compose does not know it: the desktop portal

@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import org.ermaster2.model.Texts
 import org.ermaster2.model.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -82,7 +83,8 @@ internal fun SqlExportPanel(
     // errors were confirmed when the export was started (or when saving); unsaved changes block: the export must match the saved model
     val blocked = unsaved
     val dialect = Dialects.of(diagram.database)
-    val sql = remember(diagram, options) { dialect.generate(diagram, options) }
+    // the language is a key: the SQL headings are translated
+    val sql = remember(diagram, options, Texts.language) { dialect.generate(diagram, options) }
     // expand tabs only for display; saving and copying keep them
     val colors = extraColors
     val highlighted = remember(sql, colors) { SqlHighlighter.highlight(sql.replace("\t", "    "), dialect.config.keywords, colors) }

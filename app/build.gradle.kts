@@ -29,6 +29,8 @@ compose.desktop {
         jvmArgs += "--enable-native-access=ALL-UNNAMED"
         // driver downloads go through the proxy of the system, if there is one
         jvmArgs += "-Djava.net.useSystemProxies=true"
+        // shown in Hilfe → Über ERMaster2
+        jvmArgs += "-Dermaster2.version=${project.version}"
 
         // Build packages with a lean Temurin JDK, independent of the locally installed JDK
         javaHome = javaToolchains.launcherFor {
@@ -64,6 +66,12 @@ compose.desktop {
         }
     }
 }
+
+// The license texts are also packed into the jar, for the "About" dialog
+tasks.processResources {
+    from(rootProject.files("LICENSE", "THIRD-PARTY-NOTICES.md")) { into("legal") }
+}
+tasks.test { systemProperty("ermaster2.version", project.version.toString()) }
 
 // The license texts go into every package: copied into the "common" folder of the app resources.
 val copyLicenses = tasks.register<Sync>("copyLicenses") {

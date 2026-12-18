@@ -8,8 +8,6 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.isRoot
-import java.awt.image.BufferedImage
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
@@ -30,7 +28,6 @@ import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 import java.nio.file.Files
 import java.nio.file.Path
-import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -76,11 +73,8 @@ class ConvenienceUiTest {
         waitForIdle()
         onNodeWithTag("suggestions").assertExists()
         onNodeWithText("varchar(128)").assertExists()
-        // the list is a popup, i.e. a second root: draw both layers on top of each other
-        val layers = onAllNodes(isRoot()).fetchSemanticsNodes().indices.map { onAllNodes(isRoot())[it].captureToImage().toAwtImage() }
-        val image = BufferedImage(layers[0].width, layers[0].height, BufferedImage.TYPE_INT_ARGB)
-        image.createGraphics().apply { layers.forEach { drawImage(it, 0, 0, null) }; dispose() }
-        ImageIO.write(image, "png", dir.resolve("type-completion.png").toFile())
+        // popups are separate roots: draw all layers on top of each other
+        manualShot("type-completion") { layeredCapture() }
 
         // ↓ moves to the second suggestion, Enter takes it over and closes the list
         type.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.Enter) }
@@ -108,7 +102,7 @@ class ConvenienceUiTest {
         waitForIdle()
         val hint = "⚠ orders(customer_id) → customer: kein Index auf den Fremdschlüsselspalten"
         onNodeWithText(hint).assertExists()
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("fk-index-hint.png").toFile())
+        manualShot("fk-index-hint") { onRoot().captureToImage().toAwtImage() }
 
         onNodeWithText("Index anlegen").performClick()
         waitForIdle()
@@ -146,7 +140,7 @@ class ConvenienceUiTest {
         waitForIdle()
         assertEquals(setOf("t3"), editor.selection)
         onNodeWithText("3 von 4: Spalte invoice.customer_ref").assertExists()
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("search.png").toFile())
+        manualShot("search") { onRoot().captureToImage().toAwtImage() }
 
         field.performKeyInput { pressKey(Key.Enter) }
         field.performKeyInput { pressKey(Key.Enter) }
@@ -185,7 +179,7 @@ class ConvenienceUiTest {
         assertEquals("c2", editor.focusedColumnId)
         onNodeWithText("✖ Spalte customer.Mail: ungültiger Typ „varchar(x)“").assertExists()
         onNodeWithText("⚠ Spalte customer.Mail: Name muss in SQL in Anführungszeichen stehen (Großbuchstaben, Sonderzeichen oder reserviertes Wort)").assertExists()
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("model-check.png").toFile())
+        manualShot("model-check") { onRoot().captureToImage().toAwtImage() }
 
         // fixing the type removes the error
         onNodeWithTag("type-c2").performTextInput("date")
@@ -206,7 +200,7 @@ class ConvenienceUiTest {
         onNodeWithText("Speichern…").assertIsEnabled()
         onNodeWithText("• Spalte customer.id: Typ fehlt").performClick()
         assertEquals("c1", shown)
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("sql-export-errors.png").toFile())
+        manualShot("sql-export-errors") { onRoot().captureToImage().toAwtImage() }
     }
 
     @Test

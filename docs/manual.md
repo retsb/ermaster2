@@ -45,6 +45,12 @@ Inhalt:
   sind immer hell. Die Menüleiste und die Dialoge des Systems (Dateiauswahl, Farbauswahl, Rückfragen) bleiben hell.
 
   ![Dunkle Darstellung](images/editor-dark.png)
+- **Hilfe:** **Hilfe → Handbuch (im Browser)** öffnet dieses Handbuch auf GitHub, in der eingestellten Sprache.
+  **Hilfe → Über ERMaster2…** zeigt Version, Lizenz (Apache License 2.0), die Projektseite und die verwendete
+  Java-Laufzeit. Die Knöpfe **Lizenz** und **Komponenten von Dritten** zeigen den Lizenztext und die Liste der
+  enthaltenen Bibliotheken mit ihren Lizenzen; beide Texte liegen auch im Installationsverzeichnis.
+
+  ![Über ERMaster2](images/about.png)
 
 ## Dateien
 

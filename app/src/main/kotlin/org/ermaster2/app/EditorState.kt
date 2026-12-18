@@ -1,5 +1,7 @@
 package org.ermaster2.app
 
+import org.ermaster2.model.Texts
+import org.ermaster2.model.Language
 import org.ermaster2.model.tr
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,7 +105,19 @@ class EditorState(
     var tool by mutableStateOf(Tool.SELECT)
     /** Parent and child table of a relationship over existing columns whose columns are being assigned. */
     var pendingRelationship by mutableStateOf<Pair<String, String>?>(null)
-    var message by mutableStateOf<String?>(null)
+    // kept in both languages, so that it follows a language switch
+    private var messageTexts by mutableStateOf<Pair<String, String>?>(null)
+    /** Status message in the current language; a plain string here stays as it is, [say] translates. */
+    var message: String?
+        get() = messageTexts?.let { (de, en) -> tr(de, en) }
+        set(value) {
+            messageTexts = value?.let { it to it }
+        }
+
+    /** Shows a status message that follows a language switch: [text] is evaluated in both languages right away. */
+    fun say(text: () -> String) {
+        messageTexts = Texts.inBothLanguages(text)
+    }
 
     /**
      * Applies a change. Consecutive changes with the same [mergeKey] (e.g. typing
@@ -138,7 +152,7 @@ class EditorState(
     }
 
     /** Change of the open file from outside (e.g. by an AI), adopted as the last undo step and highlighted. */
-    class ExternalChange(val diff: DiagramDiff, val problems: List<String>, val applied: Diagram)
+    class ExternalChange(val diff: DiagramDiff, val problems: List<DiagramValidator.Problem>, val applied: Diagram)
 
     var externalChange by mutableStateOf<ExternalChange?>(null)
         private set
@@ -159,8 +173,8 @@ class EditorState(
             return
         }
         history = history.push(next)
-        externalChange = ExternalChange(diff, result.problems.map { it.message }, next)
-        message = tr("Datei von außen geändert: ${diff.summary}", "File changed outside: ${diff.summary}")
+        externalChange = ExternalChange(diff, result.problems, next)
+        say { tr("Datei von außen geändert: ${diff.summary}", "File changed outside: ${diff.summary}") }
         cleanSelection()
     }
 
@@ -174,7 +188,7 @@ class EditorState(
         val change = externalChange ?: return
         if (diagram == change.applied) history = history.undo()
         externalChange = null
-        message = tr("Externe Änderung verworfen; Speichern überschreibt die Datei.", "External change discarded; saving overwrites the file.")
+        say { tr("Externe Änderung verworfen; Speichern überschreibt die Datei.", "External change discarded; saving overwrites the file.") }
         cleanSelection()
     }
 
@@ -202,7 +216,7 @@ class EditorState(
         if (fragment.tables.isEmpty() && fragment.notes.isEmpty()) return false
         clipboard.text = NativeFormat.write(fragment)
         lastPasted = null
-        message = tr("${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) kopiert", "${fragment.tables.size} table(s), ${fragment.notes.size} note(s) copied")
+        say { tr("${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) kopiert", "${fragment.tables.size} table(s), ${fragment.notes.size} note(s) copied") }
         return true
     }
 
@@ -220,11 +234,11 @@ class EditorState(
     fun paste(at: Point? = null) {
         val text = clipboard.text ?: return
         if (!text.contains("\"${NativeFormat.FORMAT}\"")) {
-            message = tr("Die Zwischenablage enthält kein ERMaster2-Diagramm.", "The clipboard contains no ERMaster2 diagram.")
+            say { tr("Die Zwischenablage enthält kein ERMaster2-Diagramm.", "The clipboard contains no ERMaster2 diagram.") }
             return
         }
         val fragment = runCatching { NativeFormat.read(text) }.getOrElse {
-            message = tr("Einfügen nicht möglich: ${it.message}", "Cannot paste: ${it.message}")
+            say { tr("Einfügen nicht möglich: ${it.message}", "Cannot paste: ${it.message}") }
             return
         }
         if (at != null) {
@@ -252,7 +266,7 @@ class EditorState(
 
     private fun inserted(fragment: Diagram, ids: Set<String>) {
         selection = ids
-        message = tr("${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) eingefügt", "${fragment.tables.size} table(s), ${fragment.notes.size} note(s) pasted")
+        say { tr("${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) eingefügt", "${fragment.tables.size} table(s), ${fragment.notes.size} note(s) pasted") }
     }
 
     /** Orthogonal routing for a relationship between two different tables: squares the line as it is drawn now. */
@@ -276,7 +290,7 @@ class EditorState(
         selection = setOf(created!!)
         pendingRelationship = null
         tool = Tool.SELECT
-        message = tr("Beziehung über ${pairs.size} vorhandene Spalte(n) angelegt", "Relationship over ${pairs.size} existing column(s) created")
+        say { tr("Beziehung über ${pairs.size} vorhandene Spalte(n) angelegt", "Relationship over ${pairs.size} existing column(s) created") }
     }
 
     fun cancelPendingRelationship() {
@@ -367,14 +381,15 @@ class EditorState(
 
     // ------------------------------------------------------------ Model check
 
-    // the diagram is immutable: the findings are computed once per state
-    private var issuesCache: Pair<Diagram, List<ModelCheck.Issue>>? = null
+    // the diagram is immutable: the findings are computed once per state (and language, since they are texts)
+    private var issuesCache: Triple<Diagram, Language, List<ModelCheck.Issue>>? = null
     /** Findings of [ModelCheck] for the current diagram; with errors, saving and exporting ask first. */
     val issues: List<ModelCheck.Issue>
         get() {
             val d = diagram
-            issuesCache?.let { (cached, found) -> if (cached === d) return found }
-            return ModelCheck.check(d).also { issuesCache = d to it }
+            val language = Texts.language
+            issuesCache?.let { (cached, lang, found) -> if (cached === d && lang == language) return found }
+            return ModelCheck.check(d).also { issuesCache = Triple(d, language, it) }
         }
     val errors: List<ModelCheck.Issue> get() = issues.filter { it.isError }
 

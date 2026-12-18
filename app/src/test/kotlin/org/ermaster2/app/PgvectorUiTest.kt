@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -25,10 +24,8 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Table
-import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
-import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -76,11 +73,8 @@ class PgvectorUiTest {
         opclass.performTextInput("cos")
         waitForIdle()
         onNodeWithTag("suggestions").assertExists()
-        // the list is a popup, i.e. a second root: draw both layers on top of each other
-        val layers = onAllNodes(isRoot()).fetchSemanticsNodes().indices.map { onAllNodes(isRoot())[it].captureToImage().toAwtImage() }
-        val image = BufferedImage(layers[0].width, layers[0].height, BufferedImage.TYPE_INT_ARGB)
-        image.createGraphics().apply { layers.forEach { drawImage(it, 0, 0, null) }; dispose() }
-        ImageIO.write(image, "png", dir.resolve("pgvector-index.png").toFile())
+        // popups are separate roots: draw all layers on top of each other
+        manualShot("pgvector-index") { layeredCapture() }
         opclass.performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
 
@@ -104,7 +98,7 @@ class PgvectorUiTest {
         setContent { AppTheme { Surface { SqlExportPanel(diagram, options, { options = it }, {}, {}, emptyList()) } } }
         onNodeWithText("Erweiterungen anlegen (pgvector)").assertExists()
         onNodeWithText("CREATE EXTENSION IF NOT EXISTS vector").assertExists()
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("sql-export-pgvector.png").toFile())
+        manualShot("sql-export-pgvector") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("Erweiterungen anlegen (pgvector)").performClick()
         waitForIdle()
         assertFalse(options.extensions)

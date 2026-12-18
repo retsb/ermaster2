@@ -27,9 +27,6 @@ import org.ermaster2.model.Note
 import org.ermaster2.model.Point
 import org.ermaster2.model.Rgb
 import org.ermaster2.model.Table
-import java.nio.file.Files
-import java.nio.file.Path
-import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -159,8 +156,7 @@ class EditingUiTest {
         layout(editor).relationships.single().points.zipWithNext().forEach { (p, q) ->
             assertTrue(abs(p.x - q.x) < 0.01f || abs(p.y - q.y) < 0.01f, "segment $p → $q is diagonal")
         }
-        val dir = Files.createDirectories(Path.of("build/test-output"))
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("orthogonal.png").toFile())
+        manualShot("orthogonal") { onRoot().captureToImage().toAwtImage() }
 
         onNodeWithText("Zurücksetzen").performClick()
         waitForIdle()
@@ -194,8 +190,7 @@ class EditingUiTest {
         val corner = Point((c.x + 80f).toInt(), (c.y + 60f).toInt())
         assertEquals(listOf(corner), editor.diagram.relationships.first { it.id == first }.bendpoints)
         assertEquals(corner.x.toFloat(), layout(editor).relationships.first { it.relationship.id == first }.points[2].x)
-        val dir = Files.createDirectories(Path.of("build/test-output"))
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("self-relationship.png").toFile())
+        manualShot("self-relationship") { onRoot().captureToImage().toAwtImage() }
 
         // a double click on the corner restores the standard loop
         diagram.performMouseInput { doubleClick(screen(corner.x.toFloat(), corner.y.toFloat())) }

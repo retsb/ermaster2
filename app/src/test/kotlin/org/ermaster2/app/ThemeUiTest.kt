@@ -79,8 +79,8 @@ class ThemeUiTest {
         // select the table "task": its column list shows the key colors of the dark scheme
         editor.selection = setOf("t2")
         waitForIdle()
+        manualShot("editor-dark") { onRoot().captureToImage().toAwtImage() }
         val image = onRoot().captureToImage().toAwtImage()
-        ImageIO.write(image, "png", dir.resolve("editor-dark.png").toFile())
         // the same model for looking at the web viewer (?file=theme-sample.erm2)
         Files.writeString(dir.resolve("theme-sample.erm2"), NativeFormat.write(editor.diagram))
         // an empty spot of the drawing area has the dark background

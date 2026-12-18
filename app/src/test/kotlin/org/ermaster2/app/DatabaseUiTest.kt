@@ -30,11 +30,9 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Table
-import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
-import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -62,7 +60,7 @@ class DatabaseUiTest {
         onNodeWithText("MariaDB").assertExists()
         onNodeWithTag("database-sqlite").performClick()
         waitForIdle()
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("new-model.png").toFile())
+        manualShot("new-model") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("Anlegen").performClick()
         assertEquals(Database.SQLITE, created)
         onNodeWithText("Abbrechen").performClick()
@@ -112,7 +110,7 @@ class DatabaseUiTest {
         onNodeWithText("NULLS NOT DISTINCT (NULL-Werte gelten als gleich)").assertDoesNotExist()
         onNodeWithText("Elemente (Spalte oder Ausdruck, DESC)").assertExists()
         onNodeWithText("WHERE (partieller Index)").assertExists()
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("sqlite-table.png").toFile())
+        manualShot("sqlite-table") { onRoot().captureToImage().toAwtImage() }
     }
 
     @Test
@@ -141,8 +139,7 @@ class DatabaseUiTest {
         onNodeWithText("-- in CREATE TABLE").assertExists()
         onNodeWithText("CREATE TABLE tag", substring = true).assertExists()
         // popups are separate roots: capture the main one
-        val image: BufferedImage = onAllNodes(isRoot())[0].captureToImage().toAwtImage()
-        ImageIO.write(image, "png", dir.resolve("sql-export-sqlite.png").toFile())
+        manualShot("sql-export-sqlite") { onAllNodes(isRoot())[0].captureToImage().toAwtImage() }
     }
 
     @Test
@@ -190,7 +187,7 @@ class DatabaseUiTest {
         editor.selection = setOf(d.tables.first().id)
         waitForIdle()
         onNodeWithTag("status-database").assertTextEquals("SQLite")
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("sqlite-import.png").toFile())
+        manualShot("sqlite-import") { onRoot().captureToImage().toAwtImage() }
         file.parent.toFile().deleteRecursively()
     }
 
@@ -221,7 +218,7 @@ class DatabaseUiTest {
         waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("db-error")).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("db-error").assertTextEquals("Import fehlgeschlagen: FATAL: password authentication failed for user \"shop_reader\"")
         assertEquals(ServerConnection("localhost", 5432, "shop", "shop_reader", "secret") to listOf("public", "sales"), asked)
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("postgres-import.png").toFile())
+        manualShot("postgres-import") { onRoot().captureToImage().toAwtImage() }
         fail = false
         onNodeWithText("Importieren").performClick()
         waitUntil(timeoutMillis = 5000) { imported != null }
@@ -252,7 +249,7 @@ class DatabaseUiTest {
         onNodeWithText("Importieren").performClick()
         waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("db-error")).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(ServerConnection("localhost", 3306, "shop", "shop_reader", "secret") to emptyList<String>(), asked)
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("mysql-import.png").toFile())
+        manualShot("mysql-import") { onRoot().captureToImage().toAwtImage() }
     }
 
     @Test
@@ -273,7 +270,7 @@ class DatabaseUiTest {
         onNodeWithTag("strict").assertDoesNotExist()
         editor.focusedColumnId = "c1"
         waitForIdle()
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("mysql-table.png").toFile())
+        manualShot("mysql-table") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("AUTO_INCREMENT ▾").assertExists()
     }
 
@@ -287,8 +284,7 @@ class DatabaseUiTest {
         onNodeWithText("Schemas anlegen").assertDoesNotExist()
         onNodeWithText("FOREIGN KEY in CREATE TABLE").assertDoesNotExist()
         onNodeWithText("AUTO_INCREMENT", substring = true).assertExists()
-        val image: BufferedImage = onAllNodes(isRoot())[0].captureToImage().toAwtImage()
-        ImageIO.write(image, "png", dir.resolve("sql-export-mysql.png").toFile())
+        manualShot("sql-export-mysql") { onAllNodes(isRoot())[0].captureToImage().toAwtImage() }
     }
 
     @Test
@@ -327,7 +323,7 @@ class DatabaseUiTest {
         waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("driver-error")).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("driver-error").assertTextEquals("sqlite-jdbc-3.55.0.0.jar: Die Prüfsumme stimmt nicht; der Treiber wird nicht verwendet.")
         assertEquals(null, ready)
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("driver-dialog.png").toFile())
+        manualShot("driver-dialog") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("Herunterladen (ca. 12 MB)").performClick()
         waitUntil(timeoutMillis = 5000) { ready != null }
         ready = null
@@ -355,7 +351,7 @@ class DatabaseUiTest {
         var chosen: Database? = null
         setContent { AppTheme { Surface { SqlImportPanel("shop.sql", guess, Database.SQLITE, { chosen = it }, {}) } } }
         onNodeWithText("Für welche Datenbank ist „shop.sql“ geschrieben?").assertExists()
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("sql-import.png").toFile())
+        manualShot("sql-import") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("Importieren").performClick()
         assertEquals(Database.POSTGRESQL, chosen)
 
@@ -390,7 +386,7 @@ class DatabaseUiTest {
         onNodeWithText("Neue Tabelle „invoice“: id bigint (PK), customer_id bigint, total numeric(10,2)").assertExists()
         onNodeWithText("„customer“ ergänzen: email varchar(200)").assertExists()
         onNodeWithText("⚠ Zeile 3: „customer.id“ gibt es schon, bleibt unverändert.").assertExists()
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("tsv-insert.png").toFile())
+        manualShot("tsv-insert") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("Einfügen (1 Tabelle, 4 Spalten)").performClick()
 
         insertTsv(editor, applied!!)

@@ -8,7 +8,6 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,10 +20,6 @@ import org.ermaster2.model.Category
 import org.ermaster2.model.Column
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
-import java.awt.image.BufferedImage
-import java.nio.file.Files
-import java.nio.file.Path
-import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -58,10 +53,8 @@ class ContextMenuUiTest {
         assertEquals(setOf("t2"), editor.selection)
         onNodeWithText("Kopieren").assertExists()
         onNodeWithText("Fehlende FK-Indizes anlegen (1)").assertExists()
-        val layers = onAllNodes(isRoot()).fetchSemanticsNodes().indices.map { onAllNodes(isRoot())[it].captureToImage().toAwtImage() }
-        val image = BufferedImage(layers[0].width, layers[0].height, BufferedImage.TYPE_INT_ARGB)
-        image.createGraphics().apply { layers.forEach { drawImage(it, 0, 0, null) }; dispose() }
-        ImageIO.write(image, "png", Files.createDirectories(Path.of("build/test-output")).resolve("context-menu.png").toFile())
+        // popups are separate roots: draw all layers on top of each other
+        manualShot("context-menu") { layeredCapture() }
 
         onNode(hasText("Kategorien") and hasAnyAncestor(hasTestTag("context-menu"))).performClick()
         onNodeWithText("✓ Planning").performClick()

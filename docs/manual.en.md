@@ -5,7 +5,7 @@ It opens existing ERMaster models (`.erm`), reads the schema of PostgreSQL, MySQ
 its own format `.erm2` and generates DDL for PostgreSQL, MySQL, MariaDB or SQLite as well as images (PNG, SVG).
 
 This is the English translation of the German manual [manual.md](manual.md). It names the menus and buttons of the
-English user interface. Apart from the first one, the screenshots show the German user interface; the layout is the same.
+English user interface, and its screenshots show it.
 
 Contents:
 [User interface](#user-interface) ·
@@ -45,7 +45,13 @@ Contents:
   colors chosen for tables, notes and categories stay as they are. Exported images (PNG, SVG) are always light. The menu
   bar and the system dialogs (file chooser, color chooser, questions) stay light.
 
-  ![Dark appearance](images/editor-dark.png)
+  ![Dark appearance](images/editor-dark-en.png)
+- **Help:** **Help → Manual (in the browser)** opens this manual on GitHub, in the language set. **Help → About
+  ERMaster2…** shows the version, the license (Apache License 2.0), the project page and the Java runtime in use. The
+  buttons **License** and **Third-party components** show the license text and the list of bundled libraries with their
+  licenses; both texts are also in the installation folder.
+
+  ![About ERMaster2](images/about-en.png)
 
 ## Files
 
@@ -85,7 +91,7 @@ file.
 ERMaster2 ships no database drivers; this keeps the program small. On the first import from a database it asks for the
 matching JDBC driver:
 
-![Database driver](images/driver-dialog.png)
+![Database driver](images/driver-dialog-en.png)
 
 - **Download** fetches the matching driver version from Maven Central (PostgreSQL about 1 MB, MySQL about 1 MB, SQLite
   about 12 MB) and checks it against its checksum. A proxy from the system settings is used.
@@ -98,7 +104,7 @@ matching JDBC driver:
 
 **File → Import → PostgreSQL database…** asks for the connection.
 
-![PostgreSQL import: connection](images/postgres-import.png)
+![PostgreSQL import: connection](images/postgres-import-en.png)
 
 - **Host, port, database, user, password** as in any other tool. The password is not stored; ERMaster2 remembers the
   other values for the next time. The connection is read-only; ERMaster2 only needs read access to the system catalog
@@ -127,7 +133,7 @@ matching JDBC driver:
 **File → Import → MySQL database…** asks for the connection as the PostgreSQL import does, only without schemas: a
 MySQL database is itself a schema, and the given database is read.
 
-![MySQL import: connection](images/mysql-import.png)
+![MySQL import: connection](images/mysql-import-en.png)
 
 - The driver is MariaDB Connector/J (LGPL); it talks to MySQL too. The connection is encrypted, but the server's
   certificate is not checked (MySQL creates a self-signed one by itself). Read access to the tables of the database is
@@ -169,7 +175,7 @@ unencrypted (the official Docker image of MariaDB 10.11 has no TLS).
 **File → Import → SQLite database…** reads the schema of a SQLite file (`.db`, `.sqlite` …) as a new SQLite model. The
 file is only read, never changed; data (rows) are not taken over.
 
-![Imported SQLite database](images/sqlite-import.png)
+![Imported SQLite database](images/sqlite-import-en.png)
 
 - **Taken over** are tables and views with columns (type as written, NOT NULL, default, collation, autoincrement, CHECK
   and generated columns as free text), primary keys, unique constraints, check constraints, indexes (also with
@@ -187,7 +193,7 @@ file is only read, never changed; data (rows) are not taken over.
 and without a driver. This can be an SQL export of ERMaster2, the output of `pg_dump --schema-only`,
 `mysqldump --no-data`, `mariadb-dump --no-data` or `sqlite3 … .schema`, or a hand-written script. The file is only read.
 
-![Import an SQL file](images/sql-import.png)
+![Import an SQL file](images/sql-import-en.png)
 
 - After choosing the file, ERMaster2 asks **which database** the script is written for. Preselected is the database that
   typical keywords in the file point to (e.g. `bigserial`, `COMMENT ON` or `::` for PostgreSQL, `` `name` ``,
@@ -225,7 +231,7 @@ Every model belongs to exactly one database: **PostgreSQL**, **SQLite**, **MySQL
 types are suggested and checked, which fields the panel shows, how names are quoted and which SQL the export generates.
 The status bar shows it at the bottom right, the overview (nothing selected) under **Database**.
 
-![New model: choose the database](images/new-model.png)
+![New model: choose the database](images/new-model-en.png)
 
 - **File → New…** asks for the database; the one chosen last is preselected. A program start without a file also
   begins an empty model with this database.
@@ -239,7 +245,7 @@ The status bar shows it at the bottom right, the overview (nothing selected) und
 
 Differences with **SQLite**:
 
-![SQLite table in the panel](images/sqlite-table.png)
+![SQLite table in the panel](images/sqlite-table-en.png)
 
 - **New tables** get `id INTEGER` as primary key; SQLite generates its keys itself. **Autoincrement** (column details)
   also prevents keys of deleted rows from being used again; it is only possible on the single primary key of type
@@ -255,7 +261,7 @@ Differences with **SQLite**:
 
 Differences with **MySQL**:
 
-![MySQL table in the panel](images/mysql-table.png)
+![MySQL table in the panel](images/mysql-table-en.png)
 
 - **New tables** get `id bigint` with **Autoincrement** (`AUTO_INCREMENT`). MySQL allows it on one column per table,
   only on integer types, without a default and only if the column is the first of a key or index.
@@ -291,7 +297,7 @@ differences:
 Another program may edit an open `.erm2` file at the same time, for example an AI such as Claude Code, a text editor or
 `git pull`. The structure of the file is described in [docs/format.md](format.md) (also meant as a guide for the AI).
 
-![External change with highlighting](images/external-change.png)
+![External change with highlighting](images/external-change-en.png)
 
 - ERMaster2 notices the change after about a second and takes it over at once as **one undo step**.
 - New and changed tables, relationships and notes are **highlighted in green**. The bar above the canvas summarizes the
@@ -316,7 +322,7 @@ Another program may edit an open `.erm2` file at the same time, for example an A
   (**Ctrl+0**) zooms so that the whole diagram (or the whole category tab) is visible; **View → Actual size**
   (**Ctrl+1**) restores 100 %.
 
-  ![Scrollbars](images/scrollbars.png)
+  ![Scrollbars](images/scrollbars-en.png)
 - **Context menu:** a **right click** opens a menu for the element under the mouse; an element that is not selected yet
   is selected first.
   - on a **table, view or note** (or the selection): Cut, Copy, Duplicate, Delete, **Align ▸** (from two elements),
@@ -327,7 +333,7 @@ Another program may edit an open `.erm2` file at the same time, for example an A
     here**, Select all, Show everything;
   - everywhere: Undo, Redo.
 
-  ![Context menu](images/context-menu.png)
+  ![Context menu](images/context-menu-en.png)
 - **Delete:** **Del** or **Backspace**. When a table is deleted, its relationships, the FK columns created for them in
   other tables and its note connections go with it.
 - **Copy, cut, paste, duplicate:** Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D. Copied are the selected tables and notes with the
@@ -342,7 +348,7 @@ Another program may edit an open `.erm2` file at the same time, for example an A
 
 ### Aligning
 
-![Align in the panel of a multiple selection](images/align.png)
+![Align in the panel of a multiple selection](images/align-en.png)
 
 **Snapping while dragging:** when moving, the left edge, the center and the right edge (likewise top, middle, bottom)
 snap to the corresponding places of other tables and views as soon as they are within 6 screen points (notes are no
@@ -365,7 +371,7 @@ widest. Each command is one undo step.
 
 ### Finding
 
-![Find bar with a match outside the visible area](images/search.png)
+![Find bar with a match outside the visible area](images/search-en.png)
 
 **Edit → Find…** (Ctrl+F) opens a find bar above the canvas. It searches while you type, ignoring upper and lower case,
 in
@@ -385,7 +391,7 @@ invoice.customer_ref".
 
 ## Input checks
 
-![Errors and warnings in the panel of a table](images/model-check.png)
+![Errors and warnings in the panel of a table](images/model-check-en.png)
 
 ERMaster2 checks the model continuously against its [database](#database). **Errors** (✖, red) would make the SQL fail;
 saving and export then ask whether to save or export anyway. **Warnings** (⚠, orange) do not ask, but point to a
@@ -454,7 +460,7 @@ In the panel of a table:
   choose, **Enter** or **Tab** take the type, a **click** takes it too, **Esc** closes the list. Own types can still be
   typed freely.
 
-![Type completion](images/type-completion.png)
+![Type completion](images/type-completion-en.png)
 - **Column details:** a click on a row expands it:
   - **Default** as a value (written as a literal, e.g. `medium` → `'medium'`) or, with the check box **SQL**, as an
     expression (e.g. `now()`, `'{}'::jsonb`).
@@ -465,7 +471,7 @@ In the panel of a table:
     on one integer column per table, which must be the first column of a key or index.
   - **Comment**, **↑ up**, **↓ down**, **Delete**.
 
-![Editing an index in the panel](images/index-editor.png)
+![Editing an index in the panel](images/index-editor-en.png)
 
 - **Indexes (+ Index):** name, UNIQUE, method (btree, hash, gin, gist, brin, spgist; with
   [pgvector](#vectors-pgvector) also hnsw and ivfflat), elements as a column or an expression (e.g. `lower(name)`) with
@@ -482,7 +488,7 @@ In the panel of a table:
 
 ### Vectors (pgvector)
 
-![HNSW index with operator class and options](images/pgvector-index.png)
+![HNSW index with operator class and options](images/pgvector-index-en.png)
 
 For similarity search with embeddings, ERMaster2 knows the PostgreSQL extension
 [pgvector](https://github.com/pgvector/pgvector):
@@ -504,7 +510,7 @@ For similarity search with embeddings, ERMaster2 knows the PostgreSQL extension
 - **Export:** if the model uses pgvector, the script starts with `CREATE EXTENSION IF NOT EXISTS vector;` (option
   **Create extensions**). The extension must be installed on the server, e.g. with the Docker image `pgvector/pgvector`.
 
-  ![SQL export with pgvector](images/sql-export-pgvector.png)
+  ![SQL export with pgvector](images/sql-export-pgvector-en.png)
 - **Import** from the database and from `pg_dump` scripts takes over vector columns and hnsw/ivfflat indexes with
   operator class and options; `public.vector(3)` from `pg_dump` becomes `vector(3)`.
 
@@ -513,7 +519,7 @@ For similarity search with embeddings, ERMaster2 knows the PostgreSQL extension
 **Edit → Insert tables from a spreadsheet…** creates tables and columns from cells copied in Excel or LibreOffice,
 e.g. from a data catalog. One row describes one column.
 
-![Tables from a spreadsheet](images/tsv-insert.png)
+![Tables from a spreadsheet](images/tsv-insert-en.png)
 
 - **Pasting:** copy the cells, open the dialog, paste into the text field with Ctrl+V. If the clipboard already holds
   copied cells when the dialog opens, they are in the field already. Cell borders (tabs) appear as `→`.
@@ -538,7 +544,7 @@ e.g. from a data catalog. One row describes one column.
 
 ### Hint: foreign keys without an index
 
-![Hint about a foreign key without an index](images/fk-index-hint.png)
+![Hint about a foreign key without an index](images/fk-index-hint-en.png)
 
 PostgreSQL and SQLite create no index for foreign key columns (MySQL does, so there is no such hint there). Without an
 index, every delete or change of a key in the parent table scans the whole child table, and joins over the foreign key
@@ -560,7 +566,7 @@ and expressions do not count.
 The tool **View** creates an empty view `view1`, `view2` … by a click. Views look like tables, but with a teal header
 and the label "view". Tables and views share their names, as in PostgreSQL.
 
-![View in the panel](images/view.png)
+![View in the panel](images/view-en.png)
 
 In the panel of a view:
 
@@ -606,7 +612,7 @@ base type (`bigserial` → `bigint`). The parent table needs a primary key.
 Click on a table with **Self relationship**. The FK column is called `parent_<column>`, may be NULL, and the parent side
 is `0..1` (e.g. for tree structures).
 
-![Two self relationships, one of them enlarged](images/self-relationship.png)
+![Two self relationships, one of them enlarged](images/self-relationship-en.png)
 
 - The line is a rectangular loop, by default at the bottom right of the table. Several self relationships of the same
   table lie inside one another, each further one a little further out; each can be clicked on its own.
@@ -619,7 +625,7 @@ is `0..1` (e.g. for tree structures).
 For foreign keys on columns that already exist in the child table. Connect the parent and the child table with
 **Relationship over columns**; then a dialog opens:
 
-![Assigning columns](images/existing-columns-dialog.png)
+![Assigning columns](images/existing-columns-dialog-en.png)
 
 - **References:** primary key, unique constraint, unique column or unique index of the parent table. Offered is only
   what PostgreSQL accepts as the target of a foreign key (no `DEFERRABLE` constraints, no indexes with expressions or
@@ -638,7 +644,7 @@ For foreign keys on columns that already exist in the child table. Connect the p
 Connect the two tables with **N:M relationship**. In the middle between them the junction table `<a>_<b>` (e.g.
 `project_task`) is created, with a 1:N relationship from each of the two tables.
 
-![N:M with junction table](images/many-to-many.png)
+![N:M with junction table](images/many-to-many-en.png)
 
 - The FK columns together form the **primary key** of the junction table, so each pair occurs only once.
 - Both foreign keys have **ON DELETE CASCADE**: when a row on one side is deleted, its assignments disappear.
@@ -647,7 +653,7 @@ Connect the two tables with **N:M relationship**. In the middle between them the
 
 ### Editing a relationship
 
-![Selected relationship with an orthogonal line](images/orthogonal.png)
+![Selected relationship with an orthogonal line](images/orthogonal-en.png)
 
 - A selected relationship highlights the columns involved: referenced ones in red, FK columns in green.
 - **Constraint name** (empty: assigned by the database), **ON UPDATE**, **ON DELETE**, cardinality **Parent** and
@@ -669,13 +675,13 @@ Connect the two tables with **N:M relationship**. In the middle between them the
   removed with **Del** or **Delete connection**; it also disappears when one of its ends is deleted. Note connections
   have no effect on the SQL.
 
-![Note connected to a table](images/note-connection.png)
+![Note connected to a table](images/note-connection-en.png)
 
 ## Categories
 
 Categories are named partial views of the diagram, e.g. for subject areas.
 
-![Category in the overall view](images/category-all.png)
+![Category in the overall view](images/category-all-en.png)
 
 - **Creating:** draw a frame with the tool **Category**. This creates "Category 1" with all tables and notes that lie
   completely inside the frame. The area of the category then follows its content.
@@ -686,7 +692,7 @@ Categories are named partial views of the diagram, e.g. for subject areas.
 - **Panel of the category:** name, color, list of members. **Fit area to content** is available for categories with a
   fixed area (e.g. from imported `.erm` files). **Delete category** removes only the category; its content stays.
 
-![Tab of a category](images/category-tab.png)
+![Tab of a category](images/category-tab-en.png)
 
 - **Tabs:** below the canvas are "All" and one tab per category with its color and number of elements. A category tab
   shows only its tables and notes. With nothing selected there, the panel shows the category. If the content of the tab
@@ -707,7 +713,7 @@ file just opened), with **Export anyway**.
 with options on the left and a live preview on the right. The options depend on the database and are remembered per
 database.
 
-![SQL export with preview](images/sql-export.png)
+![SQL export with preview](images/sql-export-en.png)
 
 | Option (PostgreSQL) | Effect |
 |---|---|
@@ -728,12 +734,12 @@ database.
   window and shows the place. As long as the model has **unsaved changes**, **Save…** and **Copy to clipboard** are
   disabled; **Save model** catches up on saving (asking first if there are errors).
 
-![SQL export with an error](images/sql-export-errors.png)
+![SQL export with an error](images/sql-export-errors-en.png)
 - ERMaster2 remembers the chosen options for the next time, separately per database.
 
 **SQLite:**
 
-![SQL export for SQLite](images/sql-export-sqlite.png)
+![SQL export for SQLite](images/sql-export-sqlite-en.png)
 
 | Option (SQLite) | Effect |
 |---|---|
@@ -749,7 +755,7 @@ database.
 
 **MySQL:**
 
-![SQL export for MySQL](images/sql-export-mysql.png)
+![SQL export for MySQL](images/sql-export-mysql-en.png)
 
 | Option (MySQL) | Effect |
 |---|---|
@@ -781,7 +787,7 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
 
 **Demo:** <https://retsb.github.io/ermaster2/?file=shop.erm2> shows the sample model `samples/shop.erm2`.
 
-![Web viewer](images/web-viewer.png)
+![Web viewer](images/web-viewer-en.png)
 
 - **Open:** the button **Open …** or drop the file onto the page. With `?file=<address>` in the page's address, a file
   is opened right when the page loads, e.g. one that lies next to the viewer on the same server.

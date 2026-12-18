@@ -23,7 +23,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
-import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -66,11 +65,11 @@ class ExternalChangeTest {
         assertEquals(setOf("t1", "t2", "r1"), change.diff.highlighted)
         assertEquals(listOf("t1", "t2"), editor.diagram.tables.map { it.id })
         assertEquals(listOf("r1"), editor.diagram.relationships.map { it.id }, "dangling relationship repaired away")
-        assertTrue(change.problems.single().contains("missing") || change.problems.single().contains("fehlt"), change.problems.toString())
+        assertTrue(change.problems.single().message.contains("fehlt"), change.problems.toString())
         assertTrue(editor.dirty, "repaired content differs from the file")
         onNodeWithTag("external-change").assertExists()
         val out = Files.createDirectories(Path.of("build/test-output"))
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", out.resolve("external-change.png").toFile())
+        manualShot("external-change") { onRoot().captureToImage().toAwtImage() }
 
         // discard: back to the state before, saving would overwrite the file
         onNodeWithText("Verwerfen").performClick()

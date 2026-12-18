@@ -79,12 +79,13 @@ private fun app(args: Array<String>) = application {
     var editor by remember {
         mutableStateOf(
             args.firstOrNull()?.let { arg ->
-                runCatching { open(Path.of(arg)) }.getOrElse { EditorState().apply { message = tr("Öffnen fehlgeschlagen: ${it.message}", "Opening failed: ${it.message}") } }
+                runCatching { open(Path.of(arg)) }.getOrElse { EditorState().apply { say { tr("Öffnen fehlgeschlagen: ${it.message}", "Opening failed: ${it.message}") } } }
             } ?: newEditor(AppSettings.loadDatabase())
         )
     }
     var showNewModel by remember { mutableStateOf(false) }
     var showTsv by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
     /** SQL file waiting for the choice of its database. */
     var sqlImport by remember { mutableStateOf<SqlFile?>(null) }
     /** Driver for the PostgreSQL import dialog; `null` = dialog closed. */
@@ -125,7 +126,7 @@ private fun app(args: Array<String>) = application {
                         val parsed = runCatching { NativeFormat.read(text) }
                         SwingUtilities.invokeLater {
                             parsed.onSuccess(editor::onFileChanged).onFailure {
-                                editor.message = tr("Datei von außen geändert, aber nicht lesbar: ${it.message}", "File changed outside but not readable: ${it.message}")
+                                editor.say { tr("Datei von außen geändert, aber nicht lesbar: ${it.message}", "File changed outside but not readable: ${it.message}") }
                             }
                         }
                     }
@@ -207,7 +208,7 @@ private fun app(args: Array<String>) = application {
                     Item(tr("Alles automatisch anordnen", "Arrange all automatically"), enabled = editor.diagram.tables.isNotEmpty()) {
                         editor.edit { AutoArrange.arrange(it, sharedRenderer.style) }
                         editor.view(ViewCommand.FIT_ALL)
-                        editor.message = tr("Tabellen neu angeordnet (Strg+Z nimmt es zurück)", "Tables arranged anew (Ctrl+Z undoes it)")
+                        editor.say { tr("Tabellen neu angeordnet (Strg+Z nimmt es zurück)", "Tables arranged anew (Ctrl+Z undoes it)") }
                     }
                     Item(tr("Suchen…", "Find…"), shortcut = KeyShortcut(Key.F, ctrl = true)) { editor.openSearch() }
                 }
@@ -252,7 +253,15 @@ private fun app(args: Array<String>) = application {
                         RadioButtonItem(tr("Dunkel", "Dark"), selected = themeSetting == ThemeSetting.DARK) { choose(ThemeSetting.DARK) }
                     }
                 }
+                Menu(tr("Hilfe", "Help")) {
+                    Item(tr("Handbuch (im Browser)", "Manual (in the browser)")) {
+                        if (!AppInfo.browse(AppInfo.manualUrl)) editor.message = AppInfo.manualUrl
+                    }
+                    Separator()
+                    Item(tr("Über ERMaster2…", "About ERMaster2…")) { showAbout = true }
+                }
             }
+            if (showAbout) AboutDialog(onClose = { showAbout = false })
             if (showSqlExport) {
                 SqlExportDialog(
                     diagram = editor.diagram,
@@ -333,13 +342,13 @@ private fun open(path: Path): EditorState =
             ViewColumns.refresh(result.diagram), path = path, importWarnings = result.problems.map { it.message }, fileDiagram = file,
         ).apply {
             if (result.problems.isNotEmpty()) {
-                message = tr("Beim Laden ${result.problems.size} Problem(e) gefunden, siehe Hinweise.", "${result.problems.size} problem(s) found while loading, see notes.")
+                say { tr("Beim Laden ${result.problems.size} Problem(e) gefunden, siehe Hinweise.", "${result.problems.size} problem(s) found while loading, see notes.") }
             }
         }
     } else {
         val result = ErmImporter.import(path)
         EditorState(ViewColumns.refresh(result.diagram), importedFrom = path, importWarnings = result.warnings).apply {
-            message = tr("„${path.fileName}“ importiert. Speichern legt eine .${NativeFormat.EXTENSION}-Datei an, die .erm bleibt unverändert.", "“${path.fileName}” imported. Saving creates a .${NativeFormat.EXTENSION} file; the .erm stays unchanged.")
+            say { tr("„${path.fileName}“ importiert. Speichern legt eine .${NativeFormat.EXTENSION}-Datei an, die .erm bleibt unverändert.", "“${path.fileName}” imported. Saving creates a .${NativeFormat.EXTENSION} file; the .erm stays unchanged.") }
         }
     }
 
@@ -353,12 +362,12 @@ internal fun importedEditor(result: DbImportResult, name: String, source: String
     val tables = diagram.tables.count { !it.isView }
     return EditorState(diagram, importedFrom = file, importedName = name.takeIf { file == null }, importWarnings = result.warnings).apply {
         view(ViewCommand.FIT_ALL)
-        message = tr(
+        say { tr(
             "„$source“ importiert: $tables Tabellen, ${diagram.relationships.size} Beziehungen. Speichern legt eine .${NativeFormat.EXTENSION}-Datei an, " +
                 if (fromSqlFile) "die SQL-Datei bleibt unverändert." else "die Datenbank bleibt unverändert.",
             "“$source” imported: $tables tables, ${diagram.relationships.size} relationships. Saving creates a .${NativeFormat.EXTENSION} file; " +
                 if (fromSqlFile) "the SQL file stays unchanged." else "the database stays unchanged.",
-        )
+        ) }
     }
 }
 
@@ -432,7 +441,7 @@ private fun FrameWindowScope.saveBeforeExport(editor: EditorState): Boolean {
         tr("Ungespeicherte Änderungen", "Unsaved changes"), JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0],
     )
     if (choice != 0) {
-        editor.message = tr("Export abgebrochen: ungespeicherte Änderungen", "Export cancelled: unsaved changes")
+        editor.say { tr("Export abgebrochen: ungespeicherte Änderungen", "Export cancelled: unsaved changes") }
         return false
     }
     return save(editor)
@@ -453,8 +462,8 @@ private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false):
         NativeFormat.write(editor.diagram, target)
         editor.markSaved(target)
         val warnings = editor.issues.size
-        editor.message = tr("Gespeichert: $target", "Saved: $target") +
-            if (warnings > 0) tr(" ($warnings Warnung(en), siehe Übersicht)", " ($warnings warning(s), see overview)") else ""
+        editor.say { tr("Gespeichert: $target", "Saved: $target") +
+            if (warnings > 0) tr(" ($warnings Warnung(en), siehe Übersicht)", " ($warnings warning(s), see overview)") else "" }
         true
     } catch (e: Exception) {
         window.showError(tr("Speichern fehlgeschlagen:\n${e.message}", "Saving failed:\n${e.message}"))
@@ -489,10 +498,10 @@ internal fun insertTsv(editor: EditorState, plan: TsvTables.Plan) {
     editor.edit { d -> TsvTables.apply(d, plan).also { touched = it.second }.first }
     editor.selection = touched
     editor.view(ViewCommand.FIT_ALL)
-    editor.message = tr(
+    editor.say { tr(
         "Eingefügt: ${counted(plan.newTables, plan.newColumns)} (Strg+Z nimmt es zurück)",
         "Inserted: ${counted(plan.newTables, plan.newColumns)} (Ctrl+Z undoes it)",
-    )
+    ) }
 }
 
 internal fun importSql(file: SqlFile, database: org.ermaster2.model.Database): EditorState =
@@ -514,7 +523,7 @@ private fun Window.exportTo(editor: EditorState, extension: String, export: (Dia
         try {
             // exports what the canvas shows: the whole diagram or the open category
             Files.write(target, export(editor.visibleDiagram))
-            editor.message = tr("Exportiert: $target", "Exported: $target")
+            editor.say { tr("Exportiert: $target", "Exported: $target") }
         } catch (e: Exception) {
             showError(tr("Export fehlgeschlagen:\n${e.message}", "Export failed:\n${e.message}"))
         }
@@ -539,7 +548,7 @@ internal fun Window.confirmDespiteErrors(editor: EditorState, question: String, 
     )
     if (choice == 0) return true
     if (choice == 1) editor.showIssue(errors.first())
-    editor.message = tr("Abgebrochen: ${errors.size} Fehler im Modell", "Cancelled: ${errors.size} error(s) in the model")
+    editor.say { tr("Abgebrochen: ${errors.size} Fehler im Modell", "Cancelled: ${errors.size} error(s) in the model") }
     return false
 }
 
@@ -569,7 +578,7 @@ internal fun ExternalChangeBar(editor: EditorState) {
             )
             if (change.problems.isNotEmpty()) {
                 Text(
-                    tr("Repariert/gefunden: ", "Repaired/found: ") + change.problems.joinToString("; "),
+                    tr("Repariert/gefunden: ", "Repaired/found: ") + change.problems.joinToString("; ") { it.message },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2,
                 )
             }
