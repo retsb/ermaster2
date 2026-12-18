@@ -6,6 +6,9 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 ## [Unreleased]
 
 ### Added
+- File → Save for another database: saves a copy of the model as a new `.erm2` for SQLite, MySQL, MariaDB or
+  PostgreSQL. Types, key generation and names are translated; a report lists what changed, what was removed and which
+  SQL to check, and where several types make sense (e.g. `longtext` or `text`) you choose once per rule (#48).
 - The AI interface dialog shows the ready command that registers the stdio MCP server of the installed program in
   Claude Code (#41).
 - AI interface (MCP): an optional server inside the app (Settings → AI interface (MCP), local only, with a token)
