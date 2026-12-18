@@ -19,7 +19,8 @@ class H2DdlGeneratorTest {
 
     @Test
     fun `the sample model gives the expected script`() {
-        val expected = javaClass.getResource("/h2-features.sql")!!.readText()
+        // Git on Windows checks the file out with CRLF
+        val expected = javaClass.getResource("/h2-features.sql")!!.readText().replace("\r\n", "\n")
         assertEquals(expected.trimEnd(), H2DdlGenerator.generate(H2Samples.diagram, DdlOptions(dropTables = true)).trimEnd())
     }
 
