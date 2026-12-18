@@ -75,7 +75,7 @@ class DatabaseConversionTest {
         assertTrue(d.tables.all { it.schema == null })
         val c = d.t("customer")
         assertEquals(
-            listOf("bigint", "varchar(255)", "datetime", "json", "json", "char(36)", "varchar(255)", "boolean", "decimal(10,2)", "int", "varchar(255)"),
+            listOf("bigint", "varchar(255)", "datetime(6)", "json", "json", "char(36)", "varchar(255)", "boolean", "decimal(10,2)", "int", "longtext"),
             c.columns.map { it.type },
         )
         assertEquals(Identity.AUTOINCREMENT, c.c("id").identity)
@@ -111,7 +111,8 @@ class DatabaseConversionTest {
                 "Tabelle customer: Index customer_created: WHERE entfernt, der Index umfasst alle Zeilen",
                 "Tabelle customer: umbenannt in customer_2",
                 "Spalte customer.email: varchar(255) statt longtext, weil die Spalte in einem Schlüssel oder Index steht",
-                "Spalte customer.created: timestamptz → datetime (die Zeitzone wird nicht gespeichert)",
+                "Spalte customer.nickname: varchar(255) statt longtext, weil die Spalte in einem Schlüssel oder Index steht",
+                "Spalte customer.created: timestamptz → datetime(6) (die Zeitzone wird nicht gespeichert)",
                 "Spalte customer.tags: text[] → json (das Array wird als JSON gespeichert)",
                 "Spalte customer.token: uuid → char(36) (als Text gespeichert, ohne Prüfung des Formats)",
                 "Beziehung order → customer: ON DELETE SET DEFAULT entfernt (MySQL kennt es nicht)",
@@ -137,19 +138,19 @@ class DatabaseConversionTest {
         assertEquals(1, time.columns)
         assertEquals(
             listOf(
-                DatabaseConversion.Option("datetime", "die Zeitzone wird nicht gespeichert"),
-                DatabaseConversion.Option("timestamp", "in UTC umgerechnet, nur Zeitpunkte bis 2038"),
+                DatabaseConversion.Option("datetime(6)", "die Zeitzone wird nicht gespeichert"),
+                DatabaseConversion.Option("timestamp(6)", "in UTC umgerechnet, nur Zeitpunkte bis 2038"),
             ),
             time.options,
         )
-        assertEquals(listOf("varchar(255)", "longtext"), rules.getValue("varchar").options.map { it.type }, "only varchar without length")
+        assertEquals(listOf("longtext", "varchar(255)"), rules.getValue("varchar").options.map { it.type }, "only varchar without length")
 
         val chosen = DatabaseConversion.convert(pg, Database.MYSQL, mapOf("timestamptz" to 1, "uuid" to 1, "varchar" to 1, "text" to 9))
         val c = chosen.diagram.t("customer")
-        assertEquals("timestamp", c.c("created").type)
+        assertEquals("timestamp(6)", c.c("created").type)
         assertEquals("binary(16)", c.c("token").type)
         assertEquals("varchar(255)", c.c("nickname").type, "in a unique constraint: MySQL needs a varchar there")
-        assertEquals("longtext", c.c("remark").type)
+        assertEquals("varchar(255)", c.c("remark").type, "the second choice")
         assertEquals(1, chosen.rules.single { it.key == "timestamptz" }.chosen)
     }
 
@@ -210,7 +211,7 @@ class DatabaseConversionTest {
         assertEquals(DatabaseConversion.UNSIGNED, unsigned.key)
         assertEquals("int unsigned, bigint unsigned", unsigned.label)
         assertEquals(2, unsigned.columns)
-        assertEquals(listOf("bigint", "integer"), unsigned.options.map { it.type })
+        assertEquals(listOf("bigint, numeric(20)", "integer, bigint"), unsigned.options.map { it.type }, "each option names what the types become")
 
         val same = DatabaseConversion.convert(mysql, Database.POSTGRESQL, mapOf(DatabaseConversion.UNSIGNED to 1))
         assertEquals(listOf("integer", "bigint"), same.diagram.t("item").columns.take(2).map { it.type })
@@ -315,5 +316,91 @@ class DatabaseConversionTest {
         val pg = DatabaseConversion.convert(mysql, Database.POSTGRESQL)
         assertEquals("same_2", pg.diagram.relationships.single().name)
         assertEquals(emptyList(), pg.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
+    fun `within the MySQL family types the target knows stay as they are`() {
+        val mysql = Diagram(
+            tables = listOf(Table("t1", "a", at, columns = listOf(
+                Column("c1", "id", "bigint unsigned", primaryKey = true, identity = Identity.AUTOINCREMENT),
+                Column("c2", "small", "tinyint"),
+                Column("c3", "body", "text"),
+                Column("c4", "changed", "timestamp"),
+                Column("c5", "count", "int(10) unsigned zerofill"),
+            ))),
+            database = Database.MYSQL,
+        )
+        val result = DatabaseConversion.convert(mysql, Database.MARIADB)
+        val a = result.diagram.t("a")
+        assertEquals(listOf("bigint unsigned", "tinyint", "text", "timestamp", "int(10) unsigned zerofill"), a.columns.map { it.type })
+        assertEquals(Identity.AUTOINCREMENT, a.c("id").identity)
+        assertEquals(emptyList(), result.notes.map { it.message })
+        assertEquals(emptyList(), result.rules)
+    }
+
+    @Test
+    fun `an unsigned key stays an integer`() {
+        val parent = Table("t1", "p", at, columns = listOf(Column("p1", "id", "bigint unsigned", primaryKey = true, identity = Identity.AUTOINCREMENT)))
+        val child = Table("t2", "c", at, columns = listOf(Column("c1", "id", "int unsigned", primaryKey = true), Column("c2", "p_id", "bigint unsigned"), Column("c3", "n", "bigint unsigned")))
+        val d = Diagram(tables = listOf(parent, child), relationships = listOf(Relationship("r", null, "t1", "t2", listOf(ColumnPair("c2", "p1")))), database = Database.MYSQL)
+        val result = DatabaseConversion.convert(d, Database.POSTGRESQL)
+        assertEquals("bigint", result.diagram.t("p").c("id").type)
+        assertEquals(Identity.BY_DEFAULT, result.diagram.t("p").c("id").identity, "key generation stays")
+        assertEquals(listOf("bigint", "bigint", "numeric(20)"), result.diagram.t("c").columns.map { it.type }, "the foreign key follows its key; other columns widen")
+        assertTrue("2 Spalten bigint unsigned → bigint (große Werte passen nicht mehr): p.id, c.p_id" in result.messages(NoteKind.CHANGED))
+        assertEquals("int unsigned, bigint unsigned", result.rules.single().label)
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
+    fun `keys are indexes in PostgreSQL and share the names of a schema`() {
+        fun table(id: String, name: String) = Table(id, name, at, columns = listOf(Column("${id}1", "id", "int", primaryKey = true), Column("${id}2", "code", "varchar(10)")),
+            uniqueConstraints = listOf(org.ermaster2.model.UniqueConstraint("u$id", "uk_code", listOf("${id}2"))))
+        val d = Diagram(tables = listOf(table("a", "a"), table("b", "b"), Table("c", "uk_code_2", at, columns = listOf(Column("c1", "x", "int")))), database = Database.MYSQL)
+        assertEquals(emptyList(), ModelCheck.check(d).filter { it.isError }.map { it.message }, "MySQL keeps unique names per table")
+        val result = DatabaseConversion.convert(d, Database.POSTGRESQL)
+        assertEquals(listOf("uk_code", "uk_code_3"), result.diagram.tables.take(2).map { it.uniqueConstraints.single().name }, "uk_code_2 is a table")
+        assertTrue("Unique-Constraint uk_code (b): umbenannt in uk_code_3" in result.messages(NoteKind.CHANGED))
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
+    fun `columns renamed for the target are named in the report with the SQL that uses them`() {
+        val d = Diagram(
+            tables = listOf(Table("t1", "a", at, columns = listOf(Column("c1", "Name", "text"), Column("c2", "name", "text")),
+                checkConstraints = listOf(org.ermaster2.model.CheckConstraint("k", null, "length(name) > 0")))),
+            database = Database.POSTGRESQL,
+        )
+        val result = DatabaseConversion.convert(d, Database.SQLITE)
+        assertEquals(listOf("Name", "name_2"), result.diagram.t("a").columns.map { it.name }, "SQLite does not tell Name from name")
+        assertTrue("Spalte a.name: umbenannt in name_2" in result.messages(NoteKind.CHANGED))
+        assertTrue("Spalte a.name: SQL-Text mit dem alten Namen prüfen" in result.messages(NoteKind.CHECK))
+    }
+
+    @Test
+    fun `names are shortened by bytes without splitting a character`() {
+        val long = "ä".repeat(40) // 80 bytes
+        val d = Diagram(
+            tables = listOf(Table("t1", long, at, columns = listOf(Column("c1", "id", "int"))), Table("t2", long + "x", at, columns = listOf(Column("c2", "id", "int")))),
+            database = Database.MYSQL,
+        )
+        val names = DatabaseConversion.convert(d, Database.POSTGRESQL).diagram.tables.map { it.name }
+        assertEquals("ä".repeat(31), names[0], "63 bytes: 31 characters of 2 bytes")
+        assertEquals("ä".repeat(30) + "_2", names[1])
+        assertTrue(names.all { it.encodeToByteArray().size <= 63 })
+    }
+
+    @Test
+    fun `numbers, times and texts without modifiers keep what they hold`() {
+        val d = Diagram(
+            tables = listOf(Table("t1", "a", at, columns = listOf(Column("c1", "amount", "numeric"), Column("c2", "at", "time"), Column("c3", "note", "varchar")))),
+            database = Database.POSTGRESQL,
+        )
+        val result = DatabaseConversion.convert(d, Database.MYSQL)
+        assertEquals(listOf("decimal(65,30)", "time(6)", "longtext"), result.diagram.t("a").columns.map { it.type })
+        assertEquals(emptyList(), result.messages(NoteKind.CHANGED))
+        val limited = DatabaseConversion.convert(d, Database.MYSQL, mapOf("varchar" to 1))
+        assertEquals("varchar(255)", limited.diagram.t("a").c("note").type)
+        assertEquals(listOf("Spalte a.note: varchar → varchar(255) (die Länge ist begrenzt, längere Werte passen nicht)"), limited.messages(NoteKind.CHANGED))
     }
 }

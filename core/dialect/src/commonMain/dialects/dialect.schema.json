@@ -24,7 +24,9 @@
         "internalPrefix": { "description": "Names of the database's own tables start with it (SQLite: sqlite_); imports skip them.", "type": "string", "minLength": 1 },
         "foreignKeyNamesPerDatabase": { "description": "Foreign key names are unique in the whole database (schema), not per table (MySQL; older MariaDB such as 10.11).", "type": "boolean" },
         "checkNamesPerDatabase": { "description": "Check constraint names are unique in the whole database (schema), not per table (MySQL).", "type": "boolean" },
-        "constraintNamesPerTable": { "description": "The constraints of a table (primary key, unique, check, foreign key; with indexNamesPerTable the indexes too) share one set of names (PostgreSQL, MariaDB).", "type": "boolean" },
+        "constraintNamesPerTable": { "description": "The constraints of a table (primary key, unique, check, foreign key) share one set of names (PostgreSQL).", "type": "boolean" },
+        "checkNamesApartFromConstraints": { "description": "A check constraint's name differs from the names of the table's other checks, unique constraints and foreign keys (MariaDB).", "type": "boolean" },
+        "keyNamesPerSchema": { "description": "Primary key and unique constraint names are index names: unique in the schema together with indexes, tables and views (PostgreSQL).", "type": "boolean" },
         "caseInsensitive": { "description": "Names differing only in case are the same name, even quoted (SQLite; MySQL columns and indexes, and tables on Windows and macOS).", "type": "boolean" },
         "unquotedCase": { "description": "How the database stores unquoted names (CREATE TABLE Foo creates foo in PostgreSQL). Missing = as written.", "enum": ["lower", "upper"] },
         "reserved": { "description": "Reserved words (upper case); such names are quoted.", "$ref": "#/$defs/words" }
@@ -275,8 +277,8 @@
     "names": { "type": "object", "additionalProperties": { "type": "string" } },
     "range": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
     "typeLoss": {
-      "description": "What a translation loses: timeZone, text (stored as text), jsonValidation, arrayAsJson, arrayAsText, utcUntil2038, binaryUuid.",
-      "enum": ["timeZone", "text", "jsonValidation", "arrayAsJson", "arrayAsText", "utcUntil2038", "binaryUuid"]
+      "description": "What a translation loses: timeZone, text (stored as text), jsonValidation, arrayAsJson, arrayAsText, utcUntil2038, binaryUuid, length (a type without length gets one).",
+      "enum": ["timeZone", "text", "jsonValidation", "arrayAsJson", "arrayAsText", "utcUntil2038", "binaryUuid", "length"]
     },
     "portableTarget": {
       "type": "object", "required": ["type"],
@@ -284,6 +286,7 @@
         "type": { "type": "string", "minLength": 1 },
         "arguments": { "description": "The source type's modifier, e.g. (20) of varchar(20), is kept (default true).", "type": "boolean" },
         "withoutArguments": { "description": "Type to use when the source type has no modifier, e.g. varchar(255).", "type": "string" },
+        "withoutArgumentsLoss": { "description": "What withoutArguments loses, e.g. length for varchar(255) from a varchar without length.", "$ref": "#/$defs/typeLoss" },
         "size": { "description": "Largest value, shown with the choices, e.g. 4 GB.", "type": "string" },
         "loss": { "$ref": "#/$defs/typeLoss" }
       }

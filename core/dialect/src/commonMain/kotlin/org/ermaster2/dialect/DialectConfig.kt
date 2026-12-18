@@ -84,11 +84,12 @@ data class DialectConfig(
         val foreignKeyNamesPerDatabase: Boolean = false,
         /** Check constraint names are unique in the whole database, not per table (MySQL). */
         val checkNamesPerDatabase: Boolean = false,
-        /**
-         * The constraints of a table (primary key, unique, check, foreign key) share one set of names; with
-         * [Features.indexNamesPerTable] the indexes too (PostgreSQL, MariaDB).
-         */
+        /** The constraints of a table (primary key, unique, check, foreign key) share one set of names (PostgreSQL). */
         val constraintNamesPerTable: Boolean = false,
+        /** A check constraint's name differs from the table's other checks, unique constraints and foreign keys (MariaDB). */
+        val checkNamesApartFromConstraints: Boolean = false,
+        /** Primary key and unique constraint names are index names: unique in the schema with indexes, tables and views (PostgreSQL). */
+        val keyNamesPerSchema: Boolean = false,
         /** `a` and `A` are the same name, even quoted (SQLite). */
         val caseInsensitive: Boolean = false,
         /** How the database stores unquoted names: `lower` (PostgreSQL), `upper`, `null` = as written. */
@@ -173,6 +174,8 @@ data class DialectConfig(
         val arguments: Boolean = true,
         /** Used when the source type has no modifier, e.g. `varchar(255)` where a length is required. */
         val withoutArguments: String? = null,
+        /** What [withoutArguments] loses, e.g. [TypeLoss.LENGTH] for `varchar(255)` from a `varchar` without length. */
+        val withoutArgumentsLoss: TypeLoss? = null,
         /** Largest value, shown with the choices, e.g. `4 GB`. */
         val size: String? = null,
         val loss: TypeLoss? = null,

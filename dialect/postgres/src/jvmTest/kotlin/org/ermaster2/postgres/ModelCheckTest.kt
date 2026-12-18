@@ -214,4 +214,25 @@ class ModelCheckTest {
             ModelCheck.check(d).filter { it.isError }.map { it.message }.sorted(),
         )
     }
+
+    @Test
+    fun `primary keys and unique constraints are indexes and share the names of a schema`() {
+        fun table(id: String, schema: String? = null) = Table(
+            id, id, Bounds(0, 0), schema = schema, primaryKeyName = "pk",
+            columns = listOf(Column("${id}1", "id", "bigint", primaryKey = true), Column("${id}2", "code", "text")),
+            uniqueConstraints = listOf(org.ermaster2.model.UniqueConstraint("u$id", "uk", listOf("${id}2"))),
+        )
+        val shared = "in PostgreSQL sind Primärschlüssel und Unique-Constraints Indizes und teilen sich die Namen eines Schemas mit Tabellen, Views und Indizes"
+        assertEquals(
+            listOf(
+                "Primärschlüssel pk (a): Name schon vergeben (Primärschlüssel pk (b)); $shared",
+                "Primärschlüssel pk (b): Name schon vergeben (Primärschlüssel pk (a)); $shared",
+                "Unique-Constraint uk (a): Name schon vergeben (Tabelle uk, Unique-Constraint uk (b)); $shared",
+                "Unique-Constraint uk (b): Name schon vergeben (Tabelle uk, Unique-Constraint uk (a)); $shared",
+            ),
+            ModelCheck.check(Diagram(tables = listOf(table("a"), table("b"), Table("uk", "uk", Bounds(0, 0), columns = listOf(Column("x", "x", "int"))))))
+                .filter { it.isError }.map { it.message }.sorted(),
+        )
+        assertEquals(emptyList(), ModelCheck.check(Diagram(tables = listOf(table("a", "s1"), table("b", "s2")))).filter { it.isError }.map { it.message }, "other schema")
+    }
 }

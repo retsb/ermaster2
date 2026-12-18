@@ -33,12 +33,15 @@ The database test becomes an abstract base class with one subclass per member (`
   `widerWith` for suffix words such as `unsigned`; `from` entries can carry a `loss` too (PostgreSQL `timetz` → `time`).
   `alternatives` on a `to` entry are the other types the user can pick in the conversion (with `size` such as `16 MB`
   and `loss`); `expressions` lists the spellings of standard defaults (`currentTimestamp` …), the first one is written.
+  Where the type alone keeps less than the source without modifier, give `withoutArguments` (MySQL: `datetime(6)`,
+  `decimal(65,30)`) and, if it still loses something, `withoutArgumentsLoss`. The default choice loses nothing.
   `PortableTypesTest` checks completeness and validity; add the new database's pairs to its examples, and a direction
   to `DatabaseConversionTest` (`core/edit`).
-- [ ] Names of constraints: `identifiers.foreignKeyNamesPerDatabase`, `checkNamesPerDatabase`, `constraintNamesPerTable`
-  (which names must differ where); the model check and the conversion follow them. Probe the server: create the same
-  foreign key or check name in two tables, and a check and a foreign key with one name in one table (see the
-  MySQL family database test, "names of constraints").
+- [ ] Names of constraints: `identifiers.foreignKeyNamesPerDatabase`, `checkNamesPerDatabase`, `constraintNamesPerTable`,
+  `checkNamesApartFromConstraints`, `keyNamesPerSchema` (which names must differ where); the model check and the
+  conversion follow them. Probe the server: the same foreign key or check name in two tables; a check, a unique
+  constraint and a foreign key with one name in one table; a unique constraint named like a table (see the MySQL family
+  database test, "names of constraints").
 - [ ] `identifiers.internalPrefix` if the database keeps its own tables among the user's (SQLite `sqlite_`); the imports skip them.
 - [ ] New settings in the JSON need fields in `DialectConfig.kt` and in `dialect.schema.json`.
 - [ ] **Reserved words are checked against the real database** (see `SqliteDatabaseTest`: every keyword is tried as a

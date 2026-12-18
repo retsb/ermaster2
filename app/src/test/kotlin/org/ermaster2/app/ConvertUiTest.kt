@@ -66,13 +66,13 @@ class ConvertUiTest {
         onNodeWithText("Spalte customer.settings: Default „jsonb_build_object('lang', 'de')“ prüfen", substring = true).assertExists()
         onNodeWithTag("rule-timestamptz-1").performClick()
         waitForIdle()
-        onNodeWithText("Spalte customer.created: timestamptz → timestamp (in UTC umgerechnet, nur Zeitpunkte bis 2038)", substring = true).assertExists()
+        onNodeWithText("Spalte customer.created: timestamptz → timestamp(6) (in UTC umgerechnet, nur Zeitpunkte bis 2038)", substring = true).assertExists()
         manualShot("convert") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("Speichern unter…").performClick()
         val (db, choices, result) = saved!!
         assertEquals(Database.MYSQL, db)
         assertEquals(mapOf("timestamptz" to 1), choices)
-        assertEquals("timestamp", result.diagram.tables[0].columns[3].type)
+        assertEquals("timestamp(6)", result.diagram.tables[0].columns[3].type)
     }
 
     @Test

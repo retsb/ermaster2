@@ -203,12 +203,14 @@ class TypeSystem(private val config: DialectConfig) {
         val all = choices(kind)
         val target = all.getOrNull(choice) ?: all.firstOrNull() ?: return null
         if (kind == PortableKind.ARRAY) return TargetType(target.type, target.loss ?: type.loss)
+        val without = target.arguments && type.arguments == null && target.withoutArguments != null
         val spelled = when {
             !target.arguments -> target.type
             type.arguments != null -> target.type + "(" + type.arguments.joinToString(",") + ")"
             else -> target.withoutArguments ?: target.type
         }
-        return TargetType(if (type.array) "$spelled[]" else spelled, target.loss ?: type.loss)
+        val loss = target.loss ?: target.withoutArgumentsLoss?.takeIf { without } ?: type.loss
+        return TargetType(if (type.array) "$spelled[]" else spelled, loss)
     }
 
     /**

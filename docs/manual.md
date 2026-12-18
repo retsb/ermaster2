@@ -517,6 +517,8 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | Leerzeichen am Anfang oder Ende, Steuerzeichen im Namen | `order ` |
 | Name doppelt: Tabellen und Views im selben Schema, Spalten einer Tabelle | zwei Tabellen `public.item` |
 | Indexname schon vergeben (Indizes, Tabellen und Views teilen sich die Namen eines Schemas) | Index `item` neben Tabelle `item` |
+| PostgreSQL: Name eines Constraints in der Tabelle doppelt; Primärschlüssel und Unique-Constraints teilen sich die Namen außerdem mit Tabellen und Indizes des Schemas | Unique-Constraint `uk_code` in zwei Tabellen |
+| Name eines Constraints zu lang (MySQL, MariaDB: über 64 Zeichen) | |
 | Typ fehlt | leeres Feld **Typ** |
 | Typ ungültig | `varchar(x)`, `big int`, `numeric(1)(2)`, `text[` |
 | Identity bei einem anderen Typ als smallint, integer, bigint | `text` mit Identity |
@@ -526,6 +528,8 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | MySQL: `text`, `blob` oder `json` in einem Schlüssel, Unique-Constraint, Fremdschlüssel oder normalen Index | `text` als Primärschlüssel |
 | MySQL: AUTO_INCREMENT bei mehreren Spalten, nicht als erste Spalte eines Schlüssels oder zusammen mit einem Default | |
 | MySQL: Indexname in der Tabelle doppelt (Indizes und Unique-Constraints teilen sich die Namen) | zwei Indizes `by_name` |
+| MySQL und MariaDB: Name eines Fremdschlüssels in der Datenbank doppelt | `fk_parent` in zwei Tabellen |
+| MySQL: Name eines Check-Constraints in der Datenbank doppelt; MariaDB: Check-Constraint heißt wie ein anderer Constraint seiner Tabelle | `positive` in zwei Tabellen |
 | MySQL und MariaDB: Spalte eines Fremdschlüssels mit ON UPDATE CASCADE/SET NULL oder ON DELETE SET NULL steht in einem Check-Constraint | `CHECK (kunde_id > 0)` bei ON DELETE SET NULL |
 | MariaDB: `text`, `blob` oder `json` im Primär- oder Fremdschlüssel; die übrigen MySQL-Fehler gelten auch | `text` als Primärschlüssel |
 | Index kann etwas nicht, was die Methode nicht kennt: UNIQUE, mehrere Elemente, INCLUDE, DESC | UNIQUE bei gin, zwei Spalten bei hash |
@@ -536,7 +540,8 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 |---|---|
 | unbekannter Typ (eigener Typ oder Erweiterung?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
 | Name braucht in SQL Anführungszeichen (Großbuchstaben, Sonderzeichen, reserviertes Wort) | `Mail Address`, `order` |
-| Name länger als 63 Byte (PostgreSQL kürzt ihn) | |
+| Name länger als 63 Byte (PostgreSQL kürzt ihn), auch bei Constraints | |
+| MySQL und MariaDB: Fremdschlüssel heißt wie ein Index seiner Tabelle; ohne passenden Index legt die Datenbank einen mit seinem Namen an, der dann doppelt ist | Fremdschlüssel und Index `by_customer` |
 | Element wird beim Export übersprungen | Index ohne Spalten, View ohne Abfrage, leerer Check-Constraint |
 | Fremdschlüsselspalte passt im Typ nicht zur referenzierten Spalte | `text` → `bigint` |
 | Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin`, Index-Optionen oder DEFERRABLE in einem SQLite-Modell, Index über `lower(email)` bei MariaDB |

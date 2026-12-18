@@ -89,8 +89,12 @@ class PortableTypesTest {
         val mariadb = Database.MARIADB
         // from PostgreSQL
         assertEquals(TargetType("varchar(20)"), translate("character varying(20)", pg, mysql))
-        assertEquals(TargetType("varchar(255)"), translate("varchar", pg, mysql), "MySQL needs a length")
-        assertEquals(TargetType("datetime", TypeLoss.TIME_ZONE), translate("timestamptz", pg, mysql))
+        assertEquals(TargetType("longtext"), translate("varchar", pg, mysql), "MySQL needs a length: unlimited is longtext")
+        assertEquals(TargetType("datetime(6)", TypeLoss.TIME_ZONE), translate("timestamptz", pg, mysql), "microseconds as in PostgreSQL")
+        assertEquals(TargetType("datetime(6)"), translate("timestamp", pg, mysql))
+        assertEquals(TargetType("time(6)"), translate("time", pg, mysql))
+        assertEquals(TargetType("decimal(65,30)"), translate("numeric", pg, mysql), "decimal alone has no decimal places in MySQL")
+        assertEquals(TargetType("decimal(10,2)"), translate("numeric(10,2)", pg, mysql))
         assertEquals(TargetType("datetime(3)"), translate("timestamp(3)", pg, mysql))
         assertEquals(TargetType("longtext"), translate("text", pg, mysql))
         assertEquals(TargetType("longblob"), translate("bytea", pg, mysql))
@@ -108,7 +112,7 @@ class PortableTypesTest {
         assertEquals(TargetType("timestamp"), translate("datetime", mysql, pg))
         assertEquals(TargetType("timestamptz"), translate("timestamp", mysql, pg))
         assertEquals(TargetType("integer"), translate("int(11)", mysql, pg), "display width dropped")
-        assertEquals(TargetType("time", TypeLoss.TIME_ZONE), translate("timetz", pg, mysql), "the source type loses its zone")
+        assertEquals(TargetType("time(6)", TypeLoss.TIME_ZONE), translate("timetz", pg, mysql), "the source type loses its zone")
         assertEquals(TargetType("mediumtext"), config(mysql).typeSystem.fromPortable(PortableType(PortableKind.TEXT), 1))
         assertEquals(TargetType("bigint"), translate("int unsigned", mysql, pg), "unsigned needs the wider kind")
         assertEquals(TargetType("numeric(20)"), translate("bigint unsigned", mysql, pg))

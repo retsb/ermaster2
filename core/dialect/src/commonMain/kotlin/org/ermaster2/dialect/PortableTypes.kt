@@ -50,6 +50,7 @@ enum class TypeLoss {
     @SerialName("arrayAsText") ARRAY_AS_TEXT,
     @SerialName("utcUntil2038") UTC_UNTIL_2038,
     @SerialName("binaryUuid") BINARY_UUID,
+    @SerialName("length") LENGTH,
 
     /** An integer without its wider kind: large values no longer fit (`int unsigned` → `integer`). */
     RANGE;
@@ -64,6 +65,7 @@ enum class TypeLoss {
             ARRAY_AS_TEXT -> tr("das Array wird als Text gespeichert", "the array is stored as text")
             UTC_UNTIL_2038 -> tr("in UTC umgerechnet, nur Zeitpunkte bis 2038", "converted to UTC, only points in time up to 2038")
             BINARY_UUID -> tr("16 Byte, in SQL nicht lesbar", "16 bytes, not readable in SQL")
+            LENGTH -> tr("die Länge ist begrenzt, längere Werte passen nicht", "the length is limited, longer values do not fit")
             RANGE -> tr("große Werte passen nicht mehr", "large values no longer fit")
         }
 }
