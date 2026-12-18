@@ -3,6 +3,9 @@
 # ERMaster2
 
 [![Build](https://github.com/retsb/ermaster2/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/retsb/ermaster2/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/retsb/ermaster2)](https://github.com/retsb/ermaster2/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/retsb/ermaster2/total)](https://github.com/retsb/ermaster2/releases)
+[![Platforms: Linux, Windows, macOS](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey.svg)](https://github.com/retsb/ermaster2/releases/latest)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 ERMaster2 is a desktop editor for ER diagrams of relational databases, for Linux, Windows and macOS. It is built around
