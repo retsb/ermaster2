@@ -211,4 +211,4 @@ ermaster2/
 ## 9. Next steps
 
 The original sequence of steps (scaffolding, model and import, rendering, DDL and image export, editing, format,
-packages) has been implemented. The current status and the backlog are kept in `docs/status.md`.
+packages) has been implemented. Open work is tracked as issues in the GitHub project; basic decisions and known limitations are kept in `docs/decisions.md`.

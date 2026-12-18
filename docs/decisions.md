@@ -1,0 +1,90 @@
+# Decisions and known limitations
+
+Open work, its details and the decisions that belong to a single topic are tracked as issues in the
+[GitHub project](https://github.com/users/retsb/projects/2) (`gh issue list`); what was done is in the closed issues
+and in [CHANGELOG.md](../CHANGELOG.md). This file keeps what applies across the whole project: the basic decisions and
+the limitations that are known and accepted (or not worth an issue). Please keep it up to date.
+
+## Decisions
+
+- Standalone desktop app for Linux, Windows and macOS (packages for all three since 1.0.0; macOS unsigned, see #5).
+- Web (decision 2026-12-16): core modules are Kotlin Multiplatform (JVM + Wasm); a read-only web viewer (`web`,
+  Kotlin/Wasm) opens `.erm2` files in the browser. A web editor comes later (#10).
+- Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
+- Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
+- `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,
+  only name + comment. A differing logical name ends up in the comment on import.
+- Databases: PostgreSQL first, then SQLite (decision 2026-12-16, moved ahead), MySQL, MariaDB, H2; next Oracle (#59),
+  SQL Server (#7). Current versions only, with modern features. Each model is bound to one database (#23).
+- V1 scope: open and edit a model, export SQL and images.
+- Usability modeled on ERMaster (palette on the left, canvas), but a properties panel on the right instead of modal dialogs.
+- The user interface is German and English (`tr(de, en)` pairs, menu "Einstellungen → Sprache", default: system
+  language, stored in Java Preferences); everything on GitHub (code comments, docs, commits) is English.
+- Imports create a new model and place the tables with `AutoArrange`; quick add from a spreadsheet goes into the
+  current model (decision 2026-12-17, #27).
+- An additional FK column to the same parent numbers the role, not the column: `parent2_id`, `project2_id`, one number
+  for all columns of a relationship (decision 2026-12-18, #31).
+
+## Known limitations
+
+### Test corpus and references
+
+- Some reference SQL files in `testdata/` are older than their models; the expected differences are listed in the
+  local files `testdata/known-differences-*.tsv` (they name parts of the corpus) and skipped by the reference tests.
+- `issue3.erm` and `issue4.erm` (old versions) contain a broken free-text constraint (`issue_type_id`).
+  The database test expects exactly this error.
+
+### Desktop and packages
+
+- Linux: AWT opens the native GTK file dialog without a transient-for hint, so Cinnamon (muffin) may place it
+  behind the app windows. A Swing `JFileChooser` would stay in front, but the native dialog was preferred
+  (decision 2026-12-16). Dialogs start in the folder of the current file.
+- jpackage replaces the icon with its default when building `.deb`/`.rpm` from the app image; `app/build.gradle.kts`
+  therefore passes `app/icons` as `--resource-dir`.
+- Dark appearance (#67): the menu bar and the Swing dialogs (file and color choosers, message boxes) stay light; they are
+  drawn by Swing, not by Compose. On Linux the system preference is read once at start (desktop portal); a change of the
+  desktop setting shows after a restart.
+- External changes of the open file are adopted at once as an undo step (not held as a read-only proposal), so
+  that editing goes on normally; macOS' WatchService polls, so changes may appear there only after a few seconds.
+
+### Diagram and editing
+
+- The font is slightly wider than in ERMaster, so some tables become wider than stored.
+- Tables cannot be dragged narrower than their content (column texts are not clipped).
+- A table copied on its own loses its foreign key status (relationships are only copied when both
+  tables are copied); pasted tables belong to no category unless a category tab is open.
+- Category areas: new categories follow their members; imported ones keep their stored area until
+  "Bereich an Inhalt anpassen". Only the title strip selects a category, so marquee selection inside the area keeps working.
+- In a category tab, relationships to tables outside the category are not drawn, but their FK columns stay marked
+  (option to show them: #4).
+- Palette icons are own vector drawings in the spirit of ERMaster's (`ToolIcons.kt`, diagram colors); the original
+  icons are not taken over (rule: reference only; some come from third-party icon sets).
+
+### Model and SQL
+
+- Views are tables with a `ViewDefinition` in the model (shared namespace, same handling on the canvas). Their columns do
+  not go into the DDL (only their comments); the DDL keeps the diagram order of views (no dependency analysis).
+- View columns are derived offline from the query (`ViewColumns` in `core/dialect` (JVM), JSqlParser, Apache-2.0/LGPL):
+  `EditorState.edit` refreshes them after every change; IDs, comments and hand-entered types stay by name, and the state
+  before the current editing step is a fallback so that a comment survives typing. The database test compares derived
+  names and types with the PostgreSQL catalog. If the query cannot be analyzed, the columns stay manual.
+- The DDL writes indexes before foreign keys, because a foreign key may reference a unique index.
+  With the export option "Indizes" switched off, such a foreign key fails in the database.
+- Deferrable unique constraints are not offered as FK targets (PostgreSQL rejects them).
+- pgvector: the rule that hnsw's `ef_construction` must be at least twice `m` is not checked (a relation between two
+  options, not data of one option). Only pgvector is known as an extension; other extensions' types stay "unknown"
+  (warning) and the export does not create them.
+- MySQL: `SET DEFAULT` is accepted by MySQL but not applied, so it is not offered; a self-referencing `ON UPDATE CASCADE`
+  is refused by MySQL at run time; MySQL 9.7 does not check a foreign key whose supporting composite unique index has
+  a NULL in a later column (8.4 does). View comments cannot be stored in MySQL (dropped by the export); a primary key
+  name is kept in the model but not exported (always `PRIMARY`). Index prefix lengths (`name(10)`) are not modeled.
+- MariaDB: a missing ON DELETE/ON UPDATE is reported as `RESTRICT`, so an explicit `RESTRICT` is read back as unset
+  (same behavior in InnoDB). `SET DEFAULT` becomes `RESTRICT`. Sequences and `xmltype` (13.1) are not modeled; system
+  versioning is only a raw table option. MariaDB 10.11 accepts `uuid(5)` (13.1 refuses it, so does the type check).
+- H2: materialized views break database files (H2 2.3/2.4 cannot open the file again, 2.5 loses the view), so they are
+  exported as normal views; H2 does not give out the query of an existing materialized view. A name created in lower
+  case with quotes (`"customer"`) comes back as is but is exported unquoted, i.e. upper case; the import warns.
+  Sequences, domains, triggers, synonyms and constants are not modeled.
+
+Moved to issues: macOS signing and icon, test results in CI (#5), ProGuard with JDK 25 (#70), reading old `.erm2`
+files with integer anchors (#71), stdio MCP server on Windows (#69).

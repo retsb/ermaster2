@@ -3,8 +3,10 @@
 Personal, machine-specific notes go into `CLAUDE.local.md` (not committed, listed in `.gitignore`).
 
 Standalone, modern successor to the ERMaster Eclipse plugin (Kotlin + Compose Multiplatform Desktop).
-**Current status, decisions and backlog: `docs/status.md`** – read it at the start of a session
-and update it after larger steps.
+**Open work and its details: the issues in the GitHub project** (`gh issue list`, see "Git, GitHub, packages");
+**basic decisions and known limitations: `docs/decisions.md`**. Read both at the start of a session; keep the issue
+texts up to date while working on them (details, dated decisions, links to commits and pull requests) and update
+`docs/decisions.md` when a project-wide decision or a lasting limitation comes up. Real open problems become issues.
 
 ## Rules
 
