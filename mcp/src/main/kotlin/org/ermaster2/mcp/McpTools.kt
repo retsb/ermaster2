@@ -26,10 +26,18 @@ import org.ermaster2.aiops.ModelOps
 import org.ermaster2.aiops.OpResult
 import org.ermaster2.aiops.Position
 import org.ermaster2.dbimport.DdlImporter
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.edit.DatabaseConversion
+import org.ermaster2.format.NativeFormat
+import org.ermaster2.format.write
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Texts
 import org.ermaster2.render.AutoArrange
 import org.ermaster2.render.DiagramRenderer
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.extension
 import kotlin.math.roundToInt
 
 /** The model an MCP server works on: the open diagram of the app (or a test double). */
@@ -41,6 +49,9 @@ interface ModelHost {
 
     /** Applies a change and returns the report; throws [AiOpException] if the change is refused. */
     suspend fun change(block: (Diagram) -> OpResult): String
+
+    /** The model's file, `null` while it has none (new or imported and not yet saved). */
+    suspend fun file(): Path? = null
 }
 
 /** The tools of the MCP server: names, descriptions and input schemas, mapped to [ModelOps]. */
@@ -109,6 +120,14 @@ object McpTools {
         fun strings(name: String): List<String> = optStrings(name) ?: throw IllegalArgumentException("Missing argument \"$name\" (array of strings).")
         fun optStrings(name: String): List<String>? = (json[name] as? JsonArray)?.map {
             (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: throw IllegalArgumentException("\"$name\" must be an array of strings.")
+        }
+        /** An object of whole numbers, e.g. `{"text": 2}`; empty when missing. */
+        fun intMap(name: String): Map<String, Int> {
+            val value = json[name] ?: return emptyMap()
+            val obj = value as? JsonObject ?: throw IllegalArgumentException("\"$name\" must be an object of numbers, e.g. {\"text\": 1}.")
+            return obj.mapValues { (key, v) ->
+                (v as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: throw IllegalArgumentException("\"$name\": \"$key\" must be a whole number.")
+            }
         }
         fun objects(name: String): List<Args>? = (json[name] as? JsonArray)?.map {
             Args(runCatching { it.jsonObject }.getOrElse { throw IllegalArgumentException("\"$name\" must be an array of objects.") })
@@ -384,6 +403,30 @@ object McpTools {
             props {}, emptyList(),
         ) { host, _ -> host.change { OpResult(AutoArrange.arrange(it, renderer.style), "Arranged ${it.tables.size} table(s) and view(s).") } },
         Tool(
+            "convert_model",
+            "Saves a copy of the model for another database as a new .erm2 file; the open model stays unchanged. Column types, " +
+                "key generation and names are translated, what the target database lacks is removed, SQL text is kept and listed " +
+                "for checking. The answer is the report and the choices: rules where several types make sense, with numbered " +
+                "options (the one used is marked); pass choices to pick others. Call it with dry_run first to see the report.",
+            props {
+                putJsonObject("database") {
+                    put("type", "string")
+                    put("description", "Target database")
+                    putJsonArray("enum") { Database.entries.forEach { add(JsonPrimitive(it.id)) } }
+                }
+                string("path", "Path of the new .erm2 file; relative paths start next to the model's file. Default: " +
+                    "<model name>-<database>.erm2 next to the model's file (needed when the model has no file yet)")
+                putJsonObject("choices") {
+                    put("type", "object")
+                    put("description", "Rule → option number, as the report lists them, e.g. {\"text\": 2, \"timestamptz\": 1}")
+                    putJsonObject("additionalProperties") { put("type", "integer") }
+                }
+                boolean("dry_run", "Only report, write nothing")
+                boolean("overwrite", "Replace an existing file at path")
+            },
+            listOf("database"),
+        ) { host, a -> convert(host, a) },
+        Tool(
             "import_ddl",
             "Adds tables, views, indexes and foreign keys from SQL DDL (CREATE TABLE, CREATE INDEX, ALTER TABLE … ADD FOREIGN KEY, " +
                 "COMMENT ON, CREATE VIEW) written for the model's database. Foreign keys may reference tables of the model; " +
@@ -398,6 +441,52 @@ object McpTools {
             }
         },
     )
+
+    private suspend fun convert(host: ModelHost, a: Args): String {
+        val id = a.string("database").trim().lowercase()
+        val target = Database.ofId(id)
+            ?: throw IllegalArgumentException("Unknown database \"$id\"; use one of " + Database.entries.joinToString(", ") { it.id } + ".")
+        val diagram = host.read { it }
+        val name = DialectConfig.of(target).name
+        if (diagram.database == target) throw AiOpException("The model is already for $name; pick another database.")
+        val result = Texts.inBothLanguages { DatabaseConversion.convert(diagram, target, a.intMap("choices")) }.second
+        val report = conversionReport(result)
+        if (a.optBoolean("dry_run") == true) return "Dry run for $name, nothing written.\n$report"
+        val modelFile = host.file()?.toAbsolutePath()
+        val file = (a.optString("path")?.let { p -> modelFile?.parent?.resolve(p) ?: Path.of(p) }
+            ?: modelFile?.resolveSibling(NativeFormat.fileNameFor(modelFile.fileName.toString(), target))
+            ?: throw AiOpException("The model has no file yet; give path for the new file."))
+            .toAbsolutePath().normalize()
+        if (!file.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) throw AiOpException("The new file must end in .${NativeFormat.EXTENSION}: $file")
+        if (file == modelFile) throw AiOpException("The model for $name needs a file of its own; $file is the open model.")
+        if (Files.exists(file) && a.optBoolean("overwrite") != true) throw AiOpException("$file exists already; pass overwrite: true or another path.")
+        file.parent?.let { Files.createDirectories(it) }
+        NativeFormat.write(result.diagram, file)
+        return "Saved the model for $name to $file; the open model is unchanged.\n$report"
+    }
+
+    /** The report of a conversion: choices with numbered options, then errors, things to check, removed and changed. */
+    private fun conversionReport(result: DatabaseConversion.Result): String = buildString {
+        if (result.rules.isNotEmpty()) {
+            appendLine("Choices (pass \"choices\": {rule: number} to change them; * = used):")
+            result.rules.forEach { r ->
+                val options = r.options.mapIndexed { i, o -> "$i = ${o.type}${o.note?.let { " ($it)" } ?: ""}${if (i == r.chosen) " *" else ""}" }
+                appendLine("- ${r.key}: ${r.label}, ${r.columns} column(s): ${options.joinToString("; ")}")
+            }
+        }
+        val errors = result.issues.filter { it.isError }.map { it.message }
+        val groups = listOf(
+            "Errors in the result" to errors,
+            "Please check" to result.notes.filter { it.kind == DatabaseConversion.NoteKind.CHECK }.map { it.message },
+            "Removed" to result.notes.filter { it.kind == DatabaseConversion.NoteKind.REMOVED }.map { it.message },
+            "Changed" to result.notes.filter { it.kind == DatabaseConversion.NoteKind.CHANGED }.map { it.message },
+        ).filter { it.second.isNotEmpty() }
+        if (groups.isEmpty()) appendLine("Nothing is lost or changed beyond the type names.")
+        groups.forEach { (title, lines) ->
+            appendLine("$title (${lines.size}):")
+            lines.forEach { appendLine("- $it") }
+        }
+    }.trimEnd()
 
     /** Same layout as the editor's (default style). */
     private val renderer by lazy { DiagramRenderer() }

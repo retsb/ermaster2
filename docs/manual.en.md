@@ -381,6 +381,7 @@ The AI's tools:
 | `import_ddl` | take over tables, views, indexes and foreign keys from SQL (`CREATE TABLE …`) for the model's database; foreign keys may reference existing tables, existing tables stay unchanged, and whatever is not understood comes back to the AI as a warning |
 | `get_layout`, `move_elements`, `auto_arrange` | read positions and sizes, move tables, views and notes, arrange everything automatically (like **Edit → Arrange all automatically**) |
 | `add_note`, `set_category` | create notes, put tables into categories |
+| `convert_model` | save a copy of the model for another database as a new `.erm2`, like [Save for another database](#save-for-another-database); the open model stays unchanged. The default is `<name>-<database>.erm2` next to the model's file; the AI replaces an existing file only when it says so. With `dry_run` the AI only gets the report and the choices, with `choices` it picks other types |
 
 If the app refuses a step, e.g. because a table is missing or a name would be taken twice, the model stays unchanged.
 The AI then gets an answer that names what exists.

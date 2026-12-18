@@ -386,6 +386,7 @@ Die Werkzeuge der KI:
 | `import_ddl` | Tabellen, Views, Indizes und Fremdschlüssel aus SQL (`CREATE TABLE …`) für die Datenbank des Modells übernehmen; Fremdschlüssel dürfen auf vorhandene Tabellen zeigen, vorhandene Tabellen bleiben unverändert, nicht Verstandenes meldet die App der KI als Warnung |
 | `get_layout`, `move_elements`, `auto_arrange` | Positionen und Größen lesen, Tabellen, Views und Notizen verschieben, alles automatisch anordnen (wie **Bearbeiten → Alles automatisch anordnen**) |
 | `add_note`, `set_category` | Notizen anlegen, Tabellen Kategorien zuordnen |
+| `convert_model` | eine Kopie des Modells für eine andere Datenbank als neue `.erm2` speichern, wie [Für andere Datenbank speichern](#für-andere-datenbank-speichern); das offene Modell bleibt unverändert. Standard ist `<Name>-<Datenbank>.erm2` neben der Modelldatei; eine vorhandene Datei ersetzt die KI nur ausdrücklich. Mit `dry_run` bekommt die KI nur den Bericht und die Auswahl, mit `choices` wählt sie andere Typen |
 
 Lehnt die App einen Schritt ab, etwa weil eine Tabelle fehlt oder ein Name doppelt wäre, bleibt das Modell unverändert.
 Die KI bekommt dann eine Antwort, die nennt, was es gibt.

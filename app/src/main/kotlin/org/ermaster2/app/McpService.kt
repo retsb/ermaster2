@@ -30,6 +30,7 @@ class McpService(private val editor: () -> EditorState) {
     private val host = object : ModelHost {
         override suspend fun name(): String = withContext(Dispatchers.Main) { editor().name }
         override suspend fun <T> read(block: (Diagram) -> T): T = withContext(Dispatchers.Main) { block(editor().diagram) }
+        override suspend fun file(): java.nio.file.Path? = withContext(Dispatchers.Main) { editor().path }
         override suspend fun change(block: (Diagram) -> OpResult): String = withContext(Dispatchers.Main) {
             editor().applyAiChange { block(it).let { r -> r.diagram to r.message } }
         }

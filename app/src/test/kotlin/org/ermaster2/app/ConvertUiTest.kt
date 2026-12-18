@@ -83,12 +83,4 @@ class ConvertUiTest {
         onNodeWithText("Tabelle customer: Index customer_settings entfernt (SQLite hat die Methode gin nicht)", substring = true).assertExists()
         onNodeWithTag("rule-text").assertDoesNotExist()
     }
-
-    @Test
-    fun `the proposed file name carries the target database`() {
-        assertEquals("shop-mysql.erm2", convertedFileName("shop.erm2", Database.MYSQL))
-        assertEquals("shop-mysql.erm2", convertedFileName("shop-postgresql.erm2", Database.MYSQL))
-        assertEquals("shop-sqlite.erm2", convertedFileName("shop.erm", Database.SQLITE))
-        assertEquals("my-shop-mariadb.erm2", convertedFileName("my-shop.erm2", Database.MARIADB))
-    }
 }

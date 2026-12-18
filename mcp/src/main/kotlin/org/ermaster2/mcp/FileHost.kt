@@ -29,6 +29,8 @@ class FileHost(file: Path? = null) : ModelHost {
 
     override suspend fun name(): String = path?.toString() ?: "none"
 
+    override suspend fun file(): Path? = path
+
     override suspend fun <T> read(block: (Diagram) -> T): T = lock.withLock { block(load()) }
 
     override suspend fun change(block: (Diagram) -> OpResult): String = lock.withLock {

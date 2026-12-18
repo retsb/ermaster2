@@ -44,6 +44,17 @@ object NativeFormat {
     const val FORMAT_VERSION = 2
     const val EXTENSION = "erm2"
 
+    /**
+     * File name of a model saved for [database] from the file [name]: `shop.erm2` → `shop-mysql.erm2`; a name ending in
+     * a database id has it replaced (`shop-postgresql.erm2` → `shop-mysql.erm2`); `shop.erm` counts by its base name.
+     */
+    fun fileNameFor(name: String, database: Database): String {
+        val base = name.substringBeforeLast('.').let { b ->
+            Database.entries.firstOrNull { b.endsWith("-${it.id}", ignoreCase = true) }?.let { b.dropLast(it.id.length + 1) } ?: b
+        }
+        return "$base-${database.id}.$EXTENSION"
+    }
+
     private val json = Json {
         prettyPrint = true
         prettyPrintIndent = "  "
