@@ -121,8 +121,12 @@
             "withoutEquivalent": { "description": "Built-in types with no neutral kind; they are kept as written and reported.", "$ref": "#/$defs/words" },
             "widerWith": { "description": "Suffix words of integer types that need the next wider kind (unsigned: int32 → int64 → decimal(20)).", "$ref": "#/$defs/words" },
             "expressions": {
-              "description": "Standard expressions of defaults → spellings of this database; the first is written, all are recognized (case and blanks ignored).",
+              "description": "Standard expressions of defaults → spellings of this database; the first is written, all are recognized (case and blanks ignored, also with a precision such as (6)).",
               "type": "object", "additionalProperties": { "$ref": "#/$defs/words" }
+            },
+            "precisionExpressions": {
+              "description": "Standard expressions that take the fractional seconds of their column, e.g. CURRENT_TIMESTAMP(6) for datetime(6) (MySQL).",
+              "type": "array", "items": { "enum": ["currentTimestamp", "currentDate", "currentTime", "randomUuid"] }
             }
           }
         }

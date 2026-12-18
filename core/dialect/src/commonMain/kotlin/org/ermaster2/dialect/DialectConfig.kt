@@ -160,6 +160,8 @@ data class DialectConfig(
         val widerWith: List<String> = emptyList(),
         /** Standard expressions of defaults (`currentTimestamp` …) → spellings; the first is written, all are recognized. */
         val expressions: Map<String, List<String>> = emptyMap(),
+        /** Standard expressions that take the fractional seconds of their column: `CURRENT_TIMESTAMP(6)` for `datetime(6)` (MySQL). */
+        val precisionExpressions: List<String> = emptyList(),
     )
 
     /** The kind of a type of this database, and what the type has that the kind does not. */

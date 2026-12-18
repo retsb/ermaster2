@@ -116,6 +116,7 @@
         "currentTime": ["(CURRENT_TIME)", "CURRENT_TIME", "curtime()", "current_time()"],
         "randomUuid": ["(uuid())", "uuid()", "gen_random_uuid()", "uuidv4()"]
       },
+      "precisionExpressions": ["currentTimestamp"],
       "withoutEquivalent": ["year", "bit", "enum", "set", "geometry", "point", "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geometrycollection"]
     }
   },

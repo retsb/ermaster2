@@ -103,5 +103,6 @@ Weitere Regeln:
 
 - Übliche Ausdrücke werden übersetzt: aktueller Zeitpunkt (`now()`, `CURRENT_TIMESTAMP`), aktuelles Datum und aktuelle
   Uhrzeit, zufällige UUID (`gen_random_uuid()` ↔ `(uuid())`). SQLite kann keine UUID erzeugen; dort entfällt der Default.
+  In MySQL und MariaDB bekommt der aktuelle Zeitpunkt die Genauigkeit der Spalte (`datetime(6)` → `CURRENT_TIMESTAMP(6)`).
 - `'{}'::jsonb` wird `'{}'`, ein als Text geschriebener Wahrheitswert (`'FALSE'`) wird `FALSE`.
 - Zahlen, Texte, `TRUE`, `FALSE` und `NULL` bleiben; alles andere bleibt ebenfalls, steht aber unter **Bitte prüfen**.

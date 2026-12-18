@@ -80,7 +80,7 @@ class DatabaseConversionTest {
         )
         assertEquals(Identity.AUTOINCREMENT, c.c("id").identity)
         assertEquals(null, c.c("counter").identity, "MySQL generates one key per table")
-        assertEquals(ColumnDefault.Expression("CURRENT_TIMESTAMP"), c.c("created").default)
+        assertEquals(ColumnDefault.Expression("CURRENT_TIMESTAMP(6)"), c.c("created").default)
         assertEquals(ColumnDefault.Expression("'{}'"), c.c("settings").default)
         assertEquals(ColumnDefault.Expression("(uuid())"), c.c("token").default)
         assertEquals(ColumnDefault.Expression("FALSE"), c.c("active").default)
@@ -402,5 +402,24 @@ class DatabaseConversionTest {
         val limited = DatabaseConversion.convert(d, Database.MYSQL, mapOf("varchar" to 1))
         assertEquals("varchar(255)", limited.diagram.t("a").c("note").type)
         assertEquals(listOf("Spalte a.note: varchar → varchar(255) (die Länge ist begrenzt, längere Werte passen nicht)"), limited.messages(NoteKind.CHANGED))
+    }
+
+    @Test
+    fun `CURRENT_TIMESTAMP takes the precision of its column in MySQL`() {
+        val now = ColumnDefault.Expression("now()")
+        val d = Diagram(
+            tables = listOf(Table("t1", "a", at, columns = listOf(
+                Column("c1", "created", "timestamptz", default = now), Column("c2", "changed", "timestamp(3)", default = now), Column("c3", "day", "date", default = ColumnDefault.Expression("CURRENT_DATE")),
+            ))),
+            database = Database.POSTGRESQL,
+        )
+        val mysql = DatabaseConversion.convert(d, Database.MYSQL)
+        assertEquals(
+            listOf("datetime(6)" to "CURRENT_TIMESTAMP(6)", "datetime(3)" to "CURRENT_TIMESTAMP(3)", "date" to "(CURRENT_DATE)"),
+            mysql.diagram.t("a").columns.map { it.type to (it.default as ColumnDefault.Expression).sql },
+        )
+        val back = DatabaseConversion.convert(mysql.diagram, Database.POSTGRESQL)
+        assertEquals(listOf("CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP", "CURRENT_DATE"), back.diagram.t("a").columns.map { (it.default as ColumnDefault.Expression).sql }, "recognized with its precision")
+        assertEquals(emptyList(), back.messages(NoteKind.CHECK))
     }
 }

@@ -103,5 +103,6 @@ More rules:
 
 - Common expressions are translated: the current point in time (`now()`, `CURRENT_TIMESTAMP`), current date and time,
   a random UUID (`gen_random_uuid()` ↔ `(uuid())`). SQLite cannot generate a UUID; the default is dropped there.
+  In MySQL and MariaDB the current point in time takes the column's precision (`datetime(6)` → `CURRENT_TIMESTAMP(6)`).
 - `'{}'::jsonb` becomes `'{}'`, a truth value written as text (`'FALSE'`) becomes `FALSE`.
 - Numbers, strings, `TRUE`, `FALSE` and `NULL` stay; everything else stays too but is listed under **Please check**.
