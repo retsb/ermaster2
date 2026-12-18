@@ -188,6 +188,14 @@ class NativeFormatTest {
     }
 
     @Test
+    fun `the file name for another database carries the database`() {
+        assertEquals("shop-mysql.erm2", NativeFormat.fileNameFor("shop.erm2", Database.MYSQL))
+        assertEquals("shop-mysql.erm2", NativeFormat.fileNameFor("shop-postgresql.erm2", Database.MYSQL))
+        assertEquals("shop-sqlite.erm2", NativeFormat.fileNameFor("shop.erm", Database.SQLITE))
+        assertEquals("my-shop-mariadb.erm2", NativeFormat.fileNameFor("my-shop.erm2", Database.MARIADB))
+    }
+
+    @Test
     fun `the sample models in samples are valid`() {
         val files = Files.list(Path.of("../../samples")).use { s -> s.filter { it.toString().endsWith(".erm2") }.toList() }
         assertTrue(files.isNotEmpty())

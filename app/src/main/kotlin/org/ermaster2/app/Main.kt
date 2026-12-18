@@ -511,7 +511,7 @@ private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false):
 private fun FrameWindowScope.saveConverted(editor: EditorState, target: Database, result: DatabaseConversion.Result): Path? {
     val name = DialectConfig.of(target).name
     val chosen = FileChooser.save(
-        window, tr("Für $name speichern", "Save for $name"), editor.directory, convertedFileName(editor.name, target), listOf(NativeFormat.EXTENSION),
+        window, tr("Für $name speichern", "Save for $name"), editor.directory, NativeFormat.fileNameFor(editor.name, target), listOf(NativeFormat.EXTENSION),
     ) ?: return null
     val file = if (chosen.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) chosen else chosen.resolveSibling("${chosen.fileName}.${NativeFormat.EXTENSION}")
     if (editor.path != null && file.toAbsolutePath() == editor.path!!.toAbsolutePath()) {

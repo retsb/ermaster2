@@ -36,7 +36,6 @@ import androidx.compose.ui.window.rememberDialogState
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.edit.DatabaseConversion.NoteKind
-import org.ermaster2.format.NativeFormat
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Texts
@@ -159,15 +158,4 @@ internal fun ConvertPanel(
 @Composable
 private fun Heading(text: String, color: Color = Color.Unspecified) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = color, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
-}
-
-/**
- * File name of a model saved for [target]: `shop.erm2` → `shop-mysql.erm2`; a name ending in a database id has it
- * replaced (`shop-postgresql.erm2` → `shop-mysql.erm2`). Imported files (`shop.erm`) count by their base name.
- */
-internal fun convertedFileName(name: String, target: Database): String {
-    val base = name.substringBeforeLast('.').let { b ->
-        Database.entries.firstOrNull { b.endsWith("-${it.id}", ignoreCase = true) }?.let { b.dropLast(it.id.length + 1) } ?: b
-    }
-    return "$base-${target.id}.${NativeFormat.EXTENSION}"
 }
