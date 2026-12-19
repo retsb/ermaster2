@@ -25,7 +25,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   driver dialog names the license of each JDBC driver (#59) (#74).
 - MCP: the AI can export the model: `export_ddl` and `export_image` write the DDL and the diagram (PNG or SVG) to
   files, `generate_ddl` takes the options of the SQL export, and `show_diagram` gives the AI the diagram as an image to
-  look at (#75).
+  look at (#75) (#77).
 
 ## [1.1.0] – 2026-12-18
 
