@@ -1,6 +1,7 @@
 package org.ermaster2.dialect
 
 import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -52,7 +53,8 @@ object ModelCheck {
                 maxChars != null && name.count { !it.isLowSurrogate() } > maxChars ->
                     error(id, tr("$what: Name länger als $maxChars Zeichen, ${config.name} lehnt ihn ab", "$what: name longer than $maxChars characters, ${config.name} refuses it"), column)
                 maxBytes != null && name.encodeToByteArray().size > maxBytes ->
-                    warning(id, tr("$what: Name länger als $maxBytes Byte, ${config.name} kürzt ihn", "$what: name longer than $maxBytes bytes, ${config.name} truncates it"), column)
+                    if (config.identifiers.maxBytesRefused) error(id, tr("$what: Name länger als $maxBytes Byte, ${config.name} lehnt ihn ab", "$what: name longer than $maxBytes bytes, ${config.name} refuses it"), column)
+                    else warning(id, tr("$what: Name länger als $maxBytes Byte, ${config.name} kürzt ihn", "$what: name longer than $maxBytes bytes, ${config.name} truncates it"), column)
                 config.naming.quote(name) != name ->
                     warning(id, tr("$what: Name muss in SQL in Anführungszeichen stehen (Großbuchstaben, Sonderzeichen oder reserviertes Wort)",
                         "$what: name needs quotes in SQL (upper case, special characters or reserved word)"), column)
@@ -119,11 +121,17 @@ object ModelCheck {
                         features.keyGenerationStartsKey && !startsKey(t, c.id) -> error(t.id,
                             tr("$what: ${keyLabel(kind)} nur bei der ersten Spalte des Primärschlüssels, eines Unique-Constraints oder eines Index",
                                 "$what: ${keyLabel(kind)} only on the first column of the primary key, a unique constraint or an index"), c.id)
-                        features.keyGenerationStartsKey && c.default != null -> error(t.id,
+                        (features.keyGenerationStartsKey || features.singleKeyGeneration) && c.default != null -> error(t.id,
                             tr("$what: ${keyLabel(kind)} und Default schließen sich aus", "$what: ${keyLabel(kind)} and a default exclude each other"), c.id)
+                        features.singleKeyGeneration && t.columns.count { it.identity in config.keyGeneration } > 1 -> error(t.id,
+                            tr("$what: ${keyLabel(kind)} nur bei einer Spalte je Tabelle", "$what: ${keyLabel(kind)} only on one column per table"), c.id)
                     }
                 }
                 if (!c.collation.isNullOrBlank() && !features.collation) unsupported(t.id, what, "COLLATE", c.id)
+                if (features.emptyStringIsNull && c.default == ColumnDefault.Literal("")) {
+                    if (c.notNull) error(t.id, tr("$what: Default '' ist in ${config.name} NULL und verletzt NOT NULL", "$what: default '' is NULL in ${config.name} and violates NOT NULL"), c.id)
+                    else warning(t.id, tr("$what: Default '' ist in ${config.name} NULL", "$what: default '' is NULL in ${config.name}"), c.id)
+                }
                 if (t.strict && features.strictTables && types.classify(c.type) != TypeCheck.Missing && !types.allowedInStrictTable(c.type)) {
                     error(t.id, tr("$what: in STRICT-Tabellen nur ${config.types.strictTypes.joinToString()}", "$what: STRICT tables allow only ${config.types.strictTypes.joinToString()}"), c.id, Field.TYPE)
                 }
@@ -182,6 +190,10 @@ object ModelCheck {
                     methodRules(t, i, method ?: config.indexMethods.default.orEmpty(), rules, what, types, features.indexOptions).forEach { error(t.id, it) }
                 }
             }
+            if (!features.sameColumnIndexes) sameColumns(t).forEach { same ->
+                error(t.id, tr("${same.label}: dieselben Spalten wie ${same.other}; ${config.name} lehnt das ab",
+                    "${same.label}: same columns as ${same.other}; ${config.name} refuses that"))
+            }
             t.uniqueConstraints.forEach { u ->
                 val what = tr("Unique-Constraint ${u.name ?: ""} in ${t.name}", "Unique constraint ${u.name ?: ""} in ${t.name}").replace("  ", " ")
                 if (u.nullsNotDistinct && !features.nullsNotDistinct) unsupported(t.id, what, "NULLS NOT DISTINCT")
@@ -205,8 +217,8 @@ object ModelCheck {
                 warning(r.id, tr("$what: keine Spalten, wird beim Export übersprungen", "$what: no columns, skipped on export"))
                 continue
             }
-            listOfNotNull(r.onDelete?.let { "ON DELETE ${it.sql}" to it }, r.onUpdate?.let { "ON UPDATE ${it.sql}" to it })
-                .filter { it.second !in features.referentialActions }.forEach { unsupported(r.id, what, it.first) }
+            listOfNotNull(r.onDelete?.let { "ON DELETE ${it.sql}" to (it in features.referentialActions) }, r.onUpdate?.let { "ON UPDATE ${it.sql}" to (it in features.onUpdateActions) })
+                .filter { !it.second }.forEach { unsupported(r.id, what, it.first) }
             if (features.checksExcludeForeignKeyActions) {
                 // the foreign key changes these columns itself; MySQL and MariaDB refuse CHECK constraints on them
                 val changing = listOfNotNull(
@@ -223,8 +235,10 @@ object ModelCheck {
                 val c = child.column(p.childColumnId) ?: continue
                 val pc = parent.column(p.parentColumnId) ?: continue
                 if (!types.compatible(c.type, pc.type)) {
-                    warning(r.id, tr("$what: ${child.name}.${c.name} (${c.type}) passt nicht zu ${parent.name}.${pc.name} (${pc.type})",
-                        "$what: ${child.name}.${c.name} (${c.type}) does not match ${parent.name}.${pc.name} (${pc.type})"))
+                    val de = "$what: ${child.name}.${c.name} (${c.type}) passt nicht zu ${parent.name}.${pc.name} (${pc.type})"
+                    val en = "$what: ${child.name}.${c.name} (${c.type}) does not match ${parent.name}.${pc.name} (${pc.type})"
+                    if (features.foreignKeyTypesMatch) error(r.id, tr("$de; ${config.name} lehnt den Fremdschlüssel ab", "$en; ${config.name} refuses the foreign key"))
+                    else warning(r.id, tr(de, en))
                 }
             }
         }
@@ -291,6 +305,7 @@ object ModelCheck {
                 if (n.kind == NameKind.CHECK || n.kind == NameKind.UNIQUE) add("checkunique:${n.table.id}:$key")
             }
             if (ids.keyNamesPerSchema && n.kind != NameKind.CHECK && n.kind != NameKind.FOREIGN_KEY) add("relation:$namespace:$key")
+            if (ids.keyNamesAreIndexNames && n.kind in setOf(NameKind.PRIMARY_KEY, NameKind.UNIQUE, NameKind.INDEX)) add("keyindex:$namespace:$key")
             // the database names the index it creates for a foreign key after it
             if (features.foreignKeyIndexes && features.indexNamesPerTable && n.kind in setOf(NameKind.FOREIGN_KEY, NameKind.INDEX, NameKind.UNIQUE)) {
                 add("index:${n.table.id}:$key")
@@ -308,7 +323,8 @@ object ModelCheck {
                 maxChars != null && n.name.count { !it.isLowSurrogate() } > maxChars ->
                     error(n.id, tr("${n.label}: Name länger als $maxChars Zeichen, ${config.name} lehnt ihn ab", "${n.label}: name longer than $maxChars characters, ${config.name} refuses it"), null, null)
                 maxBytes != null && n.name.encodeToByteArray().size > maxBytes ->
-                    warning(n.id, tr("${n.label}: Name länger als $maxBytes Byte, ${config.name} kürzt ihn", "${n.label}: name longer than $maxBytes bytes, ${config.name} truncates it"), null, null)
+                    if (config.identifiers.maxBytesRefused) error(n.id, tr("${n.label}: Name länger als $maxBytes Byte, ${config.name} lehnt ihn ab", "${n.label}: name longer than $maxBytes bytes, ${config.name} refuses it"), null, null)
+                    else warning(n.id, tr("${n.label}: Name länger als $maxBytes Byte, ${config.name} kürzt ihn", "${n.label}: name longer than $maxBytes bytes, ${config.name} truncates it"), null, null)
             }
         }
         val bySet = sets.entries.flatMap { (n, keys) -> keys.map { it to n } }.groupBy({ it.first }, { it.second })
@@ -330,6 +346,8 @@ object ModelCheck {
                         "in ${config.name} a check constraint's name differs from the table's other constraints"
                     "relation" -> "in ${config.name} sind Primärschlüssel und Unique-Constraints Indizes und teilen sich die Namen eines Schemas mit Tabellen, Views und Indizes" to
                         "in ${config.name} primary keys and unique constraints are indexes and share the names of a schema with tables, views and indexes"
+                    "keyindex" -> "in ${config.name} heißt der Index eines Primärschlüssels oder Unique-Constraints wie dieser und teilt sich die Namen eines Schemas mit den Indizes" to
+                        "in ${config.name} the index of a primary key or unique constraint has its name and shares the names of a schema with the indexes"
                     else -> {
                         if (n.kind == NameKind.FOREIGN_KEY && reported.add(Triple(n.table.id, n.elementId, kind))) warning(n.id, tr("${n.label}: heißt wie $others; ${config.name} legt für einen Fremdschlüssel ohne passenden Index einen Index mit seinem Namen an",
                             "${n.label}: same name as $others; ${config.name} creates an index named after a foreign key that has no fitting index"), null, null)
@@ -406,6 +424,43 @@ object ModelCheck {
     /** [sql] names the column [name] (plain or quoted, case ignored); words inside strings count too. */
     private fun mentions(sql: String, name: String): Boolean =
         Regex("""(?i)(?<![A-Za-z0-9_$])[`"\[]?${Regex.escape(name)}[`"\]]?(?![A-Za-z0-9_$])""").containsMatchIn(sql)
+
+    /**
+     * A unique constraint or index of a table whose columns (in order, with their direction) an element before it
+     * already has: [kind] is [NameKind.UNIQUE] (a unique column, then [elementId] is the column, or a unique constraint)
+     * or [NameKind.INDEX]; [label] names it, [other] the element with the same columns.
+     */
+    data class SameColumns(val kind: NameKind, val elementId: String, val label: String, val other: String)
+
+    /**
+     * Unique constraints and indexes of [t] with the columns of the primary key, a unique constraint or another index
+     * (Oracle refuses them). Keys come first, then unique indexes, then the others, so that the weaker one of two is
+     * reported. Expressions count with their text; bitmap and B-tree indexes are compared alike.
+     */
+    fun sameColumns(t: Table): List<SameColumns> {
+        fun columns(ids: List<String>) = ids.mapNotNull { t.column(it)?.name?.let { n -> "c:$n:false" } }
+        val seen = mutableListOf<Pair<List<String>, String>>()
+        return buildList {
+            fun visit(elements: List<String>, kind: NameKind, id: String, label: String) {
+                if (elements.isEmpty()) return
+                seen.firstOrNull { it.first == elements }?.let { add(SameColumns(kind, id, label, it.second)) } ?: seen.add(elements to label)
+            }
+            if (t.primaryKey.isNotEmpty()) seen += columns(t.primaryKey.map { it.id }) to tr("der Primärschlüssel", "the primary key")
+            t.columns.filter { it.unique }.forEach {
+                visit(columns(listOf(it.id)), NameKind.UNIQUE, it.id, tr("Unique-Constraint von ${t.name}.${it.name}", "Unique constraint of ${t.name}.${it.name}"))
+            }
+            t.uniqueConstraints.forEach { u ->
+                visit(columns(u.columnIds), NameKind.UNIQUE, u.id, tr("Unique-Constraint ${u.name.orEmpty()} (${t.name})", "Unique constraint ${u.name.orEmpty()} (${t.name})").replace("  ", " "))
+            }
+            for (i in t.indexes.sortedByDescending { it.unique }) {
+                val elements = i.columns.mapNotNull { ic ->
+                    if (!ic.expression.isNullOrBlank()) "e:${ic.expression!!.trim().lowercase()}:${ic.descending}"
+                    else ic.columnId?.let { t.column(it) }?.let { "c:${it.name}:${ic.descending}" }
+                }
+                visit(elements, NameKind.INDEX, i.id, "Index ${i.name} (${t.name})")
+            }
+        }
+    }
 
     /** Name of a kind of generated key in messages: "Identity" or the database's word for AUTOINCREMENT. */
     fun keyLabel(kind: Identity, config: DialectConfig): String = if (kind == Identity.AUTOINCREMENT) config.autoIncrementKeyword else "Identity"

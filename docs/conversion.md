@@ -11,46 +11,46 @@ Grundsätze:
 - Was die Zieldatenbank nicht kennt, wird **entfernt** und im Bericht genannt, damit das neue Modell dort sofort läuft.
 - **SQL-Text** (Abfragen von Views, Check-Constraints, Defaults mit Funktionen, Bedingungen von Indizes) wird nicht
   übersetzt, sondern übernommen und unter **Bitte prüfen** aufgeführt. Ausnahme: übliche Defaults wie `now()`.
-- Wie viel verloren geht, hängt vor allem vom **Ziel** ab: PostgreSQL kann am meisten, danach H2, MySQL und MariaDB am wenigsten.
+- Wie viel verloren geht, hängt vor allem vom **Ziel** ab: PostgreSQL kann am meisten, danach H2 und Oracle, MySQL und MariaDB am wenigsten.
   Zwischen MySQL und MariaDB bleiben SQL und Typen, wie sie sind; übersetzt wird nur, was das Ziel nicht kennt (etwa
   `uuid` von MariaDB nach MySQL).
 
 ## Überblick nach Zieldatenbank
 
-| Teil des Modells | → PostgreSQL | → SQLite | → MySQL | → MariaDB | → H2 |
-|---|---|---|---|---|---|
-| Schemas | bleiben | entfernt | entfernt | entfernt | bleiben |
-| Spaltentypen | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) |
-| Schlüsselerzeugung (serial, Identity, Autoincrement) | Identity | AUTOINCREMENT nur beim einzigen `INTEGER`-Primärschlüssel | AUTO_INCREMENT: eine Spalte je Tabelle, die erste eines Schlüssels, ohne Default | wie MySQL | Identity |
-| Views | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen |
-| materialisierte Views | bleiben | normale View | normale View | normale View | normale View |
-| Check-Constraints | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen |
-| Unique-Constraints | bleiben | bleiben, ohne DEFERRABLE und NULLS NOT DISTINCT | wie SQLite | wie SQLite | bleiben, ohne DEFERRABLE |
-| Index-Methoden | btree, hash, gin, gist, brin, spgist, hnsw, ivfflat | nur die übliche: ein Index mit besonderer Methode (gin, hash …) entfällt | btree, fulltext, spatial; andere: Index entfällt | wie MySQL | btree, hash, spatial; andere: Index entfällt |
-| Indizes mit WHERE | bleiben | bleiben | WHERE entfällt; ein Unique-Index mit WHERE entfällt ganz | wie MySQL | wie MySQL |
-| Ausdrücke im Index, z. B. `lower(name)` | bleiben; prüfen | bleiben; prüfen | bleiben; prüfen | entfernt | entfernt |
-| INCLUDE, Operator-Klassen, Index-Optionen | bleiben¹ | entfernt | entfernt | entfernt | entfernt |
-| Fremdschlüssel | bleiben | bleiben | bleiben, ohne ON DELETE/UPDATE SET DEFAULT | wie MySQL | bleiben |
-| Name des Primärschlüssels | bleibt | bleibt | entfällt (heißt immer `PRIMARY`) | wie MySQL | bleibt |
-| Sortierfolgen (COLLATE) | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ |
-| Tabellenoptionen (Freitext) | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ |
-| STRICT, WITHOUT ROWID | entfernt | bleiben | entfernt | entfernt | entfernt |
-| Kommentare | bleiben | bleiben (im SQL als `--`) | bleiben | bleiben | bleiben |
-| Notizen, Kategorien, Layout, Farben | bleiben | bleiben | bleiben | bleiben | bleiben |
+| Teil des Modells | → PostgreSQL | → SQLite | → MySQL | → MariaDB | → H2 | → Oracle |
+|---|---|---|---|---|---|---|
+| Schemas | bleiben | entfernt | entfernt | entfernt | bleiben | bleiben (in Oracle Benutzer) |
+| Spaltentypen | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) |
+| Schlüsselerzeugung (serial, Identity, Autoincrement) | Identity | AUTOINCREMENT nur beim einzigen `INTEGER`-Primärschlüssel | AUTO_INCREMENT: eine Spalte je Tabelle, die erste eines Schlüssels, ohne Default | wie MySQL | Identity | Identity: eine Spalte je Tabelle (der Primärschlüssel zuerst), ohne Default |
+| Views | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen |
+| materialisierte Views | bleiben | normale View | normale View | normale View | normale View | bleiben |
+| Check-Constraints | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen |
+| Unique-Constraints | bleiben | bleiben, ohne DEFERRABLE und NULLS NOT DISTINCT | wie SQLite | wie SQLite | bleiben, ohne DEFERRABLE | bleiben, ohne NULLS NOT DISTINCT; einer über die Spalten des Primärschlüssels oder eines anderen Unique-Constraints entfällt |
+| Index-Methoden | btree, hash, gin, gist, brin, spgist, hnsw, ivfflat | nur die übliche: ein Index mit besonderer Methode (gin, hash …) entfällt | btree, fulltext, spatial; andere: Index entfällt | wie MySQL | btree, hash, spatial; andere: Index entfällt | btree, bitmap; andere: Index entfällt; ein Index über die Spalten eines anderen Index oder Schlüssels entfällt |
+| Indizes mit WHERE | bleiben | bleiben | WHERE entfällt; ein Unique-Index mit WHERE entfällt ganz | wie MySQL | wie MySQL | wie MySQL |
+| Ausdrücke im Index, z. B. `lower(name)` | bleiben; prüfen | bleiben; prüfen | bleiben; prüfen | entfernt | entfernt | bleiben; prüfen |
+| INCLUDE, Operator-Klassen, Index-Optionen | bleiben¹ | entfernt | entfernt | entfernt | entfernt | entfernt |
+| Fremdschlüssel | bleiben | bleiben | bleiben, ohne ON DELETE/UPDATE SET DEFAULT | wie MySQL | bleiben | bleiben, nur ON DELETE CASCADE/SET NULL, kein ON UPDATE |
+| Name des Primärschlüssels | bleibt | bleibt | entfällt (heißt immer `PRIMARY`) | wie MySQL | bleibt | bleibt |
+| Sortierfolgen (COLLATE) | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ |
+| Tabellenoptionen (Freitext) | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ |
+| STRICT, WITHOUT ROWID | entfernt | bleiben | entfernt | entfernt | entfernt | entfernt |
+| Kommentare | bleiben | bleiben (im SQL als `--`) | bleiben | bleiben | bleiben | bleiben (an Indizes im SQL als `--`) |
+| Notizen, Kategorien, Layout, Farben | bleiben | bleiben | bleiben | bleiben | bleiben | bleiben |
 
 ¹ Die Namen und Optionen sind je Datenbank verschieden; sie bleiben nur zwischen MySQL und MariaDB.
 
 ## Namen
 
-| Regel | PostgreSQL | SQLite | MySQL | MariaDB | H2 |
-|---|---|---|---|---|---|
-| Länge | 63 Byte (längere kürzt PostgreSQL) | unbegrenzt | 64 Zeichen | 64 Zeichen | 256 Zeichen |
-| Groß-/Kleinschreibung | unterschieden | gleich | gleich (Spalten, Indizes) | gleich (Spalten, Indizes) | unterschieden |
-| Indexnamen gelten | je Schema | je Datenbank | je Tabelle | je Tabelle | je Schema, getrennt von den Tabellen |
-| Namen von Fremdschlüsseln gelten | je Tabelle | – | in der ganzen Datenbank | in der ganzen Datenbank² | im Schema |
-| Namen von Check-Constraints gelten | je Tabelle | – | in der ganzen Datenbank | je Tabelle, verschieden von Unique-Constraints und Fremdschlüsseln der Tabelle | im Schema |
-| Constraints einer Tabelle teilen sich die Namen | ja | nein | nein | nur die Check-Constraints (Zeile darüber) | alle Constraints eines Schemas |
-| Primärschlüssel und Unique-Constraints | heißen wie Indizes: eindeutig im Schema, auch gegenüber Tabellen | – | Primärschlüssel heißt `PRIMARY` | wie MySQL | wie alle Constraints: eindeutig im Schema |
+| Regel | PostgreSQL | SQLite | MySQL | MariaDB | H2 | Oracle |
+|---|---|---|---|---|---|---|
+| Länge | 63 Byte (längere kürzt PostgreSQL) | unbegrenzt | 64 Zeichen | 64 Zeichen | 256 Zeichen | 128 Byte (längere lehnt Oracle ab) |
+| Groß-/Kleinschreibung | unterschieden | gleich | gleich (Spalten, Indizes) | gleich (Spalten, Indizes) | unterschieden | unterschieden |
+| Indexnamen gelten | je Schema | je Datenbank | je Tabelle | je Tabelle | je Schema, getrennt von den Tabellen | je Schema, getrennt von den Tabellen |
+| Namen von Fremdschlüsseln gelten | je Tabelle | – | in der ganzen Datenbank | in der ganzen Datenbank² | im Schema | im Schema |
+| Namen von Check-Constraints gelten | je Tabelle | – | in der ganzen Datenbank | je Tabelle, verschieden von Unique-Constraints und Fremdschlüsseln der Tabelle | im Schema | im Schema |
+| Constraints einer Tabelle teilen sich die Namen | ja | nein | nein | nur die Check-Constraints (Zeile darüber) | alle Constraints eines Schemas | alle Constraints eines Schemas |
+| Primärschlüssel und Unique-Constraints | heißen wie Indizes: eindeutig im Schema, auch gegenüber Tabellen | – | Primärschlüssel heißt `PRIMARY` | wie MySQL | wie alle Constraints: eindeutig im Schema | wie alle Constraints, und ihr Index heißt wie sie: eindeutig im Schema, auch gegenüber Indizes |
 
 ² Neuere MariaDB-Versionen (getestet: 13.1) erlauben denselben Namen in verschiedenen Tabellen; ERMaster2 folgt der
 strengeren Regel älterer Versionen wie 10.11.
@@ -65,22 +65,22 @@ Die Typen werden über neutrale Arten übersetzt: aus `int unsigned` (MySQL) wir
 `bigint` in PostgreSQL. Die Tabelle zeigt, was jede Art im Ziel wird; ⚠ heißt, dass dabei etwas verloren geht (der
 Bericht nennt es), „wählbar“ die Alternativen im Dialog.
 
-| Art (Beispiele) | → PostgreSQL | → SQLite | → MySQL | → MariaDB | → H2 |
-|---|---|---|---|---|---|
-| Ganzzahlen (`smallint`, `int`, `bigint`, `serial`) | `smallint`, `integer`, `bigint` | `INTEGER` | `smallint`, `int`, `bigint` | wie MySQL | `smallint`, `integer`, `bigint` |
-| Dezimalzahl (`numeric(10,2)`) | `numeric` | `DECIMAL` | `decimal`; ohne Angabe `decimal(65,30)` | wie MySQL | `numeric` |
-| Gleitkomma (`real`, `double precision`) | `real`, `double precision` | `REAL` | `float`, `double` | wie MySQL | `real`, `double precision` |
-| `boolean` | `boolean` | `BOOLEAN` | `boolean` | `boolean` | `boolean` |
-| `char(n)`, `varchar(n)` | `char`, `varchar` | `VARCHAR` | `char`, `varchar`; ohne Länge `longtext`, wählbar `varchar(255)` ⚠ | wie MySQL | `char`, `varchar` |
-| langer Text (`text`) | `text` | `TEXT` | `longtext`, wählbar `mediumtext`, `text` | wie MySQL | `clob`, wählbar `varchar` |
-| Binärdaten (`bytea`, `blob`) | `bytea` | `BLOB` | `longblob`, wählbar `mediumblob`, `blob` | wie MySQL | `blob`, wählbar `varbinary` |
-| `date`, `time`, `timestamp` | `date`, `time`, `timestamp` | `DATE`, `TEXT` ⚠, `DATETIME` | `date`, `time(6)`, `datetime(6)` | wie MySQL | `date`, `time`, `timestamp` |
-| Zeitpunkt mit Zeitzone (`timestamptz`) | `timestamptz` | `DATETIME` ⚠ | `datetime(6)` ⚠, wählbar `timestamp(6)` (bis 2038) | wie MySQL | `timestamp with time zone` |
-| `interval` | `interval` | `TEXT` ⚠ | `varchar(64)` ⚠ | wie MySQL | `interval day to second` ⚠, wählbar `interval year to month` ⚠ |
-| `uuid` | `uuid` | `TEXT` ⚠ | `char(36)` ⚠, wählbar `binary(16)` | `uuid` | `uuid` |
-| JSON (`json`, `jsonb`) | `jsonb`, wählbar `json` | `TEXT` ⚠ | `json` | `json` | `json` |
-| `xml` | `xml` | `TEXT` ⚠ | `longtext` ⚠ | wie MySQL | `clob` ⚠ |
-| Arrays (`text[]`) | bleiben | `TEXT` ⚠ | `json` ⚠, wählbar `longtext` | wie MySQL | bleiben (`text array`) |
+| Art (Beispiele) | → PostgreSQL | → SQLite | → MySQL | → MariaDB | → H2 | → Oracle |
+|---|---|---|---|---|---|---|
+| Ganzzahlen (`smallint`, `int`, `bigint`, `serial`) | `smallint`, `integer`, `bigint` | `INTEGER` | `smallint`, `int`, `bigint` | wie MySQL | `smallint`, `integer`, `bigint` | `number(5)`, `number(10)`, `number(19)` |
+| Dezimalzahl (`numeric(10,2)`) | `numeric` | `DECIMAL` | `decimal`; ohne Angabe `decimal(65,30)` | wie MySQL | `numeric` | `number` |
+| Gleitkomma (`real`, `double precision`) | `real`, `double precision` | `REAL` | `float`, `double` | wie MySQL | `real`, `double precision` | `binary_float`, `binary_double` |
+| `boolean` | `boolean` | `BOOLEAN` | `boolean` | `boolean` | `boolean` | `boolean` |
+| `char(n)`, `varchar(n)` | `char`, `varchar` | `VARCHAR` | `char`, `varchar`; ohne Länge `longtext`, wählbar `varchar(255)` ⚠ | wie MySQL | `char`, `varchar` | `char`, `varchar2`; ohne Länge `clob`, wählbar `varchar2(4000)` ⚠ |
+| langer Text (`text`) | `text` | `TEXT` | `longtext`, wählbar `mediumtext`, `text` | wie MySQL | `clob`, wählbar `varchar` | `clob`, wählbar `varchar2(4000)` ⚠ |
+| Binärdaten (`bytea`, `blob`) | `bytea` | `BLOB` | `longblob`, wählbar `mediumblob`, `blob` | wie MySQL | `blob`, wählbar `varbinary` | `blob`, wählbar `raw(2000)` ⚠ |
+| `date`, `time`, `timestamp` | `date`, `time`, `timestamp` | `DATE`, `TEXT` ⚠, `DATETIME` | `date`, `time(6)`, `datetime(6)` | wie MySQL | `date`, `time`, `timestamp` | `date`, `interval day(0) to second` ⚠ (wählbar `varchar2(15)` ⚠), `timestamp` |
+| Zeitpunkt mit Zeitzone (`timestamptz`) | `timestamptz` | `DATETIME` ⚠ | `datetime(6)` ⚠, wählbar `timestamp(6)` (bis 2038) | wie MySQL | `timestamp with time zone` | `timestamp with time zone` |
+| `interval` | `interval` | `TEXT` ⚠ | `varchar(64)` ⚠ | wie MySQL | `interval day to second` ⚠, wählbar `interval year to month` ⚠ | `interval day to second` ⚠, wählbar `interval year to month` ⚠ |
+| `uuid` | `uuid` | `TEXT` ⚠ | `char(36)` ⚠, wählbar `binary(16)` | `uuid` | `uuid` | `raw(16)` ⚠, wählbar `varchar2(36)` ⚠ |
+| JSON (`json`, `jsonb`) | `jsonb`, wählbar `json` | `TEXT` ⚠ | `json` | `json` | `json` | `json` |
+| `xml` | `xml` | `TEXT` ⚠ | `longtext` ⚠ | wie MySQL | `clob` ⚠ | `xmltype` |
+| Arrays (`text[]`) | bleiben | `TEXT` ⚠ | `json` ⚠, wählbar `longtext` | wie MySQL | bleiben (`text array`) | `json` ⚠ |
 
 Weitere Regeln:
 
@@ -93,7 +93,13 @@ Weitere Regeln:
   Sekunden und Zahlen ohne Nachkommastellen halten.
 - **Schlüssel:** Steht eine Spalte in einem Schlüssel, Unique-Constraint oder Index und erlaubt das Ziel den Typ dort
   nicht (MySQL: `text`, `json`, `blob`), wird sie `varchar(255)` bzw. `varbinary(255)`; in H2 (`clob`, `blob`) `varchar`
-  bzw. `varbinary` ohne Länge.
+  bzw. `varbinary` ohne Länge; in Oracle (`clob`, `blob`) `varchar2(4000)` bzw. `raw(2000)`.
+- **Oracle:** Ganzzahlen werden `number` mit so vielen Stellen, dass jeder Wert passt; umgekehrt wird ein `number` ohne
+  Nachkommastellen mit bis zu 18 Stellen wieder die kleinste passende Ganzzahl (`number(10)` → `bigint`), größere und
+  `number` ohne Angabe werden `numeric`. Oracles `date` enthält auch die Uhrzeit und wird anderswo `timestamp`. Eine
+  Uhrzeit ohne Datum (`time`) gibt es in Oracle nicht; sie wird eine Zeitspanne seit Mitternacht. Fremdschlüsselspalten
+  brauchen in Oracle denselben Grundtyp wie die referenzierte Spalte; die Prüfung meldet es, wenn das nach der
+  Übersetzung nicht stimmt.
 - **Ohne Entsprechung** bleiben eigene Typen, Domains, Typen von Erweiterungen und Sondertypen wie `inet`, `money`,
   Bereichstypen, `enum(…)` und Geometrie (H2 kennt `enum(…)` und `geometry`, übersetzt sie aber nicht). Sie stehen unter **Bitte prüfen**; lehnt das Ziel sie ab (MySQL kennt keine
   eigenen Typen), zusätzlich unter **Fehler im Ergebnis**.
@@ -103,7 +109,11 @@ Weitere Regeln:
 ## Defaults
 
 - Übliche Ausdrücke werden übersetzt: aktueller Zeitpunkt (`now()`, `CURRENT_TIMESTAMP`), aktuelles Datum und aktuelle
-  Uhrzeit, zufällige UUID (`gen_random_uuid()` ↔ `(uuid())` ↔ `RANDOM_UUID()`). SQLite kann keine UUID erzeugen; dort entfällt der Default.
+  Uhrzeit, zufällige UUID (`gen_random_uuid()` ↔ `(uuid())` ↔ `RANDOM_UUID()` ↔ `SYS_GUID()`). SQLite kann keine UUID erzeugen; dort entfällt der Default.
+  Oracle hat keine Uhrzeit ohne Datum: `CURRENT_TIME` entfällt dort; das aktuelle Datum wird `TRUNC(SYSDATE)`, und `SYSDATE`
+  ist anderswo der aktuelle Zeitpunkt.
   In MySQL und MariaDB bekommt der aktuelle Zeitpunkt die Genauigkeit der Spalte (`datetime(6)` → `CURRENT_TIMESTAMP(6)`).
 - `'{}'::jsonb` wird `'{}'`, ein als Text geschriebener Wahrheitswert (`'FALSE'`) wird `FALSE`.
 - Zahlen, Texte, `TRUE`, `FALSE` und `NULL` bleiben; alles andere bleibt ebenfalls, steht aber unter **Bitte prüfen**.
+- Oracle speichert den leeren Text `''` als NULL; die Prüfung warnt bei einem Default `''` und meldet einen Fehler bei
+  NOT NULL.

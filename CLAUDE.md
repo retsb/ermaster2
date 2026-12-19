@@ -51,6 +51,7 @@ texts up to date while working on them (details, dated decisions, links to commi
 | `dialect/sqlite` | DDL generator (`SqliteDialect`): foreign keys inside `CREATE TABLE`, comments as `--`, STRICT/WITHOUT ROWID | add every new SQL feature to the database test |
 | `dialect/mysql` | DDL generator for the MySQL family (`"family": "mysql"` in the configuration): `MysqlDialect` and `MariadbDialect` share `MysqlDdlGenerator`: backticks, `AUTO_INCREMENT`, comments as `COMMENT '…'`, foreign keys via `ALTER TABLE`, no schemas; differences come from the configuration | add every new SQL feature to the database test (`MysqlFamilyDatabaseTest` serves both) |
 | `dialect/h2` | DDL generator (`H2Dialect`): schemas before the drop section (H2 refuses `DROP … IF EXISTS` in a missing schema), identity, arrays as `type array`, HASH/SPATIAL indexes, `NULLS NOT DISTINCT`, materialized views as normal ones (they do not survive closing a database file), `COMMENT ON` | add every new SQL feature to the database test |
+| `dialect/oracle` | DDL generator (`OracleDialect`, 23ai and newer): schemas are users (qualified, not created), identity, `DROP … IF EXISTS … CASCADE CONSTRAINTS PURGE`, bitmap and function-based indexes, foreign keys via `ALTER TABLE` with ON DELETE only, `COMMENT ON` (index comments as `--`) | add every new SQL feature to the database test |
 | `dialect/all` | `Dialects.of(database)` | knows every dialect module |
 | `mcp` | MCP tools (`McpTools`: names, schemas, mapping onto `ModelOps`; `ModelHost`) shared by both servers; standalone stdio server (`StdioServer`, `FileHost`: reads the `.erm2` file before every call, writes every change at once), started by the app's launcher with `--mcp-stdio` (for development: `./gradlew :app:createDistributable`, then `app/build/compose/binaries/main/app/ermaster2/bin/ermaster2 --mcp-stdio`) | JVM only; stdout belongs to the protocol; the app's HTTP server (`McpServer`, `McpService`, Ktor CIO on 127.0.0.1 with a bearer token) stays in `app` |
 | `render` | layout, hit tests, handles, drawing on `org.jetbrains.skia.Canvas`; `AutoArrange` (placing imported tables) | editor and export share the same code |
@@ -90,6 +91,10 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
 - `dialect/mysql` runs the DDL in MySQL 8.4 and 9.7 and in MariaDB 10.11 and 13.1 via Testcontainers (`GenericContainer`, Docker needed, otherwise skipped),
   also the whole corpus translated to each; reads it back with `MysqlImporter` and compares with `mysqldump`/`mariadb-dump` → `DdlImporter`;
   checks the reserved words and type rules of `mysql.json`/`mariadb.json` against the servers. Scripts: `dialect/mysql/build/test-output/sql/<id>/`.
+- `dialect/oracle` runs the DDL in Oracle Database Free 23.4 and 23.26.4 via Testcontainers (`gvenzl/oracle-free:*-slim`,
+  Docker needed, otherwise skipped; driver ojdbc17), also the whole corpus translated to Oracle (as SYSTEM with
+  `ALTER SESSION SET CURRENT_SCHEMA`), checks the result in the data dictionary and the reserved words and type rules of
+  `oracle.json` against both versions. Scripts: `dialect/oracle/build/test-output/sql/oracle-<version>/`.
 - Images to look at: `render/build/test-output/` (exports), `app/build/test-output/` (screenshots from UI tests).
 - Web viewer: `./gradlew :web:wasmJsBrowserDistribution`, serve `web/build/dist/wasmJs/productionExecutable/` (e.g.
   `python3 -m http.server`), open in Chromium on Xvfb with `--use-angle=swiftshader --enable-unsafe-swiftshader`

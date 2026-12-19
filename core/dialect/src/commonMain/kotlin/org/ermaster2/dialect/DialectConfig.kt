@@ -73,6 +73,8 @@ data class DialectConfig(
         val maxBytes: Int? = null,
         /** Longer names are refused by the database (characters); `null` = no limit. */
         val maxChars: Int? = null,
+        /** Names longer than [maxBytes] are refused, not truncated (Oracle). */
+        val maxBytesRefused: Boolean = false,
         /** Regular expression for names that need no quotes. */
         val plain: String,
         val quote: String,
@@ -90,8 +92,13 @@ data class DialectConfig(
         val checkNamesApartFromConstraints: Boolean = false,
         /** Primary key and unique constraint names are index names: unique in the schema with indexes, tables and views (PostgreSQL). */
         val keyNamesPerSchema: Boolean = false,
-        /** All constraints of a schema (primary key, unique, check, foreign key) share one set of names (H2). */
+        /** All constraints of a schema (primary key, unique, check, foreign key) share one set of names (H2, Oracle). */
         val constraintNamesPerSchema: Boolean = false,
+        /**
+         * Primary key and unique constraint names are the names of their indexes: unique in the schema together with the
+         * indexes, but apart from tables and views (Oracle).
+         */
+        val keyNamesAreIndexNames: Boolean = false,
         /** `a` and `A` are the same name, even quoted (SQLite). */
         val caseInsensitive: Boolean = false,
         /** How the database stores unquoted names: `lower` (PostgreSQL), `upper`, `null` = as written. */
@@ -128,6 +135,8 @@ data class DialectConfig(
         val stringArguments: List<String> = emptyList(),
         /** Types whose modifier holds words, not checked, e.g. `geometry(point, 4326)` (H2). */
         val freeArguments: List<String> = emptyList(),
+        /** Type → words its length may carry, e.g. `varchar2(10 char)` (Oracle). */
+        val lengthUnits: Map<String, List<String>> = emptyMap(),
         /**
          * Types that cannot be in keys, unique constraints, plain indexes and foreign keys (MySQL TEXT, BLOB, JSON); with
          * [Features.longTypeIndexes] only in primary and foreign keys.
@@ -162,6 +171,8 @@ data class DialectConfig(
         val to: PortableTargets = emptyMap(),
         /** Built-in types without a kind: kept as written and reported. */
         val withoutEquivalent: List<String> = emptyList(),
+        /** A decimal with scale 0 and up to 18 digits is an integer kind: `number(10)` → int64 (Oracle has no integer types). */
+        val decimalIntegers: Boolean = false,
         /** Suffix words of integer types that need the next wider kind, e.g. `unsigned` (MySQL). */
         val widerWith: List<String> = emptyList(),
         /** Standard expressions of defaults (`currentTimestamp` …) → spellings; the first is written, all are recognized. */
@@ -242,8 +253,25 @@ data class DialectConfig(
          * CHECK constraint (MySQL, MariaDB).
          */
         val checksExcludeForeignKeyActions: Boolean = false,
+        /** Key generation on one column per table only, and not together with a default (Oracle). */
+        val singleKeyGeneration: Boolean = false,
+        /**
+         * Two indexes or keys may have the same columns in the same order; `false`: the database refuses an index or
+         * unique constraint whose column list another index, the primary key or a unique constraint has already (Oracle).
+         */
+        val sameColumnIndexes: Boolean = true,
+        /** A foreign key column must have the base type of its parent column, otherwise the database refuses the key (Oracle). */
+        val foreignKeyTypesMatch: Boolean = false,
+        /** The empty string is stored as NULL (Oracle). */
+        val emptyStringIsNull: Boolean = false,
+        /** Actions for `ON DELETE`, and for `ON UPDATE` unless [updateActions] is given. */
         val referentialActions: List<ReferentialAction>,
-    )
+        /** Actions for `ON UPDATE`; `null` = [referentialActions] (Oracle: none but NO ACTION, which is not written). */
+        val updateActions: List<ReferentialAction>? = null,
+    ) {
+        /** Actions allowed for `ON UPDATE`. */
+        val onUpdateActions: List<ReferentialAction> get() = updateActions ?: referentialActions
+    }
 
     @Serializable
     data class IndexMethods(

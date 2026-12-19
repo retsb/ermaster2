@@ -32,6 +32,7 @@ include(
     ":dialect:sqlite",
     ":dialect:mysql",
     ":dialect:h2",
+    ":dialect:oracle",
     ":dialect:all",
     ":render",
     ":mcp",

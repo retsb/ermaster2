@@ -2,7 +2,7 @@
 
 ERMaster2 ist ein eigenständiger Editor für ER-Diagramme, angelehnt an das Eclipse-Plugin ERMaster.
 Er öffnet bestehende ERMaster-Modelle (`.erm`), liest das Schema von PostgreSQL-, MySQL-, MariaDB- und SQLite-Datenbanken ein, speichert im eigenen Format `.erm2` und erzeugt
-DDL für PostgreSQL, MySQL, MariaDB, SQLite oder H2 sowie Bilder (PNG, SVG).
+DDL für PostgreSQL, MySQL, MariaDB, SQLite, H2 oder Oracle sowie Bilder (PNG, SVG).
 
 English version: [manual.en.md](manual.en.md).
 
@@ -260,7 +260,7 @@ entfernt, Notizen bleiben stehen. **Strg+Z** nimmt es zurück.
 
 ### Datenbank
 
-Jedes Modell gehört zu genau einer Datenbank: **PostgreSQL**, **SQLite**, **MySQL**, **MariaDB** oder **H2**. Sie bestimmt, welche Typen vorgeschlagen
+Jedes Modell gehört zu genau einer Datenbank: **PostgreSQL**, **SQLite**, **MySQL**, **MariaDB**, **H2** oder **Oracle**. Sie bestimmt, welche Typen vorgeschlagen
 und geprüft werden, welche Felder das Panel zeigt, wie Namen in Anführungszeichen gesetzt werden und welches SQL der
 Export erzeugt. Die Statusleiste zeigt sie rechts unten an, die Übersicht (nichts ausgewählt) unter **Datenbank**.
 
@@ -272,11 +272,13 @@ Export erzeugt. Die Statusleiste zeigt sie rechts unten an, die Übersicht (nich
   nach einem Verklicken); mit Tabellen wird sie nur angezeigt. Ein Modell mit Inhalt lässt sich als neue Datei für eine
   andere Datenbank speichern, siehe [Für andere Datenbank speichern](#für-andere-datenbank-speichern).
 - Beim **Import** einer `.erm` übernimmt ERMaster2 die dort eingestellte Datenbank. Andere Datenbanken als PostgreSQL,
-  SQLite, MySQL und H2 werden als PostgreSQL importiert; das steht in den Import-Hinweisen. Bei MySQL-Modellen kommen die
+  SQLite, MySQL, H2 und Oracle werden als PostgreSQL importiert; das steht in den Import-Hinweisen. Bei MySQL-Modellen kommen die
   Typen aus der MySQL-Spalte der ERMaster-Typtabelle, dazu `AUTO_INCREMENT`, `unsigned`/`zerofill` sowie Engine,
   Zeichensatz und Collation als Tabellenoptionen. Bei H2-Modellen kommen die Typen aus der H2-Spalte, angepasst an
   H2 2.x (z. B. `datetime` → `timestamp`, `double` → `double precision`); `serial`/`bigserial` werden zu `integer`/`bigint`
-  mit Identity `BY DEFAULT`.
+  mit Identity `BY DEFAULT`. Bei Oracle-Modellen kommen die Typen aus der Oracle-Spalte (z. B. `integer` → `number(10)`,
+  `varchar(n)` → `varchar2(n)`, `text` → `clob`), mit den Typen, die Oracle ab 23ai selbst hat: `boolean` bleibt
+  `boolean`, `uuid` wird `raw(16)`; `serial`/`bigserial` werden zu `number(10)`/`number(19)` mit Identity `BY DEFAULT`.
 
 Unterschiede bei **SQLite**:
 
@@ -355,6 +357,39 @@ getestet mit 2.3.232 und 2.5.252):
 - **Materialisierte Views** exportiert ERMaster2 als normale Views, und die Prüfung warnt. H2 kennt sie zwar, aber sie
   überstehen das Schließen einer Datenbankdatei nicht: H2 2.3 und 2.4 können die Datei danach gar nicht mehr öffnen,
   H2 2.5 verliert die View.
+
+Unterschiede bei **Oracle** (unterstützt ab Oracle Database 23ai, getestet mit Oracle Database Free 23.4 und 23.26.4,
+also 26ai):
+
+![Oracle-Tabelle im Panel](images/oracle-table.png)
+
+- **Neue Tabellen** bekommen `id number(19)` mit **Identity** `BY DEFAULT`. Identity geht bei `number` (auch `integer`)
+  und `float`, nur bei **einer Spalte je Tabelle** und nicht zusammen mit einem Default.
+- **Typen:** die eingebauten Typen von Oracle, z. B. `number(10,2)`, `varchar2(100)` oder mit Längeneinheit
+  `varchar2(100 char)`, `nvarchar2(50)`, `char(3)`, `clob`, `blob`, `raw(16)`, `date` (enthält auch die Uhrzeit),
+  `timestamp(3) with time zone`, `interval day(3) to second(2)`, `binary_double`, `boolean`, `json`,
+  `vector(1536, float32)`, `xmltype`. Übliche Namen wie `integer`, `varchar` oder `decimal` versteht Oracle auch
+  (`integer` ist `number` ohne Nachkommastellen). `varchar2`, `nvarchar2` und `raw` brauchen eine Länge, die Längen sind
+  begrenzt (`varchar2` bis 4000, `nvarchar2`, `char` und `raw` bis 2000). `clob`, `blob`, `json`, `vector` und
+  `xmltype` passen nicht in Schlüssel und Indizes. Arrays gibt es nicht.
+- **Namen** ohne Anführungszeichen speichert Oracle in Großbuchstaben (`kunde` → `KUNDE`); da der Export alle Namen
+  gleich schreibt, stört das nicht. Namen sind höchstens 128 Byte lang, längere lehnt Oracle ab. **Alle Constraints
+  eines Schemas** teilen sich die Namen; Indexnamen gelten je Schema, getrennt von den Tabellen. Der Index eines
+  Primärschlüssels oder Unique-Constraints heißt wie dieser, sein Name darf also keinem anderen Index gehören.
+- **Schemas** sind in Oracle Benutzer. Der Export setzt den Schemanamen vor die Namen (`shop.kunde`), legt die Benutzer
+  aber nicht an; das Skript nennt am Anfang die Benutzer, die es braucht.
+- **Indizes:** Methoden btree (Standard) und bitmap (ohne UNIQUE und DESC), Elemente als Spalte oder Ausdruck (z. B.
+  `lower(name)`) mit DESC. Oracle lehnt einen Index oder Unique-Constraint ab, dessen Spalten (in derselben Reihenfolge)
+  schon ein anderer Index, der Primärschlüssel oder ein Unique-Constraint hat; die Prüfung meldet das als Fehler.
+  **Nicht vorhanden**: partielle Indizes (WHERE), INCLUDE, Operator-Klassen, Index-Optionen, NULLS NOT DISTINCT, COLLATE
+  bei Spalten (in Datenbanken mit `MAX_STRING_SIZE = STANDARD`, der Voreinstellung), Kommentare an Indizes (der Export
+  schreibt sie als `--`-Zeile).
+- **Fremdschlüssel:** nur `ON DELETE CASCADE` und `ON DELETE SET NULL`; ohne Angabe gilt NO ACTION. `ON UPDATE` gibt es
+  in Oracle nicht. Die Spalte eines Fremdschlüssels braucht denselben Grundtyp wie die referenzierte Spalte
+  (`number(10)` passt zu `number(19)`, `varchar2` nicht zu `char`), sonst lehnt Oracle den Fremdschlüssel ab.
+- **Leerer Text:** Oracle speichert `''` als NULL. Die Prüfung warnt bei einem Default `''` und meldet einen Fehler,
+  wenn die Spalte NOT NULL ist.
+- **Materialisierte Views** und **DEFERRABLE** bei Unique-Constraints gibt es.
 
 ### Für andere Datenbank speichern
 
@@ -595,6 +630,11 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | MariaDB: `text`, `blob` oder `json` im Primär- oder Fremdschlüssel; die übrigen MySQL-Fehler gelten auch | `text` als Primärschlüssel |
 | H2: Name eines Constraints im Schema doppelt (alle Constraints eines Schemas teilen sich die Namen); Indexname im Schema doppelt | Check-Constraint `positive` in zwei Tabellen |
 | H2: `clob` oder `blob` in einem Schlüssel, Unique-Constraint, Fremdschlüssel oder Index | `clob` als Primärschlüssel |
+| Oracle: Name länger als 128 Byte; Name eines Constraints im Schema doppelt; Name eines Primärschlüssels oder Unique-Constraints wie ein Index | Check-Constraint `positive` in zwei Tabellen |
+| Oracle: Index oder Unique-Constraint mit denselben Spalten wie ein anderer Index, der Primärschlüssel oder ein Unique-Constraint | Index über `id` neben dem Primärschlüssel `id` |
+| Oracle: `clob`, `blob`, `json`, `vector` oder `xmltype` in einem Schlüssel, Unique-Constraint, Fremdschlüssel oder Index | `clob` als Primärschlüssel |
+| Oracle: Identity bei mehreren Spalten einer Tabelle oder zusammen mit einem Default; Default `''` bei NOT NULL | |
+| Oracle: Fremdschlüsselspalte mit anderem Grundtyp als die referenzierte Spalte | `varchar2(10)` → `number(10)` |
 | Index kann etwas nicht, was die Methode nicht kennt: UNIQUE, mehrere Elemente, INCLUDE, DESC | UNIQUE bei gin, zwei Spalten bei hash |
 | Index-Option unbekannt, außerhalb ihres Bereichs oder nicht in der Form `name = Wert` | `fillfactor = 5`, `lists` bei hnsw |
 | pgvector: Spaltentyp passt nicht zur Methode, fehlende oder zu große Dimension, fehlende oder unpassende Operator-Klasse | hnsw über `vector` ohne Dimension, `vector_l1_ops` bei ivfflat |
@@ -607,7 +647,8 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | MySQL und MariaDB: Fremdschlüssel heißt wie ein Index seiner Tabelle; ohne passenden Index legt die Datenbank einen mit seinem Namen an, der dann doppelt ist | Fremdschlüssel und Index `by_customer` |
 | Element wird beim Export übersprungen | Index ohne Spalten, View ohne Abfrage, leerer Check-Constraint |
 | Fremdschlüsselspalte passt im Typ nicht zur referenzierten Spalte | `text` → `bigint` |
-| Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin`, Index-Optionen oder DEFERRABLE in einem SQLite-Modell, Index über `lower(email)` bei MariaDB oder H2 |
+| Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin`, Index-Optionen oder DEFERRABLE in einem SQLite-Modell, Index über `lower(email)` bei MariaDB oder H2, ON UPDATE bei Oracle |
+| Oracle: Default `''` (Oracle speichert ihn als NULL) | |
 
 Bekannte Typen (PostgreSQL) schließen die gängigen Schreibweisen ein: `int`, `int8`, `character varying(20)`,
 `timestamp(3) with time zone`, `double precision`, `interval day to second`, Arrays wie `text[]` oder `bigint ARRAY`,
@@ -646,8 +687,8 @@ Im Panel einer Tabelle:
 - **Spaltendetails:** Ein Klick auf eine Zeile klappt sie auf:
   - **Default** als Wert (wird als Literal geschrieben, z. B. `medium` → `'medium'`) oder mit Häkchen **SQL** als
     Ausdruck (z. B. `now()`, `'{}'::jsonb`).
-  - **Identity** (PostgreSQL, H2): `ALWAYS` oder `BY DEFAULT`. Nur bei `smallint`, `integer` und `bigint` (auch `int`, `int8` …) wählbar,
-    bei H2 auch `tinyint`; nicht bei Arrays und nicht bei `serial`-Typen, die schon selbst zählen. Wird der Typ einer Identity-Spalte später
+  - **Identity** (PostgreSQL, H2, Oracle): `ALWAYS` oder `BY DEFAULT`. Nur bei `smallint`, `integer` und `bigint` (auch `int`, `int8` …) wählbar,
+    bei H2 auch `tinyint`, bei Oracle bei `number` und `float` (eine Spalte je Tabelle); nicht bei Arrays und nicht bei `serial`-Typen, die schon selbst zählen. Wird der Typ einer Identity-Spalte später
     geändert, bleibt die Identity stehen und die Prüfung meldet einen Fehler; die Auswahl lässt sich dann auf **keine** setzen.
   - **Autoincrement** (SQLite): `AUTOINCREMENT` beim einzigen `INTEGER`-Primärschlüssel. (MySQL, MariaDB): `AUTO_INCREMENT` bei
     einer Ganzzahlspalte je Tabelle, die erste Spalte eines Schlüssels oder Index sein muss.
@@ -899,7 +940,7 @@ mit **Trotzdem exportieren**.
 
 ### SQL
 
-**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…** bzw. **SQL (H2)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und
+**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…**, **SQL (H2)…** bzw. **SQL (Oracle)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und
 einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und werden je Datenbank gemerkt.
 
 ![SQL-Export mit Vorschau](images/sql-export.png)
@@ -979,6 +1020,23 @@ Ausdrücke fehlen (MariaDB kennt sie nicht).
   Reihenfolge wie bei PostgreSQL: Tabellen, Indizes, Fremdschlüssel, Views, Kommentare.
 - Das Skript läuft z. B. mit `RUNSCRIPT FROM 'modell.sql'` oder in der H2-Konsole.
 
+**Oracle:**
+
+![SQL-Export für Oracle](images/sql-export-oracle.png)
+
+| Option (Oracle) | Wirkung |
+|---|---|
+| Tabellen vorher löschen | `DROP VIEW` / `DROP MATERIALIZED VIEW IF EXISTS`, `DROP TABLE IF EXISTS … CASCADE CONSTRAINTS PURGE` vor dem Anlegen |
+| Fremdschlüssel | `ALTER TABLE … ADD FOREIGN KEY` (Oracle legt dazu keinen Index an) |
+| Indizes | `CREATE INDEX`, `CREATE UNIQUE INDEX`, `CREATE BITMAP INDEX`; der Index steht im Schema seiner Tabelle |
+| Kommentare | `COMMENT ON` für Tabellen, Views, materialisierte Views und Spalten; Kommentare an Indizes als `--`-Zeile |
+
+- Die Reihenfolge ist wie bei PostgreSQL: Tabellen, Indizes, Fremdschlüssel, Views, Kommentare. Schemas legt der Export
+  nicht an (in Oracle sind es Benutzer); ein Kommentar am Anfang nennt sie.
+- Jede Anweisung endet mit `;`. Das Skript läuft in SQL*Plus oder SQLcl (`@modell.sql`) oder im SQL Developer als
+  Skript. In SQL*Plus vorher `SET DEFINE OFF`, wenn Texte ein `&` enthalten, und `SET SQLBLANKLINES ON`, wenn Kommentare
+  Leerzeilen enthalten.
+
 ### Bilder
 
 **Export → Bild (PNG)…** oder **Bild (SVG)…** speichert das Diagramm als Bild. Exportiert wird, was der aktive
@@ -1004,7 +1062,7 @@ speichern.
   rechts deren Eigenschaften: bei Tabellen alle Spalten mit Typ, NOT NULL, UNIQUE, Identity, Default und Kommentar
   sowie die Indizes, bei Views die Abfrage, bei Beziehungen die Spalten und ON DELETE/ON UPDATE.
 - **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**,
-  **SQL (MySQL)**, **SQL (MariaDB)**, **SQL (SQLite)** bzw. **SQL (H2)** das DDL des ganzen Modells mit den Standardoptionen. Die Übersicht nennt die Datenbank.
+  **SQL (MySQL)**, **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)** bzw. **SQL (Oracle)** das DDL des ganzen Modells mit den Standardoptionen. Die Übersicht nennt die Datenbank.
 - **Sprache:** wie die Sprache des Browsers (Deutsch, sonst Englisch).
 - **Darstellung:** Die Schaltfläche **Darstellung** bietet „Wie der Browser“ (Standard), „Hell“ und „Dunkel“. Die Wahl
   merkt sich der Browser. Der PNG-Download ist immer hell.

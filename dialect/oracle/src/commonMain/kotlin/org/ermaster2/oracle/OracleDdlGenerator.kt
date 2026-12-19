@@ -1,0 +1,199 @@
+package org.ermaster2.oracle
+
+import org.ermaster2.dialect.DdlOptions
+import org.ermaster2.dialect.Dialect
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.Database
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Index
+import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.Relationship
+import org.ermaster2.model.Table
+import org.ermaster2.model.tr
+
+/**
+ * Generates DDL for Oracle Database 23ai and newer, as a script for SQL*Plus or SQLcl (statements end with `;`).
+ *
+ * Structure as for PostgreSQL: tables (with primary keys, unique and check constraints), indexes, foreign keys via
+ * `ALTER TABLE` (so that the order of the tables does not matter), views and comments. A schema is a user in Oracle:
+ * the script only qualifies names with it and says which users have to exist. Names without quotes are stored in upper
+ * case, so lower-case names stay unquoted. Foreign keys get `ON DELETE CASCADE` or `SET NULL` only (Oracle has no
+ * `ON UPDATE` and no `RESTRICT` or `SET DEFAULT`); Oracle has no index comments, they become `--` lines. What Oracle
+ * lacks (collations under `MAX_STRING_SIZE = STANDARD`, `INCLUDE`, partial indexes, operator classes, index options,
+ * `NULLS NOT DISTINCT`) is left out; the model check reports it. References to missing columns or tables are skipped.
+ */
+object OracleDdlGenerator {
+
+    fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram, options).write()
+
+    private val config = DialectConfig.of(Database.ORACLE)
+
+    private class Writer(val diagram: Diagram, val o: DdlOptions) {
+        private val tables = diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name }))
+        /** In diagram order, since a view may use another view. */
+        private val views = diagram.tables.filter { it.isView }
+        private val tablesById = diagram.tables.filter { !it.isView }.associateBy { it.id }
+        private val out = StringBuilder()
+
+        fun write(): String {
+            val schemas = (tables + views).mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
+            if (schemas.isNotEmpty()) section("Schemas") {
+                line(tr("-- In Oracle ist ein Schema ein Benutzer: diese Benutzer müssen schon bestehen", "-- In Oracle a schema is a user: these users must exist already"))
+                schemas.forEach { line("-- ${quoteIdentifier(it)}") }
+            }
+            if (o.dropTables) section(tr("Tabellen löschen", "Drop tables")) {
+                views.asReversed().forEach { line("DROP ${it.viewKind()} IF EXISTS ${it.qualifiedName()};") }
+                tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()} CASCADE CONSTRAINTS PURGE;") }
+            }
+            section(tr("Tabellen", "Tables")) { tables.forEach { createTable(it); line() } }
+
+            val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
+            if (o.indexes && indexes.isNotEmpty()) section(tr("Indizes", "Indexes")) { indexes.forEach(::line) }
+            val relationships = diagram.relationships.mapNotNull { r -> foreignKey(r)?.let { r to it } }
+                .sortedWith(compareBy({ tablesById.getValue(it.first.childTableId).name }, { it.first.name.orEmpty() }))
+            if (o.foreignKeys && relationships.isNotEmpty()) section(tr("Fremdschlüssel", "Foreign keys")) {
+                relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
+            }
+            if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
+            if (o.comments) {
+                val comments = tables.flatMap(::comments) + views.filter { it.view!!.sql.isNotBlank() }.flatMap(::comments)
+                if (comments.isNotEmpty()) section(tr("Kommentare", "Comments")) { comments.forEach(::line) }
+            }
+            return out.toString()
+        }
+
+        private fun section(title: String, body: () -> Unit) {
+            line("/* $title */")
+            line()
+            body()
+            line()
+        }
+
+        private fun line(text: String = "") {
+            out.append(text).append('\n')
+        }
+
+        // ------------------------------------------------------------ CREATE TABLE
+
+        private fun createTable(t: Table) {
+            val items = mutableListOf<String>()
+            for (c in t.columns) {
+                val parts = mutableListOf(quoteIdentifier(c.name), c.type.trim())
+                // Oracle refuses a default next to an identity (the model check reports it)
+                c.identity?.let { parts += it.sql } ?: c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
+                if (c.notNull) parts += "NOT NULL"
+                if (c.unique) parts += constraintPrefix(c.uniqueName) + "UNIQUE"
+                c.rawConstraint.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
+                items += parts.joinToString(" ")
+            }
+            if (t.primaryKey.isNotEmpty()) {
+                items += constraintPrefix(t.primaryKeyName) + "PRIMARY KEY (${t.primaryKey.joinToString(", ") { quoteIdentifier(it.name) }})"
+            }
+            for (u in t.uniqueConstraints) {
+                val cols = u.columnIds.mapNotNull { t.column(it)?.name }
+                if (cols.isEmpty()) continue
+                items += buildString {
+                    append(constraintPrefix(u.name)).append("UNIQUE (").append(cols.joinToString(", ") { quoteIdentifier(it) }).append(")")
+                    if (u.deferrable) append(" DEFERRABLE").append(if (u.initiallyDeferred) " INITIALLY DEFERRED" else "")
+                }
+            }
+            for (c in t.checkConstraints) {
+                if (c.expression.isNotBlank()) items += constraintPrefix(c.name) + "CHECK (${c.expression.trim()})"
+            }
+            items += t.rawConstraints.map { it.trim() }.filter { it.isNotEmpty() }
+
+            line("CREATE TABLE ${t.qualifiedName()}")
+            line("(")
+            items.forEachIndexed { i, item -> line("\t" + item + if (i < items.lastIndex) "," else "") }
+            line(")" + t.rawOptions.trim().let { if (it.isEmpty()) "" else " $it" } + ";")
+        }
+
+        // ------------------------------------------------------------ Views
+
+        private fun Table.viewKind() = if (view!!.materialized) "MATERIALIZED VIEW" else "VIEW"
+
+        private fun createView(v: Table) {
+            val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
+            if (sql.isEmpty()) {
+                line(tr("/* View ${v.qualifiedName()}: keine Abfrage, übersprungen */", "/* View ${v.qualifiedName()}: no query, skipped */"))
+            } else {
+                line("CREATE ${v.viewKind()} ${v.qualifiedName()} AS")
+                line("$sql;")
+            }
+            line()
+        }
+
+        // ------------------------------------------------------------ Foreign keys, indexes, comments
+
+        private fun foreignKey(r: Relationship): String? {
+            val child = tablesById[r.childTableId] ?: return null
+            val parent = tablesById[r.parentTableId] ?: return null
+            val pairs = r.columns.mapNotNull { p ->
+                val c = child.column(p.childColumnId) ?: return@mapNotNull null
+                val pc = parent.column(p.parentColumnId) ?: return@mapNotNull null
+                c to pc
+            }
+            if (pairs.isEmpty()) return null
+            return buildString {
+                append("ALTER TABLE ").append(child.qualifiedName()).append('\n')
+                append("\tADD ").append(constraintPrefix(r.name))
+                append("FOREIGN KEY (").append(pairs.joinToString(", ") { quoteIdentifier(it.first.name) }).append(")\n")
+                append("\tREFERENCES ").append(parent.qualifiedName())
+                append(" (").append(pairs.joinToString(", ") { quoteIdentifier(it.second.name) }).append(")\n")
+                // NO ACTION is Oracle's behavior without a clause, which is the only way to write it
+                r.onDelete?.takeIf { it == ReferentialAction.CASCADE || it == ReferentialAction.SET_NULL }?.let { append("\tON DELETE ").append(it.sql).append('\n') }
+                append(';')
+            }
+        }
+
+        private fun createIndex(t: Table, i: Index): String? {
+            val elements = i.columns.mapNotNull { ic ->
+                val target = ic.expression?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: ic.columnId?.let { t.column(it) }?.let { quoteIdentifier(it.name) }
+                    ?: return@mapNotNull null
+                target + if (ic.descending) " DESC" else ""
+            }
+            if (elements.isEmpty()) return null
+            val bitmap = i.method?.trim().equals("bitmap", ignoreCase = true)
+            return buildString {
+                if (o.comments && i.comment.isNotBlank()) i.comment.lines().forEach { append("-- ").append(it).append('\n') }
+                append("CREATE ").append(if (bitmap) "BITMAP " else if (i.unique) "UNIQUE " else "").append("INDEX ")
+                // the index goes into the table's schema only when it is qualified as well
+                append(qualify(t.schema, i.name)).append(" ON ").append(t.qualifiedName())
+                append(" (").append(elements.joinToString(", ")).append(");")
+            }
+        }
+
+        private fun comments(t: Table): List<String> = buildList {
+            val kind = if (t.isView && t.view!!.materialized) "MATERIALIZED VIEW" else "TABLE"
+            if (t.comment.isNotBlank()) add("COMMENT ON $kind ${t.qualifiedName()} IS ${literal(t.comment)};")
+            t.columns.filter { it.comment.isNotBlank() }.forEach {
+                add("COMMENT ON COLUMN ${t.qualifiedName()}.${quoteIdentifier(it.name)} IS ${literal(it.comment)};")
+            }
+        }
+
+        private fun Table.qualifiedName() = qualify(schema, name)
+    }
+
+    private fun constraintPrefix(name: String?) = name?.takeIf { it.isNotBlank() }?.let { "CONSTRAINT ${quoteIdentifier(it)} " } ?: ""
+
+    private fun qualify(schema: String?, name: String) = config.naming.qualify(schema, name)
+
+    fun defaultSql(d: ColumnDefault): String = when (d) {
+        is ColumnDefault.Literal -> literal(d.value)
+        is ColumnDefault.Expression -> d.sql
+    }
+
+    /** SQL string; Oracle knows no backslash escapes. */
+    fun literal(text: String): String = config.naming.literal(text)
+
+    /** Quotes identifiers only when needed: for upper-case letters, special characters and reserved words. */
+    fun quoteIdentifier(name: String): String = config.naming.quote(name)
+}
+
+/** Oracle: configuration `oracle.json` and [OracleDdlGenerator]. */
+object OracleDialect : Dialect {
+    override val config: DialectConfig = DialectConfig.of(Database.ORACLE)
+    override fun generate(diagram: Diagram, options: DdlOptions): String = OracleDdlGenerator.generate(diagram, options)
+}

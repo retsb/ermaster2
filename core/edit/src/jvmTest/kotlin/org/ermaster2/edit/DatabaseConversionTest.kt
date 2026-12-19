@@ -256,6 +256,71 @@ class DatabaseConversionTest {
     }
 
     @Test
+    fun `PostgreSQL to Oracle`() {
+        val result = DatabaseConversion.convert(pg, Database.ORACLE)
+        val c = result.diagram.table("t1")!!
+        assertEquals(
+            // nickname has no length but is in a unique constraint: varchar2(4000) instead of clob
+            listOf("number(19)", "varchar2(4000)", "timestamp with time zone", "json", "json", "raw(16)", "varchar2(4000)", "boolean", "number(10,2)", "number(10)", "clob"),
+            c.columns.map { it.type },
+        )
+        // one identity per table: the primary key keeps it
+        assertEquals(listOf(Identity.BY_DEFAULT, null), listOf(c.c("id").identity, c.c("counter").identity))
+        assertTrue("Spalte customer.counter: Schlüsselerzeugung entfernt (in Oracle hier nicht möglich)" in result.messages(NoteKind.REMOVED), result.messages(NoteKind.REMOVED).toString())
+        assertEquals(ColumnDefault.Expression("SYS_GUID()"), c.c("token").default)
+        assertEquals(listOf("shop", "sales", "archive"), result.diagram.tables.take(3).map { it.schema }, "schemas are users in Oracle")
+        assertEquals(true, result.diagram.tables.single { it.isView }.view!!.materialized)
+        // ON DELETE SET DEFAULT is not in Oracle
+        assertEquals(null, result.diagram.relationships.single().onDelete)
+        assertTrue("Beziehung order → customer: ON DELETE SET DEFAULT entfernt (Oracle kennt es nicht)" in result.messages(NoteKind.CHANGED), result.messages(NoteKind.CHANGED).toString())
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
+    fun `Oracle to PostgreSQL turns numbers into integers where they fit, and drops what Oracle refuses`() {
+        val t = Table(
+            "t1", "item", at,
+            columns = listOf(
+                Column("c1", "id", "number(9)", primaryKey = true, notNull = true, identity = Identity.BY_DEFAULT),
+                Column("c2", "amount", "number(12,2)"),
+                Column("c3", "big", "number(19)"),
+                Column("c9", "count", "number(10)"),
+                Column("c4", "name", "varchar2(40 char)"),
+                Column("c5", "born", "date", default = ColumnDefault.Expression("SYSDATE")),
+                Column("c6", "price", "binary_double"),
+                Column("c7", "span", "interval day(3) to second(2)"),
+                Column("c8", "code", "raw(16)", default = ColumnDefault.Expression("SYS_GUID()")),
+            ),
+        )
+        val oracle = Diagram(tables = listOf(t), database = Database.ORACLE)
+        assertEquals(emptyList(), ModelCheck.check(oracle).filter { it.isError }.map { it.message })
+        val pg = DatabaseConversion.convert(oracle, Database.POSTGRESQL)
+        assertEquals(
+            listOf("integer", "numeric(12,2)", "numeric(19)", "bigint", "varchar(40)", "timestamp", "double precision", "interval", "bytea"),
+            pg.diagram.t("item").columns.map { it.type },
+        )
+        assertEquals(ColumnDefault.Expression("CURRENT_TIMESTAMP"), pg.diagram.t("item").c("born").default)
+        assertEquals(emptyList(), pg.issues.filter { it.isError }.map { it.message })
+        // the other way, an index or unique constraint over the columns of another one goes
+        val dup = Diagram(
+            tables = listOf(Table("t1", "item", at, columns = listOf(Column("c1", "id", "bigint", primaryKey = true, unique = true), Column("c2", "x", "int")),
+                indexes = listOf(Index("i1", "item_id", columns = listOf(IndexColumn("c1"))), Index("i2", "item_x", columns = listOf(IndexColumn("c2")))))),
+            database = Database.POSTGRESQL,
+        )
+        val toOracle = DatabaseConversion.convert(dup, Database.ORACLE)
+        assertEquals(listOf("item_x"), toOracle.diagram.t("item").indexes.map { it.name })
+        assertEquals(false, toOracle.diagram.t("item").c("id").unique)
+        assertEquals(
+            listOf(
+                "Unique-Constraint von item.id entfernt (dieselben Spalten wie der Primärschlüssel, das lehnt Oracle ab)",
+                "Index item_id (item) entfernt (dieselben Spalten wie der Primärschlüssel, das lehnt Oracle ab)",
+            ),
+            toOracle.messages(NoteKind.REMOVED),
+        )
+        assertEquals(emptyList(), toOracle.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
     fun `H2 to MySQL and back keeps the types H2 has`() {
         val t = Table(
             "t1", "item", at, schema = "shop",

@@ -51,7 +51,7 @@ class DatabaseUiTest {
     )
 
     @Test
-    fun `a new model asks for its database`() = runDesktopComposeUiTest(width = 520, height = 500) {
+    fun `a new model asks for its database`() = runDesktopComposeUiTest(width = 520, height = 600) {
         var created: Database? = null
         var cancelled = false
         setContent { AppTheme { Surface { NewModelPanel(Database.POSTGRESQL, { created = it }, { cancelled = true }) } } }
@@ -60,6 +60,7 @@ class DatabaseUiTest {
         onNodeWithText("MySQL").assertExists()
         onNodeWithText("MariaDB").assertExists()
         onNodeWithText("H2").assertExists()
+        onNodeWithText("Oracle").assertExists()
         onNodeWithTag("database-sqlite").performClick()
         waitForIdle()
         manualShot("new-model") { onRoot().captureToImage().toAwtImage() }
@@ -369,6 +370,52 @@ class DatabaseUiTest {
     }
 
     @Test
+    fun `an Oracle table keeps schema and identity, its indexes offer bitmap but no INCLUDE or WHERE`() = runDesktopComposeUiTest(width = 1400, height = 900) {
+        val table = Table(
+            "t1", "tag", Bounds(40, 40), schema = "shop",
+            columns = listOf(
+                Column("c1", "id", "number(19)", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT),
+                Column("c2", "name", "varchar2(100 char)", notNull = true),
+                Column("c3", "active", "boolean"),
+            ),
+            indexes = listOf(Index("i1", "tag_active", method = "bitmap", columns = listOf(IndexColumn("c3")))),
+        )
+        val editor = EditorState(Diagram(tables = listOf(table), database = Database.ORACLE))
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        editor.selection = setOf("t1")
+        waitForIdle()
+        onNodeWithTag("status-database").assertTextEquals("Oracle")
+        onNodeWithText("Schema").assertExists()
+        onNodeWithTag("strict").assertDoesNotExist()
+        editor.focusedColumnId = "c1"
+        waitForIdle()
+        manualShot("oracle-table") { onRoot().captureToImage().toAwtImage() }
+        onNodeWithText("▸ tag_active (active) – bitmap").performClick()
+        waitForIdle()
+        onNodeWithText("Methode").assertExists()
+        onNodeWithText("INCLUDE (zusätzlich gespeicherte Spalten)").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the Oracle export writes Oracle`() = runDesktopComposeUiTest(width = 1100, height = 700) {
+        val diagram = Diagram(
+            tables = listOf(
+                Table(
+                    "t1", "tag", Bounds(40, 40), schema = "shop",
+                    columns = listOf(Column("c1", "id", "number(19)", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT), Column("c2", "name", "varchar2(100 char)")),
+                ),
+            ),
+            database = Database.ORACLE,
+        )
+        setContent { AppTheme { Surface { SqlExportPanel(diagram, DdlOptions(dropTables = true), {}, {}, {}) } } }
+        onNodeWithText("Schemas anlegen").assertDoesNotExist()
+        onNodeWithText("serial als IDENTITY").assertDoesNotExist()
+        onNodeWithText("DROP TABLE IF EXISTS shop.tag CASCADE CONSTRAINTS PURGE;", substring = true).assertExists()
+        onNodeWithText("CREATE TABLE shop.tag", substring = true).assertExists()
+        manualShot("sql-export-oracle") { onAllNodes(isRoot())[0].captureToImage().toAwtImage() }
+    }
+
+    @Test
     fun `a model read from a database counts as unsaved and is named after the database`() {
         val editor = importedEditor(DbImportResult(Diagram(tables = listOf(liteTable)), listOf("1 Trigger nicht übernommen: t")), "shop", "shop@localhost")
         assertTrue(editor.dirty)
@@ -432,6 +479,8 @@ class DatabaseUiTest {
         var chosen: Database? = null
         setContent { AppTheme { Surface { SqlImportPanel("shop.sql", guess, Database.SQLITE, { chosen = it }, {}) } } }
         onNodeWithText("Für welche Datenbank ist „shop.sql“ geschrieben?").assertExists()
+        // Oracle scripts are read with the Oracle import (#59)
+        onNodeWithTag("database-oracle").assertDoesNotExist()
         manualShot("sql-import") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("Importieren").performClick()
         assertEquals(Database.POSTGRESQL, chosen)

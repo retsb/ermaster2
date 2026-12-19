@@ -100,7 +100,7 @@ class NativeFormatTest {
         assertTrue("\"database\": \"postgresql\"" in text, text)
         fun message(file: String) = assertFailsWith<NativeFormatException> { NativeFormat.read(file) }.message!!
         assertEquals("Die Datei gibt keine Datenbank an („database“ fehlt)", message(text.replace("  \"database\": \"postgresql\",\n", "")))
-        assertEquals("Unbekannte Datenbank „oracle“", message(text.replace("\"database\": \"postgresql\"", "\"database\": \"oracle\"")))
+        assertEquals("Unbekannte Datenbank „db2“", message(text.replace("\"database\": \"postgresql\"", "\"database\": \"db2\"")))
         assertEquals("Die Datei hat ein veraltetes Format (Version 1); bitte aus der .erm-Quelle neu importieren.",
             message("""{"format": "ermaster2", "version": 1, "diagram": {}}"""))
     }

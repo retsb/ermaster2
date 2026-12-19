@@ -30,7 +30,8 @@ class PortableTypesTest {
         // the keys are the names the type system gives
         rules.from.keys.forEach {
             // a pattern-only type is checked in a spelling the pattern allows (H2: interval day to second)
-            val spelled = if (it in config(db).types.builtIn.map(String::lowercase)) it else "$it day to second"
+            val ownPattern = config(db).types.patterns[it]?.let { p -> Regex(p).matches(it) } == true
+            val spelled = if (it in config(db).types.builtIn.map(String::lowercase) || ownPattern) it else "$it day to second"
             assertEquals(TypeCheck.Known(it), types.classify(spelled), "${db.id}: $it")
         }
     }
@@ -56,9 +57,12 @@ class PortableTypesTest {
     fun `a kind comes back as itself or wider`() {
         // a database without the kind stores it in a wider one, or reports what is lost
         val wider = mapOf(
-            PortableKind.INT16 to setOf(PortableKind.INT64), PortableKind.INT32 to setOf(PortableKind.INT64),
+            PortableKind.INT16 to setOf(PortableKind.INT32, PortableKind.INT64), PortableKind.INT32 to setOf(PortableKind.INT64),
             PortableKind.FLOAT32 to setOf(PortableKind.FLOAT64), PortableKind.CHAR to setOf(PortableKind.VARCHAR),
-            PortableKind.BINARY to setOf(PortableKind.BLOB), PortableKind.VARBINARY to setOf(PortableKind.BLOB),
+            PortableKind.BINARY to setOf(PortableKind.VARBINARY, PortableKind.BLOB), PortableKind.VARBINARY to setOf(PortableKind.BLOB),
+            // Oracle: date holds a time too; number(19) holds every int64, but more than an int64 can
+            PortableKind.DATE to setOf(PortableKind.TIMESTAMP),
+            PortableKind.INT64 to setOf(PortableKind.DECIMAL),
         )
         Database.entries.forEach { db ->
             val types = config(db).typeSystem

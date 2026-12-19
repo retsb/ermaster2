@@ -135,7 +135,7 @@ private class ErmReader(private val root: Element) {
 
     // ---------------------------------------------------------------- Reading
 
-    /** `<settings><database>`: PostgreSQL, SQLite and MySQL are taken over, other databases become PostgreSQL with a warning. */
+    /** `<settings><database>`: PostgreSQL, SQLite, MySQL, H2 and Oracle are taken over, other databases become PostgreSQL with a warning. */
     private fun readDatabase(): Database {
         val name = root.child("settings")?.text("database")?.trim().orEmpty()
         return when (name.lowercase()) {
@@ -143,6 +143,7 @@ private class ErmReader(private val root: Element) {
             "sqlite" -> Database.SQLITE
             "mysql" -> Database.MYSQL
             "h2" -> Database.H2
+            "oracle" -> Database.ORACLE
             else -> Database.POSTGRESQL.also {
                 warn(tr("Datenbank „$name“ wird noch nicht unterstützt; das Modell wird als PostgreSQL importiert.",
                     "Database “$name” is not supported yet; the model is imported as PostgreSQL."))
@@ -360,8 +361,9 @@ private class ErmReader(private val root: Element) {
             comment = comment(description(c), logicalName(c), name, tr("Tabelle $tableName, Spalte $name", "Table $tableName, column $name")),
             identity = when {
                 database == Database.MYSQL && e.text("auto_increment") == "true" -> Identity.AUTOINCREMENT
-                // ERMaster wrote serial and bigserial as H2's IDENTITY: an integer with generated keys
-                database == Database.H2 && typeWord.typeId.trim() in setOf("serial", "bigserial") -> Identity.BY_DEFAULT
+                // ERMaster wrote serial and bigserial as H2's IDENTITY, and for Oracle as a number with a sequence: an
+                // integer with generated keys, today an identity column in both
+                (database == Database.H2 || database == Database.ORACLE) && typeWord.typeId.trim() in setOf("serial", "bigserial") -> Identity.BY_DEFAULT
                 else -> null
             },
         )
@@ -512,6 +514,7 @@ internal object ErmTypes {
         val spelling: (ErmSqlType) -> String? = when (database) {
             Database.MYSQL -> ErmSqlType::mysql
             Database.H2 -> ErmSqlType::h2
+            Database.ORACLE -> ErmSqlType::oracle
             else -> ErmSqlType::postgres
         }
         if (typeId.isBlank()) {
@@ -524,6 +527,7 @@ internal object ErmTypes {
                 val db = when (database) {
                     Database.MYSQL -> "MySQL"
                     Database.H2 -> "H2"
+                    Database.ORACLE -> "Oracle"
                     else -> "PostgreSQL"
                 }
                 warn(tr("Typ \"$typeId\" hat keine $db-Entsprechung, unverändert übernommen", "type \"$typeId\" has no $db equivalent, taken over unchanged"))

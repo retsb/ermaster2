@@ -21,7 +21,7 @@ structure is in the JSON Schema [`erm2.schema.json`](erm2.schema.json); this pag
 }
 ```
 
-Every model is built for one database, named in `database` (required): `postgresql`, `sqlite`, `mysql`, `mariadb` or `h2`. It decides which column
+Every model is built for one database, named in `database` (required): `postgresql`, `sqlite`, `mysql`, `mariadb`, `h2` or `oracle`. It decides which column
 types, names and features the app offers and checks, and which SQL it exports.
 
 | Element | Required | Notes |

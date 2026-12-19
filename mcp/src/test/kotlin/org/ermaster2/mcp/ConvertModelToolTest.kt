@@ -106,7 +106,7 @@ class ConvertModelToolTest {
         assertEquals("The model for MySQL needs a file of its own; ${dir.resolve("shop-postgresql.erm2")} is the open model.",
             assertFailsWith<AiOpException> { call(host, """{"database": "mysql", "path": "shop-postgresql.erm2"}""") }.message)
         assertTrue(assertFailsWith<AiOpException> { call(host, """{"database": "mysql", "path": "x.sql"}""") }.message!!.startsWith("The new file must end in .erm2"))
-        assertTrue(assertFailsWith<IllegalArgumentException> { call(host, """{"database": "oracle"}""") }.message!!.startsWith("Unknown database \"oracle\""))
+        assertTrue(assertFailsWith<IllegalArgumentException> { call(host, """{"database": "db2"}""") }.message!!.startsWith("Unknown database \"db2\""))
         assertEquals("\"choices\": \"text\" must be a whole number.",
             assertFailsWith<IllegalArgumentException> { call(host, """{"database": "mysql", "choices": {"text": "big"}}""") }.message)
     }
