@@ -274,7 +274,7 @@ class DiagramRenderer(
     // ------------------------------------------------------------ Helpers
 
     /** Text vertically centered in [box], starting at x. */
-    private fun drawText(canvas: Canvas, text: String, x: Float, box: Rect, font: org.jetbrains.skia.Font, color: Int) {
+    private fun drawText(canvas: Canvas, text: String, x: Float, box: Rect, font: TextFont, color: Int) {
         val m = font.metrics
         val baseline = box.top + (box.height - (m.descent - m.ascent)) / 2 - m.ascent
         canvas.text(text, x, baseline, font, fill(color))

@@ -50,6 +50,11 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 ### Diagram and editing
 
 - The font is slightly wider than in ERMaster, so some tables become wider than stored.
+- Characters the diagram font lacks (e.g. Japanese) are drawn with a fallback font run by run (`TextFont`, 2026-12-19): on the
+  desktop any system font that has them (without one they show as boxes), in the web viewer the bundled Noto Sans JP,
+  a JIS X 0208 subset in one weight (rarer kanji show as boxes; bold headers are emboldened by Skia). Skia's text
+  shaping would fall back by itself, but is far too slow for drawing on every frame; so there is no complex shaping
+  (e.g. Arabic or Indic scripts) and no kerning across runs.
 - Tables cannot be dragged narrower than their content (column texts are not clipped).
 - A table copied on its own loses its foreign key status (relationships are only copied when both
   tables are copied); pasted tables belong to no category unless a category tab is open.

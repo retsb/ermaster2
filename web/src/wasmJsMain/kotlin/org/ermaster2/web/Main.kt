@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -74,8 +75,11 @@ fun main() {
     ComposeViewport("viewer") { ViewerApp(state, appearance) }
 }
 
-/** The browser has no system fonts: text in the UI and in the diagram uses the bundled Noto Sans. */
-private class Fonts(val regular: ByteArray, val bold: ByteArray)
+/**
+ * The browser has no system fonts: text in the UI and in the diagram uses the bundled Noto Sans; Japanese text uses
+ * the bundled Noto Sans JP (a subset, still several MB), which is loaded only for a model with such text.
+ */
+private data class Fonts(val regular: ByteArray, val bold: ByteArray, val japanese: ByteArray? = null)
 
 @Composable
 fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearance()) {
@@ -84,8 +88,18 @@ fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearanc
         fonts = Fonts(Res.readBytes("files/NotoSans-Regular.ttf"), Res.readBytes("files/NotoSans-Bold.ttf"))
         hideLoadingText()
     }
+    val needsJapanese = remember(state.diagram) { hasJapanese(state.diagram.toString()) }
+    val fontFamilyResolver = LocalFontFamilyResolver.current
+    LaunchedEffect(fonts != null, needsJapanese) {
+        val current = fonts ?: return@LaunchedEffect
+        if (!needsJapanese || current.japanese != null) return@LaunchedEffect
+        val japanese = Res.readBytes("files/NotoSansJP-Regular.ttf")
+        // a preloaded font is the UI's fallback for characters that Noto Sans lacks
+        fontFamilyResolver.preload(FontFamily(Font("NotoSansJP-Regular", japanese, FontWeight.Normal)))
+        fonts = current.copy(japanese = japanese)
+    }
     val loaded = fonts ?: return
-    val family = remember(loaded) {
+    val family = remember(loaded.regular) {
         FontFamily(Font("NotoSans-Regular", loaded.regular, FontWeight.Normal), Font("NotoSans-Bold", loaded.bold, FontWeight.Bold))
     }
     // the light renderer draws the PNG download; the screen follows the theme
@@ -95,6 +109,8 @@ fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearanc
             DiagramStyle(
                 typeface = FontMgr.default.makeFromData(Data.makeFromBytes(loaded.regular)),
                 boldTypeface = FontMgr.default.makeFromData(Data.makeFromBytes(loaded.bold)),
+                fallbackTypefaces = listOfNotNull(loaded.japanese?.let { FontMgr.default.makeFromData(Data.makeFromBytes(it)) }),
+                systemFallback = false,
             ),
         )
     }
@@ -231,3 +247,7 @@ private fun typography(family: FontFamily): Typography {
         labelLarge = t.labelLarge.f(), labelMedium = t.labelMedium.f(), labelSmall = t.labelSmall.f(),
     )
 }
+
+/** Whether [text] has kana, kanji or full-width forms, which Noto Sans lacks. */
+internal fun hasJapanese(text: String): Boolean =
+    text.any { it.code in 0x3000..0x9FFF || it.code in 0xF900..0xFAFF || it.code in 0xFF00..0xFFEF }
