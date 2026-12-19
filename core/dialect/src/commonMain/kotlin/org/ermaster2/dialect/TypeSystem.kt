@@ -27,13 +27,14 @@ class TypeSystem(private val config: DialectConfig) {
     private val lengthRequired = rules.lengthRequired.map { it.lowercase() }.toSet()
     private val stringArguments = rules.stringArguments.map { it.lowercase() }.toSet()
     private val freeArguments = rules.freeArguments.map { it.lowercase() }.toSet()
+    private val lengthUnits = rules.lengthUnits.entries.associate { (type, units) -> type.lowercase() to units.map { it.lowercase() }.toSet() }
     private val noArguments = rules.noArguments.map { it.lowercase() }.toSet()
     private val notInKeys = rules.notInKeys.map { it.lowercase() }.toSet()
 
     private class Suffix(val regex: Regex, val types: Set<String>, val significant: Boolean)
 
     /** A type split into base name, modifier arguments and suffix words (`int(10) unsigned` → `int`, `[10]`, ` unsigned`). */
-    private class Parts(val base: String, val argumentText: String?, val suffix: Suffix?, val suffixText: String) {
+    private class Parts(val base: String, val argumentText: String?, val suffix: Suffix?, val suffixText: String, val modifiers: Int = 1) {
         val args: List<String>? get() = argumentText?.split(",")?.map { it.trim() }
     }
 
@@ -42,16 +43,17 @@ class TypeSystem(private val config: DialectConfig) {
         var t = type.trim().lowercase().replace(WHITESPACE, " ")
         if (rules.arrays) t = t.replace(ARRAY_SUFFIX, "").trim()
         val modifiers = MODIFIER.findAll(t).toList()
-        if (modifiers.size > 1) return null
-        val args = modifiers.firstOrNull()?.groupValues?.get(1)
         var base = t.replace(MODIFIER, " ").replace(WHITESPACE, " ").trim()
+        // several modifiers only in types with extra words, e.g. interval day(3) to second(2) (Oracle)
+        if (modifiers.size > 1 && patterns.values.none { it.matches(aliases[base] ?: base) }) return null
+        val args = modifiers.takeIf { it.isNotEmpty() }?.joinToString(",") { it.groupValues[1] }
         for (s in suffixes) {
             val m = s.regex.find(base) ?: continue
             if (m.value.isBlank()) continue
             base = base.substring(0, m.range.first).trim()
-            return Parts(base, args, s, m.value.trim())
+            return Parts(base, args, s, m.value.trim(), modifiers.size)
         }
-        return Parts(base, args, null, "")
+        return Parts(base, args, null, "", modifiers.size)
     }
 
     /**
@@ -87,6 +89,9 @@ class TypeSystem(private val config: DialectConfig) {
                 return TypeCheck.Known(known)
             }
             if (known in freeArguments) return TypeCheck.Known(known)
+            // a length with its unit, e.g. varchar2(10 char) (Oracle)
+            val units = lengthUnits[known]
+            val args = if (units != null && args?.size == 1) listOf(args[0].substringBefore(' ').takeIf { args[0].substringAfter(' ', "byte") in units } ?: args[0]) else args
             // built-in types take numbers only, e.g. varchar(128), numeric(10, 2), timestamp(3)
             if (args != null && (known in noArguments || args.any { !it.matches(NUMBER) })) return TypeCheck.Invalid
             // one number in a range, e.g. vector(3)
@@ -174,12 +179,31 @@ class TypeSystem(private val config: DialectConfig) {
         val wide = hasWideningSuffix(type)
         val wider = wide && widen
         val loss = source.loss ?: TypeLoss.RANGE.takeIf { wide && !widen }
+        // a length without its unit (varchar2(10 char) → 10); the fields of an interval (day(3) to second(2)) mean nothing elsewhere
+        val args = if (parts == null || parts.modifiers > 1) null
+        else parts.args?.map { a -> if (lengthUnits[base]?.contains(a.substringAfter(' ', "")) == true) a.substringBefore(' ') else a }
         return when (kind) {
             PortableKind.INT16 -> PortableType(if (wider) PortableKind.INT32 else kind, null, array, loss)
             PortableKind.INT32 -> PortableType(if (wider) PortableKind.INT64 else kind, null, array, loss)
             PortableKind.INT64 -> if (wider) PortableType(PortableKind.DECIMAL, listOf("20"), array, loss) else PortableType(kind, null, array, loss)
             PortableKind.FLOAT32, PortableKind.FLOAT64 -> PortableType(kind, null, array, loss)
-            else -> PortableType(kind, parts?.args, array, loss)
+            PortableKind.DECIMAL -> PortableType(integerKind(args) ?: kind, args.takeIf { integerKind(it) == null }, array, loss)
+            else -> PortableType(kind, args, array, loss)
+        }
+    }
+
+    /**
+     * With [DialectConfig.PortableRules.decimalIntegers], the smallest integer kind that holds every value of a decimal
+     * with these arguments: scale 0 and up to 4, 9 or 18 digits (Oracle `number(10)` → int64); otherwise `null`.
+     */
+    private fun integerKind(args: List<String>?): PortableKind? {
+        if (rules.portable?.decimalIntegers != true || args == null || args.size > 2 || args.getOrNull(1)?.let { it == "0" } == false) return null
+        val digits = args[0].toIntOrNull() ?: return null
+        return when {
+            digits <= 4 -> PortableKind.INT16
+            digits <= 9 -> PortableKind.INT32
+            digits <= 18 -> PortableKind.INT64
+            else -> null
         }
     }
 

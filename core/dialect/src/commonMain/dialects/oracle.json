@@ -1,0 +1,147 @@
+{
+  "$schema": "./dialect.schema.json",
+  "id": "oracle",
+  "name": "Oracle",
+  "identifiers": {
+    "maxBytes": 128,
+    "maxBytesRefused": true,
+    "constraintNamesPerSchema": true,
+    "keyNamesAreIndexNames": true,
+    "plain": "[a-z][a-z0-9_$#]*",
+    "quote": "\"",
+    "unquotedCase": "upper",
+    "reserved": [
+      "ACCESS", "ADD", "ALL", "ALTER", "AND", "ANY", "AS", "ASC", "AUDIT", "BETWEEN", "BY", "CHAR", "CHECK",
+      "CLUSTER", "COLUMN", "COMMENT", "COMPRESS", "CONNECT", "CONSTRAINT", "CONSTRAINTS", "CREATE", "CURRENT", "DATE",
+      "DECIMAL", "DEFAULT", "DELETE", "DESC", "DISTINCT", "DROP", "ELSE", "EXCEPT", "EXCLUSIVE", "EXISTS", "FILE", "FLOAT",
+      "FOR", "FROM", "GRANT", "GROUP", "HAVING", "IDENTIFIED", "IMMEDIATE", "IN", "INCREMENT", "INDEX", "INITIAL", "INSERT",
+      "INTEGER", "INTERSECT", "INTO", "IS", "LEVEL", "LIKE", "LOCK", "LONG", "MAXEXTENTS", "MINUS", "MLSLABEL",
+      "MODE", "MODIFY", "NOAUDIT", "NOCOMPRESS", "NOT", "NOWAIT", "NULL", "NUMBER", "OF", "OFFLINE", "ON", "ONLINE",
+      "OPTION", "OR", "ORDER", "PCTFREE", "PRIOR", "PUBLIC", "RAW", "RENAME", "RESOURCE", "REVOKE", "ROW", "ROWID",
+      "ROWNUM", "ROWS", "SELECT", "SESSION", "SET", "SHARE", "SIZE", "SMALLINT", "START", "SUCCESSFUL", "SYNONYM",
+      "SYSDATE", "TABLE", "THEN", "TO", "TRIGGER", "UID", "UNION", "UNIQUE", "UPDATE", "USER", "VALIDATE", "VALUES",
+      "VARCHAR", "VARCHAR2", "VIEW", "WHENEVER", "WHERE", "WITH"
+    ]
+  },
+  "types": {
+    "builtIn": [
+      "number", "varchar2", "date", "timestamp", "boolean", "clob", "blob", "char", "nvarchar2", "nchar", "nclob", "raw",
+      "binary_float", "binary_double", "float", "timestamp with time zone", "timestamp with local time zone", "json",
+      "vector", "xmltype", "long", "long raw", "rowid", "urowid", "bfile"
+    ],
+    "aliases": {
+      "integer": "number", "int": "number", "smallint": "number", "numeric": "number", "decimal": "number", "dec": "number",
+      "real": "float", "double precision": "float",
+      "varchar": "varchar2", "character varying": "varchar2", "char varying": "varchar2", "character": "char",
+      "national character": "nchar", "national char": "nchar", "national character varying": "nvarchar2",
+      "national char varying": "nvarchar2", "nchar varying": "nvarchar2",
+      "bool": "boolean"
+    },
+    "patterns": {
+      "interval year to month": "interval year to month",
+      "interval day to second": "interval day to second"
+    },
+    "lengthUnits": {
+      "varchar2": ["byte", "char"],
+      "char": ["byte", "char"]
+    },
+    "freeArguments": ["vector"],
+    "lengthRequired": ["varchar2", "nvarchar2", "raw"],
+    "noArguments": ["binary_float", "binary_double", "clob", "nclob", "blob", "date", "boolean", "xmltype", "long", "long raw", "rowid", "bfile"],
+    "notInKeys": ["clob", "nclob", "blob", "json", "vector", "xmltype", "long", "long raw", "bfile"],
+    "argumentRanges": {
+      "varchar2": [1, 4000], "nvarchar2": [1, 2000], "char": [1, 2000], "nchar": [1, 1000], "raw": [1, 2000],
+      "float": [1, 126], "timestamp": [0, 9], "timestamp with time zone": [0, 9], "timestamp with local time zone": [0, 9],
+      "urowid": [1, 4000]
+    },
+    "identityTypes": ["number", "float"],
+    "portable": {
+      "decimalIntegers": true,
+      "from": {
+        "number": "decimal", "float": "float64", "binary_float": "float32", "binary_double": "float64", "boolean": "boolean",
+        "char": "char", "nchar": "char", "varchar2": "varchar", "nvarchar2": "varchar", "clob": "text", "nclob": "text", "long": "text",
+        "raw": "varbinary", "blob": "blob", "long raw": "blob",
+        "date": "timestamp", "timestamp": "timestamp", "timestamp with time zone": "timestamptz", "timestamp with local time zone": "timestamptz",
+        "interval year to month": "interval", "interval day to second": "interval",
+        "json": "json", "xmltype": "xml"
+      },
+      "to": {
+        "int16": {"type": "number(5)", "arguments": false},
+        "int32": {"type": "number(10)", "arguments": false},
+        "int64": {"type": "number(19)", "arguments": false},
+        "decimal": "number",
+        "float32": {"type": "binary_float", "arguments": false},
+        "float64": {"type": "binary_double", "arguments": false},
+        "boolean": "boolean",
+        "char": "char",
+        "varchar": {
+          "type": "varchar2", "withoutArguments": "clob",
+          "alternatives": [{"type": "varchar2", "withoutArguments": "varchar2(4000)", "withoutArgumentsLoss": "length"}]
+        },
+        "text": {"type": "clob", "arguments": false, "alternatives": [{"type": "varchar2(4000)", "arguments": false, "loss": "length"}]},
+        "binary": {"type": "raw", "withoutArguments": "raw(1)"},
+        "varbinary": {"type": "raw", "withoutArguments": "blob"},
+        "blob": {"type": "blob", "arguments": false, "alternatives": [{"type": "raw(2000)", "arguments": false, "loss": "length"}]},
+        "date": {"type": "date", "arguments": false},
+        "time": {"type": "interval day(0) to second", "arguments": false, "loss": "timeAsInterval", "alternatives": [{"type": "varchar2(15)", "arguments": false, "loss": "text"}]},
+        "timestamp": "timestamp",
+        "timestamptz": "timestamp with time zone",
+        "interval": {"type": "interval day to second", "arguments": false, "loss": "intervalDayToSecond", "alternatives": [{"type": "interval year to month", "arguments": false, "loss": "intervalYearToMonth"}]},
+        "uuid": {"type": "raw(16)", "arguments": false, "loss": "binaryUuid", "alternatives": [{"type": "varchar2(36)", "arguments": false, "loss": "text"}]},
+        "json": "json",
+        "xml": {"type": "xmltype", "arguments": false},
+        "array": {"type": "json", "arguments": false, "loss": "arrayAsJson"}
+      },
+      "expressions": {
+        "currentTimestamp": ["CURRENT_TIMESTAMP", "systimestamp", "sysdate", "CURRENT_DATE", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()"],
+        "currentDate": ["TRUNC(SYSDATE)", "trunc(current_date)", "curdate()", "current_date()"],
+        "randomUuid": ["SYS_GUID()", "gen_random_uuid()", "uuid()", "uuidv4()", "random_uuid()"]
+      },
+      "withoutEquivalent": ["vector", "rowid", "urowid", "bfile"]
+    }
+  },
+  "keyGeneration": ["BY_DEFAULT", "ALWAYS"],
+  "features": {
+    "schemas": true,
+    "comments": true,
+    "materializedViews": true,
+    "deferrableUnique": true,
+    "singleKeyGeneration": true,
+    "indexNamesApartFromTables": true,
+    "sameColumnIndexes": false,
+    "foreignKeyTypesMatch": true,
+    "emptyStringIsNull": true,
+    "referentialActions": ["NO_ACTION", "CASCADE", "SET_NULL"],
+    "updateActions": ["NO_ACTION"]
+  },
+  "indexMethods": {
+    "default": "btree",
+    "all": ["btree", "bitmap"],
+    "foreignKey": { "btree": "any", "bitmap": "any" },
+    "rules": {
+      "bitmap": { "unique": false, "order": false }
+    }
+  },
+  "newTable": {
+    "primaryKey": { "name": "id", "type": "number(19)", "keyGeneration": "BY_DEFAULT" }
+  },
+  "export": {
+    "options": ["dropTables", "foreignKeys", "indexes", "comments"],
+    "hints": {
+      "dropTables": "DROP TABLE IF EXISTS … CASCADE CONSTRAINTS PURGE",
+      "foreignKeys": "ALTER TABLE … FOREIGN KEY",
+      "indexes": "CREATE INDEX",
+      "comments": "COMMENT ON"
+    }
+  },
+  "examples": {
+    "freeConstraint": "CHECK (start_date <= end_date)"
+  },
+  "keywords": [
+    "ADD", "ALTER", "ALWAYS", "AS", "ASC", "BITMAP", "BY", "CASCADE", "CHECK", "COLUMN", "COMMENT", "CONSTRAINT",
+    "CONSTRAINTS", "CREATE", "DEFAULT", "DEFERRABLE", "DEFERRED", "DELETE", "DESC", "DROP", "EXISTS", "FOREIGN",
+    "GENERATED", "IDENTITY", "IF", "INDEX", "INITIALLY", "IS", "KEY", "MATERIALIZED", "NOT", "NULL", "ON", "PRIMARY",
+    "PURGE", "REFERENCES", "SET", "TABLE", "UNIQUE", "VIEW"
+  ],
+  "ddlMarkers": ["\\bVARCHAR2\\b", "\\bNVARCHAR2\\b", "\\bNUMBER\\s*\\(", "\\bCASCADE CONSTRAINTS\\b", "\\bPURGE\\b", "\\bSYSDATE\\b", "\\bSYSTIMESTAMP\\b", "\\bSYS_GUID\\(", "\\bBINARY_(FLOAT|DOUBLE)\\b", "\\bCREATE (UNIQUE |BITMAP )?INDEX\\b.*\\bTABLESPACE\\b", "\\bXMLTYPE\\b", "\\bLONG RAW\\b", "\\bCREATE BITMAP INDEX\\b", "\\bWITH LOCAL TIME ZONE\\b"]
+}

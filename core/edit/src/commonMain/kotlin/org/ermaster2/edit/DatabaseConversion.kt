@@ -184,6 +184,20 @@ object DatabaseConversion {
                     v
                 },
             )
+            if (!features.sameColumnIndexes) {
+                // the target refuses a unique constraint or index over the columns of another one: the weaker one goes
+                val same = ModelCheck.sameColumns(r)
+                same.forEach {
+                    note(NoteKind.REMOVED, t.id, "${it.label} entfernt (dieselben Spalten wie ${it.other}, das lehnt ${to.name} ab)",
+                        "${it.label} removed (same columns as ${it.other}, which ${to.name} refuses)")
+                }
+                val ids = same.map { it.elementId }.toSet()
+                r = r.copy(
+                    columns = r.columns.map { if (it.id in ids) it.copy(unique = false, uniqueName = null) else it },
+                    uniqueConstraints = r.uniqueConstraints.filter { it.id !in ids },
+                    indexes = r.indexes.filter { it.id !in ids },
+                )
+            }
             return r
         }
 
@@ -284,12 +298,12 @@ object DatabaseConversion {
             val parent = source.table(r.parentTableId)?.name
             val child = source.table(r.childTableId)?.name
             val what = tr("Beziehung $child → $parent", "Relationship $child → $parent")
-            fun action(a: ReferentialAction?, on: String): ReferentialAction? {
-                if (a == null || a in features.referentialActions) return a
+            fun action(a: ReferentialAction?, on: String, allowed: List<ReferentialAction>): ReferentialAction? {
+                if (a == null || a in allowed) return a
                 note(NoteKind.CHANGED, r.id, "$what: $on ${a.sql} entfernt (${to.name} kennt es nicht)", "$what: $on ${a.sql} removed (${to.name} does not have it)")
                 return null
             }
-            r.copy(onUpdate = action(r.onUpdate, "ON UPDATE"), onDelete = action(r.onDelete, "ON DELETE"))
+            r.copy(onUpdate = action(r.onUpdate, "ON UPDATE", features.onUpdateActions), onDelete = action(r.onDelete, "ON DELETE", features.referentialActions))
         }
 
         // ---------------------------------------------------------------- names
@@ -463,11 +477,17 @@ object DatabaseConversion {
         fun keys(t: Table): Table {
             if (t.isView) return t
             var generated = false
-            val columns = t.columns.map { c ->
-                val original = sourceTables[t.id]?.column(c.id) ?: return@map c
+            fun wanted(c: Column): Identity? {
+                val original = sourceTables[t.id]?.column(c.id) ?: return null
                 val base = (fromTypes.classify(original.type) as? TypeCheck.Known)?.base
-                val wanted = original.identity ?: if (base != null && base in from.types.autoIncrement) Identity.BY_DEFAULT else null
-                if (wanted == null) return@map c.copy(identity = null)
+                return original.identity ?: if (base != null && base in from.types.autoIncrement) Identity.BY_DEFAULT else null
+            }
+            // one generated column per table (Oracle): the primary key's if it wants one
+            val single = if (!features.singleKeyGeneration) null
+            else t.columns.filter { wanted(it) != null }.let { all -> all.firstOrNull { it.primaryKey } ?: all.firstOrNull() }?.id
+            val columns = t.columns.map { c ->
+                if (sourceTables[t.id]?.column(c.id) == null) return@map c
+                val wanted = wanted(c) ?: return@map c.copy(identity = null)
                 val kind = when {
                     wanted in to.keyGeneration -> wanted
                     Identity.BY_DEFAULT in to.keyGeneration -> Identity.BY_DEFAULT
@@ -476,14 +496,15 @@ object DatabaseConversion {
                 val what = tr("Spalte ${t.name}.${c.name}", "Column ${t.name}.${c.name}")
                 val allowed = kind != null && toTypes.identityAllowed(c.type) &&
                     (!features.keyGenerationOnPrimaryKeyOnly || (c.primaryKey && t.primaryKey.size == 1 && !t.withoutRowid)) &&
-                    (!features.keyGenerationStartsKey || (!generated && ModelCheck.startsKey(t, c.id)))
+                    (!features.keyGenerationStartsKey || (!generated && ModelCheck.startsKey(t, c.id))) &&
+                    (!features.singleKeyGeneration || c.id == single)
                 if (!allowed) {
                     note(NoteKind.REMOVED, t.id, "$what: Schlüsselerzeugung entfernt (in ${to.name} hier nicht möglich)",
                         "$what: key generation removed (not possible here in ${to.name})")
                     return@map c.copy(identity = null)
                 }
                 generated = true
-                if (features.keyGenerationStartsKey && c.default != null) {
+                if ((features.keyGenerationStartsKey || features.singleKeyGeneration) && c.default != null) {
                     note(NoteKind.REMOVED, t.id, "$what: Default entfernt (${ModelCheck.keyLabel(kind!!, to)} schließt ihn aus)",
                         "$what: default removed (${ModelCheck.keyLabel(kind, to)} excludes it)")
                     return@map c.copy(identity = kind, default = null)

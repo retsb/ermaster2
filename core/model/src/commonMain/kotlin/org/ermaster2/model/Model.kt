@@ -25,7 +25,8 @@ enum class Database(val id: String) {
     SQLITE("sqlite"),
     MYSQL("mysql"),
     MARIADB("mariadb"),
-    H2("h2");
+    H2("h2"),
+    ORACLE("oracle");
 
     companion object {
         fun ofId(id: String): Database? = entries.firstOrNull { it.id == id }

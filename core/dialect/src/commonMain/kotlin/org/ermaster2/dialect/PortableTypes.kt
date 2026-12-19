@@ -55,6 +55,8 @@ enum class TypeLoss {
     @SerialName("intervalDayToSecond") INTERVAL_DAY_TO_SECOND,
     /** An interval of years and months: no days or times (H2). */
     @SerialName("intervalYearToMonth") INTERVAL_YEAR_TO_MONTH,
+    /** A time of day stored as a time span since midnight (Oracle has no time type). */
+    @SerialName("timeAsInterval") TIME_AS_INTERVAL,
 
     /** An integer without its wider kind: large values no longer fit (`int unsigned` → `integer`). */
     RANGE;
@@ -72,6 +74,7 @@ enum class TypeLoss {
             LENGTH -> tr("die Länge ist begrenzt, längere Werte passen nicht", "the length is limited, longer values do not fit")
             INTERVAL_DAY_TO_SECOND -> tr("nur Tage bis Sekunden, keine Monate und Jahre", "days to seconds only, no months or years")
             INTERVAL_YEAR_TO_MONTH -> tr("nur Jahre und Monate, keine Tage und Uhrzeiten", "years and months only, no days or times")
+            TIME_AS_INTERVAL -> tr("als Zeitspanne seit Mitternacht gespeichert", "stored as a time span since midnight")
             RANGE -> tr("große Werte passen nicht mehr", "large values no longer fit")
         }
 }

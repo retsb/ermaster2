@@ -2,7 +2,7 @@
 
 ERMaster2 is a standalone editor for ER diagrams, modeled on the Eclipse plugin ERMaster.
 It opens existing ERMaster models (`.erm`), reads the schema of PostgreSQL, MySQL, MariaDB and SQLite databases, saves in
-its own format `.erm2` and generates DDL for PostgreSQL, MySQL, MariaDB, SQLite or H2 as well as images (PNG, SVG).
+its own format `.erm2` and generates DDL for PostgreSQL, MySQL, MariaDB, SQLite, H2 or Oracle as well as images (PNG, SVG).
 
 This is the English translation of the German manual [manual.md](manual.md). It names the menus and buttons of the
 English user interface, and its screenshots show it.
@@ -261,7 +261,7 @@ a diagram has become cluttered. Bendpoints and fixed anchor points of lines are 
 
 ### Database
 
-Every model belongs to exactly one database: **PostgreSQL**, **SQLite**, **MySQL**, **MariaDB** or **H2**. It decides which
+Every model belongs to exactly one database: **PostgreSQL**, **SQLite**, **MySQL**, **MariaDB**, **H2** or **Oracle**. It decides which
 types are suggested and checked, which fields the panel shows, how names are quoted and which SQL the export generates.
 The status bar shows it at the bottom right, the overview (nothing selected) under **Database**.
 
@@ -273,10 +273,13 @@ The status bar shows it at the bottom right, the overview (nothing selected) und
   wrong click); with tables it is only shown. A model with content can be saved as a new file for another database,
   see [Save for another database](#save-for-another-database).
 - When **importing** an `.erm`, ERMaster2 takes over the database set there. Databases other than PostgreSQL, SQLite,
-  MySQL and H2 are imported as PostgreSQL; the import notes say so. For MySQL models, the types come from the MySQL column of
+  MySQL, H2 and Oracle are imported as PostgreSQL; the import notes say so. For MySQL models, the types come from the MySQL column of
   ERMaster's type table, plus `AUTO_INCREMENT`, `unsigned`/`zerofill` and engine, character set and collation as table
   options. For H2 models, the types come from the H2 column, adapted to H2 2.x (e.g. `datetime` → `timestamp`,
-  `double` → `double precision`); `serial`/`bigserial` become `integer`/`bigint` with identity `BY DEFAULT`.
+  `double` → `double precision`); `serial`/`bigserial` become `integer`/`bigint` with identity `BY DEFAULT`. For Oracle
+  models, the types come from the Oracle column (e.g. `integer` → `number(10)`, `varchar(n)` → `varchar2(n)`, `text` →
+  `clob`), with the types Oracle has itself from 23ai on: `boolean` stays `boolean`, `uuid` becomes `raw(16)`;
+  `serial`/`bigserial` become `number(10)`/`number(19)` with identity `BY DEFAULT`.
 
 Differences with **SQLite**:
 
@@ -351,6 +354,38 @@ tested with 2.3.232 and 2.5.252):
   columns; the export leaves them out.
 - ERMaster2 exports **materialized views** as normal views, and the check warns. H2 has them, but they do not survive
   closing a database file: H2 2.3 and 2.4 cannot open the file at all afterwards, H2 2.5 loses the view.
+
+Differences with **Oracle** (supported from Oracle Database 23ai on, tested with Oracle Database Free 23.4 and 23.26.4,
+that is 26ai):
+
+![Oracle table in the panel](images/oracle-table-en.png)
+
+- **New tables** get `id number(19)` with **identity** `BY DEFAULT`. Identity is possible with `number` (also `integer`)
+  and `float`, on **one column per table** only and not together with a default.
+- **Types:** the built-in types of Oracle, e.g. `number(10,2)`, `varchar2(100)` or with a length unit
+  `varchar2(100 char)`, `nvarchar2(50)`, `char(3)`, `clob`, `blob`, `raw(16)`, `date` (holds the time of day too),
+  `timestamp(3) with time zone`, `interval day(3) to second(2)`, `binary_double`, `boolean`, `json`,
+  `vector(1536, float32)`, `xmltype`. Oracle also understands usual names such as `integer`, `varchar` or `decimal`
+  (`integer` is `number` without decimal places). `varchar2`, `nvarchar2` and `raw` need a length, and the lengths are
+  limited (`varchar2` up to 4000, `nvarchar2`, `char` and `raw` up to 2000). `clob`, `blob`, `json`, `vector` and
+  `xmltype` do not fit into keys and indexes. There are no arrays.
+- **Names** without quotes are stored in upper case by Oracle (`customer` → `CUSTOMER`); since the export writes all
+  names the same way, this does no harm. Names are at most 128 bytes long; Oracle refuses longer ones. **All constraints
+  of a schema** share their names; index names apply per schema, apart from the tables. The index of a primary key or
+  unique constraint has its name, so that name must not belong to another index.
+- **Schemas** are users in Oracle. The export puts the schema name before the names (`shop.customer`) but does not
+  create the users; the script names the users it needs at its start.
+- **Indexes:** methods btree (default) and bitmap (without UNIQUE and DESC), elements as a column or an expression (e.g.
+  `lower(name)`) with DESC. Oracle refuses an index or unique constraint whose columns (in the same order) another index,
+  the primary key or a unique constraint already has; the check reports that as an error. **Not available**: partial
+  indexes (WHERE), INCLUDE, operator classes, index options, NULLS NOT DISTINCT, COLLATE on columns (in databases with
+  `MAX_STRING_SIZE = STANDARD`, the default), comments on indexes (the export writes them as a `--` line).
+- **Foreign keys:** only `ON DELETE CASCADE` and `ON DELETE SET NULL`; without one, NO ACTION applies. Oracle has no
+  `ON UPDATE`. A foreign key column needs the base type of the referenced column (`number(10)` fits `number(19)`,
+  `varchar2` does not fit `char`), otherwise Oracle refuses the foreign key.
+- **Empty text:** Oracle stores `''` as NULL. The check warns about a default `''` and reports an error if the column is
+  NOT NULL.
+- **Materialized views** and **DEFERRABLE** on unique constraints are available.
 
 ### Save for another database
 
@@ -583,6 +618,11 @@ probable mistake.
 | MariaDB: `text`, `blob` or `json` in the primary or a foreign key; the other MySQL errors apply too | `text` as primary key |
 | H2: name of a constraint twice in the schema (all constraints of a schema share their names); index name twice in the schema | check constraint `positive` in two tables |
 | H2: `clob` or `blob` in a key, unique constraint, foreign key or index | `clob` as primary key |
+| Oracle: name longer than 128 bytes; name of a constraint twice in the schema; name of a primary key or unique constraint the same as an index | check constraint `positive` in two tables |
+| Oracle: index or unique constraint with the same columns as another index, the primary key or a unique constraint | index on `id` next to the primary key `id` |
+| Oracle: `clob`, `blob`, `json`, `vector` or `xmltype` in a key, unique constraint, foreign key or index | `clob` as primary key |
+| Oracle: identity on several columns of a table or together with a default; default `''` with NOT NULL | |
+| Oracle: foreign key column with another base type than the referenced column | `varchar2(10)` → `number(10)` |
 | Index uses something its method does not support: UNIQUE, several elements, INCLUDE, DESC | UNIQUE with gin, two columns with hash |
 | Index option unknown, out of its range or not in the form `name = value` | `fillfactor = 5`, `lists` with hnsw |
 | pgvector: column type does not match the method, missing or too large dimension, missing or unsuitable operator class | hnsw on `vector` without dimension, `vector_l1_ops` with ivfflat |
@@ -595,7 +635,8 @@ probable mistake.
 | MySQL and MariaDB: a foreign key has the name of an index of its table; without a fitting index the database creates one with the foreign key's name, which is then a duplicate | foreign key and index `by_customer` |
 | element is skipped on export | index without columns, view without query, empty check constraint |
 | foreign key column does not match the type of the referenced column | `text` → `bigint` |
-| the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB or H2 |
+| the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB or H2, ON UPDATE with Oracle |
+| Oracle: default `''` (Oracle stores it as NULL) | |
 
 Known types (PostgreSQL) include the common spellings: `int`, `int8`, `character varying(20)`,
 `timestamp(3) with time zone`, `double precision`, `interval day to second`, arrays such as `text[]` or `bigint ARRAY`,
@@ -634,8 +675,8 @@ In the panel of a table:
 - **Column details:** a click on a row expands it:
   - **Default** as a value (written as a literal, e.g. `medium` → `'medium'`) or, with the check box **SQL**, as an
     expression (e.g. `now()`, `'{}'::jsonb`).
-  - **Identity** (PostgreSQL, H2): `ALWAYS` or `BY DEFAULT`. Only available for `smallint`, `integer` and `bigint` (also
-    `int`, `int8` …; in H2 also `tinyint`), not for arrays and not for `serial` types, which count by themselves. If the type of an identity
+  - **Identity** (PostgreSQL, H2, Oracle): `ALWAYS` or `BY DEFAULT`. Only available for `smallint`, `integer` and `bigint` (also
+    `int`, `int8` …; in H2 also `tinyint`; in Oracle with `number` and `float`, one column per table), not for arrays and not for `serial` types, which count by themselves. If the type of an identity
     column is changed later, the identity stays and the check reports an error; the choice can then be set to **none**.
   - **Autoincrement** (SQLite): `AUTOINCREMENT` on the single `INTEGER` primary key. (MySQL, MariaDB): `AUTO_INCREMENT`
     on one integer column per table, which must be the first column of a key or index.
@@ -883,7 +924,7 @@ file just opened), with **Export anyway**.
 
 ### SQL
 
-**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…** or **SQL (H2)…** (Ctrl+Shift+E) opens a window
+**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…**, **SQL (H2)…** or **SQL (Oracle)…** (Ctrl+Shift+E) opens a window
 with options on the left and a live preview on the right. The options depend on the database and are remembered per
 database.
 
@@ -963,6 +1004,22 @@ indexes on expressions are missing (MariaDB has none).
   as for PostgreSQL: tables, indexes, foreign keys, views, comments.
 - The script runs e.g. with `RUNSCRIPT FROM 'model.sql'` or in the H2 console.
 
+**Oracle:**
+
+![SQL export for Oracle](images/sql-export-oracle-en.png)
+
+| Option (Oracle) | Effect |
+|---|---|
+| Drop tables first | `DROP VIEW` / `DROP MATERIALIZED VIEW IF EXISTS`, `DROP TABLE IF EXISTS … CASCADE CONSTRAINTS PURGE` before creating |
+| Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` (Oracle creates no index for it) |
+| Indexes | `CREATE INDEX`, `CREATE UNIQUE INDEX`, `CREATE BITMAP INDEX`; the index is in the schema of its table |
+| Comments | `COMMENT ON` for tables, views, materialized views and columns; comments on indexes as a `--` line |
+
+- The order is as for PostgreSQL: tables, indexes, foreign keys, views, comments. The export does not create schemas
+  (they are users in Oracle); a comment at the start names them.
+- Every statement ends with `;`. The script runs in SQL*Plus or SQLcl (`@model.sql`) or as a script in SQL Developer.
+  In SQL*Plus, first `SET DEFINE OFF` if texts contain a `&`, and `SET SQLBLANKLINES ON` if comments contain empty lines.
+
 ### Images
 
 **Export → Image (PNG)…** or **Image (SVG)…** saves the diagram as an image. Exported is what the active tab shows: the
@@ -988,7 +1045,7 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
   the right: for tables all columns with type, NOT NULL, UNIQUE, identity, default and comment, plus the indexes; for
   views the query; for relationships the columns and ON DELETE/ON UPDATE.
 - **Download:** **Image (PNG)** saves the tab shown at double resolution, **SQL (PostgreSQL)**, **SQL (MySQL)**,
-  **SQL (MariaDB)**, **SQL (SQLite)** or **SQL (H2)** the DDL of the whole model with the default options. The overview names the
+  **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)** or **SQL (Oracle)** the DDL of the whole model with the default options. The overview names the
   database.
 - **Language:** like the browser's language (German, otherwise English).
 - **Appearance:** the button **Appearance** offers "Like the browser" (default), "Light" and "Dark". The browser

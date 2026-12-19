@@ -71,9 +71,11 @@ class ErmImporterUnitTest {
         assertEquals(Database.POSTGRESQL, import(erm()).diagram.database)
         assertEquals(Database.SQLITE, import(erm(database = "SQLite")).diagram.database)
         assertEquals(Database.MYSQL, import(erm(database = "MySQL")).diagram.database)
-        val oracle = import(erm(database = "Oracle"))
-        assertEquals(Database.POSTGRESQL, oracle.diagram.database)
-        assertEquals(listOf("Datenbank „Oracle“ wird noch nicht unterstützt; das Modell wird als PostgreSQL importiert."), oracle.warnings)
+        assertEquals(Database.H2, import(erm(database = "H2")).diagram.database)
+        assertEquals(Database.ORACLE, import(erm(database = "Oracle")).diagram.database)
+        val db2 = import(erm(database = "DB2"))
+        assertEquals(Database.POSTGRESQL, db2.diagram.database)
+        assertEquals(listOf("Datenbank „DB2“ wird noch nicht unterstützt; das Modell wird als PostgreSQL importiert."), db2.warnings)
     }
 
     @Test
@@ -110,6 +112,26 @@ class ErmImporterUnitTest {
         assertEquals(listOf(Identity.BY_DEFAULT, null, null, null, null, null), item.columns.map { it.identity })
         val fk = result.diagram.t("part").columns.single()
         assertEquals("bigint" to null, fk.type to fk.identity)
+        assertEquals(emptyList(), result.warnings)
+    }
+
+    @Test
+    fun `an Oracle model gets Oracle types and identity instead of serial`() {
+        val result = import(erm(
+            database = "Oracle",
+            words = word(1, "id", "bigserial") + word(2, "amount", "integer") + word(3, "note", "text") + word(4, "since", "timestamp with time zone") +
+                word(5, "flag", "boolean") + word(6, "span", "interval day to second") + word(7, "name", "varchar(n)", length = 40) + word(8, "key", "uuid"),
+            tables = table(1, "item", column(10, wordId = 1, pk = true, notNull = true) + column(11, wordId = 2) + column(12, wordId = 3) +
+                column(13, wordId = 4) + column(14, wordId = 5) + column(15, wordId = 6) + column(16, wordId = 7) + column(17, wordId = 8)) +
+                table(2, "part", column(20, referenced = listOf(10), relations = listOf(100), notNull = true), connections = relation(100, source = 1, target = 2)),
+        ))
+        assertEquals(Database.ORACLE, result.diagram.database)
+        val item = result.diagram.t("item")
+        assertEquals(listOf("number(19)", "number(10)", "clob", "timestamp with time zone", "boolean", "interval day to second", "varchar2(40)", "raw(16)"),
+            item.columns.map { it.type })
+        assertEquals(listOf(Identity.BY_DEFAULT, null, null, null, null, null, null, null), item.columns.map { it.identity })
+        val fk = result.diagram.t("part").columns.single()
+        assertEquals("number(19)" to null, fk.type to fk.identity)
         assertEquals(emptyList(), result.warnings)
     }
 

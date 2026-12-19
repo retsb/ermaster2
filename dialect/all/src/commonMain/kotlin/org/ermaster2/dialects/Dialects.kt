@@ -5,6 +5,7 @@ import org.ermaster2.h2.H2Dialect
 import org.ermaster2.model.Database
 import org.ermaster2.mysql.MariadbDialect
 import org.ermaster2.mysql.MysqlDialect
+import org.ermaster2.oracle.OracleDialect
 import org.ermaster2.postgres.PostgresDialect
 import org.ermaster2.sqlite.SqliteDialect
 
@@ -16,5 +17,6 @@ object Dialects {
         Database.MYSQL -> MysqlDialect
         Database.MARIADB -> MariadbDialect
         Database.H2 -> H2Dialect
+        Database.ORACLE -> OracleDialect
     }
 }

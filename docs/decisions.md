@@ -14,8 +14,8 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 - Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
 - `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,
   only name + comment. A differing logical name ends up in the comment on import.
-- Databases: PostgreSQL first, then SQLite (decision 2026-12-16, moved ahead), MySQL, MariaDB, H2; next Oracle (#59),
-  SQL Server (#7). Current versions only, with modern features. Each model is bound to one database (#23).
+- Databases: PostgreSQL first, then SQLite (decision 2026-12-16, moved ahead), MySQL, MariaDB, H2, Oracle (#59, 23ai and
+  newer); next SQL Server (#7). Current versions only, with modern features. Each model is bound to one database (#23).
 - V1 scope: open and edit a model, export SQL and images.
 - Usability modeled on ERMaster (palette on the left, canvas), but a properties panel on the right instead of modal dialogs.
 - The user interface is German and English (`tr(de, en)` pairs, menu "Einstellungen → Sprache", default: system
@@ -85,6 +85,12 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   exported as normal views; H2 does not give out the query of an existing materialized view. A name created in lower
   case with quotes (`"customer"`) comes back as is but is exported unquoted, i.e. upper case; the import warns.
   Sequences, domains, triggers, synonyms and constants are not modeled.
+- Oracle: 23ai and newer only (decision 2026-12-18; tested with Oracle Database Free 23.4 and 23.26.4). A schema is a
+  user, so the export qualifies names but does not create schemas. Databases with `MAX_STRING_SIZE = EXTENDED` are not
+  modeled (`varchar2` up to 4000, no COLLATE). No ON UPDATE and no ON DELETE SET DEFAULT/RESTRICT; one identity column
+  per table. `time` becomes `interval day(0) to second` when saving for Oracle, `uuid` becomes `raw(16)`, and
+  `SYS_GUID()` stands for a random UUID (`uuid()` works only from 23.26). Partitioning, tablespaces, storage clauses,
+  sequences, synonyms, triggers, object and spatial types are not modeled.
 
 Moved to issues: macOS signing and icon, test results in CI (#5), ProGuard with JDK 25 (#70), reading old `.erm2`
 files with integer anchors (#71), stdio MCP server on Windows (#69).

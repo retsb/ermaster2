@@ -13,6 +13,12 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - Import from H2: File → Import → H2 database… reads the schema of an H2 database file (read-only, left unchanged) or
   of an H2 server; the SQL file import reads H2 scripts, also the output of H2's `SCRIPT NODATA`. Names H2 stored in
   upper case come back in lower case (#52) (#57).
+- Oracle (23ai and newer) as a database: new models, model check (types such as `number`, `varchar2(n char)` and
+  `vector`, 128-byte names, constraint and index names per schema, one identity per table, indexes over the columns of
+  another key, foreign key types, the empty string as NULL), SQL export (identity, bitmap and function-based indexes,
+  deferrable unique constraints, materialized views, comments; schemas are users and are not created; only
+  `ON DELETE CASCADE`/`SET NULL`), saving for and from Oracle, and `.erm` models made for Oracle. Tested against Oracle
+  Database Free 23.4 and 26ai (#59).
 
 ## [1.1.0] – 2026-12-18
 
