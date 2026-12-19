@@ -10,5 +10,6 @@ dependencies {
     testImplementation(libs.postgresql.jdbc)
     testImplementation(libs.mariadb.jdbc)
     testImplementation(libs.h2)
+    testImplementation(libs.ojdbc)
     testImplementation(project(":dialect:sqlite"))
 }

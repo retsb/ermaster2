@@ -63,6 +63,7 @@ Inhalt:
 | **Importieren → MariaDB-Datenbank…** | Schema einer MariaDB-Datenbank als neues Modell einlesen |
 | **Importieren → SQLite-Datenbank…** | Schema einer SQLite-Datenbankdatei als neues Modell einlesen |
 | **Importieren → H2-Datenbank…** | Schema einer H2-Datenbankdatei oder eines H2-Servers als neues Modell einlesen |
+| **Importieren → Oracle-Datenbank…** | Schema einer Oracle-Datenbank als neues Modell einlesen |
 | **Importieren → SQL-Datei (DDL)…** | SQL-Skript mit `CREATE TABLE` usw. als neues Modell einlesen, siehe [Import aus einer SQL-Datei](#import-aus-einer-sql-datei) |
 | **Speichern** (Strg+S) | speichert als `.erm2` |
 | **Speichern unter…** (Strg+Umschalt+S) | neuer Dateiname |
@@ -95,10 +96,12 @@ es nach dem passenden JDBC-Treiber:
 
 ![Datenbanktreiber](images/driver-dialog.png)
 
-- **Herunterladen** lädt die passende Treiberversion von Maven Central (PostgreSQL etwa 1 MB, MySQL etwa 1 MB, SQLite etwa 12 MB, H2 etwa 3 MB) und
-  prüft sie anhand ihrer Prüfsumme. Ein Proxy aus den Systemeinstellungen wird benutzt.
+- **Herunterladen** lädt die passende Treiberversion von Maven Central (PostgreSQL etwa 1 MB, MySQL etwa 1 MB, SQLite etwa 12 MB, H2 etwa 3 MB,
+  Oracle etwa 9 MB) und prüft sie anhand ihrer Prüfsumme. Das Fenster nennt die Lizenz des Treibers; der Oracle-Treiber
+  steht unter den „Oracle Free Use Terms and Conditions“. Ein Proxy aus den Systemeinstellungen wird benutzt.
 - **Lokale jar-Datei …** nimmt einen Treiber von der Festplatte, z. B. ohne Internetzugang; er muss die übliche
-  Treiberklasse enthalten (`org.postgresql.Driver`, `org.mariadb.jdbc.Driver`, `org.sqlite.JDBC` bzw. `org.h2.Driver`).
+  Treiberklasse enthalten (`org.postgresql.Driver`, `org.mariadb.jdbc.Driver`, `org.sqlite.JDBC`, `org.h2.Driver` bzw.
+  `oracle.jdbc.OracleDriver`).
 - Der Treiber gilt bis zum Programmende, weitere Importe fragen nicht noch einmal. Gespeichert wird er nicht: Nach einem
   Neustart fragt ERMaster2 wieder.
 
@@ -215,12 +218,41 @@ H2 ab Version 2.3 (getestet mit 2.3 und 2.5). Bei H2 ist der Treiber die Datenba
 - **Nicht übernommen** (steht in den Import-Hinweisen): Sequenzen, Trigger, Funktionen, Synonyme, Konstanten, Domains
   (Spalten behalten den Domain-Namen als Typ) und die Abfrage materialisierter Views, die H2 nicht herausgibt.
 
+#### Oracle
+
+**Datei → Importieren → Oracle-Datenbank…** liest das Schema einer Oracle-Datenbank als neues Oracle-Modell ein.
+Unterstützt wird Oracle Database ab 23ai (getestet mit Oracle Database Free 23.4 und 23.26.4); ERMaster2 lädt den
+Treiber ojdbc17.
+
+![Oracle-Import](images/oracle-import.png)
+
+- **Host, Port** (Standard 1521), **Dienstname** (die Datenbank, bei Oracle Database Free z. B. `FREEPDB1`), Benutzer und
+  Passwort. ERMaster2 liest nur die Views `ALL_…` des Data Dictionary, also das, was der Benutzer sehen darf.
+- **Schemas:** In Oracle ist ein Schema ein Benutzer. Leer liest das eigene Schema des Benutzers; seine Tabellen
+  erscheinen im Modell ohne Schemanamen. Andere Schemas (z. B. `shop, sales`) behalten ihren Namen, das eigene Schema
+  bleibt auch dann ohne Namen.
+- **Übernommen** werden Tabellen, Views und materialisierte Views mit Spalten (Typen in der üblichen Schreibweise, z. B.
+  `number(10)`, `integer`, `varchar2(200 char)`, `timestamp(3) with time zone`, `vector(3, float32)`; Defaults, Identity,
+  virtuelle Spalten als Freitext, Kommentare), Primärschlüssel, Unique-Constraints (auch DEFERRABLE), Check-Constraints,
+  Fremdschlüssel mit ON DELETE und Indizes (bitmap, DESC, Ausdrücke wie `lower(email)`).
+- **Namen:** Wie bei H2 werden Namen, die Oracle in Großbuchstaben gespeichert hat, wieder klein (`KUNDE` → `kunde`),
+  auch in Abfragen von Views, Checks und Defaults. Ein komplett kleingeschrieben angelegter Name (`"kunde"`) bleibt so; die
+  Import-Hinweise nennen ihn.
+- **Was Oracle selbst anlegt**, bleibt weg: Namen wie `SYS_C008931`, die NOT-NULL-Checks, die Indizes von Schlüsseln, die
+  Tabelle hinter einer materialisierten View. Einen absteigenden Index oder einen Unique-Index über eine Spalte mit
+  Zeitzone speichert Oracle als Ausdruck (`"CREATED"`, `SYS_EXTRACT_UTC("PAID")`); ERMaster2 macht daraus wieder die Spalte.
+- **Nicht übernommen** (steht in den Import-Hinweisen): Sequenzen (außer denen der Identity-Spalten), Trigger, Funktionen,
+  Prozeduren und Pakete, eigene Typen, Synonyme, Protokolle materialisierter Views, Indizes anderer Art (z. B. Oracle
+  Text) und die Partitionierung (die Tabelle selbst schon). `DEFAULT ON NULL` wird ein normaler Default. Speicherangaben
+  (Tablespaces, LOB-Speicher …) gehören nicht zum Modell.
+
 ### Import aus einer SQL-Datei
 
 **Datei → Importieren → SQL-Datei (DDL)…** liest ein SQL-Skript (`.sql`, `.ddl`) als neues Modell ein, ohne
 Datenbankverbindung und ohne Treiber. Das kann ein SQL-Export von ERMaster2 sein, die Ausgabe von
-`pg_dump --schema-only`, `mysqldump --no-data`, `mariadb-dump --no-data`, `sqlite3 … .schema` oder H2s
-`SCRIPT NODATA` oder ein von Hand geschriebenes Skript. Die Datei wird nur gelesen.
+`pg_dump --schema-only`, `mysqldump --no-data`, `mariadb-dump --no-data`, `sqlite3 … .schema`, H2s
+`SCRIPT NODATA`, Oracles `DBMS_METADATA.GET_DDL` (wie es der SQL Developer exportiert) oder ein von Hand geschriebenes
+Skript. Die Datei wird nur gelesen.
 
 ![SQL-Datei importieren](images/sql-import.png)
 
@@ -228,10 +260,10 @@ Datenbankverbindung und ohne Treiber. Das kann ein SQL-Export von ERMaster2 sein
   Datenbank, auf die typische Schlüsselwörter in der Datei hinweisen (z. B. `bigserial`, `COMMENT ON` oder `::` für
   PostgreSQL, `` `Name` ``, `AUTO_INCREMENT` oder `ENGINE=` für MySQL, dieselben und zusätzlich `/*M!`, `WITH SYSTEM VERSIONING` oder
   `json_valid` für MariaDB, `AUTOINCREMENT` oder `WITHOUT ROWID` für SQLite, `CREATE CACHED TABLE`, `NOCHECK` oder
-  `RANDOM_UUID()` für H2).
+  `RANDOM_UUID()` für H2, `varchar2`, `number(` oder `CASCADE CONSTRAINTS` für Oracle).
   Sie bestimmt, wie Namen gelesen werden: PostgreSQL schreibt Namen ohne Anführungszeichen klein (`CREATE TABLE Kunde`
-  ergibt `kunde`), MySQL, MariaDB und SQLite lassen sie wie geschrieben, bei H2 kommen sie wie beim H2-Import an
-  (`Kunde` und `"KUNDE"` ergeben `kunde`).
+  ergibt `kunde`), MySQL, MariaDB und SQLite lassen sie wie geschrieben, bei H2 und Oracle kommen sie wie beim
+  Datenbankimport an (`Kunde` und `"KUNDE"` ergeben `kunde`).
 - **Übernommen** wird, was die beiden Datenbankimporte übernehmen: `CREATE TABLE` mit Spalten, Schlüsseln,
   Unique-, Check- und Fremdschlüssel-Constraints, `ALTER TABLE … ADD CONSTRAINT`, `ALTER TABLE … ALTER COLUMN`
   (Default, NOT NULL, Identity), `CREATE INDEX`, `CREATE VIEW` und `CREATE MATERIALIZED VIEW`, Kommentare (PostgreSQL:
@@ -240,7 +272,10 @@ Datenbankverbindung und ohne Treiber. Das kann ein SQL-Export von ERMaster2 sein
   die ausführbaren Kommentare `/*!50001 … */` von mysqldump (bei mariadb-dump auch `/*M!… */`) und `DELIMITER`. Bei
   MariaDB wird `longtext` mit `CHECK (json_valid(…))` wieder zu `json`, Anzeigebreiten wie `int(11)` fallen weg. Bei H2
   auch Kommentare in `CREATE TABLE`/`CREATE INDEX`/`CREATE VIEW` (`COMMENT '…'`), Typen in der Schreibweise von `SCRIPT`
-  (`CHARACTER VARYING(20) ARRAY` ergibt `varchar(20) array`), `HASH`- und `SPATIAL`-Indizes und `NOCHECK`. `DROP TABLE` und `DROP VIEW` entfernen
+  (`CHARACTER VARYING(20) ARRAY` ergibt `varchar(20) array`), `HASH`- und `SPATIAL`-Indizes und `NOCHECK`. Bei Oracle auch `BITMAP`-Indizes, die Angaben, die `DBMS_METADATA`
+  dazuschreibt (Identity-Optionen, `ENABLE`, `USING INDEX …`, Speicherangaben, `FORCE EDITIONABLE`), und PL/SQL-Blöcke,
+  die mit einer Zeile `/` enden; die `--`-Zeilen direkt vor `CREATE INDEX` sind der Kommentar des Index, so wie der
+  Export ihn schreibt. `DROP TABLE` und `DROP VIEW` entfernen
   vorher angelegte Objekte wieder (mysqldump legt Views zuerst als Platzhalter an).
   Eine `integer`/`bigint`-Spalte mit dem Default ihrer eigenen Sequenz wird zu `serial`/`bigserial`.
 - **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Trigger, Funktionen, eigene Typen,

@@ -41,7 +41,7 @@ import java.util.Locale
 fun DriverDialog(driver: JdbcDriver, onReady: (Driver) -> Unit, onClose: () -> Unit) {
     DialogWindow(
         onCloseRequest = onClose, title = tr("Datenbanktreiber", "Database driver"), icon = AppIcon.painter,
-        state = rememberDialogState(width = 520.dp, height = 360.dp),
+        state = rememberDialogState(width = 520.dp, height = 380.dp),
     ) {
         AppTheme {
             Surface(Modifier.fillMaxSize()) {
@@ -94,6 +94,11 @@ internal fun DriverPanel(
                     "it is not stored. The download comes from Maven Central and is checked against its checksum.",
             ),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            tr("Lizenz des Treibers: ${driver.license}", "License of the driver: ${driver.license}"),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("driver-license"),
         )
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

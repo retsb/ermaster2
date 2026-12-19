@@ -41,6 +41,7 @@ import org.ermaster2.dbimport.DbImportResult
 import org.ermaster2.dbimport.H2Importer
 import org.ermaster2.dbimport.JdbcDriver
 import org.ermaster2.dbimport.MysqlImporter
+import org.ermaster2.dbimport.OracleImporter
 import org.ermaster2.dbimport.PostgresImporter
 import org.ermaster2.dbimport.ServerConnection
 import org.ermaster2.dialect.DialectConfig
@@ -54,12 +55,14 @@ internal val SERVER_IMPORTS: Map<Database, JdbcDriver> = linkedMapOf(
     Database.MYSQL to JdbcDriver.MARIADB,
     Database.MARIADB to JdbcDriver.MARIADB,
     Database.H2 to JdbcDriver.H2,
+    Database.ORACLE to JdbcDriver.ORACLE,
 )
 
 /** Default port of the database server. */
 internal fun defaultPort(database: Database): Int = when (database) {
     Database.MYSQL, Database.MARIADB -> MysqlImporter.DEFAULT_PORT
     Database.H2 -> H2Importer.DEFAULT_PORT
+    Database.ORACLE -> OracleImporter.DEFAULT_PORT
     else -> PostgresImporter.DEFAULT_PORT
 }
 
@@ -70,6 +73,7 @@ internal fun defaultPort(database: Database): Int = when (database) {
 private fun readServer(database: Database, c: ServerConnection, driver: java.sql.Driver, schemas: List<String>): DbImportResult = when (database) {
     // the server decides; a warning tells if it is the other one of the two
     Database.MYSQL, Database.MARIADB -> MysqlImporter.import(c, driver, expected = database)
+    Database.ORACLE -> OracleImporter.import(c, driver, schemas)
     Database.H2 -> if (c.host.isEmpty()) H2Importer.import(Path.of(c.database), c.user, c.password, driver, schemas) else H2Importer.import(c, driver, schemas)
     else -> PostgresImporter.import(c, driver, schemas)
 }
@@ -180,7 +184,13 @@ internal fun ServerImportPanel(
             }
             OutlinedTextField(
                 name, { name = it }, Modifier.fillMaxWidth().testTag("db-database"),
-                label = { Text(if (chooseFile != null) tr("Datenbank (Name oder Pfad auf dem Server)", "Database (name or path on the server)") else tr("Datenbank", "Database")) },
+                label = {
+                    Text(when {
+                        chooseFile != null -> tr("Datenbank (Name oder Pfad auf dem Server)", "Database (name or path on the server)")
+                        database == Database.ORACLE -> tr("Dienstname (z. B. FREEPDB1)", "Service name (e.g. FREEPDB1)")
+                        else -> tr("Datenbank", "Database")
+                    })
+                },
                 singleLine = true, enabled = !busy,
             )
         }
@@ -190,8 +200,10 @@ internal fun ServerImportPanel(
             enabled = !busy, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
         if (withSchemas) OutlinedTextField(
-            schemas, { schemas = it }, Modifier.fillMaxWidth().testTag("db-schemas"), label = { Text(tr("Schemas (leer: alle)", "Schemas (empty: all)")) },
-            placeholder = { Text("public, sales") }, singleLine = true, enabled = !busy,
+            schemas, { schemas = it }, Modifier.fillMaxWidth().testTag("db-schemas"),
+            // Oracle: a schema is a user; all of them would include Oracle's own
+            label = { Text(if (database == Database.ORACLE) tr("Schemas (leer: das eigene)", "Schemas (empty: your own)") else tr("Schemas (leer: alle)", "Schemas (empty: all)")) },
+            placeholder = { Text(if (database == Database.ORACLE) "shop, sales" else "public, sales") }, singleLine = true, enabled = !busy,
         )
         error?.let {
             Spacer(Modifier.height(8.dp))

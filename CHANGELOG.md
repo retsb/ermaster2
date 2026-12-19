@@ -19,6 +19,10 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   deferrable unique constraints, materialized views, comments; schemas are users and are not created; only
   `ON DELETE CASCADE`/`SET NULL`), saving for and from Oracle, and `.erm` models made for Oracle. Tested against Oracle
   Database Free 23.4 and 26ai (#59) (#73).
+- Import from Oracle: File → Import → Oracle database… reads the schema of an Oracle database (23ai and newer) from
+  the data dictionary, the user's own schema or the ones named; the SQL file import reads Oracle scripts, also what
+  `DBMS_METADATA.GET_DDL` and SQL Developer write. Names Oracle stored in upper case come back in lower case. The
+  driver dialog names the license of each JDBC driver (#59) (#74).
 
 ## [1.1.0] – 2026-12-18
 

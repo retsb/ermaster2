@@ -64,6 +64,7 @@ Contents:
 | **Import → MariaDB database…** | read the schema of a MariaDB database as a new model |
 | **Import → SQLite database…** | read the schema of a SQLite database file as a new model |
 | **Import → H2 database…** | read the schema of an H2 database file or H2 server as a new model |
+| **Import → Oracle database…** | read the schema of an Oracle database as a new model |
 | **Import → SQL file (DDL)…** | read an SQL script with `CREATE TABLE` etc. as a new model, see [Import from an SQL file](#import-from-an-sql-file) |
 | **Save** (Ctrl+S) | saves as `.erm2` |
 | **Save As…** (Ctrl+Shift+S) | new file name |
@@ -98,9 +99,10 @@ matching JDBC driver:
 ![Database driver](images/driver-dialog-en.png)
 
 - **Download** fetches the matching driver version from Maven Central (PostgreSQL about 1 MB, MySQL about 1 MB, SQLite
-  about 12 MB, H2 about 3 MB) and checks it against its checksum. A proxy from the system settings is used.
+  about 12 MB, H2 about 3 MB, Oracle about 9 MB) and checks it against its checksum. The window names the license of the
+  driver; the Oracle driver comes under the “Oracle Free Use Terms and Conditions”. A proxy from the system settings is used.
 - **Local jar file …** takes a driver from disk, e.g. without internet access; it must contain the usual driver class
-  (`org.postgresql.Driver`, `org.mariadb.jdbc.Driver`, `org.sqlite.JDBC` or `org.h2.Driver`).
+  (`org.postgresql.Driver`, `org.mariadb.jdbc.Driver`, `org.sqlite.JDBC`, `org.h2.Driver` or `oracle.jdbc.OracleDriver`).
 - The driver stays loaded until the program ends; further imports do not ask again. It is not stored: after a restart
   ERMaster2 asks again.
 
@@ -217,22 +219,48 @@ file is only read, never changed; data (rows) are not taken over.
 - **Not taken over** (listed in the import notes): sequences, triggers, functions, synonyms, constants, domains
   (columns keep the domain name as type) and the query of materialized views, which H2 does not give out.
 
+#### Oracle
+
+**File → Import → Oracle database…** reads the schema of an Oracle database as a new Oracle model. Supported is Oracle
+Database from 23ai on (tested with Oracle Database Free 23.4 and 23.26.4); ERMaster2 loads the driver ojdbc17.
+
+![Oracle import](images/oracle-import-en.png)
+
+- **Host, port** (default 1521), **service name** (the database, e.g. `FREEPDB1` with Oracle Database Free), user and
+  password. ERMaster2 reads only the `ALL_…` views of the data dictionary, that is what the user may see.
+- **Schemas:** in Oracle a schema is a user. Empty reads the user's own schema; its tables appear in the model without a
+  schema name. Other schemas (e.g. `shop, sales`) keep their name; the own schema stays without one then too.
+- **Taken over** are tables, views and materialized views with columns (types in the usual spelling, e.g. `number(10)`,
+  `integer`, `varchar2(200 char)`, `timestamp(3) with time zone`, `vector(3, float32)`; defaults, identity, virtual
+  columns as free text, comments), primary keys, unique constraints (DEFERRABLE too), check constraints, foreign keys
+  with ON DELETE and indexes (bitmap, DESC, expressions such as `lower(email)`).
+- **Names:** as with H2, names Oracle stored in upper case come back in lower case (`CUSTOMER` → `customer`), also in the
+  queries of views, checks and defaults. A name created all in lower case (`"customer"`) stays so; the import notes name it.
+- **What Oracle creates itself** stays out: names such as `SYS_C008931`, the NOT NULL checks, the indexes of keys, the
+  table behind a materialized view. Oracle stores a descending index or a unique index over a column with time zone as
+  an expression (`"CREATED"`, `SYS_EXTRACT_UTC("PAID")`); ERMaster2 turns it into the column again.
+- **Not taken over** (listed in the import notes): sequences (except those of identity columns), triggers, functions,
+  procedures and packages, own types, synonyms, materialized view logs, indexes of other kinds (e.g. Oracle Text) and
+  partitioning (the table itself is). `DEFAULT ON NULL` becomes a plain default. Storage clauses (tablespaces, LOB
+  storage …) are not part of the model.
+
 ### Import from an SQL file
 
 **File → Import → SQL file (DDL)…** reads an SQL script (`.sql`, `.ddl`) as a new model, without a database connection
 and without a driver. This can be an SQL export of ERMaster2, the output of `pg_dump --schema-only`,
-`mysqldump --no-data`, `mariadb-dump --no-data`, `sqlite3 … .schema` or H2's `SCRIPT NODATA`, or a hand-written
-script. The file is only read.
+`mysqldump --no-data`, `mariadb-dump --no-data`, `sqlite3 … .schema`, H2's `SCRIPT NODATA`, Oracle's
+`DBMS_METADATA.GET_DDL` (as SQL Developer exports it), or a hand-written script. The file is only read.
 
 ![Import an SQL file](images/sql-import-en.png)
 
 - After choosing the file, ERMaster2 asks **which database** the script is written for. Preselected is the database that
   typical keywords in the file point to (e.g. `bigserial`, `COMMENT ON` or `::` for PostgreSQL, `` `name` ``,
   `AUTO_INCREMENT` or `ENGINE=` for MySQL, the same plus `/*M!`, `WITH SYSTEM VERSIONING` or `json_valid` for MariaDB,
-  `AUTOINCREMENT` or `WITHOUT ROWID` for SQLite, `CREATE CACHED TABLE`, `NOCHECK` or `RANDOM_UUID()` for H2).
+  `AUTOINCREMENT` or `WITHOUT ROWID` for SQLite, `CREATE CACHED TABLE`, `NOCHECK` or `RANDOM_UUID()` for H2,
+  `varchar2`, `number(` or `CASCADE CONSTRAINTS` for Oracle).
   It decides how names are read: PostgreSQL turns names without quotes into lower case (`CREATE TABLE Customer` gives
-  `customer`), MySQL, MariaDB and SQLite keep them as written, for H2 they come as in the H2 import (`Customer` and
-  `"CUSTOMER"` give `customer`).
+  `customer`), MySQL, MariaDB and SQLite keep them as written, for H2 and Oracle they come as in the database import
+  (`Customer` and `"CUSTOMER"` give `customer`).
 - **Taken over** is what the database imports take over: `CREATE TABLE` with columns, keys, unique, check and foreign
   key constraints, `ALTER TABLE … ADD CONSTRAINT`, `ALTER TABLE … ALTER COLUMN` (default, NOT NULL, identity),
   `CREATE INDEX`, `CREATE VIEW` and `CREATE MATERIALIZED VIEW`, comments (PostgreSQL: `COMMENT ON`; MySQL:
@@ -241,7 +269,10 @@ script. The file is only read.
   comments `/*!50001 … */` (for mariadb-dump also `/*M!… */`) and `DELIMITER`. For MariaDB, `longtext` with
   `CHECK (json_valid(…))` becomes `json` again, and display widths such as `int(11)` are dropped. For H2 also comments
   in `CREATE TABLE`/`CREATE INDEX`/`CREATE VIEW` (`COMMENT '…'`), types in the spelling of `SCRIPT`
-  (`CHARACTER VARYING(20) ARRAY` gives `varchar(20) array`), `HASH` and `SPATIAL` indexes and `NOCHECK`. `DROP TABLE` and
+  (`CHARACTER VARYING(20) ARRAY` gives `varchar(20) array`), `HASH` and `SPATIAL` indexes and `NOCHECK`. For Oracle also `BITMAP` indexes, what
+  `DBMS_METADATA` adds (identity options, `ENABLE`, `USING INDEX …`, storage clauses, `FORCE EDITIONABLE`) and PL/SQL
+  blocks ended by a `/` line; the `--` lines right before `CREATE INDEX` are the index's comment, as the export writes
+  it. `DROP TABLE` and
   `DROP VIEW` remove objects created before (mysqldump first creates views as placeholders).
   An `integer`/`bigint` column whose default is its own sequence becomes `serial`/`bigserial`.
 - **Not taken over** (listed in the import notes, with line number): triggers, functions, own types, standalone
