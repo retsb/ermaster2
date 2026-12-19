@@ -1,0 +1,75 @@
+---
+name: finish-feature
+description: Definition of done for ERMaster2. Use when a feature, fix or issue is about to be committed, pushed or turned into a pull request ("commit", "push", "PR", "fertig", "committen und pushen"), and before telling the user a change is finished. Walks through tests, texts, manuals, format, docs, changelog, issue and PR in the right order.
+---
+
+# Finish a change in ERMaster2
+
+Go through the steps in this order. Skip a step only when it clearly does not apply, and say which ones you skipped.
+Commit and push only when the user asked for it (CLAUDE.md).
+
+## 1. Code and tests
+
+- The change has tests; a new SQL feature is in the dialect's database test (runs the DDL in the real database and
+  reads it back), a new model-check rule also has a Docker-free unit test (CI on Windows/macOS has no Docker).
+- Run the targeted tests first (table "Which tests for which change" in CLAUDE.md), then `./gradlew build`.
+  Report failures with their output; do not call the change done while anything is red.
+- Every diagram change in the app goes through `EditorState.edit(mergeKey)`; no PostgreSQL hard-coded outside
+  `dialect/postgres` and its configuration.
+
+## 2. User-visible texts
+
+- Every new visible text is a `tr("Deutsch", "English")` pair; status messages that should follow a language switch
+  use `editor.say { tr(…) }`. Tests check the German text verbatim.
+- Check `git diff` for string literals in UI code that are not wrapped in `tr(`.
+- UI behavior follows `docs/ux-guidelines.md`.
+
+## 3. Manuals and screenshots (every user-visible change)
+
+- `docs/manual.md` (German, original) and `docs/manual.en.md` (English, labels from the `tr()` pairs) changed in
+  step: same sections, same order.
+- New or changed screens: a UI test takes them with `manualShot(name)`; copy `<name>.png` and `<name>-en.png` from
+  `app/build/test-output/` to `docs/images/` and look at both images (opaque menus, nothing cut off).
+- Saving for another database changed (`DatabaseConversion`, `types.portable`)? Also `docs/conversion.md` and
+  `docs/conversion.en.md`.
+
+## 4. Format, configuration, dependencies
+
+- Model changed → `core/format` transfer classes, `docs/format.md`, `docs/erm2.schema.json`; incompatible →
+  raise `FORMAT_VERSION` (no migration unless the user asks).
+- New setting in a dialect JSON → `DialectConfig.kt` and `dialect.schema.json`.
+- New library → license compatible with Apache 2.0 and an entry in `THIRD-PARTY-NOTICES.md`.
+- New database → every box of `docs/adding-a-database.md`, and extend the checklist with what this one taught.
+
+## 5. Project documents
+
+- A project-wide decision or a lasting limitation → `docs/decisions.md` (with the date).
+- Module responsibilities or build/test commands changed → CLAUDE.md (and the `.claude/rules/` file of the module).
+- Issue text up to date: what was done, dated decisions, links to commits and the pull request. Real open problems
+  found on the way become new issues (with issue type and priority, Normal by default).
+
+## 6. Changelog with the pull request number in the same commit
+
+The entry needs the PR number, which exists only after the PR. Avoid the follow-up commit:
+
+1. Predict the number (issues and PRs share the counter):
+   `echo $(( $(gh api 'repos/retsb/ermaster2/issues?state=all&per_page=1&sort=created&direction=desc' -q '.[0].number') + 1 ))`
+2. Add the entry to `## [Unreleased]` in `CHANGELOG.md` under Added/Changed/Fixed, in the style of the existing
+   entries (user's view, menu paths in English), ending with `(#<issue>) (#<predicted pr>)`.
+3. Commit, push, create the PR. If its number differs from the prediction, fix the entry in one more commit.
+
+## 7. Commit, push, pull request
+
+- Branch `feature/<issue>-<short-name>` from `develop`; commit messages in English, imperative, with `(#<issue>)`.
+- Before every commit and push: no names of the test corpus anywhere (CLAUDE.local.md). A local hook checks this
+  too; never work around it.
+- PR into `develop` with `Closes #<issue>` (or `Part of #<issue>`), body in English following
+  `.github/pull_request_template.md` with the checklist ticked honestly. Change PRs with
+  `gh api -X PATCH repos/retsb/ermaster2/pulls/<n>`, not `gh pr edit`.
+- After pushing: `gh run list --branch <branch>` / `gh pr checks <n>`; report the CI result or that it still runs.
+- Merging is the maintainer's step unless they ask for it.
+
+## 8. Report
+
+Tell the user in German: what changed, which tests ran (with result), what was skipped and why, the PR link,
+and what is still open.

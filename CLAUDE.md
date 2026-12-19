@@ -4,7 +4,7 @@ Personal, machine-specific notes go into `CLAUDE.local.md` (not committed, liste
 
 Standalone, modern successor to the ERMaster Eclipse plugin (Kotlin + Compose Multiplatform Desktop).
 **Open work and its details: the issues in the GitHub project** (`gh issue list`, see "Git, GitHub, packages");
-**basic decisions and known limitations: `docs/decisions.md`**. Read both at the start of a session; keep the issue
+**basic decisions and known limitations: `docs/decisions.md`**; how the user interface behaves: `docs/ux-guidelines.md`. Read both at the start of a session; keep the issue
 texts up to date while working on them (details, dated decisions, links to commits and pull requests) and update
 `docs/decisions.md` when a project-wide decision or a lasting limitation comes up. Real open problems become issues.
 
@@ -62,55 +62,48 @@ Adding a database: follow the checklist `docs/adding-a-database.md` and extend i
 
 `core/model`, `core/edit`, `core/ai-ops`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
 code goes to `commonMain` unless it needs the JDK (then `jvmMain`, e.g. file access, SVG export, `ViewColumns`
-with JSqlParser); tests live in `jvmTest`. Text in `render` is measured and drawn via `textWidth`/`text`
-(`Text.kt`): Skiko's simple text functions do not work in the Wasm build. The browser has no system fonts; the viewer
-bundles Noto Sans (OFL) and passes the typefaces to `DiagramStyle`.
+with JSqlParser); tests live in `jvmTest`.
 
-App icon: source `app/icons/ermaster2.svg`; regenerate `ermaster2.png` (512 px), `ermaster2.ico` (16–256 px) and
-`app/src/main/resources/ermaster2.png` (256 px, window icon) with ImageMagick after changing it.
-
-`.erm` format knowledge: `docs/analysis.md` section 4; original code in `legacy/svn/` (local; reload with
-`wget -r -l inf -np -nH --cut-dirs=3 -R "index.html*" -e robots=off https://svn.code.sf.net/p/ermaster/svn/org.insightech.er/` in `legacy/svn/`).
-GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
+Module details load by path from `.claude/rules/` (`app.md`, `web.md` (also `render`), `database-tests.md` (dialects,
+`core/dialect`, `core/db-import`), `erm-import.md`). Skills in `.claude/skills/`: `finish-feature` (definition of done
+before commit, push and pull request), `run-app` (the real app on a virtual screen).
+User interface rules: `docs/ux-guidelines.md`.
 
 ## Build and test
 
 - Everything: `./gradlew build`; a single module e.g. `./gradlew :core:erm-import:test` (multiplatform modules: `:core:edit:jvmTest`).
-  The build cache is on (`gradle.properties`): unchanged tests are not run again (`FROM-CACHE`); force them with
-  `--rerun-tasks` or `cleanTest`. Test inputs besides the code: `testdata/` and whether Docker is reachable (root `build.gradle.kts`).
-- App: `./gradlew :app:run --args="<path.erm or .erm2>"`.
+  The build cache is on (`gradle.properties`): unchanged tests are not run again (`FROM-CACHE`);
+  force one test task with `--rerun` (e.g. `./gradlew :app:test --rerun`), everything with `--rerun-tasks`. Test inputs besides the code:
+  `testdata/` and whether Docker is reachable (root `build.gradle.kts`).
+- App: `./gradlew :app:run --args="<path.erm or .erm2>"`; to try it without disturbing the desktop use the skill `run-app`.
 - Test data via the system property `ermaster2.testdata` (→ `testdata/`); without it the corpus tests are skipped.
-- `dialect/postgres` runs the DDL in PostgreSQL 18 and 19 via Testcontainers (images `pgvector/pgvector:pg18`/`pg19`:
-  official PostgreSQL plus pgvector; requires Docker with Linux containers, otherwise skipped) and reads it back with the PostgreSQL import. Generated scripts: `dialect/postgres/build/test-output/sql/`.
-- `dialect/sqlite` runs the DDL in SQLite in-process (`sqlite-jdbc`, no Docker), also the whole test corpus switched to
-  SQLite and read back with the SQLite import; the reserved words of `sqlite.json` are checked against SQLite itself. Scripts: `dialect/sqlite/build/test-output/sql/`.
-- `dialect/h2` runs the DDL in H2 in-process, no Docker: the current version (`libs.h2`) and the oldest supported one
-  (`libs.h2.oldest`, loaded from its own class loader), also the whole corpus translated to H2; checks the reserved
-  words and type rules of `h2.json` against H2 itself; reads everything back with `H2Importer` and the DDL import (the export and
-  H2's `SCRIPT NODATA`). Scripts: `dialect/h2/build/test-output/sql/h2-<version>/`.
-- `dialect/mysql` runs the DDL in MySQL 8.4 and 9.7 and in MariaDB 10.11 and 13.1 via Testcontainers (`GenericContainer`, Docker needed, otherwise skipped),
-  also the whole corpus translated to each; reads it back with `MysqlImporter` and compares with `mysqldump`/`mariadb-dump` → `DdlImporter`;
-  checks the reserved words and type rules of `mysql.json`/`mariadb.json` against the servers. Scripts: `dialect/mysql/build/test-output/sql/<id>/`.
-- `dialect/oracle` runs the DDL in Oracle Database Free 23.4 and 23.26.4 via Testcontainers (`gvenzl/oracle-free:*-slim`,
-  Docker needed, otherwise skipped; driver ojdbc17), also the whole corpus translated to Oracle (as SYSTEM with
-  `ALTER SESSION SET CURRENT_SCHEMA`), checks the result in the data dictionary and the reserved words and type rules of
-  `oracle.json` against both versions; reads everything back with `OracleImporter` and the DDL import (the export and a
-  `DBMS_METADATA.GET_DDL` dump). Scripts: `dialect/oracle/build/test-output/sql/oracle-<version>/`.
+- Each dialect module runs its DDL in the real database (details: `.claude/rules/database-tests.md`); the Testcontainers
+  tests need Docker and are skipped without it.
 - Images to look at: `render/build/test-output/` (exports), `app/build/test-output/` (screenshots from UI tests).
-- Web viewer: `./gradlew :web:wasmJsBrowserDistribution`, serve `web/build/dist/wasmJs/productionExecutable/` (e.g.
-  `python3 -m http.server`), open in Chromium on Xvfb with `--use-angle=swiftshader --enable-unsafe-swiftshader`
-  (WebGL2 without GPU; headless screenshots stay blank). Console and stack traces via `--remote-debugging-port`
-  and the DevTools protocol; the development build (`wasmJsBrowserDevelopmentExecutableDistribution`) has function
-  names. Downloads land in `~/Downloads`: move test files away afterwards.
-- UI tests (`app`, Compose ui-test, `runComposeUiTest`/`runDesktopComposeUiTest` from `androidx.compose.ui.test.v2`)
-  run headless. Bring off-screen nodes into view with `performScrollTo()` before clicking.
-- Check the real app without disturbing the developer's desktop: virtual screen `Xvfb :99 -screen 0 1600x1000x24 &`,
-  then `DISPLAY=:99 ./gradlew :app:run --args=…`, operate with `DISPLAY=:99 xdotool` (mousemove/click/key),
-  screenshot with `DISPLAY=:99 import -window root <file>`, clipboard with `xclip -o -selection clipboard`.
-  Without a window manager the window sits at (48, 48); click into the window first to get keyboard focus;
-  use shortcuts rather than arrow keys in menus. For window stacking issues start a window manager
-  on the virtual screen (e.g. Cinnamon's `DISPLAY=:99 muffin --replace &`) and inspect `xprop -root _NET_CLIENT_LIST_STACKING`
-  and `WM_TRANSIENT_FOR`. Stop the app, the window manager and Xvfb afterwards.
+
+### Which tests for which change
+
+Run the targeted tests while working, `./gradlew build` once before committing. Times measured 2026-12-19 on the
+development machine (8 cores, Docker, local `testdata/`, compiled, forced with `--rerun`); modules run in parallel
+(`org.gradle.parallel`), so the full build takes a little longer than the Oracle test alone.
+
+| Change in | Run | Time |
+|---|---|---|
+| `core/model`, `core/format` | `:core:model:jvmTest :core:format:jvmTest`, plus the modules that use the changed part | 2–3 s each |
+| `core/edit`, `core/ai-ops`, `mcp` | `:core:edit:jvmTest`, `:core:ai-ops:jvmTest`, `:mcp:test` | 2–3 s each |
+| `core/erm-import` | `:core:erm-import:test` (corpus reference tests) | 2 s |
+| `core/db-import` (DDL import, importers) | `:core:db-import:test`, then the affected dialect's database test (the round trips live there) | 4 s + dialect |
+| `core/dialect` (code, JSON configuration) | `:core:dialect:jvmTest`, then every dialect whose configuration or rules changed | 2 s + dialect |
+| `render` | `:render:jvmTest`; look at `render/build/test-output/` | 5 s |
+| `app` | `:app:test` (UI tests, screenshots) | 25 s |
+| `dialect/sqlite`, `dialect/h2` | `:dialect:sqlite:jvmTest`, `:dialect:h2:jvmTest` (in-process) | 3–6 s |
+| `dialect/postgres` | `:dialect:postgres:jvmTest` (2 containers) | 20 s |
+| `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest` (4 containers, corpus in each) | 5–6 min |
+| `dialect/oracle` | `:dialect:oracle:jvmTest` (2 heavy containers) | about 10 min |
+| `web` | `:web:wasmJsBrowserDistribution` (no tests; check in the browser, `.claude/rules/web.md`) | – |
+
+A change of the model or of `DatabaseConversion` reaches every dialect: run the in-process ones and PostgreSQL while
+working, and leave MySQL/Oracle to the final `build` (or run them in the background).
 
 ## Git, GitHub, packages
 

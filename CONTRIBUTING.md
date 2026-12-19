@@ -33,6 +33,7 @@ Requirement: JDK 25; Gradle comes with the wrapper.
 - **Language:** code, comments, commit messages, tests and documentation are in English.
 - **User interface texts** exist in German and English: every user-visible text is written as a pair
   `tr("Deutsch", "English")` (`core/model` `Texts.kt`). Tests check the German texts verbatim.
+- **User interface:** look and behavior follow [docs/ux-guidelines.md](docs/ux-guidelines.md).
 - **Manual:** a user-visible change also updates both manuals, `docs/manual.md` (German) and `docs/manual.en.md`
   (English). Screenshots come from UI tests: `manualShot("name")` writes the German and the English image to
   `app/build/test-output/`, from where they are copied to `docs/images/`.
