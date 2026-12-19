@@ -18,7 +18,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   another key, foreign key types, the empty string as NULL), SQL export (identity, bitmap and function-based indexes,
   deferrable unique constraints, materialized views, comments; schemas are users and are not created; only
   `ON DELETE CASCADE`/`SET NULL`), saving for and from Oracle, and `.erm` models made for Oracle. Tested against Oracle
-  Database Free 23.4 and 26ai (#59).
+  Database Free 23.4 and 26ai (#59) (#73).
 
 ## [1.1.0] – 2026-12-18
 
