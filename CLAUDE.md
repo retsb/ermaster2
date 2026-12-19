@@ -119,10 +119,13 @@ GUI reference: `docs/gui-concept.md` and the screenshots in `ER Master_files/`.
   a release merges `develop` into `main` and tags it there.
 - Remote `origin` = `git@github.com:retsb/ermaster2.git`, branches `main` and `develop`. The repo uses **SHA-256 object IDs** (a GitHub repo for it must be
   created via REST with `hash_algorithm=sha256`; `gh repo create` makes SHA-1 repos, and the algorithm cannot be changed).
-- GitHub project: https://github.com/users/retsb/projects/2 (views "Board" and "Backlog", Status Todo/In Progress/Done;
-  README/short description via GraphQL `updateProjectV2`, status via `updateProjectV2ItemFieldValue`). Work items are
-  repository issues (since 2026-12-18, the former drafts converted; finished ones closed as completed); new items are created
-  as issues and added to the project (`addProjectV2ItemById`).
+- GitHub project: https://github.com/users/retsb/projects/2 (views "Board" and "Backlog", fields Status Todo/In Progress/Done
+  and Priority Very high/High/Normal/Low/Very low; README/short description via GraphQL `updateProjectV2`, status and priority via
+  `updateProjectV2ItemFieldValue`). Work items are repository issues (since 2026-12-18, the former drafts converted; finished
+  ones closed as completed); new items are created as issues and added to the project (`addProjectV2ItemById`).
+  **Every issue has a priority** (since 2026-12-19): set it when creating the issue; Normal unless the user says otherwise.
+  **Every issue has an issue type** (Feature, Bug or Task; GraphQL `updateIssueIssueType`) instead of labels such as
+  `enhancement` or `bug`.
 - Everything is linked by the issue number, as a Jira key would be: branch `feature/<number>-<short-name>` from `develop`
   (without a number only for small changes that have no issue), `#<number>` in commit messages, `Closes #<number>` in the
   pull request (or `Part of #<number>` when the issue goes on), and `(#<pr>)` after the entry in `CHANGELOG.md`.
