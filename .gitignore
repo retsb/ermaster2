@@ -15,5 +15,6 @@ local.properties
 /ER Master.html
 /ER Master_files/
 
-# Personal notes for Claude Code
+# Personal notes and local settings for Claude Code
 /CLAUDE.local.md
+/.claude/settings.local.json
