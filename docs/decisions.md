@@ -90,7 +90,10 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   modeled (`varchar2` up to 4000, no COLLATE). No ON UPDATE and no ON DELETE SET DEFAULT/RESTRICT; one identity column
   per table. `time` becomes `interval day(0) to second` when saving for Oracle, `uuid` becomes `raw(16)`, and
   `SYS_GUID()` stands for a random UUID (`uuid()` works only from 23.26). Partitioning, tablespaces, storage clauses,
-  sequences, synonyms, triggers, object and spatial types are not modeled.
+  sequences, synonyms, triggers, object and spatial types are not modeled. The import reads the session's own schema
+  without a schema name; `DEFAULT ON NULL` becomes a plain default; index comments do not survive the database (Oracle
+  has none; the export writes them as `--`, which only the SQL file import reads back). As with H2, a name created in
+  lower case with quotes comes back as is but is exported unquoted; the import warns.
 
 Moved to issues: macOS signing and icon, test results in CI (#5), ProGuard with JDK 25 (#70), reading old `.erm2`
 files with integer anchors (#71), stdio MCP server on Windows (#69).

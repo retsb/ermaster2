@@ -2,7 +2,7 @@
 
 Checklist of every place a new database (e.g. MySQL) touches. Database knowledge that is data belongs in the
 configuration file, not in code; code asks `DialectConfig.of(diagram.database)`. Written after PostgreSQL and SQLite,
-tried out and extended with MySQL, MariaDB and H2; extend it with whatever the next database teaches.
+tried out and extended with MySQL, MariaDB, H2 and Oracle; extend it with whatever the next database teaches.
 
 **A variant of a supported database** (MariaDB of MySQL) gets its own `Database` entry and configuration file, but
 `"family"` names the database whose code it shares (generator, importer, `DdlImporter` mode, `ViewColumns`). Code asks
@@ -75,6 +75,16 @@ The database test becomes an abstract base class with one subclass per member (`
       stays off in the configuration even though `CREATE` succeeds.
 - [ ] Try every referential action for real: MySQL accepts `SET DEFAULT` but does not apply it, so it is left out of
       `referentialActions`.
+- [ ] Oracle added `identifiers.maxBytesRefused` (a name too long in bytes is refused, not truncated) and
+      `keyNamesAreIndexNames` (a key or unique constraint creates an index of its name, so it shares the index name
+      space), `types.lengthUnits` (`varchar2(20 char)`/`(20 byte)`), `types.portable.decimalIntegers` (integers are
+      `number(p)`), and in `features` `singleKeyGeneration` (one identity per table), `sameColumnIndexes: false` (no
+      second index or key over the same columns), `foreignKeyTypesMatch` (column types of a foreign key match),
+      `emptyStringIsNull` (`''` is NULL: a NOT NULL column cannot default to it) and `updateActions` (Oracle knows
+      no ON UPDATE action).
+- [ ] Start from what the database stores, not from its documentation: probe every feature in a container **as a
+      normal user**, not as the administrator (Oracle's SYSTEM tablespace refuses `vector` columns), and read it back
+      from the catalog before writing the importer.
 
 ## 3. Model check and view columns
 
@@ -97,6 +107,9 @@ The database test becomes an abstract base class with one subclass per member (`
       supported version (MySQL 8.4 LTS and 9.7): they differ (MySQL 9.7 does not check a foreign key whose supporting
       composite index holds a NULL in a later column; 8.4 does). For an in-process database load the oldest version
       from a class loader of its own (H2: `libs.h2.oldest`, see `H2DatabaseTest`).
+- [ ] A heavy server image (Oracle: about 2.5 GB memory per container, slow DDL): run the corpus in one container
+      per version with one user per model, as the administrator with `ALTER SESSION SET CURRENT_SCHEMA`, rather than a
+      container per model.
 - [ ] Order of the drop section: H2 refuses `DROP … IF EXISTS` in a schema that does not exist, so its export creates
       the schemas first. Run the script on an empty database too, not only twice.
 - [ ] When the test JDBC driver is not the database vendor's (MariaDB connector for MySQL), Testcontainers'
@@ -121,8 +134,8 @@ The database test becomes an abstract base class with one subclass per member (`
   `json` as `longtext` with a column-level `json_valid` check, generated FK names `1`, `2` (11.x and later) and check
   names `CONSTRAINT_1`, a missing FK action as `RESTRICT`; its 10.11 Docker image has no TLS (the driver needs
   `sslMode=disable` there).
-- [ ] Databases that fold unquoted names to **upper case** (H2, later Oracle): fold catalog names back to lower case
-  where the lower-case form is a plain, unreserved name (`H2Importer.modelName`), also inside SQL text (view queries,
+- [ ] Databases that fold unquoted names to **upper case** (H2, Oracle): fold catalog names back to lower case
+  where the lower-case form is a plain, unreserved name (`UpperCaseNames`), also inside SQL text (view queries,
   checks, defaults), so that the export gives the same names again. A name created in lower case with quotes cannot
   come back that way: warn about it. The `DdlImporter` reads quoted and unquoted names through the same rule.
 - [ ] A file database: open it **read-only** and check that the file stays byte-identical, also while another process
@@ -131,6 +144,20 @@ The database test becomes an abstract base class with one subclass per member (`
 - [ ] Dump formats differ from the export: H2's `SCRIPT NODATA` writes `CREATE CACHED TABLE`, comments inside
   `CREATE`, `NOCHECK`, `U&'…'` strings and the long standard type names. `ddlMarkers` are matched case-insensitively;
   a marker that needs case (H2's upper-case quoted names) switches it on with `(?-i)`.
+- [ ] The catalog may store something else than what was created; map it back so that the round trip holds. Oracle
+  keeps a descending index column as an expression on a hidden column (`"CREATED"`), a unique index over a time zone
+  column as `SYS_EXTRACT_UTC("COL")`, NOT NULL as a generated check, the table of a materialized view among the tables,
+  generated names `SYS_C…` and identity defaults as `"S"."ISEQ$$_n".nextval`; versions differ too (`vector_info` is
+  `VECTOR(3,FLOAT32)` in 23.4 and `VECTOR(3,FLOAT32,DENSE)` in 26ai). Key indexes come from the constraint
+  (`all_constraints.index_name`), not from their names.
+- [ ] Default schema: where the database has no fixed one (Oracle: every user is a schema), read the session's own
+  schema without a name in the model, so that a model exported without schemas comes back the same.
+- [ ] No dump tool: generate the dump in the database test (Oracle: `DBMS_METADATA.GET_DDL` with the SQLTERMINATOR
+  transform, comments through `GET_DEPENDENT_DDL`, which fails when an object has none) and read it with the DDL
+  import. Dumps end PL/SQL blocks with a `/` line and carry storage clauses the parser has to skip.
+- [ ] `ddlMarkers` of the **other** databases can claim the new database's dump (H2's marker for quoted upper-case
+  column lines matched every line of an Oracle dump): guess every dump of every database in the tests, and narrow the
+  old markers where needed.
 - [ ] Catalog quirks: MySQL's `information_schema` escapes `COLUMN_DEFAULT` of expressions, `CHECK_CLAUSE`,
   `GENERATION_EXPRESSION` and index expressions a second time (`_utf8mb4\'x\'`), adds charset introducers and backticks,
   and generates names (`<table>_ibfk_N`, `<table>_chk_N`, the index for a FK) that should stay empty in the model.
@@ -141,12 +168,12 @@ The database test becomes an abstract base class with one subclass per member (`
   `driver.connect(url, properties)`, never `DriverManager` (the driver lives in a class loader of its own).
   The jar has to work alone (no runtime dependencies other than optional ones). Check the connection options against
   the server's defaults: MariaDB Connector/J 4 refuses MySQL's `caching_sha2_password` with the self-signed certificate
-  unless `sslMode=trust`.
+  unless `sslMode=trust`. Set a connect timeout (Oracle: `oracle.net.CONNECT_TIMEOUT`), so that a wrong host fails soon.
 - [ ] **License of the driver**: the app only downloads it on request and does not redistribute it, but check anyway
   that the user may use it freely and that it is on Maven Central. PostgreSQL (BSD-2) and sqlite-jdbc (Apache 2.0) are
   unproblematic; MySQL Connector/J is GPL with the FOSS exception (prefer the MariaDB connector, LGPL, which also speaks
   to MySQL), the Oracle driver has its own license terms (Oracle Free Use Terms; offer the download, but mention the
-  terms in the dialog), Microsoft's mssql-jdbc is MIT. If a driver may not be fetched automatically, offer only
+  terms in the dialog: every `JdbcDriver` has a `license` shown there), Microsoft's mssql-jdbc is MIT. If a driver may not be fetched automatically, offer only
   "Local jar file".
 
 ## 6. UI
