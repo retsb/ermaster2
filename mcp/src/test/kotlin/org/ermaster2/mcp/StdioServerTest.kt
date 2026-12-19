@@ -67,7 +67,7 @@ class StdioServerTest {
 
     private fun call(tool: String, arguments: String = "{}"): Pair<String, Boolean> {
         val result = rpc("tools/call", """{"name":"$tool","arguments":$arguments}""")["result"]!!.jsonObject
-        val text = result["content"]!!.jsonArray.joinToString("\n") { it.jsonObject["text"]!!.jsonPrimitive.content }
+        val text = result["content"]!!.jsonArray.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.content }.joinToString("\n")
         return text to (result["isError"]?.jsonPrimitive?.boolean ?: false)
     }
 
@@ -107,6 +107,73 @@ class StdioServerTest {
         assertEquals(listOf("customer", "orders"), saved.tables.map { it.name })
         assertEquals("from the app", saved.tables.first().comment)
         assertContains(call("get_model").first, "Model: $file")
+    }
+
+    private fun shop(database: String = "postgresql"): Path {
+        val file = dir.resolve("shop.erm2")
+        start()
+        call("new_model", """{"path":"${json(file)}","database":"$database"}""")
+        call("add_table", """{"name":"customer","columns":[{"name":"id","type":"bigint","primary_key":true},{"name":"email","type":"text","comment":"login"}]}""")
+        call("add_table", """{"name":"orders","columns":[{"name":"id","type":"bigint","primary_key":true}]}""")
+        assertEquals(false, call("add_relationship", """{"parent":"customer","child":"orders"}""").second)
+        return file
+    }
+
+    @Test
+    fun `the DDL comes with the options of the SQL export and is written to a file`() {
+        val file = shop()
+        val (plain, _) = call("generate_ddl")
+        assertTrue("DROP TABLE" !in plain, plain)
+        assertContains(plain, "COMMENT ON COLUMN")
+        val (options, optionsError) = call("generate_ddl", """{"drop_tables":true,"comments":false,"foreign_keys":false}""")
+        assertEquals(false, optionsError, options)
+        assertContains(options, "DROP TABLE IF EXISTS")
+        assertTrue("COMMENT ON" !in options && "REFERENCES" !in options, options)
+
+        val (written, error) = call("export_ddl", """{"drop_tables":true}""")
+        assertEquals(false, error, written)
+        val sql = dir.resolve("shop.sql")
+        assertEquals("Wrote the DDL (${Files.readString(sql).lines().size} lines) to $sql.", written)
+        assertContains(Files.readString(sql), "DROP TABLE IF EXISTS")
+        assertContains(Files.readString(sql), "REFERENCES")
+        // an existing file only with overwrite, relative paths next to the model, and only .sql/.ddl
+        assertEquals("$sql exists already; pass overwrite: true or another path." to true, call("export_ddl"))
+        assertEquals(false, call("export_ddl", """{"overwrite":true}""").second)
+        assertEquals(false, call("export_ddl", """{"path":"sql/schema.ddl"}""").second)
+        assertTrue(Files.isRegularFile(dir.resolve("sql/schema.ddl")))
+        assertEquals("The file must end in .sql or .ddl: $file" to true, call("export_ddl", """{"path":"shop.erm2","overwrite":true}"""))
+        assertTrue(NativeFormat.read(file).tables.size == 2, "the model is untouched")
+    }
+
+    @Test
+    fun `an option the database does not offer is refused with the ones it offers`() {
+        shop("sqlite")
+        val (message, error) = call("generate_ddl", """{"create_schemas":true}""")
+        assertTrue(error)
+        assertEquals("SQLite offers no \"create_schemas\"; its options: drop_tables, foreign_keys, indexes, comments.", message)
+    }
+
+    @Test
+    fun `the diagram comes back as an image and is written as PNG or SVG`() {
+        shop()
+        val result = rpc("tools/call", """{"name":"show_diagram","arguments":{}}""")["result"]!!.jsonObject
+        val content = result["content"]!!.jsonArray.map { it.jsonObject }
+        assertEquals("The diagram at scale 1.00.", content[0]["text"]!!.jsonPrimitive.content)
+        assertEquals("image/png", content[1]["mimeType"]!!.jsonPrimitive.content)
+        val png = java.util.Base64.getDecoder().decode(content[1]["data"]!!.jsonPrimitive.content)
+        val image = javax.imageio.ImageIO.read(png.inputStream())
+        assertTrue(image.width in 100..2000, "${image.width}")
+        assertTrue(call("show_diagram", """{"scale":5}""").second)
+
+        val (written, error) = call("export_image")
+        assertEquals(false, error, written)
+        val pngFile = dir.resolve("shop.png")
+        assertEquals("Wrote the diagram as PNG at scale 2.0 (${Files.size(pngFile)} bytes) to $pngFile.", written)
+        assertEquals(image.width * 2, javax.imageio.ImageIO.read(pngFile.toFile()).width, "twice the size of scale 1")
+        val (svg, svgError) = call("export_image", """{"path":"img/shop.svg"}""")
+        assertEquals(false, svgError, svg)
+        assertContains(Files.readString(dir.resolve("img/shop.svg")), "<svg")
+        assertContains(call("export_image", """{"path":"shop.jpg"}""").first, "The file must end in .png or .svg")
     }
 
     @Test

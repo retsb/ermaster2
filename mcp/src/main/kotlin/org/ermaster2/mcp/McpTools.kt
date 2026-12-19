@@ -3,6 +3,8 @@ package org.ermaster2.mcp
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.server.ServerOptions
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
+import io.modelcontextprotocol.kotlin.sdk.types.ContentBlock
+import io.modelcontextprotocol.kotlin.sdk.types.ImageContent
 import io.modelcontextprotocol.kotlin.sdk.types.Implementation
 import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
@@ -26,6 +28,7 @@ import org.ermaster2.aiops.ModelOps
 import org.ermaster2.aiops.OpResult
 import org.ermaster2.aiops.Position
 import org.ermaster2.dbimport.DdlImporter
+import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.format.NativeFormat
@@ -36,8 +39,11 @@ import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
 import org.ermaster2.render.AutoArrange
 import org.ermaster2.render.DiagramRenderer
+import org.ermaster2.render.ImageExport
+import org.ermaster2.render.svg
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.encoding.Base64
 import kotlin.io.path.extension
 import kotlin.math.roundToInt
 
@@ -64,7 +70,8 @@ object McpTools {
             "Start with get_model to see the database and what exists. Write column types as the model's database spells " +
             "them (e.g. bigint, varchar(128), timestamptz for PostgreSQL). Several tables at once can come as DDL through " +
             "import_ddl. New elements are placed below the content; get_layout shows positions and sizes, move_elements " +
-            "and auto_arrange lay them out. Run validate_model after larger changes."
+            "and auto_arrange lay them out, show_diagram shows the diagram as an image. Run validate_model after larger " +
+            "changes. export_ddl and export_image write the DDL and the diagram to files."
 
     /** Added by the server inside the app. */
     const val APP_INSTRUCTIONS =
@@ -90,7 +97,7 @@ object McpTools {
             ) { request ->
                 val args = request.params.arguments ?: JsonObject(emptyMap())
                 try {
-                    CallToolResult(listOf(TextContent(tool.run(host, Args(args)))))
+                    CallToolResult(tool.content(host, Args(args)))
                 } catch (e: AiOpException) {
                     CallToolResult(listOf(TextContent(e.message ?: "Refused.")), isError = true)
                 } catch (e: IllegalArgumentException) {
@@ -101,7 +108,7 @@ object McpTools {
         return server
     }
 
-    class Tool(
+    open class Tool(
         val name: String,
         val description: String,
         val properties: JsonObject,
@@ -109,13 +116,19 @@ object McpTools {
         val readOnly: Boolean = false,
         val destructive: Boolean = false,
         val run: suspend (ModelHost, Args) -> String,
-    )
+    ) {
+        /** What the call answers: the text of [run]; tools that answer with an image override it. */
+        open suspend fun content(host: ModelHost, args: Args): List<ContentBlock> = listOf(TextContent(run(host, args)))
+    }
 
     /** Arguments of a call, with messages the AI understands when one is missing or of the wrong kind. */
     class Args(private val json: JsonObject) {
         fun string(name: String): String = optString(name) ?: throw IllegalArgumentException("Missing argument \"$name\".")
         fun optString(name: String): String? = (json[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
         fun optBoolean(name: String): Boolean? = (json[name] as? JsonPrimitive)?.booleanOrNull
+        fun optNumber(name: String): Double? = (json[name] as? JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.let {
+            it.content.toDoubleOrNull() ?: throw IllegalArgumentException("\"$name\" must be a number.")
+        }
         fun int(name: String): Int = (json[name] as? JsonPrimitive)?.takeIf { !it.isString }?.let { it.intOrNull ?: it.content.toDoubleOrNull()?.roundToInt() }
             ?: throw IllegalArgumentException("Missing argument \"$name\" (number).")
         fun strings(name: String): List<String> = optStrings(name) ?: throw IllegalArgumentException("Missing argument \"$name\" (array of strings).")
@@ -144,6 +157,9 @@ object McpTools {
 
     private fun JsonObjectBuilder.boolean(name: String, description: String) =
         putJsonObject(name) { put("type", "boolean"); put("description", description) }
+
+    private fun JsonObjectBuilder.number(name: String, description: String) =
+        putJsonObject(name) { put("type", "number"); put("description", description) }
 
     private fun JsonObjectBuilder.integer(name: String, description: String) =
         putJsonObject(name) { put("type", "integer"); put("description", description) }
@@ -179,6 +195,18 @@ object McpTools {
 
     // ------------------------------------------------------------ Tools
 
+    /** The options of the SQL export, as tool arguments (snake case) → [DdlOptions] field. */
+    private val ddlOptionArguments = listOf(
+        Triple("drop_tables", "dropTables", "Drop tables and views first (DROP … IF EXISTS)"),
+        Triple("create_schemas", "createSchemas", "CREATE SCHEMA for the schemas in use"),
+        Triple("extensions", "extensions", "CREATE EXTENSION for the extensions the model uses"),
+        Triple("foreign_keys", "foreignKeys", "Foreign keys"),
+        Triple("indexes", "indexes", "Indexes"),
+        Triple("comments", "comments", "Comments"),
+        Triple("serial_as_identity", "serialAsIdentity", "Write serial types as GENERATED BY DEFAULT AS IDENTITY"),
+    )
+
+
     val tools: List<Tool> = listOf(
         Tool(
             "get_model", "Overview of the open model: database, tables with columns, views, relationships, categories.",
@@ -193,9 +221,66 @@ object McpTools {
             props {}, emptyList(), readOnly = true,
         ) { host, _ -> host.read { ModelOps.validate(it) } },
         Tool(
-            "generate_ddl", "SQL DDL (CREATE TABLE …) of the whole model for its database.",
-            props {}, emptyList(), readOnly = true,
-        ) { host, _ -> host.read { ModelOps.ddl(it) } },
+            "generate_ddl",
+            "SQL DDL (CREATE TABLE …) of the whole model for its database, with the options of the app's SQL export. " +
+                "To save it to a file, use export_ddl instead of copying the text.",
+            props { ddlOptions() }, emptyList(), readOnly = true,
+        ) { host, a -> host.read { ModelOps.ddl(it, a.ddlOptions(it)) } },
+        Tool(
+            "export_ddl",
+            "Writes the SQL DDL of the whole model to a file, like File → Export → SQL in the app; answers with the path " +
+                "and the size. Options as for generate_ddl.",
+            props {
+                string("path", "Path of the .sql file; relative paths start next to the model's file. Default: " +
+                    "<model name>.sql next to the model's file (needed when the model has no file yet)")
+                boolean("overwrite", "Replace an existing file at path")
+                ddlOptions()
+            },
+            emptyList(),
+        ) { host, a ->
+            val sql = host.read { d -> ModelOps.ddl(d, a.ddlOptions(d)) }
+            val file = target(host, a, "sql", setOf("sql", "ddl"))
+            write(file, sql.encodeToByteArray())
+            "Wrote the DDL (${sql.lines().size} lines) to $file."
+        },
+        object : Tool(
+            "show_diagram",
+            "The diagram as a PNG image, as the app draws it, to look at it (e.g. to check the layout after auto_arrange " +
+                "or move_elements). Large diagrams are scaled down to at most $MAX_SHOWN_PIXELS pixels on the longer side.",
+            props { number("scale", "Scale factor, 0.1 to 2 (default 1)") }, emptyList(), readOnly = true,
+            run = { _, _ -> error("answers with an image") },
+        ) {
+            override suspend fun content(host: ModelHost, args: Args): List<ContentBlock> {
+                val requested = args.optNumber("scale")?.also { require(it in 0.1..2.0) { "\"scale\" must be between 0.1 and 2." } } ?: 1.0
+                val (png, size) = host.read { d ->
+                    val bounds = renderer.layout(d).bounds
+                    val longer = ((bounds?.let { maxOf(it.width, it.height) } ?: 1f) + 40f) * requested.toFloat()
+                    val scale = requested.toFloat() * minOf(1f, MAX_SHOWN_PIXELS / longer)
+                    ImageExport.png(d, scale, renderer) to scale
+                }
+                val note = if (size < requested.toFloat()) " (scaled down to ${"%.2f".format(java.util.Locale.ROOT, size)} to fit)" else ""
+                return listOf(TextContent("The diagram at scale ${"%.2f".format(java.util.Locale.ROOT, size)}$note."), ImageContent(Base64.encode(png), "image/png"))
+            }
+        },
+        Tool(
+            "export_image",
+            "Writes the diagram as an image file, like File → Export → Image in the app: PNG or SVG, by the file's extension; " +
+                "answers with the path and the size.",
+            props {
+                string("path", "Path of the .png or .svg file; relative paths start next to the model's file. Default: " +
+                    "<model name>.png next to the model's file (needed when the model has no file yet)")
+                number("scale", "Scale factor for PNG, 0.1 to 4 (default 2, as in the app); SVG has no scale")
+                boolean("overwrite", "Replace an existing file at path")
+            },
+            emptyList(),
+        ) { host, a ->
+            val scale = a.optNumber("scale")?.also { require(it in 0.1..4.0) { "\"scale\" must be between 0.1 and 4." } } ?: 2.0
+            val file = target(host, a, "png", setOf("png", "svg"))
+            val svg = file.extension.equals("svg", ignoreCase = true)
+            val bytes = host.read { d -> if (svg) ImageExport.svg(d, renderer) else ImageExport.png(d, scale.toFloat(), renderer) }
+            write(file, bytes)
+            "Wrote the diagram as ${if (svg) "SVG" else "PNG at scale $scale"} (${bytes.size} bytes) to $file."
+        },
         Tool(
             "add_table", "Creates a table with columns; it is placed below the existing content.",
             props {
@@ -442,6 +527,60 @@ object McpTools {
             }
         },
     )
+
+    /** Longer side of [show_diagram]'s image: enough to read the names, small enough for an AI's context. */
+    const val MAX_SHOWN_PIXELS = 2000f
+
+    private fun JsonObjectBuilder.ddlOptions() = ddlOptionArguments.forEach { (arg, _, description) ->
+        boolean(arg, "$description; only where the model's database offers it (default as in the app's SQL export)")
+    }
+
+    /** The export options of the call; an option the model's database does not offer is refused with the offered ones. */
+    private fun Args.ddlOptions(d: Diagram): DdlOptions {
+        val offered = DialectConfig.of(d.database).export.options
+        var o = DdlOptions()
+        ddlOptionArguments.forEach { (arg, key, _) ->
+            val value = optBoolean(arg) ?: return@forEach
+            if (key !in offered) {
+                val names = ddlOptionArguments.filter { it.second in offered }.joinToString { it.first }
+                throw AiOpException("${DialectConfig.of(d.database).name} offers no \"$arg\"; its options: $names.")
+            }
+            o = when (key) {
+                "dropTables" -> o.copy(dropTables = value)
+                "createSchemas" -> o.copy(createSchemas = value)
+                "extensions" -> o.copy(extensions = value)
+                "foreignKeys" -> o.copy(foreignKeys = value)
+                "indexes" -> o.copy(indexes = value)
+                "comments" -> o.copy(comments = value)
+                else -> o.copy(serialAsIdentity = value)
+            }
+        }
+        return o
+    }
+
+    /**
+     * The file an export writes: `path` (relative to the model's folder) or `<model name>.<extension>` next to the
+     * model's file; only the [allowed] extensions, never the model itself or a link, an existing file only with `overwrite`.
+     */
+    private suspend fun target(host: ModelHost, a: Args, extension: String, allowed: Set<String>): Path {
+        val modelFile = host.file()?.toAbsolutePath()?.normalize()
+        val file = (a.optString("path")?.trim()?.ifEmpty { null }?.let { p -> modelFile?.parent?.resolve(p) ?: Path.of(p) }
+            ?: modelFile?.resolveSibling(modelFile.fileName.toString().substringBeforeLast('.') + ".$extension")
+            ?: throw AiOpException("The model has no file yet; give path for the file."))
+            .toAbsolutePath().normalize()
+        if (allowed.none { file.extension.equals(it, ignoreCase = true) }) {
+            throw AiOpException("The file must end in " + allowed.joinToString(" or ") { ".$it" } + ": $file")
+        }
+        if (Files.isSymbolicLink(file)) throw AiOpException("$file is a symbolic link; give the path of a plain file.")
+        if (Files.isDirectory(file)) throw AiOpException("$file is a folder; give the path of a file.")
+        if (Files.exists(file) && a.optBoolean("overwrite") != true) throw AiOpException("$file exists already; pass overwrite: true or another path.")
+        return file
+    }
+
+    private fun write(file: Path, bytes: ByteArray) {
+        file.parent?.let { Files.createDirectories(it) }
+        Files.write(file, bytes)
+    }
 
     private suspend fun convert(host: ModelHost, a: Args): String {
         val id = a.string("database").trim().lowercase()
