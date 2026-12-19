@@ -93,6 +93,17 @@ class McpServerTest {
     }
 
     @Test
+    fun `exports of a model without a file need a path, and the diagram comes back as an image`() {
+        initialize()
+        call("add_table", """{"name":"customer","columns":[{"name":"id","type":"bigint","primary_key":true}]}""")
+        assertEquals("The model has no file yet; give path for the file." to true, call("export_ddl"))
+        assertEquals("The model has no file yet; give path for the file." to true, call("export_image"))
+        val content = rpc("tools/call", """{"name":"show_diagram","arguments":{"scale":0.5}}""")["result"]!!.jsonObject["content"]!!.jsonArray
+        assertEquals("The diagram at scale 0.50.", content[0].jsonObject["text"]!!.jsonPrimitive.content)
+        assertEquals("image/png", content[1].jsonObject["mimeType"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun `tools change and read the model by name`() {
         initialize()
         val (created, error) = call(

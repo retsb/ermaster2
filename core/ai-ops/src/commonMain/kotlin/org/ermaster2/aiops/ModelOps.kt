@@ -135,7 +135,7 @@ object ModelOps {
     }
 
     /** DDL of the whole model for its database. */
-    fun ddl(d: Diagram): String = english { Dialects.of(d.database).generate(d, DdlOptions()) }
+    fun ddl(d: Diagram, options: DdlOptions = DdlOptions()): String = english { Dialects.of(d.database).generate(d, options) }
 
     // ------------------------------------------------------------ Tables
 
