@@ -9,7 +9,6 @@ import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
-import org.jetbrains.skia.Font
 import org.jetbrains.skia.Point
 import org.jetbrains.skia.Rect
 import kotlin.math.abs
@@ -350,18 +349,53 @@ class DiagramLayout(
             return NoteBox(note, Rect.makeXYWH(x, y, width, height), lines)
         }
 
-        private fun wrap(line: String, font: Font, maxWidth: Float): List<String> {
+        /**
+         * Breaks [line] into lines no wider than [maxWidth]: at spaces, and inside a word that does not fit on its
+         * own line (Japanese and Chinese text has no spaces) between characters.
+         */
+        private fun wrap(line: String, font: TextFont, maxWidth: Float): List<String> {
             if (line.isEmpty() || font.textWidth(line) <= maxWidth) return listOf(line)
             val result = mutableListOf<String>()
             var current = ""
             for (word in line.split(' ')) {
                 val candidate = if (current.isEmpty()) word else "$current $word"
-                if (font.textWidth(candidate) <= maxWidth || current.isEmpty()) current = candidate
-                else { result += current; current = word }
+                when {
+                    font.textWidth(candidate) <= maxWidth -> current = candidate
+                    current.isNotEmpty() && font.textWidth(word) <= maxWidth -> { result += current; current = word }
+                    else -> {
+                        // the word does not fit on a line of its own: fill the line up character by character
+                        var rest = candidate
+                        while (font.textWidth(rest) > maxWidth) {
+                            val cut = fittingPrefix(rest, font, maxWidth)
+                            result += rest.substring(0, cut).trimEnd()
+                            rest = rest.substring(cut).trimStart()
+                        }
+                        current = rest
+                    }
+                }
             }
             result += current
             return result
         }
+
+        /**
+         * Length of the longest start of [text] that fits into [maxWidth], at least one character; never splits a
+         * surrogate pair, and keeps closing punctuation (、。」…) with the character before it.
+         */
+        private fun fittingPrefix(text: String, font: TextFont, maxWidth: Float): Int {
+            var end = 0
+            while (end < text.length) {
+                var next = end + 1
+                if (text[end].isHighSurrogate() && next < text.length) next++
+                while (next < text.length && text[next] in CLOSING_PUNCTUATION) next++
+                if (end > 0 && font.textWidth(text.substring(0, next)) > maxWidth) break
+                end = next
+            }
+            return end
+        }
+
+        /** Characters that must not start a line in Japanese text (kinsoku). */
+        private const val CLOSING_PUNCTUATION = "、。，．,.!?！？)）」』】〕〉》ー々ゝゞヽヾぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ"
 
         /**
          * Routing as in ERMaster: from anchor to anchor, via bendpoints. Without a fixed

@@ -47,7 +47,7 @@ class DiagramLayoutTest {
     @Test
     fun `tables are at least as wide as their content and as tall as their rows`() {
         val box = layout(fk).tables.getValue("t2")
-        val longest = style.font.measureTextWidth(box.rows[1].text)
+        val longest = style.font.textWidth(box.rows[1].text)
         assertTrue(box.rect.width >= longest + style.rowIndent)
         assertEquals(style.headerHeight + 2 * style.rowHeight + style.bottomPadding, box.rect.height)
         assertEquals(ColumnRole.FOREIGN_KEY, box.rows[1].role)

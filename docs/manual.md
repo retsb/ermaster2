@@ -33,6 +33,9 @@ Inhalt:
 - **Eigenschaften (rechts):** zeigt und bearbeitet das ausgewählte Element. Es gibt keine modalen Dialoge;
   Änderungen wirken sofort und lassen sich mit **Strg+Z** zurücknehmen. Ist nichts ausgewählt, zeigt das Panel
   eine Übersicht des Diagramms und die wichtigsten Bedienhinweise.
+- **Schriften:** Zeichen, die der Diagrammschrift fehlen, z. B. japanische Namen und Kommentare, zeichnet das
+  Diagramm mit einer passenden Schrift des Systems, auch im PNG- und SVG-Export. Hat das System keine, erscheinen
+  Kästchen; unter Linux hilft dann z. B. das Paket `fonts-noto-cjk`.
 - **Statusleiste (unten):** Hinweis zum aktiven Werkzeug oder Meldung zur letzten Aktion; rechts die Datenbank des Modells.
 - **Sprache:** Die Oberfläche gibt es auf Deutsch und Englisch. Umstellen unter **Einstellungen → Sprache**:
   „Systemsprache“ (Standard: Deutsch bei deutschem Betriebssystem, sonst Englisch), „Deutsch“ oder „English“. Die
@@ -934,7 +937,9 @@ Mit **N:M-Beziehung** die beiden Tabellen verbinden. Mittig dazwischen entsteht 
 ## Notizen
 
 - Das Werkzeug **Notiz** legt per Klick eine Notiz an. Text, Farbe und Kategorien stehen im Panel;
-  die Größe lässt sich am Anfasser unten rechts ändern.
+  die Größe lässt sich am Anfasser unten rechts ändern. Zu lange Zeilen bricht die Notiz an Leerzeichen um; ein Wort,
+  das nicht in eine Zeile passt, und Text ohne Leerzeichen (Japanisch, Chinesisch) auch zwischen den Zeichen.
+  Schließende Satzzeichen wie „、“ und „。“ stehen dabei nie am Zeilenanfang.
 - **Notiz verbinden:** eine Notiz mit einer Tabelle oder anderen Notiz verbinden (anklicken oder ziehen, in beliebiger Richtung).
   Es entsteht eine gestrichelte Linie. Tabelle zu Tabelle, ein Element mit sich selbst und doppelte Verbindungen
   werden abgelehnt. Die Linie lässt sich anklicken und mit **Entf** oder **Verbindung löschen** entfernen;
@@ -1101,6 +1106,8 @@ speichern.
 - **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**,
   **SQL (MySQL)**, **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)** bzw. **SQL (Oracle)** das DDL des ganzen Modells mit den Standardoptionen. Die Übersicht nennt die Datenbank.
 - **Sprache:** wie die Sprache des Browsers (Deutsch, sonst Englisch).
+- **Japanische Texte:** Enthält das Modell japanische Namen oder Kommentare, lädt der Viewer einmalig die Schrift
+  Noto Sans JP nach (etwa 2,7 MB, die Zeichen von JIS X 0208). Seltene Kanji außerhalb davon erscheinen als Kästchen.
 - **Darstellung:** Die Schaltfläche **Darstellung** bietet „Wie der Browser“ (Standard), „Hell“ und „Dunkel“. Die Wahl
   merkt sich der Browser. Der PNG-Download ist immer hell.
 - **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; getestet mit Chromium. Die Seite besteht nur aus

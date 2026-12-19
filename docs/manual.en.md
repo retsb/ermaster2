@@ -33,6 +33,9 @@ Contents:
 - **Properties (right):** shows and edits the selected element. There are no modal dialogs; changes take effect at once
   and can be undone with **Ctrl+Z**. With nothing selected, the panel shows an overview of the diagram and the most
   important usage hints.
+- **Fonts:** characters the diagram font lacks, such as Japanese names and comments, are drawn with a matching font
+  of the system, also in the PNG and SVG export. If the system has none, boxes appear; on Linux e.g. the package
+  `fonts-noto-cjk` helps.
 - **Status bar (bottom):** hint for the active tool or message about the last action; on the right the database of the
   model.
 - **Language:** The user interface is available in German and English. Switch it under **Settings → Language**:
@@ -916,7 +919,9 @@ Connect the two tables with **N:M relationship**. In the middle between them the
 ## Notes
 
 - The tool **Note** creates a note by a click. Text, color and categories are in the panel; the size can be changed with
-  the handle at the bottom right.
+  the handle at the bottom right. Lines that are too long are wrapped at spaces; a word that does not fit on a line,
+  and text without spaces (Japanese, Chinese), also between characters. Closing punctuation such as "、" and "。" never
+  starts a line.
 - **Connect note:** connect a note with a table or another note (click or drag, in either direction). A dashed line is
   created. Table to table, an element with itself and duplicate connections are refused. The line can be clicked and
   removed with **Del** or **Delete connection**; it also disappears when one of its ends is deleted. Note connections
@@ -1081,6 +1086,8 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
   **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)** or **SQL (Oracle)** the DDL of the whole model with the default options. The overview names the
   database.
 - **Language:** like the browser's language (German, otherwise English).
+- **Japanese text:** if the model has Japanese names or comments, the viewer loads the font Noto Sans JP once (about
+  2.7 MB, the characters of JIS X 0208). Rare kanji outside of it appear as boxes.
 - **Appearance:** the button **Appearance** offers "Like the browser" (default), "Light" and "Dark". The browser
   remembers the choice. The PNG download is always light.
 - **Requirement:** a current browser with WebAssembly (including garbage collection) and WebGL2; tested with Chromium.
