@@ -79,34 +79,19 @@ object H2Importer {
     }
 
     private val config = DialectConfig.of(Database.H2)
-    private val plain = Regex(config.identifiers.plain)
+    internal val names = UpperCaseNames(config)
 
     /**
      * The model's name for a name H2 stores: `CUSTOMER` becomes `customer`, because the export writes `customer`
      * unquoted and H2 stores it in upper case again. Other names stay as they are and are quoted by the export.
      */
-    internal fun modelName(name: String): String {
-        val lower = name.lowercase()
-        return if (name == name.uppercase() && lower.matches(plain) && name !in config.identifiers.reserved) lower else name
-    }
+    internal fun modelName(name: String): String = names.modelName(name)
 
     /** A name H2 keeps in lower case (quoted when created): the export writes it unquoted, so H2 would store it in upper case. */
-    private fun keptLowerCase(name: String) = name.matches(plain) && name.uppercase() !in config.identifiers.reserved
+    private fun keptLowerCase(name: String) = names.keptLowerCase(name)
 
     /** SQL text as H2 writes it, with `"NAME"` as `name` wherever [modelName] folds the name. */
-    internal fun modelSql(sql: String): String {
-        val tokens = SqlTokens.tokenize(sql)
-        val out = StringBuilder()
-        var at = 0
-        for (t in tokens) {
-            if (t.kind != Token.Kind.QUOTED || !t.text.startsWith("\"")) continue
-            val folded = modelName(t.name)
-            if (folded == t.name) continue
-            out.append(sql, at, t.start).append(folded)
-            at = t.end
-        }
-        return out.append(sql, at, sql.length).toString()
-    }
+    internal fun modelSql(sql: String): String = names.modelSql(sql)
 
     private val GENERATED_CONSTRAINT = Regex("CONSTRAINT_[0-9A-F]+")
 

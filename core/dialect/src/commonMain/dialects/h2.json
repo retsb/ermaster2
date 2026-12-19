@@ -134,5 +134,5 @@
     "MATERIALIZED", "NO", "NOT", "NULL", "NULLS", "ON", "PRIMARY", "REFERENCES", "RESTRICT", "SCHEMA", "SET", "SPATIAL",
     "TABLE", "UNIQUE", "UPDATE", "VIEW"
   ],
-  "ddlMarkers": ["\\bRANDOM_UUID\\(", "\\bVARCHAR_IGNORECASE\\b", "\\bCREATE (CACHED |MEMORY )TABLE\\b", "\\bDECFLOAT\\b", "\\bJAVA_OBJECT\\b", "\\bCHARACTER LARGE OBJECT\\b", "\\b\\w+ ARRAY\\b", "\\bCREATE (UNIQUE )?(HASH|SPATIAL) INDEX\\b", "\\bSET DB_CLOSE_DELAY\\b", "\\bAS IDENTITY\\b", "\\bNOCHECK\\b", "\\bCREATE FORCE (MATERIALIZED )?VIEW\\b", "^-- H2 \\d", "\\bCREATE (UNIQUE )?NULLS (NOT )?DISTINCT\\b", "\\bclob\\b", "(?m-i)^\\s+\"[A-Z_][A-Z0-9_$]*\" [A-Z]"]
+  "ddlMarkers": ["\\bRANDOM_UUID\\(", "\\bVARCHAR_IGNORECASE\\b", "\\bCREATE (CACHED |MEMORY )TABLE\\b", "\\bDECFLOAT\\b", "\\bJAVA_OBJECT\\b", "\\bCHARACTER LARGE OBJECT\\b", "\\b\\w+ ARRAY\\b", "\\bCREATE (UNIQUE )?(HASH|SPATIAL) INDEX\\b", "\\bSET DB_CLOSE_DELAY\\b", "\\bAS IDENTITY\\b", "\\bNOCHECK\\b", "\\bCREATE FORCE (MATERIALIZED )?VIEW\\b", "^-- H2 \\d", "\\bCREATE (UNIQUE )?NULLS (NOT )?DISTINCT\\b", "\\bclob\\b", "(?m-i)^\\s+\"[A-Z_][A-Z0-9_$]*\" (?!NUMBER|VARCHAR2|NVARCHAR2|RAW\\(|BINARY_|NCLOB|XMLTYPE|VECTOR)[A-Z]"]
 }

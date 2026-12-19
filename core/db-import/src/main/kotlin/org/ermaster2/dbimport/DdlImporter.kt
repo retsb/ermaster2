@@ -24,15 +24,18 @@ import org.ermaster2.model.tr
  * (constraints, columns, defaults, identity), `CREATE INDEX`, `CREATE [MATERIALIZED] VIEW`, `COMMENT ON`, sequences owned
  * by a column (`serial`); MySQL: keys and indexes inside `CREATE TABLE`, `AUTO_INCREMENT`, `COMMENT '…'`, executable
  * comments (`/*!50001 … */`), `DELIMITER`; H2: `CREATE CACHED TABLE … COMMENT …`, `COMMENT` on columns, qualified
- * constraint and index names, `HASH`/`SPATIAL` indexes, `NOCHECK`, `U&'…'` strings. Scripts of ERMaster2's export and
- * of `pg_dump --schema-only` / `sqlite3 .schema` / `mysqldump --no-data` / H2's `SCRIPT NODATA` are read completely. A later `DROP TABLE`/`DROP VIEW` removes what an
+ * constraint and index names, `HASH`/`SPATIAL` indexes, `NOCHECK`, `U&'…'` strings; Oracle: `BITMAP` indexes, identity
+ * and storage options, constraint states (`ENABLE`), `USING INDEX …`, `FORCE EDITIONABLE` views, PL/SQL blocks ended by
+ * `/`. Scripts of ERMaster2's export and of `pg_dump --schema-only` / `sqlite3 .schema` / `mysqldump --no-data` / H2's
+ * `SCRIPT NODATA` / Oracle's `DBMS_METADATA.GET_DDL` are read completely. A later `DROP TABLE`/`DROP VIEW` removes what an
  * earlier statement created (mysqldump creates every view twice). Statements that do not describe the model are skipped: silently if they change nothing a diagram shows
  * (SET, GRANT, DROP, OWNER TO …), otherwise with a warning (triggers, functions, data, anything not understood).
  *
  * Unquoted names are stored as the database stores them (PostgreSQL: lower case); H2 names come as the H2 import
- * reads them (`CUSTOMER` and `customer` as `customer`, see [H2Importer.modelName]). Comments: `COMMENT ON` where the
- * database has it; otherwise `--` comments as SQLite keeps them (behind an item or on the line before it, and on the
- * lines directly before `CREATE VIEW`/`CREATE INDEX`).
+ * reads them (`CUSTOMER` and `customer` as `customer`, see [UpperCaseNames]), Oracle names likewise. Comments:
+ * `COMMENT ON` where the database has it; otherwise `--` comments as SQLite keeps them (behind an item or on the line
+ * before it, and on the lines directly before `CREATE VIEW`/`CREATE INDEX`); Oracle has no index comments, so the
+ * `--` lines before `CREATE INDEX` are its comment, as the export writes them.
  */
 object DdlImporter {
 
@@ -56,6 +59,7 @@ object DdlImporter {
     }
 
     private val SIMPLE_VALUE = Regex("""[A-Za-z0-9_.+-]+""")
+    private val GENERATED_ORACLE = Regex("sys_c\\d+")
     private val QUALIFIED_IN_DUMP = Regex("""^(public|pg_catalog)\.""", RegexOption.IGNORE_CASE)
 
     /** The database a script is most likely written for (by the `ddlMarkers` of the configurations); `null` = no hint. */
@@ -68,8 +72,10 @@ object DdlImporter {
      * psql meta commands (`\connect`, `\restrict` …) and the data of `COPY … FROM stdin` become empty lines. MySQL: the
      * content of executable comments `/*!50001 … */` becomes code, and `DELIMITER` lines go, their delimiter becomes `;`.
      */
-    private fun clean(sql: String, mysql: Boolean, h2: Boolean = false): Pair<String, Int> {
+    private fun clean(sql: String, mysql: Boolean, h2: Boolean = false, oracle: Boolean = false): Pair<String, Int> {
         if (mysql) return clean(mysqlCode(sql), mysql = false)
+        // SQL*Plus ends a PL/SQL block with a line holding only `/`
+        if (oracle) return clean(sql.split("\n").joinToString("\n") { if (it.trim() == "/") ";" else it }, mysql = false)
         if (h2) return clean(unicodeStrings(sql), mysql = false)
         var copies = 0
         var inCopy = false
@@ -141,6 +147,9 @@ object DdlImporter {
     private val MYSQL_CONSTRAINT_START = CONSTRAINT_START + setOf("KEY", "INDEX", "FULLTEXT", "SPATIAL")
     private val COLUMN_KEYWORDS = setOf("CONSTRAINT", "PRIMARY", "NOT", "NULL", "UNIQUE", "CHECK", "DEFAULT", "COLLATE", "REFERENCES", "GENERATED", "AS")
     private val H2_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("COMMENT", "ON", "INVISIBLE", "VISIBLE", "SELECTIVITY")
+    /** Oracle: constraint states and column options. */
+    private val ORACLE_STATES = setOf("ENABLE", "DISABLE", "VALIDATE", "NOVALIDATE", "RELY", "NORELY", "VISIBLE", "INVISIBLE", "USING")
+    private val ORACLE_COLUMN_KEYWORDS = COLUMN_KEYWORDS + ORACLE_STATES
     private val MYSQL_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("CHARACTER", "CHARSET", "AUTO_INCREMENT", "COMMENT", "ON", "INVISIBLE", "VISIBLE",
         "KEY", "SRID", "STORAGE", "COLUMN_FORMAT", "ENGINE_ATTRIBUTE", "SECONDARY_ENGINE_ATTRIBUTE")
     private val SILENT = setOf("SET", "RESET", "SELECT", "BEGIN", "COMMIT", "END", "ROLLBACK", "START", "SAVEPOINT", "RELEASE", "PRAGMA",
@@ -190,14 +199,23 @@ object DdlImporter {
         private val config = DialectConfig.of(database)
         private val sql: String
         private val copies: Int
+        /** Oracle: the script ends PL/SQL blocks with `/` lines (become `;`), so a block ends only there. */
+        private var slashScript = false
+        /** Lines (from 1) that hold only `;`: in an Oracle script with `/` lines, where PL/SQL blocks end. */
+        private val slashLines: Set<Int> by lazy { sql.split("\n").withIndex().filter { it.value.trim() == ";" }.map { it.index + 1 }.toSet() }
         /** MySQL and MariaDB. */
         private val mysql = config.family == "mysql"
         private val mariadb = database == Database.MARIADB
         private val h2 = database == Database.H2
+        private val oracle = database == Database.ORACLE
+        /** H2 and Oracle store unquoted names in upper case; the model keeps them as the database import reads them. */
+        private val upperNames = if (h2) H2Importer.names else if (oracle) OracleImporter.names else null
+        private fun modelSql(text: String) = upperNames?.modelSql(text) ?: text
         private val constraintStart = if (mysql) MYSQL_CONSTRAINT_START else CONSTRAINT_START
-        private val columnKeywords = if (mysql) MYSQL_COLUMN_KEYWORDS else if (h2) H2_COLUMN_KEYWORDS else COLUMN_KEYWORDS
+        private val columnKeywords = if (mysql) MYSQL_COLUMN_KEYWORDS else if (h2) H2_COLUMN_KEYWORDS else if (oracle) ORACLE_COLUMN_KEYWORDS else COLUMN_KEYWORDS
         init {
-            val (text, count) = clean(source, mysql, h2)
+            val (text, count) = clean(source, mysql, h2, oracle)
+            slashScript = oracle && source.lines().any { it.trim() == "/" }
             sql = text
             copies = count
         }
@@ -220,7 +238,9 @@ object DdlImporter {
         private val routines = mutableListOf<String>()
         private val types = mutableListOf<String>()
         private val partitions = mutableListOf<String>()
+        private val partitioned = mutableListOf<String>()
         private val virtualTables = mutableListOf<String>()
+        private val synonyms = mutableListOf<String>()
         private val others = mutableListOf<String>()
         private var data = 0
 
@@ -239,6 +259,7 @@ object DdlImporter {
             serials()
             if (mysql) tables.values.filter { it.external == null }.forEach(::dropForeignKeyIndexes)
             if (h2) dropMaterializedStorage()
+            if (oracle) tables.values.filter { it.external == null }.forEach(::dropKeyIndexes)
             tables.values.filter { it.partition }.forEach { partitions += display(it.table.schema to it.table.name) }
             tables.values.removeAll { it.partition }
             val relationships = tables.values.flatMap { foreignKeys(it) }
@@ -271,14 +292,20 @@ object DdlImporter {
                 val code = current.filter { !it.isComment }
                 // MySQL: CREATE DEFINER=`root`@`%` TRIGGER …
                 if (!t.isComment && code.size in 1..8 && code[0].isWord("CREATE") &&
-                    (t.isWord("TRIGGER") || t.isWord("FUNCTION") || t.isWord("PROCEDURE") || t.isWord("EVENT"))) routine = true
+                    (t.isWord("TRIGGER") || t.isWord("FUNCTION") || t.isWord("PROCEDURE") || t.isWord("EVENT") ||
+                        oracle && (t.isWord("PACKAGE") || slashScript && t.isWord("TYPE")))) routine = true
+                // Oracle with `/` lines: a PL/SQL block ends at its `/` (a `;` alone on its line), not at the `;` inside
+                val oracleBlock = routine && slashScript
                 when {
                     t.isSymbol("(") -> depth++
                     t.isSymbol(")") -> depth--
+                    oracleBlock -> Unit
                     routine && (t.isWord("BEGIN") || block > 0 && t.isWord("CASE")) -> block++
                     routine && block > 0 && t.isWord("END") -> block--
                 }
-                if (t.isSymbol(";") && depth <= 0 && block == 0) {
+                val ends = if (oracleBlock) t.isSymbol(";") && t.line in slashLines
+                else t.isSymbol(";") && depth <= 0 && block == 0
+                if (ends) {
                     if (current.any { !it.isComment }) result += Statement(current)
                     current = mutableListOf()
                     depth = 0
@@ -337,6 +364,9 @@ object DdlImporter {
                     c.accept("UNLOGGED") -> unlogged = true
                     // H2: CREATE CACHED TABLE, CREATE FORCE VIEW
                     h2 && (c.accept("CACHED") || c.accept("MEMORY") || c.accept("FORCE")) -> Unit
+                    // Oracle: CREATE OR REPLACE FORCE EDITIONABLE VIEW
+                    oracle && (c.accept("FORCE") || c.accept("NOFORCE") || c.accept("NO", "FORCE") || c.accept("EDITIONABLE") ||
+                        c.accept("NONEDITIONABLE") || c.accept("EDITIONING")) -> Unit
                     // MySQL: CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`%` SQL SECURITY DEFINER VIEW …
                     mysql && c.accept("ALGORITHM") -> { c.acceptSymbol("="); c.next() }
                     mysql && c.accept("DEFINER") -> {
@@ -359,6 +389,7 @@ object DdlImporter {
                     createIndex(s, c, unique, method, nullsNotDistinct)
                 }
                 c.accept("UNIQUE", "INDEX") -> createIndex(s, c, unique = true)
+                oracle && c.accept("BITMAP", "INDEX") -> createIndex(s, c, unique = false, method = "bitmap")
                 c.accept("INDEX") -> createIndex(s, c, unique = false)
                 mysql && c.accept("FULLTEXT", "INDEX") -> createIndex(s, c, unique = false, method = "fulltext")
                 mysql && c.accept("SPATIAL", "INDEX") -> createIndex(s, c, unique = false, method = "spatial")
@@ -371,10 +402,13 @@ object DdlImporter {
                     c.accept("IF", "NOT", "EXISTS")
                     routines += display(qualifiedName(c))
                 }
-                c.accept("TYPE") || c.accept("DOMAIN") -> types += display(qualifiedName(c))
+                c.accept("TYPE") || c.accept("DOMAIN") -> if (!(oracle && c.accept("BODY"))) types += display(qualifiedName(c))
                 // H2: functions are aliases of Java methods; users and roles are not part of a model
                 h2 && c.accept("ALIAS") -> { c.accept("IF", "NOT", "EXISTS"); routines += display(qualifiedName(c)) }
                 h2 && (c.accept("USER") || c.accept("ROLE")) -> Unit
+                oracle && c.accept("PACKAGE") -> if (!c.accept("BODY")) routines += display(qualifiedName(c))
+                oracle && (c.accept("SYNONYM") || c.accept("PUBLIC", "SYNONYM")) -> synonyms += display(qualifiedName(c))
+                oracle && (c.accept("USER") || c.accept("ROLE") || c.accept("DIRECTORY") || c.accept("DATABASE", "LINK")) -> Unit
                 c.accept("SCHEMA") || c.accept("EXTENSION") || c.accept("DATABASE") -> Unit
                 else -> other(s)
             }
@@ -394,8 +428,8 @@ object DdlImporter {
 
         /** A name as the database stores it: quoted as written, unquoted folded where the database folds. */
         private fun ident(t: Token): String = when (t.kind) {
-            Token.Kind.QUOTED, Token.Kind.STRING -> if (h2) H2Importer.modelName(t.name) else t.name
-            Token.Kind.WORD -> if (h2) t.text.lowercase() else when (config.identifiers.unquotedCase) {
+            Token.Kind.QUOTED, Token.Kind.STRING -> upperNames?.modelName(t.name) ?: t.name
+            Token.Kind.WORD -> if (upperNames != null) t.text.lowercase() else when (config.identifiers.unquotedCase) {
                 "lower" -> t.text.lowercase()
                 "upper" -> t.text.uppercase()
                 else -> t.text
@@ -411,7 +445,8 @@ object DdlImporter {
         }
 
         private fun schemaOf(schema: String?): String? {
-            val default = config.identifiers.defaultSchema ?: return null
+            // Oracle has schemas (users) but none of a fixed name
+            val default = config.identifiers.defaultSchema ?: return schema.takeIf { config.features.schemas }
             return schema?.takeIf { it != default }
         }
 
@@ -442,7 +477,9 @@ object DdlImporter {
                     mariadb && suffix == "fkey" && Regex("\\d+").matches(it) ||
                     mariadb && suffix == "check" && Regex("CONSTRAINT_\\d+").matches(it) ||
                     // H2: CONSTRAINT_1A (folded to lower case like every name)
-                    h2 && Regex("constraint_[0-9a-f]+").matches(it)
+                    h2 && Regex("constraint_[0-9a-f]+").matches(it) ||
+                    // Oracle: SYS_C… (folded to lower case like every name)
+                    oracle && GENERATED_ORACLE.matches(it)
             }
 
         // ------------------------------------------------------------ CREATE TABLE
@@ -502,6 +539,7 @@ object DdlImporter {
         private fun options(holder: Holder, c: Cursor) {
             if (c.done) return
             if (mysql) return mysqlOptions(holder, c)
+            if (oracle) return oracleOptions(holder, c)
             if (!config.features.strictTables && !config.features.withoutRowid) {
                 holder.table = holder.table.copy(rawOptions = c.restText())
                 return
@@ -515,6 +553,12 @@ object DdlImporter {
                 }
             }
             holder.table = holder.table.copy(rawOptions = rest.joinToString(", "))
+        }
+
+        /** Oracle: storage clauses (`SEGMENT CREATION`, `TABLESPACE`, `LOB … STORE AS` …) are not part of the model; partitioning is reported. */
+        private fun oracleOptions(holder: Holder, c: Cursor) {
+            if (c.rest().any { it.isWord("PARTITION") }) partitioned += display(holder.table.schema to holder.table.name)
+            c.k = c.t.size
         }
 
         /** MySQL: `COMMENT = '…'` is the table comment, `AUTO_INCREMENT = n` (the counter) goes, the rest stays as written. */
@@ -585,6 +629,8 @@ object DdlImporter {
                         } else column = column.copy(unique = true, uniqueName = uniqueName)
                     }
                     c.accept("DEFAULT") -> {
+                        if (oracle && c.accept("ON", "NULL")) warn(s.line, "„$table.$name“: DEFAULT ON NULL als normaler Default übernommen.",
+                            "“$table.$name”: DEFAULT ON NULL taken over as a plain default.")
                         val start = c.k
                         c.next()
                         if (c.t[start].isSymbol("(")) c.k = SqlTokens.closing(c.t, start) + 1
@@ -592,21 +638,24 @@ object DdlImporter {
                             if (c.isSymbol("(")) c.k = SqlTokens.closing(c.t, c.k) + 1 else c.k++
                         }
                         val text = SqlTokens.text(sql, c.t.subList(start, c.k))
-                        column = column.copy(default = defaultOf(if (mysql) MysqlImporter.cleanExpression(text, null, database) else if (h2) H2Importer.modelSql(text) else text))
+                        column = column.copy(default = defaultOf(if (mysql) MysqlImporter.cleanExpression(text, null, database) else modelSql(text)))
                     }
                     c.accept("COLLATE") -> column = column.copy(collation = collation(c))
                     c.accept("REFERENCES") -> holder.fks += references(s, holder, constraint, listOf(name), c)
                     c.accept("GENERATED") -> {
                         val always = c.accept("ALWAYS")
                         if (!always) c.accept("BY", "DEFAULT")
+                        if (oracle) c.accept("ON", "NULL")
                         require(c.accept("AS"))
                         if (c.accept("IDENTITY")) {
                             if (c.isSymbol("(")) c.group()
+                            // Oracle: MINVALUE 1 MAXVALUE … INCREMENT BY 1 START WITH 1 CACHE 20 NOORDER …
+                            if (oracle) while (!c.done && !(c.peek()!!.kind == Token.Kind.WORD && c.peek()!!.text.uppercase() in columnKeywords)) c.k++
                             column = column.copy(identity = if (always) Identity.ALWAYS else Identity.BY_DEFAULT)
                         } else {
                             c.group()
                             if (!c.accept("STORED")) c.accept("VIRTUAL")
-                            raw += SqlTokens.text(sql, c.t.subList(from, c.k)).let { if (h2) H2Importer.modelSql(it) else it }
+                            raw += modelSql(SqlTokens.text(sql, c.t.subList(from, c.k)))
                         }
                     }
                     c.isSymbol("(").not() && c.accept("AS") -> {
@@ -624,6 +673,7 @@ object DdlImporter {
                         } else raw += SqlTokens.text(sql, c.t.subList(from, c.k))
                     }
                     h2 && c.accept("COMMENT") -> column = column.copy(comment = c.next().name)
+                    oracle && c.peek()!!.kind == Token.Kind.WORD && c.peek()!!.text.uppercase() in ORACLE_STATES -> oracleState(c)
                     h2 && (c.accept("VISIBLE") || c.accept("INVISIBLE")) -> Unit
                     h2 && c.accept("SELECTIVITY") -> c.next()
                     h2 && c.accept("ON", "UPDATE") -> {
@@ -672,6 +722,7 @@ object DdlImporter {
 
         private fun type(written: String): String {
             if (h2) return H2Importer.typeOf(written)
+            if (oracle) return OracleImporter.typeOf(written)
             if (!postgres) return written
             // pg_dump qualifies types: public.mood, pg_catalog."varchar"
             val unqualified = written.replace(Regex("""^(public|pg_catalog)\.""", RegexOption.IGNORE_CASE), "").removeSurrounding("\"")
@@ -686,6 +737,20 @@ object DdlImporter {
 
         private fun skipConflict(c: Cursor) {
             if (c.accept("ON", "CONFLICT")) c.next()
+        }
+
+        /**
+         * Oracle: a constraint state (`ENABLE`, `NOVALIDATE` …) or `USING INDEX` with its storage clause or index
+         * (`USING INDEX (CREATE INDEX …)`), up to the next state or `DEFERRABLE`: not part of the model.
+         */
+        private fun oracleState(c: Cursor) {
+            if (!c.accept("USING")) { c.k++; return }
+            c.accept("INDEX")
+            if (c.isSymbol("(")) { c.group(); return }
+            while (!c.done && !c.at("DEFERRABLE") && !c.at("NOT", "DEFERRABLE") && !c.at("INITIALLY") &&
+                !(c.peek()!!.kind == Token.Kind.WORD && c.peek()!!.text.uppercase() in ORACLE_STATES)) {
+                if (c.isSymbol("(")) c.group() else c.k++
+            }
         }
 
         /** `[NOT] DEFERRABLE [INITIALLY DEFERRED|IMMEDIATE]`: deferrable, initially deferred. */
@@ -730,6 +795,7 @@ object DdlImporter {
                     c.accept("MATCH") -> c.next()
                     c.accept("NOT", "VALID") -> Unit
                     h2 && c.accept("NOCHECK") -> Unit
+                    oracle && c.peek()!!.kind == Token.Kind.WORD && c.peek()!!.text.uppercase() in ORACLE_STATES -> oracleState(c)
                     c.at("NOT", "DEFERRABLE") || c.at("DEFERRABLE") || c.at("INITIALLY") -> deferrable(c)
                     else -> break
                 }
@@ -769,7 +835,14 @@ object DdlImporter {
                     skipConflict(c)
                     if (h2) c.accept("NOCHECK")
                     val (deferrable, deferred) = deferrable(c)
+                    if (oracle) skipIndexParameters(c)
                     val ids = columns.map { holder.column(it)?.id ?: throw IllegalArgumentException("no column $it") }
+                    // Oracle: a unique column as the database import reads it (DBMS_METADATA writes it as a table constraint)
+                    val single = ids.singleOrNull()?.let { id -> holder.table.columns.first { it.id == id } }
+                    if (oracle && single != null && !single.unique && !deferrable) {
+                        holder.update(single.name) { it.copy(unique = true, uniqueName = constraintName(name, table, columns, "key")) }
+                        return
+                    }
                     holder.table = holder.table.copy(uniqueConstraints = holder.table.uniqueConstraints +
                         UniqueConstraint(id("u"), constraintName(name, table, columns, "key"), ids, nullsNotDistinct, deferrable, deferred))
                 }
@@ -777,6 +850,7 @@ object DdlImporter {
                     var expression = SqlTokens.text(sql, c.group())
                     if (mysql) expression = SqliteImporter.stripParentheses(MysqlImporter.cleanExpression(expression, null, database))
                     if (h2) expression = H2Importer.modelSql(expression).also { c.accept("NOCHECK") }
+                    if (oracle) expression = modelSql(expression)
                     if (mysql && c.accept("NOT", "ENFORCED")) {
                         // written like MysqlImporter does
                         val named = name?.let { "CONSTRAINT ${config.naming.quote(it)} " }.orEmpty()
@@ -872,6 +946,7 @@ object DdlImporter {
                 when {
                     c.accept("INCLUDE") || c.accept("WITH") -> c.group()
                     c.accept("USING", "INDEX", "TABLESPACE") -> c.next()
+                    oracle && c.peek()?.let { it.kind == Token.Kind.WORD && it.text.uppercase() in ORACLE_STATES } == true -> oracleState(c)
                     else -> return
                 }
             }
@@ -1011,8 +1086,10 @@ object DdlImporter {
             var nullsNotDistinct = nullsNotDistinctBefore
             var where: String? = null
             var options = ""
-            var comment = h2Comment ?: if (inlineComments) leadingComment(s) else ""
+            var comment = h2Comment ?: if (inlineComments || oracle) leadingComment(s) else ""
             if (mysql) comment = mysqlIndexOptions(c)
+            // Oracle: storage clauses, ONLINE, LOCAL partitions …: not part of the model
+            if (oracle) c.k = c.t.size
             while (!c.done) {
                 when {
                     c.accept("INCLUDE") -> include = columnList(c.group()).map { holder.column(it)?.id ?: throw IllegalArgumentException("no column $it") }
@@ -1040,7 +1117,7 @@ object DdlImporter {
             var columnId: String? = null
             var expression: String? = null
             when {
-                c.isSymbol("(") -> expression = SqlTokens.text(sql, c.group()).let { if (mysql) MysqlImporter.cleanExpression(it, null, database) else it }
+                c.isSymbol("(") -> expression = SqlTokens.text(sql, c.group()).let { if (mysql) MysqlImporter.cleanExpression(it, null, database) else modelSql(it) }
                 // MySQL: name(10) is a prefix of the column; the model has none. MariaDB chooses one itself for TEXT and BLOB.
                 mysql && c.peek(1)?.isSymbol("(") == true && holder.column(ident(c.peek()!!)) != null -> {
                     val name = ident(c.next())
@@ -1053,7 +1130,10 @@ object DdlImporter {
                     // function call: lower(name), public.f(x)
                     while (!c.isSymbol("(")) c.k++
                     c.group()
-                    expression = SqlTokens.text(sql, tokens.subList(0, c.k))
+                    val text = SqlTokens.text(sql, tokens.subList(0, c.k))
+                    // Oracle: SYS_EXTRACT_UTC("CREATED") is how Oracle indexes a column with time zone
+                    val column = if (oracle) OracleImporter.indexedColumn(text)?.let { holder.column(upperNames!!.modelName(it)) } else null
+                    if (column != null) columnId = column.id else expression = modelSql(text)
                 }
                 else -> {
                     val name = ident(c.next())
@@ -1095,6 +1175,24 @@ object DdlImporter {
             return result.asReversed().joinToString("\n")
         }
 
+        /**
+         * Oracle: the index of a primary key or unique constraint (named like it, or `SYS_C…` over its columns), which
+         * `DBMS_METADATA` and SQL Developer write as an index of its own: not part of the model.
+         */
+        private fun dropKeyIndexes(holder: Holder) {
+            val t = holder.table
+            val keys = buildList {
+                if (t.primaryKey.isNotEmpty()) add(t.primaryKeyName to t.primaryKey.map { it.id })
+                t.columns.filter { it.unique }.forEach { add(it.uniqueName to listOf(it.id)) }
+                t.uniqueConstraints.forEach { add(it.name to it.columnIds) }
+            }
+            val generated = t.indexes.filter { i ->
+                val columns = i.columns.map { it.columnId }
+                keys.any { (name, ids) -> i.name == name || GENERATED_ORACLE.matches(i.name) && columns == ids }
+            }
+            if (generated.isNotEmpty()) holder.table = t.copy(indexes = t.indexes - generated.toSet())
+        }
+
         /** H2's `SCRIPT` writes the storage of a materialized view as a table of its own (`MV$1`): it is not part of the model. */
         private fun dropMaterializedStorage() {
             val views = tables.values.filter { it.table.view?.materialized == true }.map { it.table.schema to it.table.name }
@@ -1119,6 +1217,11 @@ object DdlImporter {
             // H2: CREATE FORCE VIEW v COMMENT '…' (columns) AS …: the columns are those of the query
             val h2Comment = if (h2 && c.accept("COMMENT")) c.next().name else null
             if (h2 && c.isSymbol("(")) c.group()
+            if (oracle) {
+                // DBMS_METADATA writes the columns of the query after the name, then options up to AS
+                if (c.isSymbol("(")) c.group()
+                while (!c.done && !c.at("AS")) if (c.isSymbol("(")) c.group() else c.k++
+            }
             if (c.isSymbol("(")) {
                 c.group()
                 warn(s.line, "View „${display(name)}“: Die Spaltenliste hinter dem Namen wird nicht übernommen; die Spalten heißen wie in der Abfrage.",
@@ -1138,7 +1241,7 @@ object DdlImporter {
             val view = Table(
                 id("t"), name.second, Bounds(0, 0), schema = name.first,
                 comment = h2Comment ?: if (inlineComments) leadingComment(s) else "",
-                view = ViewDefinition(SqlTokens.text(sql, query).let { if (mysql) MysqlImporter.cleanExpression(it, null, database) else if (h2) H2Importer.modelSql(it) else it }, materialized),
+                view = ViewDefinition(SqlTokens.text(sql, query).let { if (mysql) MysqlImporter.cleanExpression(it, null, database) else modelSql(it) }, materialized),
             )
             tables[key(name.first, name.second)] = Holder(view)
         }
@@ -1228,7 +1331,9 @@ object DdlImporter {
                 if (found.isNotEmpty()) warn(null, "${found.size} $de nicht übernommen: ${found.joinToString(", ")}", "${found.size} $en not taken over: ${found.joinToString(", ")}")
             }
             report(partitions, "Partition(en) (nur die partitionierte Tabelle)", "partition(s) (only the partitioned table)")
+            report(partitioned, "Partitionierung(en) (nur die Tabelle)", "partitioning(s) (only the table)")
             report(virtualTables, "virtuelle Tabelle(n)", "virtual table(s)")
+            report(synonyms, "Synonym(e)", "synonym(s)")
             report(triggers, "Trigger", "trigger(s)")
             report(routines, "Funktion(en)/Prozedur(en)", "function(s)/procedure(s)")
             report(types, "eigene(r) Typ(en) (Spalten behalten den Typnamen)", "own type(s) (columns keep the type name)")

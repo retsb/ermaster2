@@ -289,6 +289,32 @@ class DatabaseUiTest {
     }
 
     @Test
+    fun `the Oracle import asks for the service name and reads the own schema by default`() = runDesktopComposeUiTest(width = 480, height = 640) {
+        var asked: Pair<ServerConnection, List<String>>? = null
+        setContent {
+            AppTheme {
+                Surface {
+                    ServerImportPanel(
+                        Database.ORACLE, ServerConnection(port = defaultPort(Database.ORACLE), user = "shop"), "",
+                        read = { c, s -> asked = c to s; error("ORA-01017: invalid credential or not authorized; logon denied") },
+                        onImported = { _, _, _ -> }, onCancel = {},
+                    )
+                }
+            }
+        }
+        assertEquals(1521, defaultPort(Database.ORACLE))
+        onNodeWithTag("db-port").assertTextContains("1521")
+        onNodeWithText("Dienstname (z. B. FREEPDB1)").assertExists()
+        onNodeWithText("Schemas (leer: das eigene)").assertExists()
+        onNodeWithTag("db-database").performTextInput("FREEPDB1")
+        onNodeWithTag("db-password").performTextInput("secret")
+        onNodeWithText("Importieren").assertIsEnabled().performClick()
+        waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("db-error")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(ServerConnection("localhost", 1521, "FREEPDB1", "shop", "secret") to emptyList<String>(), asked)
+        manualShot("oracle-import") { onRoot().captureToImage().toAwtImage() }
+    }
+
+    @Test
     fun `a MySQL column offers AUTO_INCREMENT and the table has no schema`() = runDesktopComposeUiTest(width = 1400, height = 900) {
         val table = Table(
             "t1", "tag", Bounds(40, 40),
@@ -425,7 +451,7 @@ class DatabaseUiTest {
     }
 
     @Test
-    fun `a missing JDBC driver is downloaded or taken from a local jar`() = runDesktopComposeUiTest(width = 520, height = 360) {
+    fun `a missing JDBC driver is downloaded or taken from a local jar`() = runDesktopComposeUiTest(width = 520, height = 380) {
         var ready: java.sql.Driver? = null
         var attempt = 0
         var localJar: java.nio.file.Path? = null
@@ -447,6 +473,7 @@ class DatabaseUiTest {
             }
         }
         onNodeWithText("JDBC-Treiber für SQLite benötigt").assertExists()
+        onNodeWithTag("driver-license").assertTextEquals("Lizenz des Treibers: Apache-2.0")
         onNodeWithText("Herunterladen (ca. 12 MB)").performClick()
         waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("driver-error")).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("driver-error").assertTextEquals("sqlite-jdbc-3.55.0.0.jar: Die Prüfsumme stimmt nicht; der Treiber wird nicht verwendet.")
@@ -479,8 +506,7 @@ class DatabaseUiTest {
         var chosen: Database? = null
         setContent { AppTheme { Surface { SqlImportPanel("shop.sql", guess, Database.SQLITE, { chosen = it }, {}) } } }
         onNodeWithText("Für welche Datenbank ist „shop.sql“ geschrieben?").assertExists()
-        // Oracle scripts are read with the Oracle import (#59)
-        onNodeWithTag("database-oracle").assertDoesNotExist()
+        onNodeWithTag("database-oracle").assertExists()
         manualShot("sql-import") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("Importieren").performClick()
         assertEquals(Database.POSTGRESQL, chosen)

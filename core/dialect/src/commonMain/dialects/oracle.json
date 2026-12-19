@@ -143,5 +143,5 @@
     "GENERATED", "IDENTITY", "IF", "INDEX", "INITIALLY", "IS", "KEY", "MATERIALIZED", "NOT", "NULL", "ON", "PRIMARY",
     "PURGE", "REFERENCES", "SET", "TABLE", "UNIQUE", "VIEW"
   ],
-  "ddlMarkers": ["\\bVARCHAR2\\b", "\\bNVARCHAR2\\b", "\\bNUMBER\\s*\\(", "\\bCASCADE CONSTRAINTS\\b", "\\bPURGE\\b", "\\bSYSDATE\\b", "\\bSYSTIMESTAMP\\b", "\\bSYS_GUID\\(", "\\bBINARY_(FLOAT|DOUBLE)\\b", "\\bCREATE (UNIQUE |BITMAP )?INDEX\\b.*\\bTABLESPACE\\b", "\\bXMLTYPE\\b", "\\bLONG RAW\\b", "\\bCREATE BITMAP INDEX\\b", "\\bWITH LOCAL TIME ZONE\\b"]
+  "ddlMarkers": ["\\bVARCHAR2\\b", "\\bNVARCHAR2\\b", "\\bNUMBER\\s*\\(", "\\bCASCADE CONSTRAINTS\\b", "\\bPURGE\\b", "\\bSYSDATE\\b", "\\bSYSTIMESTAMP\\b", "\\bSYS_GUID\\(", "\\bBINARY_(FLOAT|DOUBLE)\\b", "\\bCREATE (UNIQUE |BITMAP )?INDEX\\b.*\\bTABLESPACE\\b", "\\bXMLTYPE\\b", "\\bLONG RAW\\b", "\\bCREATE BITMAP INDEX\\b", "\\bWITH LOCAL TIME ZONE\\b", "(?m-i)^\\s+\"[A-Z_][A-Z0-9_$#]*\" (NUMBER|VARCHAR2|NVARCHAR2|RAW\\(|BINARY_|NCLOB|XMLTYPE|VECTOR)", "\\bSEGMENT CREATION\\b", "\\bNOT NULL ENABLE\\b"]
 }

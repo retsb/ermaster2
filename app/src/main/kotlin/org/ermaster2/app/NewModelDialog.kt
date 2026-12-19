@@ -50,7 +50,6 @@ internal fun NewModelPanel(
         "It decides types, names, features and the SQL. It can only be changed while the model has no tables."),
     action: String = tr("Anlegen", "Create"),
     tag: String = "new-model",
-    databases: List<Database> = Database.entries,
 ) {
     var selected by remember { mutableStateOf(initial) }
     Column(Modifier.padding(20.dp).testTag(tag)) {
@@ -58,7 +57,7 @@ internal fun NewModelPanel(
         Spacer(Modifier.height(4.dp))
         Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
-        databases.forEach { db ->
+        Database.entries.forEach { db ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().clickable { selected = db }.padding(vertical = 2.dp).testTag("database-${db.id}"),
@@ -78,13 +77,11 @@ internal fun NewModelPanel(
     }
 }
 
-/** The databases whose SQL files the import reads (Oracle follows with its import, #59). */
-internal val SQL_IMPORTS: List<Database> = Database.entries - Database.ORACLE
 
 /** Import of an SQL file: for which database it is written (preselected: [guess], else [fallback]). */
 @Composable
 fun SqlImportDialog(fileName: String, guess: Database?, fallback: Database, onImport: (Database) -> Unit, onClose: () -> Unit) {
-    DialogWindow(onCloseRequest = onClose, title = tr("SQL-Datei importieren", "Import SQL file"), icon = AppIcon.painter, state = rememberDialogState(width = 520.dp, height = 560.dp)) {
+    DialogWindow(onCloseRequest = onClose, title = tr("SQL-Datei importieren", "Import SQL file"), icon = AppIcon.painter, state = rememberDialogState(width = 520.dp, height = 640.dp)) {
         AppTheme {
             Surface(Modifier.fillMaxSize()) { SqlImportPanel(fileName, guess, fallback, onImport, onClose) }
         }
@@ -94,7 +91,7 @@ fun SqlImportDialog(fileName: String, guess: Database?, fallback: Database, onIm
 @Composable
 internal fun SqlImportPanel(fileName: String, guess: Database?, fallback: Database, onImport: (Database) -> Unit, onCancel: () -> Unit) =
     NewModelPanel(
-        guess?.takeIf { it in SQL_IMPORTS } ?: fallback.takeIf { it in SQL_IMPORTS } ?: Database.POSTGRESQL, onImport, onCancel,
+        guess ?: fallback, onImport, onCancel,
         title = tr("Für welche Datenbank ist „$fileName“ geschrieben?", "Which database is “$fileName” written for?"),
         hint = (if (guess != null) tr("Vorausgewählt nach typischen Schlüsselwörtern in der Datei. ", "Preselected by typical words in the file. ")
         else tr("Die Datei enthält keine eindeutigen Hinweise. ", "The file gives no clear hint. ")) +
@@ -102,7 +99,6 @@ internal fun SqlImportPanel(fileName: String, guess: Database?, fallback: Databa
                 "The database decides how names and types are read, and the model is for it afterwards."),
         action = tr("Importieren", "Import"),
         tag = "sql-import",
-        databases = SQL_IMPORTS,
     )
 
 private fun describe(db: Database): String = when (db) {

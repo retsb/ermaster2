@@ -1,11 +1,17 @@
 package org.ermaster2.oracle
 
+import org.ermaster2.dbimport.DdlImporter
+import org.ermaster2.dbimport.OracleImporter
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.erm.ErmImporter
+import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.ReferentialAction
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicContainer
@@ -31,7 +37,8 @@ import kotlin.test.assertTrue
 
 /**
  * Runs the generated DDL in Oracle Database Free (Docker), in the oldest and the newest supported version, and checks
- * what Oracle stores in its catalog; tries the reserved words, type and name rules of `oracle.json` against the server.
+ * what Oracle stores in its catalog; reads it back with the Oracle import and the DDL import (the export and what
+ * `DBMS_METADATA` writes); tries the reserved words, type and name rules of `oracle.json` against the server.
  * Without Docker the test is skipped; without testdata/ only the feature tests run.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -141,6 +148,15 @@ class OracleDatabaseTest {
             c.script(sql, server.outDir.resolve("features.sql"))
             c.script(sql, server.outDir.resolve("features.sql"))
 
+            // the import reads back what the model says: another user names the schema, the owner reads its own
+            val back = server.system().use { OracleImporter.import(it, listOf("shop")) }
+            assertEquals(emptyList(), back.warnings)
+            assertEquals(Database.ORACLE, back.diagram.database)
+            assertStored(OracleSamples.diagram, back.diagram, indexComments = false)
+            val own = OracleImporter.import(c)
+            assertEquals(listOf(null), own.diagram.tables.map { it.schema }.distinct())
+            assertEquals(back.diagram.tables.map { it.name }, own.diagram.tables.map { it.name })
+
             assertEquals(
                 listOf(
                     "ACTIVE_CUSTOMER VIEW", "CUSTOMER TABLE", "CUSTOMER_TOTAL MATERIALIZED VIEW", "CUSTOMER_TOTAL TABLE", "PURCHASE TABLE", "TAG TABLE",
@@ -222,11 +238,104 @@ class OracleDatabaseTest {
                 listOf("ACTIVE_CUSTOMER ID the customer", "CUSTOMER EMAIL login"),
                 c.lines("SELECT table_name, column_name, comments FROM user_col_comments WHERE comments IS NOT NULL ORDER BY 1, 2"),
             )
+            ddlImport(c, sql, server, "features")
             // what the model check says about the empty string: Oracle stores it as NULL
             c.run("CREATE TABLE empty_text (a varchar2(5) DEFAULT '', b varchar2(5))")
             c.run("INSERT INTO empty_text (b) VALUES ('')")
             assertEquals(listOf("null null"), c.lines("SELECT a, b FROM empty_text"))
         }
+    }
+
+    /**
+     * The DDL import reads the export (the same script again) and what `DBMS_METADATA` writes for the schema (the same
+     * as the database import).
+     */
+    private fun ddlImport(c: Connection, sql: String, server: Server, name: String, schemas: List<String> = listOf("shop")) {
+        val fromFile = DdlImporter.import(sql, Database.ORACLE)
+        assertEquals(emptyList(), fromFile.warnings)
+        assertEquals(Database.ORACLE, DdlImporter.guessDatabase(sql))
+        assertEquals(sql, OracleDdlGenerator.generate(fromFile.diagram, DdlOptions(dropTables = true)))
+        val dump = metadataDump(c, schemas)
+        Files.writeString(server.outDir.resolve("$name-dump.sql"), dump)
+        assertEquals(Database.ORACLE, DdlImporter.guessDatabase(dump))
+        val fromDump = DdlImporter.import(dump, Database.ORACLE)
+        assertEquals(emptyList(), fromDump.warnings)
+        val fromDatabase = server.system().use { OracleImporter.import(it, schemas) }
+        assertStored(fromDatabase.diagram, fromDump.diagram)
+    }
+
+    /** What `DBMS_METADATA.GET_DDL` writes for the tables, indexes, views and comments of [schemas], as SQL Developer exports it. */
+    private fun metadataDump(c: Connection, schemas: List<String>): String {
+        c.run("BEGIN DBMS_METADATA.SET_TRANSFORM_PARAM(DBMS_METADATA.SESSION_TRANSFORM, 'SQLTERMINATOR', TRUE); END;")
+        val owners = schemas.joinToString(", ") { "'${it.uppercase()}'" }
+        val objects = c.lines(
+            """
+            SELECT 'TABLE', owner, table_name FROM all_tables t WHERE owner IN ($owners)
+                AND NOT EXISTS (SELECT 1 FROM all_mviews m WHERE m.owner = t.owner AND m.mview_name = t.table_name)
+            UNION ALL SELECT 'INDEX', owner, index_name FROM all_indexes i WHERE owner IN ($owners) AND index_type <> 'LOB'
+                AND NOT EXISTS (SELECT 1 FROM all_mviews m WHERE m.owner = i.table_owner AND m.mview_name = i.table_name)
+                AND NOT EXISTS (SELECT 1 FROM all_constraints k WHERE k.index_owner = i.owner AND k.index_name = i.index_name)
+            UNION ALL SELECT 'VIEW', owner, view_name FROM all_views WHERE owner IN ($owners)
+            UNION ALL SELECT 'MATERIALIZED_VIEW', owner, mview_name FROM all_mviews WHERE owner IN ($owners)
+            """.trimIndent(),
+        )
+        fun ddl(sql: String, vararg args: String): String? = c.prepareStatement(sql).use { st ->
+            args.forEachIndexed { i, a -> st.setString(i + 1, a) }
+            try {
+                st.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+            } catch (_: SQLException) {
+                null // ORA-31608: no comments
+            }
+        }
+        return objects.joinToString("\n") { line ->
+            val (type, owner, name) = line.split(" ")
+            listOfNotNull(
+                ddl("SELECT DBMS_METADATA.GET_DDL(?, ?, ?) FROM dual", type, name, owner),
+                if (type == "TABLE" || type.endsWith("VIEW")) ddl("SELECT DBMS_METADATA.GET_DEPENDENT_DDL('COMMENT', ?, ?) FROM dual", name, owner) else null,
+            ).joinToString("\n")
+        }
+    }
+
+    /** [actual] keeps what [expected] says; a failure lists only the lines that differ. */
+    private fun assertStored(expected: Diagram, actual: Diagram, indexComments: Boolean = true) {
+        val e = stored(expected, indexComments)
+        val a = stored(actual, indexComments)
+        assertEquals(e - a.toSet() to a - e.toSet(), emptyList<String>() to emptyList<String>(), "lines only in the model, lines only in Oracle")
+        assertEquals(e, a)
+    }
+
+    /** What Oracle keeps of a model, one line per element, independent of ids, order and spelling. */
+    private fun stored(d: Diagram, indexComments: Boolean): List<String> {
+        val tables = d.tables.associateBy { it.id }
+        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
+        fun sql(text: String) = text.lowercase().replace(Regex("""[\s"]"""), "")
+        fun default(c: Column) = when (val v = c.default) {
+            null -> ""
+            is ColumnDefault.Literal -> "'${v.value}'"
+            is ColumnDefault.Expression -> sql(v.sql)
+        }
+        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION }
+        return (d.tables.flatMap { t ->
+            val name = listOfNotNull(t.schema, t.name).joinToString(".")
+            if (t.isView) return@flatMap listOf("view $name materialized=${t.view!!.materialized} -- ${t.comment}")
+            listOf("table $name pk=${t.primaryKeyName} -- ${t.comment}") +
+                t.columns.map { c ->
+                    "column $name.${c.name} ${OracleImporter.typeOf(c.type)} nn=${c.notNull || c.primaryKey} pk=${c.primaryKey} ${c.identity} " +
+                        "default=${default(c)} raw=${sql(c.rawConstraint)} -- ${c.comment}"
+                } +
+                (t.columns.filter { it.unique }.map { Triple(it.uniqueName, listOf(it.name), "") } +
+                    t.uniqueConstraints.map { u -> Triple(u.name, u.columnIds.map(columns::getValue), "deferrable=${u.deferrable} deferred=${u.initiallyDeferred}") })
+                    .map { (n, cols, flags) -> "unique $name $n $cols $flags".trim() } +
+                t.checkConstraints.map { "check $name ${it.name} ${sql(it.expression).removeSurrounding("(", ")")}" } +
+                t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
+                    "index $name.${i.name} unique=${i.unique} method=${i.method} " +
+                        i.columns.map { (it.columnId?.let(columns::getValue) ?: sql(it.expression!!)) + if (it.descending) " DESC" else "" } +
+                        if (indexComments) " -- ${i.comment}" else ""
+                }
+        } + d.relationships.map { r ->
+            "fk ${r.name} ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
+                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
+        }).sorted()
     }
 
     // ------------------------------------------------------------ Names and types
@@ -380,6 +489,10 @@ class OracleDatabaseTest {
                 tables.toString(),
                 c.lines("SELECT COUNT(*) FROM all_tables WHERE owner IN ('${user.uppercase()}'${schemas.joinToString("") { ", '${it.uppercase()}'" }})").single(),
             )
+            // the import reads it back: the current schema without a name, the others qualified
+            val back = OracleImporter.import(c, listOf(user) + schemas)
+            assertEquals(emptyList(), back.warnings)
+            assertStored(diagram, back.diagram, indexComments = false)
         }
     }
 
