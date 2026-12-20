@@ -316,4 +316,4 @@ class Naming(config: DialectConfig) {
 }
 
 /** Lower case for ASCII letters only, as PostgreSQL folds unquoted names in UTF-8 databases. */
-fun String.lowercaseAscii(): String = String(CharArray(length) { this[it].let { c -> if (c in 'A'..'Z') c + 32 else c } })
+fun String.lowercaseAscii(): String = CharArray(length) { this[it].let { c -> if (c in 'A'..'Z') c + 32 else c } }.concatToString()
