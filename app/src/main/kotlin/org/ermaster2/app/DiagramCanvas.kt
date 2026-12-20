@@ -1,5 +1,7 @@
 package org.ermaster2.app
 
+import org.ermaster2.model.Language
+import org.ermaster2.model.Texts
 import org.ermaster2.model.Txt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -66,6 +68,7 @@ import org.ermaster2.model.Bounds
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Point
 import org.ermaster2.render.DiagramLayout
+import org.ermaster2.render.DiagramStyle
 import org.ermaster2.render.Handle
 import org.ermaster2.render.DiagramRenderer
 import org.jetbrains.skia.Paint
@@ -711,4 +714,8 @@ private class ClickTracker {
 private val MOVE_ICON = PointerIcon(java.awt.Cursor(java.awt.Cursor.MOVE_CURSOR))
 
 /** One renderer for the canvas and for calculations in the properties panel (fonts are loaded only once). */
-internal val sharedRenderer by lazy { DiagramRenderer() }
+internal val sharedRenderer by lazy {
+    // Han characters look different in Japanese and Chinese fonts: prefer the UI's or else the system's language
+    val languages = listOfNotNull(Language.JAPANESE.code.takeIf { Texts.language == Language.JAPANESE }, java.util.Locale.getDefault().language)
+    DiagramRenderer(DiagramStyle(fallbackLanguages = languages))
+}

@@ -14,9 +14,9 @@ texts up to date while working on them (details, dated decisions, links to commi
   - Everything that ends up on GitHub is in **English**: commit messages, documentation (`docs/`, `README.md`,
     this file), code comments, test names and test messages, CI step names, issues, pull requests,
     the GitHub project (items, README, status updates).
-  - The app's **user interface is German and English** (UI texts, status messages, import warnings, section headings
+  - The app's **user interface is German, English and Japanese** (UI texts, status messages, import warnings, section headings
     in the generated SQL, default names): every user-visible text is a key in the text catalog, one file per language
-    (`core/model/src/commonMain/texts/de.properties`, `en.properties`; format and rules in the `README.md` there),
+    (`core/model/src/commonMain/texts/de.properties`, `en.properties`, `ja.properties`; format and rules in the `README.md` there),
     used through the generated object `Txt` (`Txt.area.name`, placeholders as named arguments). The build fails if a
     language lacks a key or the placeholders differ. German is the default in tests; tests check the texts verbatim.
     The user picks the language under "Einstellungen → Sprache" (default: system language).

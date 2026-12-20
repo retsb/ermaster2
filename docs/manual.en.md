@@ -38,10 +38,14 @@ Contents:
   `fonts-noto-cjk` helps.
 - **Status bar (bottom):** hint for the active tool or message about the last action; on the right the database of the
   model.
-- **Language:** The user interface is available in German and English. Switch it under **Settings → Language**:
-  "System language" (default: German on a German operating system, otherwise English), "Deutsch" or "English". The
-  switch takes effect at once and is remembered. It also applies to import notes, the headings in the generated SQL and
-  default names such as "Kategorie 1" / "Category 1".
+- **Language:** The user interface is available in German, English and Japanese. Switch it under **Settings →
+  Language**: "System language" (default: German on a German, Japanese on a Japanese operating system, otherwise
+  English), "Deutsch", "English" or "日本語"; the menu names each language in its own script. The switch takes effect
+  at once and is remembered. It also applies to import notes, the headings in the generated SQL and default names
+  such as "Kategorie 1" / "Category 1". There is no Japanese manual; with the Japanese user interface **Help →
+  Manual** opens this English one.
+
+  ![The Japanese user interface](images/language-ja.png)
 - **Light and dark:** **Settings → Appearance** offers "Like the system" (default), "Light" and "Dark". The item "Like
   the system" names in brackets what the operating system currently prefers. The switch takes effect at once in all
   windows and is remembered. In the dark scheme, tables, lines and notes without a color of their own get dark tones;
@@ -1085,8 +1089,8 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
 - **Download:** **Image (PNG)** saves the tab shown at double resolution, **SQL (PostgreSQL)**, **SQL (MySQL)**,
   **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)** or **SQL (Oracle)** the DDL of the whole model with the default options. The overview names the
   database.
-- **Language:** like the browser's language (German, otherwise English).
-- **Japanese text:** if the model has Japanese names or comments, the viewer loads the font Noto Sans JP once (about
+- **Language:** like the browser's language (German, Japanese, otherwise English).
+- **Japanese text:** if the user interface is Japanese or the model has Japanese names or comments, the viewer loads the font Noto Sans JP once (about
   2.7 MB, the characters of JIS X 0208). Rare kanji outside of it appear as boxes.
 - **Appearance:** the button **Appearance** offers "Like the browser" (default), "Light" and "Dark". The browser
   remembers the choice. The PNG download is always light.

@@ -37,10 +37,14 @@ Inhalt:
   Diagramm mit einer passenden Schrift des Systems, auch im PNG- und SVG-Export. Hat das System keine, erscheinen
   Kästchen; unter Linux hilft dann z. B. das Paket `fonts-noto-cjk`.
 - **Statusleiste (unten):** Hinweis zum aktiven Werkzeug oder Meldung zur letzten Aktion; rechts die Datenbank des Modells.
-- **Sprache:** Die Oberfläche gibt es auf Deutsch und Englisch. Umstellen unter **Einstellungen → Sprache**:
-  „Systemsprache“ (Standard: Deutsch bei deutschem Betriebssystem, sonst Englisch), „Deutsch“ oder „English“. Die
+- **Sprache:** Die Oberfläche gibt es auf Deutsch, Englisch und Japanisch. Umstellen unter **Einstellungen → Sprache**:
+  „Systemsprache“ (Standard: Deutsch bei deutschem, Japanisch bei japanischem Betriebssystem, sonst Englisch),
+  „Deutsch“, „English“ oder „日本語“; die Sprachen stehen in ihrer eigenen Schreibweise im Menü. Die
   Umstellung wirkt sofort und bleibt gespeichert. Sie gilt auch für Import-Hinweise, die Überschriften im erzeugten SQL
-  und Standardnamen wie „Kategorie 1“ / „Category 1“. Dieses Handbuch beschreibt die deutsche Oberfläche.
+  und Standardnamen wie „Kategorie 1“ / „Category 1“. Dieses Handbuch beschreibt die deutsche Oberfläche; ein
+  japanisches Handbuch gibt es nicht, **Hilfe → Handbuch** öffnet dort das englische.
+
+  ![Die japanische Oberfläche](images/language-ja.png)
 - **Hell und dunkel:** Unter **Einstellungen → Darstellung** gibt es „Wie das System“ (Standard), „Hell“ und „Dunkel“.
   Der Menüpunkt „Wie das System“ nennt in Klammern, was das Betriebssystem gerade vorgibt. Die Umstellung wirkt sofort
   in allen Fenstern und bleibt gespeichert. Im dunklen Schema bekommen Tabellen, Linien und Notizen ohne eigene Farbe
@@ -1105,8 +1109,8 @@ speichern.
   sowie die Indizes, bei Views die Abfrage, bei Beziehungen die Spalten und ON DELETE/ON UPDATE.
 - **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**,
   **SQL (MySQL)**, **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)** bzw. **SQL (Oracle)** das DDL des ganzen Modells mit den Standardoptionen. Die Übersicht nennt die Datenbank.
-- **Sprache:** wie die Sprache des Browsers (Deutsch, sonst Englisch).
-- **Japanische Texte:** Enthält das Modell japanische Namen oder Kommentare, lädt der Viewer einmalig die Schrift
+- **Sprache:** wie die Sprache des Browsers (Deutsch, Japanisch, sonst Englisch).
+- **Japanische Texte:** Ist die Oberfläche japanisch oder enthält das Modell japanische Namen oder Kommentare, lädt der Viewer einmalig die Schrift
   Noto Sans JP nach (etwa 2,7 MB, die Zeichen von JIS X 0208). Seltene Kanji außerhalb davon erscheinen als Kästchen.
 - **Darstellung:** Die Schaltfläche **Darstellung** bietet „Wie der Browser“ (Standard), „Hell“ und „Dunkel“. Die Wahl
   merkt sich der Browser. Der PNG-Download ist immer hell.

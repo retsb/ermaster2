@@ -38,6 +38,8 @@ class LanguageUiTest {
         assertEquals(Language.ENGLISH, LanguageSetting.SYSTEM.resolve(Locale.UK))
         assertEquals(Language.GERMAN, LanguageSetting.GERMAN.resolve(Locale.UK))
         assertEquals(Language.ENGLISH, LanguageSetting.ENGLISH.resolve(Locale.GERMANY))
+        assertEquals(Language.JAPANESE, LanguageSetting.SYSTEM.resolve(Locale.JAPAN))
+        assertEquals(Language.JAPANESE, LanguageSetting.JAPANESE.resolve(Locale.GERMANY))
     }
 
     @Test
@@ -66,5 +68,43 @@ class LanguageUiTest {
 
         val sql = PostgresDdlGenerator.generate(editor.diagram)
         assertTrue("/* Tables */" in sql, sql)
+    }
+
+    /** Also the screenshot of the Japanese UI for the manuals: build/test-output/language-ja.png. */
+    @Test
+    fun `Japanese user interface and SQL`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+        Texts.language = Language.JAPANESE
+        val editor = EditorState(
+            Diagram(
+                tables = listOf(
+                    Table(
+                        "t1", "顧客", Bounds(40, 40),
+                        columns = listOf(
+                            Column("c1", "顧客番号", "bigint", primaryKey = true, notNull = true),
+                            Column("c2", "氏名", "varchar(100)", notNull = true),
+                            Column("c3", "メールアドレス", "varchar(254)"),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+
+        onNodeWithText("ダイアグラム").assertExists()
+        onNodeWithText("テーブル: 1").assertExists()
+        onNodeWithText("すべて").assertExists()
+        onNodeWithText("N:M リレーション").performClick()
+        waitForIdle()
+        onNodeWithText("一方のテーブル、次にもう一方をクリック（またはドラッグ）。間に中間テーブルが作成されます").assertExists()
+
+        onNodeWithText("選択").performClick()
+        editor.selection = setOf("t1")
+        waitForIdle()
+        onNodeWithText("テーブルを削除").assertExists()
+        val dir = Files.createDirectories(Path.of("build/test-output"))
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("language-ja.png").toFile())
+
+        val sql = PostgresDdlGenerator.generate(editor.diagram)
+        assertTrue("/* テーブル */" in sql, sql)
     }
 }

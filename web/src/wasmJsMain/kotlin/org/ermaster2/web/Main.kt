@@ -77,7 +77,8 @@ fun main() {
 
 /**
  * The browser has no system fonts: text in the UI and in the diagram uses the bundled Noto Sans; Japanese text uses
- * the bundled Noto Sans JP (a subset, still several MB), which is loaded only for a model with such text.
+ * the bundled Noto Sans JP (a subset, still several MB), which is loaded only for the Japanese UI or a model with
+ * Japanese text.
  */
 private data class Fonts(val regular: ByteArray, val bold: ByteArray, val japanese: ByteArray? = null)
 
@@ -88,7 +89,7 @@ fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearanc
         fonts = Fonts(Res.readBytes("files/NotoSans-Regular.ttf"), Res.readBytes("files/NotoSans-Bold.ttf"))
         hideLoadingText()
     }
-    val needsJapanese = remember(state.diagram) { hasJapanese(state.diagram.toString()) }
+    val needsJapanese = remember(state.diagram) { Texts.language == Language.JAPANESE || hasJapanese(state.diagram.toString()) }
     val fontFamilyResolver = LocalFontFamilyResolver.current
     LaunchedEffect(fonts != null, needsJapanese) {
         val current = fonts ?: return@LaunchedEffect

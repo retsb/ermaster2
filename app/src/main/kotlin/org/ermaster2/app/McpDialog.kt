@@ -82,7 +82,7 @@ internal fun McpPanel(
             Spacer(Modifier.width(24.dp))
             OutlinedTextField(
                 portText, { portText = it }, Modifier.width(120.dp).testTag("mcp-port"),
-                label = { Text("Port") }, singleLine = true, isError = port == null,
+                label = { Text(Txt.common.port) }, singleLine = true, isError = port == null,
             )
             if (port != null && port != settings.port) {
                 Spacer(Modifier.width(8.dp))
