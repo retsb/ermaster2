@@ -333,12 +333,15 @@ data class DialectConfig(
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
-        private val cache = mutableMapOf<Database, DialectConfig>()
+        /** One lazy value per database: parsed on first use, safe when several threads ask at once (MCP server, tests). */
+        private val cache: Map<Database, Lazy<DialectConfig>> = Database.entries.associateWith { database ->
+            lazy {
+                val text = DialectSources.files[database.id] ?: error("No configuration file for ${database.id}")
+                json.decodeFromString(serializer(), text).also { check(it.id == database.id) { "${database.id}.json has id ${it.id}" } }
+            }
+        }
 
         /** Configuration of [database]; parsed once. */
-        fun of(database: Database): DialectConfig = cache.getOrPut(database) {
-            val text = DialectSources.files[database.id] ?: error("No configuration file for ${database.id}")
-            json.decodeFromString(serializer(), text).also { check(it.id == database.id) { "${database.id}.json has id ${it.id}" } }
-        }
+        fun of(database: Database): DialectConfig = cache.getValue(database).value
     }
 }

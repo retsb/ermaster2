@@ -109,7 +109,11 @@ The database test becomes an abstract base class with one subclass per member (`
       from a class loader of its own (H2: `libs.h2.oldest`, see `H2DatabaseTest`).
 - [ ] A heavy server image (Oracle: about 2.5 GB memory per container, slow DDL): run the corpus in one container
       per version with one user per model, as the administrator with `ALTER SESSION SET CURRENT_SCHEMA`, rather than a
-      container per model.
+      container per model; on the newest version only, when the oldest adds nothing the feature tests do not check.
+- [ ] Keep the database test fast: run the versions at the same time and, where every model has a database or user of
+      its own, the corpus models too (`.claude/rules/database-tests.md`, "Parallel runs"); put the server's data in a
+      tmpfs and turn off what makes it durable (MySQL: binary log, doublewrite, flush at commit). Measure where the
+      time goes before guessing.
 - [ ] Order of the drop section: H2 refuses `DROP … IF EXISTS` in a schema that does not exist, so its export creates
       the schemas first. Run the script on an empty database too, not only twice.
 - [ ] When the test JDBC driver is not the database vendor's (MariaDB connector for MySQL), Testcontainers'
