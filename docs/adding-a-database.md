@@ -138,6 +138,11 @@ The database test becomes an abstract base class with one subclass per member (`
   where the lower-case form is a plain, unreserved name (`UpperCaseNames`), also inside SQL text (view queries,
   checks, defaults), so that the export gives the same names again. A name created in lower case with quotes cannot
   come back that way: warn about it. The `DdlImporter` reads quoted and unquoted names through the same rule.
+- [ ] Names beyond ASCII: probe whether the database takes Japanese names and umlauts unquoted and how it folds them
+  (H2 turns `ß` into `SS`, Oracle keeps it; both refuse `・`). `Naming.isPlain` counts letters beyond ASCII as plain,
+  for upper-case folding only those that come back unchanged; add the database to the round trip test with
+  `japaneseNames()` in its database test. Dumps may write such names as SQL Unicode escapes (`U&"\9867\5ba2"`, H2),
+  which `SqlTokens` reads.
 - [ ] A file database: open it **read-only** and check that the file stays byte-identical, also while another process
   has it open, and that a missing file is not created (H2: `ACCESS_MODE_DATA=r;IFEXISTS=TRUE`, see `H2ImporterTest`).
   Where the driver is the database itself, a newer driver may read older files and servers (H2 2.5 reads 2.3).

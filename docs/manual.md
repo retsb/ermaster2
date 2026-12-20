@@ -686,7 +686,7 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | Warnung | Beispiel |
 |---|---|
 | unbekannter Typ (eigener Typ oder Erweiterung?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
-| Name braucht in SQL Anführungszeichen (Großbuchstaben, Sonderzeichen, reserviertes Wort) | `Mail Address`, `order` |
+| Name braucht in SQL Anführungszeichen (Großbuchstaben, Sonderzeichen, reserviertes Wort); japanische Namen und Umlaute in Kleinbuchstaben brauchen keine (`顧客`, `größe`), bei H2 und Oracle nur `ß` und große Umlaute | `Mail Address`, `order`, `ステータス・区分` |
 | Name länger als 63 Byte (PostgreSQL kürzt ihn), auch bei Constraints | |
 | MySQL und MariaDB: Fremdschlüssel heißt wie ein Index seiner Tabelle; ohne passenden Index legt die Datenbank einen mit seinem Namen an, der dann doppelt ist | Fremdschlüssel und Index `by_customer` |
 | Element wird beim Export übersprungen | Index ohne Spalten, View ohne Abfrage, leerer Check-Constraint |

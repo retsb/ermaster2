@@ -1,6 +1,7 @@
 package org.ermaster2.dbimport
 
 import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.lowercaseAscii
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.CheckConstraint
@@ -430,7 +431,7 @@ object DdlImporter {
         private fun ident(t: Token): String = when (t.kind) {
             Token.Kind.QUOTED, Token.Kind.STRING -> upperNames?.modelName(t.name) ?: t.name
             Token.Kind.WORD -> if (upperNames != null) t.text.lowercase() else when (config.identifiers.unquotedCase) {
-                "lower" -> t.text.lowercase()
+                "lower" -> t.text.lowercaseAscii()
                 "upper" -> t.text.uppercase()
                 else -> t.text
             }

@@ -290,8 +290,20 @@ class Naming(config: DialectConfig) {
 
     /** Quotes [name] only when needed: for upper-case letters, special characters and reserved words. */
     fun quote(name: String): String =
-        if (name.matches(plain) && name.uppercase() !in rules.reserved) name
-        else rules.quote + name.replace(rules.quote, rules.quote + rules.quote) + rules.quote
+        if (isPlain(name)) name else rules.quote + name.replace(rules.quote, rules.quote + rules.quote) + rules.quote
+
+    /**
+     * [name] needs no quotes: it matches [DialectConfig.Identifiers.plain] and is no reserved word. Letters beyond ASCII
+     * (Japanese, umlauts …) count like plain letters, since every supported database takes them unquoted; where the
+     * database stores unquoted names in upper case, only those that come back unchanged when lowered again (`ä`,
+     * `顧`, but not `Ä` or `ß`). Other characters beyond ASCII (`・`, full-width digits) are quoted.
+     */
+    fun isPlain(name: String): Boolean =
+        name.map { if (it.code < 0x80 || !plainLetter(it)) it else 'a' }.joinToString("").matches(plain) &&
+            name.uppercase() !in rules.reserved
+
+    private fun plainLetter(c: Char): Boolean =
+        c.isLetter() && (rules.unquotedCase != "upper" || c.toString().uppercase().lowercase() == c.toString())
 
     /** `schema.name` with both parts quoted as needed; without schema just the name. */
     fun qualify(schema: String?, name: String): String = if (schema.isNullOrBlank()) quote(name) else quote(schema) + "." + quote(name)
@@ -302,3 +314,6 @@ class Naming(config: DialectConfig) {
     fun literal(text: String): String =
         "'" + (if (backslashEscapes) text.replace("\\", "\\\\") else text).replace("'", "''") + "'"
 }
+
+/** Lower case for ASCII letters only, as PostgreSQL folds unquoted names in UTF-8 databases. */
+fun String.lowercaseAscii(): String = String(CharArray(length) { this[it].let { c -> if (c in 'A'..'Z') c + 32 else c } })

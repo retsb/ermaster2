@@ -176,6 +176,25 @@ class SqliteDatabaseTest {
         }
     }
 
+    @Test
+    fun `Japanese names need no quotes and come back unchanged`() {
+        val diagram = japaneseNames(Database.SQLITE, "INTEGER", "TEXT")
+        val sql = SqliteDdlGenerator.generate(diagram, DdlOptions(dropTables = true))
+        assertTrue("CREATE TABLE 顧客\n" in sql && '"' !in sql, sql)
+        val (back, schema) = db { c ->
+            c.script(sql)
+            SqliteImporter.import(c) to c.rows("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL").joinToString(";\n") { it["sql"].toString() }
+        }
+        assertEquals(emptyList(), back.warnings)
+        assertEquals(stored(diagram), stored(back.diagram))
+        val fromFile = DdlImporter.import(sql, Database.SQLITE)
+        assertEquals(emptyList(), fromFile.warnings)
+        assertEquals(sql, SqliteDdlGenerator.generate(fromFile.diagram, DdlOptions(dropTables = true)))
+        val fromSchema = DdlImporter.import(schema, Database.SQLITE)
+        assertEquals(emptyList(), fromSchema.warnings)
+        assertEquals(stored(back.diagram), stored(fromSchema.diagram))
+    }
+
     /** What SQLite keeps of a model, one line per element, independent of ids, order and what the export leaves out. */
     private fun stored(d: Diagram): List<String> {
         val tables = d.tables.associateBy { it.id }

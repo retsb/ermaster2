@@ -136,6 +136,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                 image,
                 listOf(
                     DynamicTest.dynamicTest("sample model") { sample(server, image) },
+                    DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server, image) },
                     DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
                     DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
                     DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
@@ -191,6 +192,27 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             val dump = server.dump(db)
             Files.writeString(outDir.resolve("features-dump-${image.substringAfter(':')}.sql"), dump)
             assertEquals(database, DdlImporter.guessDatabase(dump))
+            val fromDump = DdlImporter.import(dump, database)
+            assertEquals(emptyList(), fromDump.warnings)
+            assertEquals(stored(back.diagram), stored(fromDump.diagram))
+        }
+    }
+
+    private fun japaneseNames(server: Server, image: String) {
+        val db = server.database()
+        val diagram = japaneseNames(database, "int", "varchar(50)")
+        val sql = MysqlDdlGenerator.generate(diagram, DdlOptions(dropTables = true))
+        assertTrue("CREATE TABLE 顧客\n" in sql && '`' !in sql, sql)
+        server.connect(db).use { c ->
+            c.run(sql)
+            val back = MysqlImporter.import(c, expected = database)
+            assertEquals(emptyList(), back.warnings)
+            assertEquals(stored(diagram), stored(back.diagram))
+            val fromFile = DdlImporter.import(sql, database)
+            assertEquals(emptyList(), fromFile.warnings)
+            assertEquals(sql, MysqlDdlGenerator.generate(fromFile.diagram, DdlOptions(dropTables = true)))
+            val dump = server.dump(db)
+            Files.writeString(outDir.resolve("japanese-dump-${image.substringAfter(':')}.sql"), dump)
             val fromDump = DdlImporter.import(dump, database)
             assertEquals(emptyList(), fromDump.warnings)
             assertEquals(stored(back.diagram), stored(fromDump.diagram))
