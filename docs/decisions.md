@@ -18,8 +18,13 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   newer); next SQL Server (#7). Current versions only, with modern features. Each model is bound to one database (#23).
 - V1 scope: open and edit a model, export SQL and images.
 - Usability modeled on ERMaster (palette on the left, canvas), but a properties panel on the right instead of modal dialogs.
-- The user interface is German and English (`tr(de, en)` pairs, menu "Einstellungen → Sprache", default: system
-  language, stored in Java Preferences); everything on GitHub (code comments, docs, commits) is English.
+- The user interface is German and English (menu "Einstellungen → Sprache", default: system language, stored in Java
+  Preferences); everything on GitHub (code comments, docs, commits) is English.
+- UI texts live in a catalog, one file per language (`core/model/src/commonMain/texts/<code>.properties`), turned
+  into the typed object `Txt` at build time; the build fails on a missing key or differing placeholders (2026-12-20,
+  #79; replaces the `tr("Deutsch", "English")` pairs in the code). A Gradle task as for the dialect files, not Compose
+  resources, because the texts are also produced in modules without Compose (`core/*`, dialects). Calls use named
+  arguments, so that a translation may reorder placeholders.
 - Imports create a new model and place the tables with `AutoArrange`; quick add from a spreadsheet goes into the
   current model (decision 2026-12-17, #27).
 - An additional FK column to the same parent numbers the role, not the column: `parent2_id`, `project2_id`, one number

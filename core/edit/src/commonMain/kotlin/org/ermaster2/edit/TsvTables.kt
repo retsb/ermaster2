@@ -7,7 +7,7 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * Tables and columns from tab-separated text, as copied from a spreadsheet: one row per column. New tables are created,
@@ -39,18 +39,18 @@ object TsvTables {
         val label: String
             get() = when (this) {
                 SCHEMA -> "Schema"
-                TABLE -> tr("Tabelle", "Table")
-                COLUMN -> tr("Spalte", "Column")
-                LOGICAL_NAME -> tr("Logischer Name", "Logical name")
-                TYPE -> tr("Typ", "Type")
-                LENGTH -> tr("Länge", "Length")
-                SCALE -> tr("Nachkommastellen", "Scale")
+                TABLE -> Txt.common.table
+                COLUMN -> Txt.tsvTables.column
+                LOGICAL_NAME -> Txt.tsvTables.logicalName
+                TYPE -> Txt.common.type
+                LENGTH -> Txt.tsvTables.length
+                SCALE -> Txt.tsvTables.scale
                 NOT_NULL -> "NOT NULL"
                 NULLABLE -> "Nullable"
-                PRIMARY_KEY -> tr("Primärschlüssel", "Primary key")
+                PRIMARY_KEY -> Txt.common.primaryKey
                 UNIQUE -> "Unique"
                 DEFAULT -> "Default"
-                COMMENT -> tr("Kommentar", "Comment")
+                COMMENT -> Txt.common.comment
             }
     }
 
@@ -92,20 +92,20 @@ object TsvTables {
         rows.forEachIndexed { index, row ->
             if (header && index == 0) return@forEachIndexed
             val line = numbered[index].index + 1
-            fun note(de: String, en: String) { messages += tr("Zeile $line: $de", "Row $line: $en") }
+            fun note(text: String) { messages += Txt.tsvTables.atRow(line = line, text = text) }
             fun cell(f: Field) = fields.indexOf(f).takeIf { it >= 0 }?.let { row.getOrNull(it) }?.trim().orEmpty()
             fun flag(f: Field): Boolean? {
                 val value = cell(f)
                 if (value.isEmpty()) return null
                 return yesNo(value) ?: run {
-                    note("„$value“ unter ${f.label} als ja/nein nicht verstanden, gilt als nein.", "“$value” under ${f.label} not understood as yes/no, taken as no.")
+                    note(Txt.tsvTables.underNotUnderstoodYesNo(value = value, label = f.label))
                     false
                 }
             }
 
             cell(Field.TABLE).takeIf { it.isNotEmpty() }?.let { current = it }
             val columnName = cell(Field.COLUMN)
-            if (current.isEmpty()) return@forEachIndexed note("keine Tabelle angegeben, übersprungen.", "no table given, skipped.")
+            if (current.isEmpty()) return@forEachIndexed note(Txt.tsvTables.noTableGivenSkipped)
 
             var schema = cell(Field.SCHEMA).ifEmpty { null }
             var tableName = current
@@ -116,20 +116,20 @@ object TsvTables {
             if (config.identifiers.defaultSchema == null || schema == config.identifiers.defaultSchema) schema = null
             val tableKey = key(schema, tableName)
             val target = existing[tableKey]
-            if (target?.isView == true) return@forEachIndexed note("„$tableName“ ist eine View, übersprungen.", "“$tableName” is a view, skipped.")
+            if (target?.isView == true) return@forEachIndexed note(Txt.tsvTables.viewSkipped(tableName = tableName))
             val planned = tables.getOrPut(tableKey) { PlannedTable(target?.id, schema, target?.name ?: tableName, emptyList()) }
             if (columnName.isEmpty()) {
                 // a row with a table name only creates the table
-                if (cell(Field.TYPE).isNotEmpty()) note("kein Spaltenname, übersprungen.", "no column name, skipped.")
+                if (cell(Field.TYPE).isNotEmpty()) note(Txt.tsvTables.noColumnNameSkipped)
                 return@forEachIndexed
             }
 
             fun sameName(a: String) = if (config.identifiers.caseInsensitive) a.equals(columnName, ignoreCase = true) else a == columnName
             if (target?.columns?.any { sameName(it.name) } == true) {
-                return@forEachIndexed note("„${planned.name}.$columnName“ gibt es schon, bleibt unverändert.", "“${planned.name}.$columnName” exists already and stays unchanged.")
+                return@forEachIndexed note(Txt.tsvTables.existsAlreadyStaysUnchanged(plannedName = planned.name, columnName = columnName))
             }
             if (planned.columns.any { sameName(it.name) }) {
-                return@forEachIndexed note("„${planned.name}.$columnName“ ist doppelt, übersprungen.", "“${planned.name}.$columnName” appears twice, skipped.")
+                return@forEachIndexed note(Txt.tsvTables.appearsTwiceSkipped(plannedName = planned.name, columnName = columnName))
             }
             val primaryKey = flag(Field.PRIMARY_KEY) == true
             val notNull = flag(Field.NOT_NULL) ?: flag(Field.NULLABLE)?.not() ?: false

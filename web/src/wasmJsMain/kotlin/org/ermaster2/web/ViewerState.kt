@@ -8,7 +8,7 @@ import org.ermaster2.edit.CategoryEdits
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.NativeFormatException
 import org.ermaster2.model.Diagram
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /** State of the viewer: the opened diagram, the category tab, the clicked element. Nothing is ever changed or saved. */
 class ViewerState {
@@ -34,22 +34,19 @@ class ViewerState {
 
     fun open(name: String, text: String) {
         if (name.endsWith(".erm", ignoreCase = true)) {
-            message = tr(
-                "ERMaster-Dateien (.erm) bitte in der Desktop-App öffnen und als .erm2 speichern.",
-                "Please open ERMaster files (.erm) in the desktop app and save them as .erm2.",
-            )
+            message = Txt.viewerState.pleaseOpenErmasterFilesErm
             return
         }
         try {
             diagram = NativeFormat.read(text)
         } catch (e: NativeFormatException) {
-            message = tr("„$name“ lässt sich nicht öffnen: ${e.message}", "Cannot open “$name”: ${e.message}")
+            message = Txt.viewerState.cannotOpen(name = name, message = e.message)
             return
         }
         fileName = name
         activeCategoryId = null
         selection = null
-        message = tr("„$name“ geöffnet", "“$name” opened")
+        message = Txt.viewerState.opened(name = name)
         fitRequests++
     }
 

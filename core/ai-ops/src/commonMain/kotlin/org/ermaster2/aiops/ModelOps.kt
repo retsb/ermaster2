@@ -18,6 +18,7 @@ import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Language
 import org.ermaster2.model.Point
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
@@ -486,7 +487,7 @@ object ModelOps {
     }
 
     /** Evaluates [block] with English texts (model check findings, SQL headings) without switching the UI. */
-    private fun <T> english(block: () -> T): T = Texts.inBothLanguages(block).second
+    private fun <T> english(block: () -> T): T = Texts.inLanguage(Language.ENGLISH, block)
 
     private fun Diagram.findTable(name: String): Table {
         val wanted = name.trim()

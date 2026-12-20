@@ -87,9 +87,9 @@ selection and database, and putting rarely used settings behind a fold, not by l
 ## 7. Feedback and language
 
 - Every step that has no visible result on the canvas (saving, export, import, copying) says what happened in the
-  status bar, via `editor.say { tr(…) }` so that the message follows a language switch. Failures say why.
-- Every visible text is a `tr("Deutsch", "English")` pair. Labels are short; the German one is not a word-for-word
-  translation. One term per concept in both languages (see the manuals).
+  status bar, via `editor.say { Txt.… }` so that the message follows a language switch. Failures say why.
+- Every visible text is a key in the text catalog (`core/model/src/commonMain/texts`, one file per language). Labels
+  are short; a translation is not word for word. One term per concept in every language (see the manuals).
 - Menu entries show their keyboard shortcut; the common steps have one. Tab moves through the fields of the panel.
 
 ## 8. How UI work is done

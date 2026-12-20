@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonTransformingSerializer
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * Neutral kinds of column types, through which a model is saved for another database: each configuration maps its
@@ -64,18 +64,18 @@ enum class TypeLoss {
     /** Short explanation for the report. */
     val message: String
         get() = when (this) {
-            TIME_ZONE -> tr("die Zeitzone wird nicht gespeichert", "the time zone is not stored")
-            TEXT -> tr("als Text gespeichert, ohne Prüfung des Formats", "stored as text, the format is not checked")
-            JSON_VALIDATION -> tr("als Text gespeichert, gültiges JSON wird nicht geprüft", "stored as text, valid JSON is not checked")
-            ARRAY_AS_JSON -> tr("das Array wird als JSON gespeichert", "the array is stored as JSON")
-            ARRAY_AS_TEXT -> tr("das Array wird als Text gespeichert", "the array is stored as text")
-            UTC_UNTIL_2038 -> tr("in UTC umgerechnet, nur Zeitpunkte bis 2038", "converted to UTC, only points in time up to 2038")
-            BINARY_UUID -> tr("16 Byte, in SQL nicht lesbar", "16 bytes, not readable in SQL")
-            LENGTH -> tr("die Länge ist begrenzt, längere Werte passen nicht", "the length is limited, longer values do not fit")
-            INTERVAL_DAY_TO_SECOND -> tr("nur Tage bis Sekunden, keine Monate und Jahre", "days to seconds only, no months or years")
-            INTERVAL_YEAR_TO_MONTH -> tr("nur Jahre und Monate, keine Tage und Uhrzeiten", "years and months only, no days or times")
-            TIME_AS_INTERVAL -> tr("als Zeitspanne seit Mitternacht gespeichert", "stored as a time span since midnight")
-            RANGE -> tr("große Werte passen nicht mehr", "large values no longer fit")
+            TIME_ZONE -> Txt.portableTypes.timeZoneNotStored
+            TEXT -> Txt.portableTypes.storedTextFormatNotChecked
+            JSON_VALIDATION -> Txt.portableTypes.storedTextValidJsonNot
+            ARRAY_AS_JSON -> Txt.portableTypes.arrayStoredJson
+            ARRAY_AS_TEXT -> Txt.portableTypes.arrayStoredText
+            UTC_UNTIL_2038 -> Txt.portableTypes.convertedUtcOnlyPointsTime
+            BINARY_UUID -> Txt.portableTypes.n16BytesNotReadableSql
+            LENGTH -> Txt.portableTypes.lengthLimitedLongerValuesDo
+            INTERVAL_DAY_TO_SECOND -> Txt.portableTypes.daysSecondsOnlyNoMonths
+            INTERVAL_YEAR_TO_MONTH -> Txt.portableTypes.yearsMonthsOnlyNoDays
+            TIME_AS_INTERVAL -> Txt.portableTypes.storedTimeSpanSinceMidnight
+            RANGE -> Txt.portableTypes.largeValuesNoLongerFit
         }
 }
 

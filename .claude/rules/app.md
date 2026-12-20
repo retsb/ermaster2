@@ -6,7 +6,7 @@ paths:
 # Desktop app (`app`)
 
 - Every diagram change goes through `EditorState.edit(mergeKey)`; `EditorState` holds history, selection, tool and
-  clipboard. Status messages that follow a language switch: `editor.say { tr(…) }`.
+  clipboard. Status messages that follow a language switch: `editor.say { Txt.… }`.
 - Look and behavior: `docs/ux-guidelines.md`; colors from the Material 3 roles in `Theme.kt`.
 - UI tests (Compose ui-test, `runComposeUiTest`/`runDesktopComposeUiTest` from `androidx.compose.ui.test.v2`) run
   headless. Bring off-screen nodes into view with `performScrollTo()` before clicking. Screenshots go to

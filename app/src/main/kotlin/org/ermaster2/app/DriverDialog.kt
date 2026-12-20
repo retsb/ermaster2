@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.ermaster2.dbimport.JdbcDriver
 import org.ermaster2.dbimport.JdbcDrivers
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 import java.nio.file.Path
 import java.sql.Driver
 import java.util.Locale
@@ -40,7 +40,7 @@ import java.util.Locale
 @Composable
 fun DriverDialog(driver: JdbcDriver, onReady: (Driver) -> Unit, onClose: () -> Unit) {
     DialogWindow(
-        onCloseRequest = onClose, title = tr("Datenbanktreiber", "Database driver"), icon = AppIcon.painter,
+        onCloseRequest = onClose, title = Txt.driverDialog.databaseDriver, icon = AppIcon.painter,
         state = rememberDialogState(width = 520.dp, height = 380.dp),
     ) {
         AppTheme {
@@ -48,7 +48,7 @@ fun DriverDialog(driver: JdbcDriver, onReady: (Driver) -> Unit, onClose: () -> U
                 DriverPanel(
                     driver,
                     download = { progress -> JdbcDrivers.download(driver, progress = progress) },
-                    chooseJar = { FileChooser.open(window, tr("JDBC-Treiber wählen (.jar)", "Choose JDBC driver (.jar)"), null, listOf("jar")) },
+                    chooseJar = { FileChooser.open(window, Txt.driverDialog.chooseJdbcDriverJar, null, listOf("jar")) },
                     loadJar = { JdbcDrivers.loadLocal(driver, it) },
                     onReady = onReady, onCancel = onClose,
                 )
@@ -84,32 +84,27 @@ internal fun DriverPanel(
     }
 
     Column(Modifier.padding(20.dp).testTag("driver-dialog")) {
-        Text(tr("JDBC-Treiber für ${driver.title} benötigt", "JDBC driver for ${driver.title} needed"), style = MaterialTheme.typography.titleMedium)
+        Text(Txt.driverDialog.jdbcDriverNeeded(title = driver.title), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
-            tr(
-                "ERMaster2 liefert keine Datenbanktreiber mit. Für den Import wird ${driver.fileName} geladen und bis zum Programmende " +
-                    "verwendet; gespeichert wird er nicht. Der Download kommt von Maven Central und wird anhand seiner Prüfsumme kontrolliert.",
-                "ERMaster2 ships no database drivers. For the import, ${driver.fileName} is loaded and used until the program ends; " +
-                    "it is not stored. The download comes from Maven Central and is checked against its checksum.",
-            ),
+            Txt.driverDialog.ermaster2ShipsNoDatabaseDrivers(fileName = driver.fileName),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            tr("Lizenz des Treibers: ${driver.license}", "License of the driver: ${driver.license}"),
+            Txt.driverDialog.licenseDriver(license = driver.license),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("driver-license"),
         )
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { run { download { read, total -> progress = read to total } } }, enabled = !busy) {
-                Text(tr("Herunterladen (ca. ${driver.megabytes} MB)", "Download (about ${driver.megabytes} MB)"))
+                Text(Txt.driverDialog.downloadAboutMb(megabytes = driver.megabytes))
             }
             OutlinedButton(onClick = { chooseJar()?.let { jar -> run { loadJar(jar) } } }, enabled = !busy) {
-                Text(tr("Lokale jar-Datei …", "Local jar file …"))
+                Text(Txt.driverDialog.localJarFile)
             }
         }
-        TextButton(onClick = onCancel) { Text(tr("Abbrechen", "Cancel")) }
+        TextButton(onClick = onCancel) { Text(Txt.common.cancel) }
         progress?.let { (read, total) ->
             Spacer(Modifier.height(12.dp))
             if (total > 0) LinearProgressIndicator(progress = { read.toFloat() / total }, modifier = Modifier.fillMaxWidth())

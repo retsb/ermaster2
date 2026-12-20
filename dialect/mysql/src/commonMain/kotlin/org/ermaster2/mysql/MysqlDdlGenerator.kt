@@ -12,7 +12,7 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * Generates MySQL DDL (8.4 and later, InnoDB) from the model, and MariaDB DDL (10.11 and later): the configuration of the
@@ -41,20 +41,20 @@ object MysqlDdlGenerator {
         private val out = StringBuilder()
 
         fun write(): String {
-            if (o.dropTables) section(tr("Tabellen löschen", "Drop tables")) {
+            if (o.dropTables) section(Txt.common.dropTables) {
                 views.asReversed().forEach { line("DROP VIEW IF EXISTS ${q(it.name)};") }
                 // foreign keys between the tables would decide the order otherwise, cycles included
                 line("SET FOREIGN_KEY_CHECKS = 0;")
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${q(it.name)};") }
                 line("SET FOREIGN_KEY_CHECKS = 1;")
             }
-            section(tr("Tabellen", "Tables")) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tables3) { tables.forEach { createTable(it); line() } }
             // indexes first: a foreign key uses an index that is there and creates one of its own otherwise
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
-            if (o.indexes && indexes.isNotEmpty()) section(tr("Indizes", "Indexes")) { indexes.forEach(::line) }
+            if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
             val relationships = diagram.relationships.mapNotNull { r -> foreignKey(r)?.let { r to it } }
                 .sortedWith(compareBy({ tablesById.getValue(it.first.childTableId).name.lowercase() }, { it.first.name.orEmpty() }))
-            if (o.foreignKeys && relationships.isNotEmpty()) section(tr("Fremdschlüssel", "Foreign keys")) {
+            if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
             if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
@@ -114,7 +114,7 @@ object MysqlDdlGenerator {
         private fun createView(v: Table) {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
             if (sql.isEmpty()) {
-                line(tr("/* View ${q(v.name)}: keine Abfrage, übersprungen */", "/* View ${q(v.name)}: no query, skipped */"))
+                line(Txt.common.viewNoQuerySkipped2(value = q(v.name)))
             } else {
                 line("CREATE VIEW ${q(v.name)} AS")
                 line("$sql;")

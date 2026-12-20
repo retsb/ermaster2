@@ -39,7 +39,7 @@ import org.ermaster2.edit.DatabaseConversion.NoteKind
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Texts
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * "Save for another database": target, choices per rule and the report of what the conversion changes. [onSave] gets
@@ -52,7 +52,7 @@ fun ConvertDialog(
     onClose: () -> Unit,
 ) {
     DialogWindow(
-        onCloseRequest = onClose, title = tr("Für andere Datenbank speichern", "Save for another database"), icon = AppIcon.painter,
+        onCloseRequest = onClose, title = Txt.convertDialog.saveAnotherDatabase, icon = AppIcon.painter,
         state = rememberDialogState(width = 900.dp, height = 780.dp),
     ) {
         AppTheme {
@@ -79,11 +79,10 @@ internal fun ConvertPanel(
     val result = remember(diagram, target, choices, Texts.language) { DatabaseConversion.convert(diagram, target, choices) }
     val source = DialectConfig.of(diagram.database).name
     Column(Modifier.padding(20.dp).fillMaxSize().testTag("convert")) {
-        Text(tr("Für welche Datenbank soll das Modell gespeichert werden?", "Which database should the model be saved for?"), style = MaterialTheme.typography.titleMedium)
+        Text(Txt.convertDialog.whichDatabaseShouldModelSaved, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
-            tr("Es entsteht eine neue Datei; das $source-Modell bleibt unverändert. Was die Zieldatenbank nicht kennt, wird entfernt.",
-                "A new file is created; the $source model stays unchanged. What the target database does not have is removed."),
+            Txt.convertDialog.newFileCreatedModelStays(source = source),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
@@ -100,15 +99,14 @@ internal fun ConvertPanel(
         }
         Column(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).verticalScroll(rememberScrollState())) {
             if (result.rules.isNotEmpty()) {
-                Heading(tr("Auswahl", "Choices"))
+                Heading(Txt.convertDialog.choices)
                 Text(
-                    tr("Gilt jeweils für alle betroffenen Spalten; vorausgewählt ist, was keine Daten verliert. Einzelne Spalten ändern Sie danach im Editor.",
-                        "Each applies to all columns concerned; preselected is what loses no data. Change single columns afterwards in the editor."),
+                    Txt.convertDialog.eachAppliesAllColumnsConcerned,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 result.rules.forEach { rule ->
                     Column(Modifier.padding(top = 6.dp).testTag("rule-${rule.key}")) {
-                        Text(tr("${rule.label} (${rule.columns} Spalte${if (rule.columns == 1) "" else "n"})", "${rule.label} (${rule.columns} column${if (rule.columns == 1) "" else "s"})"),
+                        Text(if (rule.columns == 1) Txt.convertDialog.ruleOneColumn(rule = rule.label) else Txt.convertDialog.ruleColumns(rule = rule.label, count = rule.columns),
                             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { rule.options.forEachIndexed { i, option ->
                             val choose = { choices = choices + (rule.key to i) }
@@ -129,14 +127,14 @@ internal fun ConvertPanel(
             }
             val errors = result.issues.filter { it.isError }.map { it.message }
             val groups = listOf(
-                Triple("errors", tr("Fehler im Ergebnis", "Errors in the result"), errors),
-                Triple("check", tr("Bitte prüfen", "Please check"), result.notes.filter { it.kind == NoteKind.CHECK }.map { it.message }),
-                Triple("removed", tr("Entfernt", "Removed"), result.notes.filter { it.kind == NoteKind.REMOVED }.map { it.message }),
-                Triple("changed", tr("Geändert", "Changed"), result.notes.filter { it.kind == NoteKind.CHANGED }.map { it.message }),
+                Triple("errors", Txt.convertDialog.errorsResult, errors),
+                Triple("check", Txt.convertDialog.pleaseCheck, result.notes.filter { it.kind == NoteKind.CHECK }.map { it.message }),
+                Triple("removed", Txt.convertDialog.removed, result.notes.filter { it.kind == NoteKind.REMOVED }.map { it.message }),
+                Triple("changed", Txt.convertDialog.changed, result.notes.filter { it.kind == NoteKind.CHANGED }.map { it.message }),
             )
             if (groups.all { it.third.isEmpty() }) {
-                Heading(tr("Bericht", "Report"))
-                Text(tr("Das Modell lässt sich ohne Verluste übernehmen.", "The model can be taken over without losses."), modifier = Modifier.testTag("convert-clean"))
+                Heading(Txt.convertDialog.report)
+                Text(Txt.convertDialog.modelCanTakenOverWithout, modifier = Modifier.testTag("convert-clean"))
             }
             groups.filter { it.third.isNotEmpty() }.forEach { (tag, title, lines) ->
                 Heading("$title (${lines.size})", if (tag == "errors") MaterialTheme.colorScheme.error else Color.Unspecified)
@@ -149,8 +147,8 @@ internal fun ConvertPanel(
         HorizontalDivider()
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { onSave(target, choices, result) }) { Text(tr("Speichern unter…", "Save As…")) }
-            OutlinedButton(onClick = onCancel) { Text(tr("Abbrechen", "Cancel")) }
+            Button(onClick = { onSave(target, choices, result) }) { Text(Txt.common.save) }
+            OutlinedButton(onClick = onCancel) { Text(Txt.common.cancel) }
         }
     }
 }

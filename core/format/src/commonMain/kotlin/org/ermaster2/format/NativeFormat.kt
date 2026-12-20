@@ -1,6 +1,6 @@
 package org.ermaster2.format
 
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -69,19 +69,19 @@ object NativeFormat {
         val file = try {
             json.decodeFromString(FileDto.serializer(), text)
         } catch (e: SerializationException) {
-            throw NativeFormatException(tr("Keine gültige ERMaster2-Datei: ${e.message}", "Not a valid ERMaster2 file: ${e.message}"), e)
+            throw NativeFormatException(Txt.nativeFormat.notValidErmaster2File(message = e.message), e)
         } catch (e: IllegalArgumentException) {
-            throw NativeFormatException(tr("Keine gültige ERMaster2-Datei: ${e.message}", "Not a valid ERMaster2 file: ${e.message}"), e)
+            throw NativeFormatException(Txt.nativeFormat.notValidErmaster2File(message = e.message), e)
         }
-        if (file.format != FORMAT) throw NativeFormatException(tr("Unbekanntes Format „${file.format}“", "Unknown format “${file.format}”"))
+        if (file.format != FORMAT) throw NativeFormatException(Txt.nativeFormat.unknownFormat(format = file.format))
         if (file.version > FORMAT_VERSION) {
-            throw NativeFormatException(tr("Die Datei stammt aus einer neueren Version (Format ${file.version}); bitte ERMaster2 aktualisieren.", "The file comes from a newer version (format ${file.version}); please update ERMaster2."))
+            throw NativeFormatException(Txt.nativeFormat.fileComesNewerVersionFormat(version = file.version))
         }
         if (file.version < FORMAT_VERSION) {
-            throw NativeFormatException(tr("Die Datei hat ein veraltetes Format (Version ${file.version}); bitte aus der .erm-Quelle neu importieren.", "The file has an outdated format (version ${file.version}); please import it again from its .erm source."))
+            throw NativeFormatException(Txt.nativeFormat.fileHasOutdatedFormatVersion(version = file.version))
         }
-        val database = file.database?.let { Database.ofId(it) ?: throw NativeFormatException(tr("Unbekannte Datenbank „$it“", "Unknown database “$it”")) }
-            ?: throw NativeFormatException(tr("Die Datei gibt keine Datenbank an („database“ fehlt)", "The file names no database (“database” is missing)"))
+        val database = file.database?.let { Database.ofId(it) ?: throw NativeFormatException(Txt.nativeFormat.unknownDatabase(value = it)) }
+            ?: throw NativeFormatException(Txt.nativeFormat.fileNamesNoDatabaseDatabase)
         // tables and notes without "bounds" (written by hand or by an AI) are placed below the others
         val unplaced = (file.diagram.tables.filter { it.bounds == null }.map { it.id } + file.diagram.notes.filter { it.bounds == null }.map { it.id }).toSet()
         return AutoPlacement.place(file.diagram.toModel(database), unplaced)
@@ -317,6 +317,6 @@ private fun Rgb.toHex() = "#" + listOf(r, g, b).joinToString("") { it.toString(1
 
 private fun parseHex(text: String): Rgb {
     val m = Regex("#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})").matchEntire(text.trim())
-        ?: throw NativeFormatException(tr("Ungültige Farbe „$text“ (erwartet #rrggbb)", "Invalid color “$text” (expected #rrggbb)"))
+        ?: throw NativeFormatException(Txt.nativeFormat.invalidColorExpectedRrggbb(text = text))
     return Rgb(m.groupValues[1].toInt(16), m.groupValues[2].toInt(16), m.groupValues[3].toInt(16))
 }

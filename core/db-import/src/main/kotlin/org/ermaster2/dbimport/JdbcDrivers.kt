@@ -1,6 +1,6 @@
 package org.ermaster2.dbimport
 
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 import java.io.IOException
 import java.net.URI
 import java.net.URLClassLoader
@@ -70,7 +70,7 @@ object JdbcDrivers {
         val response = client.send(request, HttpResponse.BodyHandlers.ofInputStream())
         if (response.statusCode() != 200) {
             response.body().close()
-            throw IOException(tr("Download von ${driver.fileName} fehlgeschlagen (HTTP ${response.statusCode()}).", "Download of ${driver.fileName} failed (HTTP ${response.statusCode()})."))
+            throw IOException(Txt.jdbcDrivers.downloadFailedHttp(fileName = driver.fileName, statusCode = response.statusCode()))
         }
         val total = response.headers().firstValueAsLong("Content-Length").orElse(-1)
         removeLeftovers()
@@ -93,10 +93,7 @@ object JdbcDrivers {
         val sha = digest.digest().joinToString("") { "%02x".format(it) }
         if (sha != driver.sha256) {
             Files.deleteIfExists(file)
-            throw IOException(tr(
-                "${driver.fileName}: Die Prüfsumme stimmt nicht; der Treiber wird nicht verwendet.",
-                "${driver.fileName}: the checksum does not match; the driver is not used.",
-            ))
+            throw IOException(Txt.jdbcDrivers.checksumDoesNotMatchDriver(fileName = driver.fileName))
         }
         return load(driver, file)
     }
@@ -130,13 +127,10 @@ object JdbcDrivers {
             Class.forName(driver.driverClass, true, loader).getDeclaredConstructor().newInstance() as Driver
         } catch (e: ReflectiveOperationException) {
             loader.close()
-            throw IOException(tr(
-                "„${jar.fileName}“ enthält keinen ${driver.title}-JDBC-Treiber (${driver.driverClass}).",
-                "“${jar.fileName}” contains no ${driver.title} JDBC driver (${driver.driverClass}).",
-            ))
+            throw IOException(Txt.jdbcDrivers.containsNoJdbcDriver(fileName = jar.fileName, title = driver.title, driverClass = driver.driverClass))
         } catch (e: LinkageError) {
             loader.close()
-            throw IOException(tr("„${jar.fileName}“: Treiber nicht ladbar (${e.message}).", "“${jar.fileName}”: driver cannot be loaded (${e.message})."))
+            throw IOException(Txt.jdbcDrivers.driverCannotLoaded(fileName = jar.fileName, message = e.message))
         }
         loaded[driver] = instance
         return instance

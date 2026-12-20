@@ -10,6 +10,7 @@ import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.read
 import org.ermaster2.format.write
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
 import java.nio.file.Files
 import java.nio.file.Path
@@ -82,5 +83,5 @@ class FileHost(file: Path? = null) : ModelHost {
 
     private fun fail(message: String): Nothing = throw AiOpException(message)
 
-    private fun <T> english(block: () -> T): T = Texts.inBothLanguages(block).second
+    private fun <T> english(block: () -> T): T = Texts.inLanguage(Language.ENGLISH, block)
 }

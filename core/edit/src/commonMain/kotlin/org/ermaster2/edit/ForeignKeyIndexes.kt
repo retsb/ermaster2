@@ -4,7 +4,7 @@ import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * Foreign keys without a supporting index. PostgreSQL and SQLite do not index FK columns by themselves; without an index,
@@ -49,7 +49,7 @@ object ForeignKeyIndexes {
         val parent = d.table(r.parentTableId)
         val columns = r.columns.joinToString(", ") { p -> child?.column(p.childColumnId)?.name ?: "?" }
         val target = "${child?.name}($columns) → ${parent?.name}"
-        return tr("$target: kein Index auf den Fremdschlüsselspalten", "$target: no index on the foreign key columns")
+        return Txt.foreignKeyIndexes.noIndexForeignKeyColumns(target = target)
     }
 
     /** Adds a B-tree index on the FK columns of [relationshipId], named `<table>_<columns>_idx`; `null` if not found. */

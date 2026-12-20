@@ -9,7 +9,7 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * Generates DDL for H2 2.x in its native mode (no compatibility mode).
@@ -40,23 +40,23 @@ object H2DdlGenerator {
             if (o.createSchemas && schemas.isNotEmpty()) section("Schemas") {
                 schemas.forEach { line("CREATE SCHEMA IF NOT EXISTS ${quoteIdentifier(it)};") }
             }
-            if (o.dropTables) section(tr("Tabellen löschen", "Drop tables")) {
+            if (o.dropTables) section(Txt.common.dropTables) {
                 views.asReversed().forEach { line("DROP VIEW IF EXISTS ${it.qualifiedName()} CASCADE;") }
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()} CASCADE;") }
             }
-            section(tr("Tabellen", "Tables")) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tables3) { tables.forEach { createTable(it); line() } }
 
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
-            if (o.indexes && indexes.isNotEmpty()) section(tr("Indizes", "Indexes")) { indexes.forEach(::line) }
+            if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
             val relationships = diagram.relationships.mapNotNull { r -> foreignKey(r)?.let { r to it } }
                 .sortedWith(compareBy({ tablesById.getValue(it.first.childTableId).name }, { it.first.name.orEmpty() }))
-            if (o.foreignKeys && relationships.isNotEmpty()) section(tr("Fremdschlüssel", "Foreign keys")) {
+            if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
             if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
             if (o.comments) {
                 val comments = tables.flatMap(::comments) + views.filter { it.view!!.sql.isNotBlank() }.flatMap(::comments)
-                if (comments.isNotEmpty()) section(tr("Kommentare", "Comments")) { comments.forEach(::line) }
+                if (comments.isNotEmpty()) section(Txt.common.comments) { comments.forEach(::line) }
             }
             return out.toString()
         }
@@ -110,7 +110,7 @@ object H2DdlGenerator {
         private fun createView(v: Table) {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
             if (sql.isEmpty()) {
-                line(tr("/* View ${v.qualifiedName()}: keine Abfrage, übersprungen */", "/* View ${v.qualifiedName()}: no query, skipped */"))
+                line(Txt.common.viewNoQuerySkipped(qualifiedName = v.qualifiedName()))
             } else {
                 // a materialized view becomes a normal one: H2's do not survive closing a file database (2.3 and 2.4
                 // cannot open the file again, 2.5 loses the view)

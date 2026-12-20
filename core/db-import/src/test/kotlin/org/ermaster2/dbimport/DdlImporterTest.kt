@@ -4,6 +4,7 @@ import org.ermaster2.model.Cardinality
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.Identity
+import org.ermaster2.model.Language
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Texts
 import kotlin.test.Test
@@ -27,7 +28,7 @@ class DdlImporterTest {
             ALTER TABLE orders ADD CONSTRAINT orders_customer FOREIGN KEY (id) REFERENCES customer (id);
             DROP TABLE orders;
         """.trimIndent()
-        val result = Texts.inBothLanguages { DdlImporter.import(sql, Database.POSTGRESQL, existing = model.tables) }.second
+        val result = Texts.inLanguage(Language.ENGLISH) { DdlImporter.import(sql, Database.POSTGRESQL, existing = model.tables) }
         assertEquals(listOf("invoice"), result.diagram.tables.map { it.name })
         val customer = model.tables.single { it.name == "customer" }
         val orders = model.tables.single { it.name == "orders" }

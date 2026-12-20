@@ -24,7 +24,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.ermaster2.edit.AlignEdits.Alignment as Align
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /** Kinds of the buttons in [AlignSection], each with its own small icon. */
 internal enum class AlignAction { LEFT, CENTER, RIGHT, TOP, MIDDLE, BOTTOM, SAME_WIDTH, DISTRIBUTE_H, DISTRIBUTE_V }
@@ -36,37 +36,37 @@ internal fun AlignSection(editor: EditorState) {
     if (count < 2) return
     val d = editor.diagram
     val reference = editor.alignReference
-    Text(tr("Ausrichten", "Align"), style = MaterialTheme.typography.titleSmall)
+    Text(Txt.common.align, style = MaterialTheme.typography.titleSmall)
     Text(
         reference?.let { id ->
-            val name = d.table(id)?.let { tr("Tabelle ${it.name}", "table ${it.name}") }
-                ?: tr("Notiz „${d.notes.first { it.id == id }.text.lineSequence().first().take(30)}“", "note “${d.notes.first { it.id == id }.text.lineSequence().first().take(30)}”")
-            tr("Bezug: $name (zuletzt angeklickt)", "Reference: $name (clicked last)")
-        } ?: tr("Bezug: gesamte Auswahl", "Reference: whole selection"),
+            val name = d.table(id)?.let { Txt.alignPanel.table(name = it.name) }
+                ?: Txt.alignPanel.note(value = d.notes.first { it.id == id }.text.lineSequence().first().take(30))
+            Txt.alignPanel.referenceClickedLast(name = name)
+        } ?: Txt.alignPanel.referenceWholeSelection,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.testTag("align-reference"),
     )
     Spacer(Modifier.height(4.dp))
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            AlignButton(AlignAction.LEFT, tr("Links", "Left"), Modifier.weight(1f)) { editor.align(Align.LEFT) }
-            AlignButton(AlignAction.CENTER, tr("Zentriert", "Center"), Modifier.weight(1f)) { editor.align(Align.CENTER) }
-            AlignButton(AlignAction.RIGHT, tr("Rechts", "Right"), Modifier.weight(1f)) { editor.align(Align.RIGHT) }
+            AlignButton(AlignAction.LEFT, Txt.common.left, Modifier.weight(1f)) { editor.align(Align.LEFT) }
+            AlignButton(AlignAction.CENTER, Txt.common.center, Modifier.weight(1f)) { editor.align(Align.CENTER) }
+            AlignButton(AlignAction.RIGHT, Txt.common.right, Modifier.weight(1f)) { editor.align(Align.RIGHT) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            AlignButton(AlignAction.TOP, tr("Oben", "Top"), Modifier.weight(1f)) { editor.align(Align.TOP) }
-            AlignButton(AlignAction.MIDDLE, tr("Mittig", "Middle"), Modifier.weight(1f)) { editor.align(Align.MIDDLE) }
-            AlignButton(AlignAction.BOTTOM, tr("Unten", "Bottom"), Modifier.weight(1f)) { editor.align(Align.BOTTOM) }
+            AlignButton(AlignAction.TOP, Txt.common.top, Modifier.weight(1f)) { editor.align(Align.TOP) }
+            AlignButton(AlignAction.MIDDLE, Txt.common.middle, Modifier.weight(1f)) { editor.align(Align.MIDDLE) }
+            AlignButton(AlignAction.BOTTOM, Txt.common.bottom, Modifier.weight(1f)) { editor.align(Align.BOTTOM) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            AlignButton(AlignAction.SAME_WIDTH, tr("Gleiche Breite", "Same width"), Modifier.weight(1f)) { editor.sameWidth() }
-            AlignButton(AlignAction.DISTRIBUTE_H, tr("Verteilen ↔", "Distribute ↔"), Modifier.weight(1f), enabled = count >= 3) { editor.distribute(horizontal = true) }
-            AlignButton(AlignAction.DISTRIBUTE_V, tr("Verteilen ↕", "Distribute ↕"), Modifier.weight(1f), enabled = count >= 3) { editor.distribute(horizontal = false) }
+            AlignButton(AlignAction.SAME_WIDTH, Txt.common.sameWidth, Modifier.weight(1f)) { editor.sameWidth() }
+            AlignButton(AlignAction.DISTRIBUTE_H, Txt.alignPanel.distribute, Modifier.weight(1f), enabled = count >= 3) { editor.distribute(horizontal = true) }
+            AlignButton(AlignAction.DISTRIBUTE_V, Txt.alignPanel.distribute3, Modifier.weight(1f), enabled = count >= 3) { editor.distribute(horizontal = false) }
         }
     }
     if (count < 3) {
         Text(
-            tr("Verteilen braucht mindestens drei Elemente.", "Distributing needs at least three elements."),
+            Txt.alignPanel.distributingNeedsLeastThreeElements,
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
