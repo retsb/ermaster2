@@ -127,9 +127,15 @@ class TextFont(
     }
 
     private companion object {
-        /** Characters that belong to the character before them and must stay in its run (joiners, selectors, controls). */
+        /**
+         * Characters that belong to the character before them and must stay in its run: controls, joiners, variation
+         * selectors and combining marks (accents, and the kana voicing marks ゙ ゚ of decomposed text, e.g. file names
+         * from macOS).
+         */
         fun followsPrevious(codePoint: Int): Boolean =
-            codePoint < 0x20 || codePoint in 0x200B..0x200D || codePoint in 0xFE00..0xFE0F || codePoint in 0xE0100..0xE01EF
+            codePoint < 0x20 || codePoint in 0x0300..0x036F || codePoint in 0x1AB0..0x1AFF || codePoint in 0x1DC0..0x1DFF ||
+                codePoint in 0x200B..0x200D || codePoint in 0x20D0..0x20FF || codePoint in 0x3099..0x309A ||
+                codePoint in 0xFE00..0xFE0F || codePoint in 0xFE20..0xFE2F || codePoint in 0xE0100..0xE01EF
     }
 }
 

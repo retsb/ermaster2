@@ -253,7 +253,7 @@ object DdlImporter {
                 try {
                     statement(statement)
                 } catch (e: RuntimeException) {
-                    warn(statement.line, Txt.ddlImporter.statementNotUnderstoodSkipped(value = start(statement)))
+                    warn(statement.line, Txt.ddlImporter.statementNotUnderstoodSkipped(statement = start(statement)))
                 }
             }
             serials()
@@ -342,7 +342,7 @@ object DdlImporter {
             while (!c.done && c.peek()!!.kind != Token.Kind.SYMBOL) {
                 val name = qualifiedName(c)
                 if (table(name)?.external != null) {
-                    warn(null, Txt.ddlImporter.existsModelNotDropped(value = display(name)))
+                    warn(null, Txt.ddlImporter.existsModelNotDropped(name = display(name)))
                 } else {
                     tables.remove(key(name.first, name.second))
                 }
@@ -351,7 +351,7 @@ object DdlImporter {
         }
 
         private fun other(s: Statement) {
-            others += Txt.ddlImporter.line(value = start(s), line = s.line)
+            others += Txt.ddlImporter.line(text = start(s), line = s.line)
         }
 
         private fun create(s: Statement, c: Cursor) {
@@ -494,19 +494,19 @@ object DdlImporter {
                 config.identifiers.internalPrefix?.let { name.second.startsWith(it, ignoreCase = true) } == true -> return
                 c.at("PARTITION", "OF") -> { partitions += display(name); return }
                 !c.isSymbol("(") -> {
-                    warn(s.line, Txt.ddlImporter.tableCreateTableNotTaken(value = display(name), keyword = c.peek()?.text?.uppercase()))
+                    warn(s.line, Txt.ddlImporter.tableCreateTableNotTaken(table = display(name), keyword = c.peek()?.text?.uppercase()))
                     return
                 }
                 table(name)?.external != null -> {
-                    warn(s.line, Txt.ddlImporter.existsModelAlreadyNotTaken(value = display(name)))
+                    warn(s.line, Txt.ddlImporter.existsModelAlreadyNotTaken(name = display(name)))
                     return
                 }
                 table(name) != null -> {
-                    warn(s.line, Txt.ddlImporter.tableAppearsTwiceFirstDefinition(value = display(name)))
+                    warn(s.line, Txt.ddlImporter.tableAppearsTwiceFirstDefinition(table = display(name)))
                     return
                 }
             }
-            if (unlogged) warn(s.line, Txt.ddlImporter.unloggedNotTakenOver(value = display(name)))
+            if (unlogged) warn(s.line, Txt.ddlImporter.unloggedNotTakenOver(table = display(name)))
             val holder = Holder(Table(id("t"), name.second, Bounds(0, 0), schema = name.first))
             tables[key(name.first, name.second)] = holder
 
@@ -521,12 +521,12 @@ object DdlImporter {
                 try {
                     when {
                         head.kind == Token.Kind.WORD && head.text.uppercase() in constraintStart -> tableConstraint(s, holder, Cursor(sql, item), primaryKey)
-                        head.isWord("LIKE") -> warn(s.line, Txt.ddlImporter.likeNotTakenOver(value = display(name)))
+                        head.isWord("LIKE") -> warn(s.line, Txt.ddlImporter.likeNotTakenOver(table = display(name)))
                         else -> column(s, holder, Cursor(sql, item), if (inlineComments) comment else "")
                     }
                 } catch (e: RuntimeException) {
                     val text = SqlTokens.text(sql, item).replace(Regex("""\s+"""), " ")
-                    warn(head.line, Txt.ddlImporter.notUnderstoodSkipped(value = display(name), text = text))
+                    warn(head.line, Txt.ddlImporter.notUnderstoodSkipped(table = display(name), text = text))
                 }
             }
             setPrimaryKey(s, holder, primaryKey)
@@ -970,7 +970,7 @@ object DdlImporter {
             val name = qualifiedName(c)
             val holder = table(name)
             if (holder == null) {
-                warn(s.line, Txt.ddlImporter.alterTableSkippedTableNot(value = display(name)))
+                warn(s.line, Txt.ddlImporter.alterTableSkippedTableNot(table = display(name)))
                 return
             }
             for (part in SqlTokens.splitTopLevel(c.rest())) {
@@ -993,7 +993,7 @@ object DdlImporter {
                     a.accept("ATTACH", "PARTITION") -> table(qualifiedName(a))?.partition = true
                     a.peek()?.let { w -> listOf("OWNER", "ENABLE", "DISABLE", "REPLICA", "CLUSTER", "SET", "RESET", "FORCE", "NO", "INHERIT",
                         "ATTACH", "DETACH", "VALIDATE", "OF", "NOT").any { w.isWord(it) } } == true -> Unit
-                    else -> warn(s.line, Txt.ddlImporter.alterTableNotApplied(value = display(name), value2 = SqlTokens.text(sql, part)))
+                    else -> warn(s.line, Txt.ddlImporter.alterTableNotApplied(table = display(name), part = SqlTokens.text(sql, part)))
                 }
             }
         }
@@ -1208,11 +1208,11 @@ object DdlImporter {
             c.accept("IF", "NOT", "EXISTS")
             val name = qualifiedName(c)
             if (table(name)?.external != null) {
-                warn(s.line, Txt.ddlImporter.existsModelAlreadyNotTaken(value = display(name)))
+                warn(s.line, Txt.ddlImporter.existsModelAlreadyNotTaken(name = display(name)))
                 return
             }
             if (table(name) != null) {
-                warn(s.line, Txt.ddlImporter.appearsTwiceFirstDefinitionUsed(value = display(name)))
+                warn(s.line, Txt.ddlImporter.appearsTwiceFirstDefinitionUsed(name = display(name)))
                 return
             }
             // H2: CREATE FORCE VIEW v COMMENT '…' (columns) AS …: the columns are those of the query
@@ -1225,7 +1225,7 @@ object DdlImporter {
             }
             if (c.isSymbol("(")) {
                 c.group()
-                warn(s.line, Txt.ddlImporter.viewColumnListAfterName(value = display(name)))
+                warn(s.line, Txt.ddlImporter.viewColumnListAfterName(view = display(name)))
             }
             if (c.accept("WITH")) c.group()
             require(c.accept("AS"))
@@ -1259,19 +1259,18 @@ object DdlImporter {
             while (c.acceptSymbol(".")) parts += ident(c.next())
             require(c.accept("IS"))
             val value = c.next().let { if (it.isWord("NULL")) "" else { require(it.kind == Token.Kind.STRING); it.name } }
-            fun notFound(what: String) = warn(s.line, Txt.ddlImporter.commentSkippedNotFound(what = what))
             when (kind) {
                 "table" -> {
                     val name = schemaOf(parts.dropLast(1).lastOrNull()) to parts.last()
-                    val holder = table(name) ?: return notFound("„${display(name)}“")
+                    val holder = table(name) ?: return warn(s.line, Txt.ddlImporter.commentTableNotFound(table = display(name)))
                     holder.table = holder.table.copy(comment = value)
                 }
                 "column" -> {
                     val name = schemaOf(parts.dropLast(2).lastOrNull()) to parts[parts.size - 2]
-                    val holder = table(name) ?: return notFound("„${display(name)}“")
+                    val holder = table(name) ?: return warn(s.line, Txt.ddlImporter.commentTableNotFound(table = display(name)))
                     val column = parts.last()
                     if (holder.column(column) == null) {
-                        if (!holder.table.isView) return notFound("„${display(name)}.$column“")
+                        if (!holder.table.isView) return warn(s.line, Txt.ddlImporter.commentColumnNotFound(table = display(name), column = column))
                         // view columns are documentation: the comment brings the column along
                         holder.table = holder.table.copy(columns = holder.table.columns + Column(id("c"), column, ""))
                     }
@@ -1280,7 +1279,7 @@ object DdlImporter {
                 else -> {
                     val schema = schemaOf(parts.dropLast(1).lastOrNull())
                     val holder = tables.values.firstOrNull { h -> h.table.schema == schema && h.table.indexes.any { it.name == parts.last() } }
-                        ?: return notFound("Index „${parts.last()}“")
+                        ?: return warn(s.line, Txt.ddlImporter.commentIndexNotFound(index = parts.last()))
                     holder.table = holder.table.copy(indexes = holder.table.indexes.map { if (it.name == parts.last()) it.copy(comment = value) else it })
                 }
             }
@@ -1292,13 +1291,13 @@ object DdlImporter {
             val parent = table(fk.parentSchema to fk.parentName)?.takeIf { !it.table.isView }
             val from = child.table.name
             if (parent == null) {
-                warn(fk.line, Txt.ddlImporter.foreignKeyNotTakenOver(from = from, value = display(fk.parentSchema to fk.parentName)))
+                warn(fk.line, Txt.ddlImporter.foreignKeyTableNotFound(from = from, to = display(fk.parentSchema to fk.parentName)))
                 return@mapNotNull null
             }
             val parentColumns = fk.parentColumns.ifEmpty { parent.table.primaryKey.map { it.name } }
             val pairs = fk.columns.zip(parentColumns).map { (c, p) -> child.column(c) to parent.column(p) }
             if (fk.columns.size != parentColumns.size || pairs.any { it.first == null || it.second == null }) {
-                warn(fk.line, Txt.ddlImporter.foreignKeyNotTakenOver2(from = from, tableName = parent.table.name))
+                warn(fk.line, Txt.ddlImporter.foreignKeyColumnsDoNotMatch(from = from, tableName = parent.table.name))
                 return@mapNotNull null
             }
             val childColumns = pairs.map { it.first!! }
@@ -1337,7 +1336,7 @@ object DdlImporter {
             report(types, Txt.common.ownTypeColumnsKeepType)
             report(sequences.map { it.first }, Txt.common.standaloneSequence)
             report(others, Txt.ddlImporter.otherStatement)
-            if (data + copies > 0) warn(null, Txt.ddlImporter.dataNotTakenOverStatement(value = data + copies))
+            if (data + copies > 0) warn(null, Txt.ddlImporter.dataNotTakenOverStatement(count = data + copies))
         }
     }
 }

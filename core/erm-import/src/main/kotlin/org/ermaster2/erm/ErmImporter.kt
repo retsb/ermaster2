@@ -153,11 +153,11 @@ private class ErmReader(private val root: Element) {
     private fun reportIgnored() {
         val contents = root.child("contents")
         fun count(parent: Element?, tag: String) = parent?.children(tag)?.size ?: 0
-        count(contents, "image").takeIf { it > 0 }?.let { warn(Txt.ermImporter.insertedImageNotImported(value = it)) }
-        count(root.child("sequence_set"), "sequence").takeIf { it > 0 }?.let { warn(Txt.ermImporter.sequenceNotImported(value = it)) }
-        count(root.child("trigger_set"), "trigger").takeIf { it > 0 }?.let { warn(Txt.ermImporter.triggerNotImported(value = it)) }
-        count(root.child("tablespace_set"), "tablespace").takeIf { it > 0 }?.let { warn(Txt.ermImporter.tablespaceNotImported(value = it)) }
-        count(root.child("test_data_list"), "test_data").takeIf { it > 0 }?.let { warn(Txt.ermImporter.testDataSetNotImported(value = it)) }
+        count(contents, "image").takeIf { it > 0 }?.let { warn(Txt.ermImporter.insertedImageNotImported(count = it)) }
+        count(root.child("sequence_set"), "sequence").takeIf { it > 0 }?.let { warn(Txt.ermImporter.sequenceNotImported(count = it)) }
+        count(root.child("trigger_set"), "trigger").takeIf { it > 0 }?.let { warn(Txt.ermImporter.triggerNotImported(count = it)) }
+        count(root.child("tablespace_set"), "tablespace").takeIf { it > 0 }?.let { warn(Txt.ermImporter.tablespaceNotImported(count = it)) }
+        count(root.child("test_data_list"), "test_data").takeIf { it > 0 }?.let { warn(Txt.ermImporter.testDataSetNotImported(count = it)) }
     }
 
     private fun readDictionary() {
@@ -275,7 +275,7 @@ private class ErmReader(private val root: Element) {
                 method = ie.text("type").trim().lowercase().ifBlank { null },
                 columns = ie.child("columns")?.children("column").orEmpty().mapNotNull { ce ->
                     val col = rawColumns[ce.text("id")]
-                    if (col == null) warn(Txt.ermImporter.tableIndexUnknownColumn(name = name, value = ie.text("name"), value2 = ce.text("id")))
+                    if (col == null) warn(Txt.ermImporter.tableIndexUnknownColumn(name = name, index = ie.text("name"), column = ce.text("id")))
                     col?.let { IndexColumn(it.id, descending = ce.text("desc") == "true") }
                 },
                 comment = ie.text("description"),
@@ -294,7 +294,7 @@ private class ErmReader(private val root: Element) {
             name = name,
             bounds = e.bounds(),
             schema = e.child("table_properties")?.text("schema")?.ifBlank { null },
-            comment = comment(e.text("description"), e.text("logical_name"), name, Txt.common.table4(name = name)),
+            comment = comment(e.text("description"), e.text("logical_name"), name, Txt.common.tableNamed(name = name)),
             columns = columns,
             primaryKeyName = e.text("primary_key_name").ifBlank { null },
             indexes = indexes,
@@ -321,7 +321,7 @@ private class ErmReader(private val root: Element) {
      */
     private fun buildView(e: Element): Table {
         val tableId = tableId(e.text("id"))
-        val name = trimmed(e.text("physical_name"), "View")
+        val name = trimmed(e.text("physical_name"), Txt.common.view)
         val columns = columnsByTable.getValue(tableId).values.map { buildColumn(it, name) }.map {
             Column(it.id, it.name, it.type, comment = it.comment)
         }
@@ -330,7 +330,7 @@ private class ErmReader(private val root: Element) {
             name = name,
             bounds = e.bounds(),
             schema = e.child("view_properties")?.text("schema")?.ifBlank { null },
-            comment = comment(e.text("description"), e.text("logical_name"), name, "View $name"),
+            comment = comment(e.text("description"), e.text("logical_name"), name, Txt.common.viewNamed(name = name)),
             columns = columns,
             color = e.color(),
             view = ViewDefinition(e.text("sql").trim()),
@@ -339,14 +339,14 @@ private class ErmReader(private val root: Element) {
 
     private fun buildColumn(c: RawColumn, tableName: String): Column {
         val e = c.element
-        val name = trimmed(name(c), Txt.ermImporter.tableColumn(tableName = tableName))
+        val name = trimmed(name(c), Txt.ermImporter.tableColumnSubject(tableName = tableName))
         val typeWord = typeWord(c)
         val sqlType = ErmSqlTypes.byId(typeWord.typeId)
         return Column(
             id = c.id,
             name = name,
             type = with(typeWord) {
-                ErmTypes.format(typeId, length, decimal, array, arrayDimension, args, sqlType, database) { warn(Txt.ermImporter.tableColumn4(tableName = tableName, name = name, value = it)) } +
+                ErmTypes.format(typeId, length, decimal, array, arrayDimension, args, sqlType, database) { warn(Txt.ermImporter.tableColumnProblem(tableName = tableName, name = name, problem = it)) } +
                     // MySQL: unsigned and zerofill of number types (ERMaster's dictionary)
                     if (database == Database.MYSQL && sqlType?.kind == ErmTypeKind.NUMBER) (if (unsigned) " unsigned" else "") + (if (zerofill) " zerofill" else "") else ""
             },
@@ -357,7 +357,7 @@ private class ErmReader(private val root: Element) {
             default = ErmDefaults.convert(e.text("default_value"), typeWord.typeId, sqlType),
             rawConstraint = e.text("constraint"),
             collation = e.text("collation").ifBlank { null },
-            comment = comment(description(c), logicalName(c), name, Txt.ermImporter.tableColumn2(tableName = tableName, name = name)),
+            comment = comment(description(c), logicalName(c), name, Txt.ermImporter.tableColumnNamed(tableName = tableName, name = name)),
             identity = when {
                 database == Database.MYSQL && e.text("auto_increment") == "true" -> Identity.AUTOINCREMENT
                 // ERMaster wrote serial and bigserial as H2's IDENTITY, and for Oracle as a number with a sequence: an

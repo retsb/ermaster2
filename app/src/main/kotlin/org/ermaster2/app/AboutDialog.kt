@@ -63,7 +63,7 @@ internal object AppInfo {
 @Composable
 fun AboutDialog(onClose: () -> Unit) {
     DialogWindow(
-        onCloseRequest = onClose, title = Txt.aboutDialog.aboutErmaster2, icon = AppIcon.painter,
+        onCloseRequest = onClose, title = Txt.aboutDialog.title, icon = AppIcon.painter,
         state = rememberDialogState(width = 640.dp, height = 560.dp),
     ) {
         AppTheme {

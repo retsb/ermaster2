@@ -80,7 +80,7 @@ object NativeFormat {
         if (file.version < FORMAT_VERSION) {
             throw NativeFormatException(Txt.nativeFormat.fileHasOutdatedFormatVersion(version = file.version))
         }
-        val database = file.database?.let { Database.ofId(it) ?: throw NativeFormatException(Txt.nativeFormat.unknownDatabase(value = it)) }
+        val database = file.database?.let { Database.ofId(it) ?: throw NativeFormatException(Txt.nativeFormat.unknownDatabase(database = it)) }
             ?: throw NativeFormatException(Txt.nativeFormat.fileNamesNoDatabaseDatabase)
         // tables and notes without "bounds" (written by hand or by an AI) are placed below the others
         val unplaced = (file.diagram.tables.filter { it.bounds == null }.map { it.id } + file.diagram.notes.filter { it.bounds == null }.map { it.id }).toSet()

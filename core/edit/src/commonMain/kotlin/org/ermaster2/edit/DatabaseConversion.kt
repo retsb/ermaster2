@@ -170,7 +170,7 @@ object DatabaseConversion {
             r = r.copy(
                 indexes = t.indexes.mapNotNull { index(t, it) },
                 uniqueConstraints = allUniques.map { u ->
-                    val what = Txt.databaseConversion.uniqueConstraint(label = label, value = u.name ?: "").trimEnd()
+                    val what = Txt.databaseConversion.uniqueConstraint(label = label, name = u.name ?: "").trimEnd()
                     var v = u
                     if (u.nullsNotDistinct && !features.nullsNotDistinct) {
                         note(NoteKind.REMOVED, t.id, Txt.databaseConversion.nullsNotDistinctRemoved(what = what))
@@ -212,14 +212,14 @@ object DatabaseConversion {
         }
 
         fun column(t: Table, c: Column): Column {
-            val what = Txt.common.column3(table = t.name, column = c.name)
+            val what = Txt.common.columnNamed(table = t.name, column = c.name)
             var r = c
             if (!c.collation.isNullOrBlank() && (foreignSql || !features.collation)) {
                 note(NoteKind.REMOVED, t.id, Txt.databaseConversion.collationRemoved(what = what, collation = c.collation))
                 r = r.copy(collation = null)
             }
             if (foreignSql && c.rawConstraint.isNotBlank() && !t.isView) {
-                note(NoteKind.CHECK, t.id, Txt.databaseConversion.checkConstraint3(what = what, text = c.rawConstraint.trim()))
+                note(NoteKind.CHECK, t.id, Txt.databaseConversion.checkConstraint(label = what, text = c.rawConstraint.trim()))
             }
             if (!t.isView) r = r.copy(default = c.default?.let { default(t, what, it) })
             return r
@@ -238,7 +238,7 @@ object DatabaseConversion {
             }
             if (PLAIN_DEFAULT.matches(sql)) return d
             CAST_LITERAL.matchEntire(sql)?.let { m ->
-                note(NoteKind.CHANGED, t.id, Txt.databaseConversion.default(what = what, sql = sql, value = m.groupValues[1]))
+                note(NoteKind.CHANGED, t.id, Txt.databaseConversion.default(what = what, sql = sql, replacement = m.groupValues[1]))
                 return ColumnDefault.Expression(m.groupValues[1])
             }
             note(NoteKind.CHECK, t.id, Txt.databaseConversion.checkDefault(what = what, sql = sql))
@@ -358,7 +358,7 @@ object DatabaseConversion {
                 taken += ModelCheck.nameKeys(n.copy(name = candidate), to)
                 if (candidate != n.name) {
                     renamed[n.elementId] = candidate
-                    note(NoteKind.CHANGED, n.id, Txt.databaseConversion.renamed3(label = n.label, candidate = candidate))
+                    note(NoteKind.CHANGED, n.id, Txt.databaseConversion.renamed(label = n.label, name = candidate))
                 }
             }
             if (renamed.isEmpty()) return d
@@ -420,7 +420,7 @@ object DatabaseConversion {
         }
 
         fun type(t: Table, c: Column, inKey: Boolean): String {
-            val what = Txt.common.column3(table = t.name, column = c.name)
+            val what = Txt.common.columnNamed(table = t.name, column = c.name)
             val raw = c.type.trim()
             if (raw.isEmpty() || raw == "?") return c.type
             // within a family (MySQL, MariaDB) a type the target knows stays as it is
@@ -462,7 +462,7 @@ object DatabaseConversion {
         }
 
         fun option(result: TargetType?, size: String?): Option =
-            Option(result?.type ?: "?", listOfNotNull(size?.let { Txt.databaseConversion.up(value = it) }, result?.loss?.message).joinToString(", ").ifEmpty { null })
+            Option(result?.type ?: "?", listOfNotNull(size?.let { Txt.databaseConversion.up(limit = it) }, result?.loss?.message).joinToString(", ").ifEmpty { null })
 
         /** Source type without its modifier, as the rule shows it: `varchar` for `varchar(20)`. */
         fun sourceLabel(type: String): String = (fromTypes.classify(type) as? TypeCheck.Known)?.base?.let { if (fromTypes.isArray(type)) "$it[]" else it } ?: type
@@ -488,7 +488,7 @@ object DatabaseConversion {
                     Identity.BY_DEFAULT in to.keyGeneration -> Identity.BY_DEFAULT
                     else -> to.keyGeneration.firstOrNull()
                 }
-                val what = Txt.common.column3(table = t.name, column = c.name)
+                val what = Txt.common.columnNamed(table = t.name, column = c.name)
                 val allowed = kind != null && toTypes.identityAllowed(c.type) &&
                     (!features.keyGenerationOnPrimaryKeyOnly || (c.primaryKey && t.primaryKey.size == 1 && !t.withoutRowid)) &&
                     (!features.keyGenerationStartsKey || (!generated && ModelCheck.startsKey(t, c.id))) &&
@@ -507,7 +507,7 @@ object DatabaseConversion {
             return t.copy(columns = columns)
         }
 
-        fun Table.label() = (if (isView) "View " else Txt.common.table2) + name
+        fun Table.label() = if (isView) Txt.common.viewNamed(name = name) else Txt.common.tableNamed(name = name)
     }
 
     /** Defaults every database reads the same way: numbers, strings, TRUE, FALSE, NULL. */

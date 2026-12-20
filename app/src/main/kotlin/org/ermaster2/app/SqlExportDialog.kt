@@ -58,7 +58,7 @@ fun SqlExportDialog(
     onSave: (sql: String, owner: java.awt.Window) -> Unit,
     onClose: () -> Unit,
 ) {
-    DialogWindow(onCloseRequest = onClose, title = Dialects.of(diagram.database).config.name.let { Txt.sqlExportDialog.exportSql(value = it) }, icon = AppIcon.painter, state = rememberDialogState(width = 1100.dp, height = 760.dp)) {
+    DialogWindow(onCloseRequest = onClose, title = Dialects.of(diagram.database).config.name.let { Txt.sqlExportDialog.exportSql(database = it) }, icon = AppIcon.painter, state = rememberDialogState(width = 1100.dp, height = 760.dp)) {
         AppTheme {
             Surface(Modifier.fillMaxSize()) {
                 SqlExportPanel(diagram, options, onOptionsChange, { sql -> onSave(sql, window) }, onClose, issues, onShowIssue, unsaved, onSaveModel)
@@ -106,7 +106,7 @@ internal fun SqlExportPanel(
             val extensions = remember(diagram) { dialect.config.extensionsUsed(diagram) }
             if ("extensions" in offered && extensions.isNotEmpty()) {
                 Option(
-                    Txt.sqlExportDialog.createExtensions + " (" + extensions.joinToString { it.displayName } + ")",
+                    Txt.sqlExportDialog.createExtensions(list = extensions.joinToString { it.displayName }),
                     hints["extensions"].orEmpty() + " " + extensions.joinToString { it.name }, options.extensions,
                 ) { onOptionsChange(options.copy(extensions = it)) }
             }
@@ -117,7 +117,7 @@ internal fun SqlExportPanel(
             offer("serialAsIdentity", Txt.sqlExportDialog.serialIdentity, options.serialAsIdentity) { options.copy(serialAsIdentity = it) }
             Spacer(Modifier.height(12.dp))
             Text(
-                Txt.sqlExportDialog.tablesViewsLines(value = diagram.tables.count { !it.isView }, value2 = diagram.tables.count { it.isView }, linesCount = sql.lines().size),
+                Txt.sqlExportDialog.tablesViewsLines(tables = diagram.tables.count { !it.isView }, views = diagram.tables.count { it.isView }, linesCount = sql.lines().size),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Column(Modifier.weight(1f).padding(top = 8.dp).verticalScroll(rememberScrollState()).testTag("sql-issues")) {

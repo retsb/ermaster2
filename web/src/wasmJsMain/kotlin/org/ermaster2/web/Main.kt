@@ -1,5 +1,6 @@
 package org.ermaster2.web
 
+import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -69,7 +70,7 @@ fun main() {
         fetchText(
             url,
             onText = { state.open(url.substringAfterLast('/').substringBefore('?'), it) },
-            onError = { state.message = Txt.webMain.cannotLoad(url = url, value = it) },
+            onError = { state.message = Txt.webMain.cannotLoad(url = url, message = it) },
         )
     }
     ComposeViewport("viewer") { ViewerApp(state, appearance) }
@@ -94,7 +95,14 @@ fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearanc
     LaunchedEffect(fonts != null, needsJapanese) {
         val current = fonts ?: return@LaunchedEffect
         if (!needsJapanese || current.japanese != null) return@LaunchedEffect
-        val japanese = Res.readBytes("files/NotoSansJP-Regular.ttf")
+        // without the font (e.g. a failed download) the viewer goes on; Japanese characters then show as boxes
+        val japanese = try {
+            Res.readBytes("files/NotoSansJP-Regular.ttf")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return@LaunchedEffect
+        }
         // a preloaded font is the UI's fallback for characters that Noto Sans lacks
         fontFamilyResolver.preload(FontFamily(Font("NotoSansJP-Regular", japanese, FontWeight.Normal)))
         fonts = current.copy(japanese = japanese)
@@ -172,7 +180,7 @@ private fun Toolbar(state: ViewerState, renderer: DiagramRenderer, appearance: V
         )
         val open = state.fileName != null
         TextButton(onClick = state::fitAll, enabled = open) { Text(Txt.common.showEverything) }
-        TextButton(onClick = state::actualSize, enabled = open) { Text("100 %") }
+        TextButton(onClick = state::actualSize, enabled = open) { Text(Txt.webMain.actualSize) }
         TextButton(
             enabled = open,
             onClick = { downloadBytes("${state.baseName}.png", ImageExport.png(state.shown, scale = 2f, renderer = renderer), "image/png") },
@@ -192,11 +200,11 @@ private fun AppearanceMenu(appearance: ViewerAppearance) {
     Box {
         TextButton(onClick = { open = true }, Modifier.testTag("appearance")) { Text(Txt.common.appearance) }
         DropdownMenu(open, onDismissRequest = { open = false }) {
-            val browser = if (appearance.browserDark) Txt.common.dark else Txt.common.light
+            val browser = if (appearance.browserDark) Txt.common.darkNow else Txt.common.lightNow
             listOf(
                 ViewerTheme.SYSTEM to Txt.webMain.likeBrowser(browser = browser),
-                ViewerTheme.LIGHT to Txt.common.light3,
-                ViewerTheme.DARK to Txt.common.dark3,
+                ViewerTheme.LIGHT to Txt.common.lightTheme,
+                ViewerTheme.DARK to Txt.common.darkTheme,
             ).forEach { (theme, label) ->
                 DropdownMenuItem(
                     text = { Text(label) },

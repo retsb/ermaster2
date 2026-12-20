@@ -92,9 +92,7 @@ internal fun SqlImportPanel(fileName: String, guess: Database?, fallback: Databa
     NewModelPanel(
         guess ?: fallback, onImport, onCancel,
         title = Txt.newModelDialog.whichDatabaseWritten(fileName = fileName),
-        hint = (if (guess != null) Txt.newModelDialog.preselectedTypicalWordsFile
-        else Txt.newModelDialog.fileGivesNoClearHintHint) +
-            Txt.newModelDialog.databaseDecidesHowNamesTypes,
+        hint = if (guess != null) Txt.newModelDialog.guessedHint else Txt.newModelDialog.noGuessHint,
         action = Txt.common.import,
         tag = "sql-import",
     )

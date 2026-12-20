@@ -37,14 +37,14 @@ object H2DdlGenerator {
         fun write(): String {
             // schemas first: DROP … IF EXISTS fails in H2 when the schema does not exist
             val schemas = (tables + views).mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
-            if (o.createSchemas && schemas.isNotEmpty()) section("Schemas") {
+            if (o.createSchemas && schemas.isNotEmpty()) section(Txt.common.schemasSection) {
                 schemas.forEach { line("CREATE SCHEMA IF NOT EXISTS ${quoteIdentifier(it)};") }
             }
             if (o.dropTables) section(Txt.common.dropTables) {
                 views.asReversed().forEach { line("DROP VIEW IF EXISTS ${it.qualifiedName()} CASCADE;") }
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()} CASCADE;") }
             }
-            section(Txt.common.tables3) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
 
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
             if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
@@ -53,7 +53,7 @@ object H2DdlGenerator {
             if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
-            if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
+            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
             if (o.comments) {
                 val comments = tables.flatMap(::comments) + views.filter { it.view!!.sql.isNotBlank() }.flatMap(::comments)
                 if (comments.isNotEmpty()) section(Txt.common.comments) { comments.forEach(::line) }

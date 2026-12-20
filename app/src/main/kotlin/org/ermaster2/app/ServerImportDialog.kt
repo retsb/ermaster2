@@ -205,7 +205,7 @@ internal fun ServerImportPanel(
         )
         error?.let {
             Spacer(Modifier.height(8.dp))
-            Text(Txt.serverImportDialog.importFailed(value = it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("db-error"))
+            Text(Txt.serverImportDialog.importFailed(message = it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("db-error"))
         }
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

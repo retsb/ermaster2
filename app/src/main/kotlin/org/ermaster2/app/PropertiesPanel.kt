@@ -134,17 +134,17 @@ private fun Overview(editor: EditorState) {
     val d = editor.diagram
     Title(Txt.common.diagram)
     DatabaseRow(editor)
-    Text(Txt.common.tables(value = d.tables.count { !it.isView }))
+    Text(Txt.common.tablesCount(count = d.tables.count { !it.isView }))
     if (d.tables.any { it.isView }) Text(Txt.propertiesPanel.views(count = d.tables.count { it.isView }))
-    Text(Txt.common.relationships(relationshipsCount = d.relationships.size))
-    Text(Txt.common.notes(notesCount = d.notes.size))
-    if (d.categories.isNotEmpty()) Text(Txt.common.categories(categoriesCount = d.categories.size))
+    Text(Txt.common.relationshipsCount(relationshipsCount = d.relationships.size))
+    Text(Txt.common.notesCount(notesCount = d.notes.size))
+    if (d.categories.isNotEmpty()) Text(Txt.common.categoriesCount(categoriesCount = d.categories.size))
     val missing = ForeignKeyIndexes.missing(d)
     val issues = editor.issues
     if (missing.isNotEmpty() || issues.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(Txt.propertiesPanel.hints(value = issues.size + missing.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(Txt.propertiesPanel.hints(count = issues.size + missing.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             if (missing.size > 1) {
                 TextButton(onClick = {
                     editor.edit { ForeignKeyIndexes.addAll(it) }
@@ -230,7 +230,7 @@ private fun TableProperties(editor: EditorState, table: Table) {
             editor.edit { d -> DiagramEdits.addColumn(d, id, editor.focusedColumnId).also { newId = it.second }.first }
             editor.focusedColumnId = newId
             editor.focusColumnName = newId
-        }) { Text(Txt.common.column) }
+        }) { Text(Txt.common.addColumn) }
     }
     Row(Modifier.padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         HeaderCell("PK", Modifier.width(24.dp))
@@ -402,7 +402,7 @@ private fun ViewProperties(editor: EditorState, v: Table) {
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(Txt.common.columns, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        if (derived == null) TextButton(onClick = { editor.edit { d -> DiagramEdits.addColumn(d, id).first } }) { Text(Txt.common.column) }
+        if (derived == null) TextButton(onClick = { editor.edit { d -> DiagramEdits.addColumn(d, id).first } }) { Text(Txt.common.addColumn) }
     }
     Text(
         if (derived != null) Txt.propertiesPanel.derivedQueryTypeCanOnly
@@ -451,7 +451,7 @@ private fun CategoryProperties(editor: EditorState, c: Category) {
     Spacer(Modifier.height(8.dp))
     Text(Txt.propertiesPanel.containsElement(nodeIdsCount = c.nodeIds.size), style = MaterialTheme.typography.titleSmall)
     c.nodeIds.forEach { id ->
-        val label = d.table(id)?.name ?: d.notes.firstOrNull { it.id == id }?.text?.lineSequence()?.first()?.take(40)?.let { Txt.propertiesPanel.note(value = it) } ?: return@forEach
+        val label = d.table(id)?.name ?: d.notes.firstOrNull { it.id == id }?.text?.lineSequence()?.first()?.take(40)?.let { Txt.propertiesPanel.note(text = it) } ?: return@forEach
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             TinyButton("✕") { editor.edit { CategoryEdits.setMembership(it, c.id, listOf(id), member = false) } }
@@ -475,7 +475,7 @@ private fun CategoryProperties(editor: EditorState, c: Category) {
 private fun Memberships(editor: EditorState, nodeId: String) {
     val categories = editor.diagram.categories
     if (categories.isEmpty()) return
-    Labeled(Txt.common.categories3) {
+    Labeled(Txt.common.categoriesLabel) {
         categories.forEach { c ->
             val member = nodeId in c.nodeIds
             fun toggle() = editor.edit { CategoryEdits.setMembership(it, c.id, listOf(nodeId), !member) }
@@ -493,8 +493,8 @@ private fun Memberships(editor: EditorState, nodeId: String) {
 @Composable
 private fun NoteConnectionProperties(editor: EditorState, c: NoteConnection) {
     val d = editor.diagram
-    fun label(id: String) = d.table(id)?.let { Txt.common.table4(name = it.name) }
-        ?: d.notes.firstOrNull { it.id == id }?.let { Txt.propertiesPanel.note(value = it.text.lineSequence().first().take(40)) } ?: "?"
+    fun label(id: String) = d.table(id)?.let { Txt.common.tableNamed(name = it.name) }
+        ?: d.notes.firstOrNull { it.id == id }?.let { Txt.propertiesPanel.note(text = it.text.lineSequence().first().take(40)) } ?: "?"
     Title(Txt.propertiesPanel.noteConnection)
     Text("${label(c.noteId)} → ${label(c.targetId)}")
     Spacer(Modifier.height(16.dp))
@@ -553,7 +553,7 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
 
 /** Placeholder of the schema field: the database's default schema. */
 private fun schemaPlaceholder(config: DialectConfig): String =
-    config.identifiers.defaultSchema?.let { Txt.propertiesPanel.default(value = it) } ?: Txt.common.default
+    config.identifiers.defaultSchema?.let { Txt.propertiesPanel.default(default = it) } ?: Txt.common.default
 
 /** Check box with a label; the whole row toggles. */
 @Composable

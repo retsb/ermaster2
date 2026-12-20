@@ -94,7 +94,7 @@ object ViewColumns {
             // SQLite renames duplicates itself (x, x:1); PostgreSQL and MySQL reject the view
             if (d.database != Database.SQLITE) {
                 val db = DialectConfig.of(d.database).name
-                duplicates.forEach { hints += Txt.viewColumns.columnOccursMoreThanOnce(value = it, db = db) }
+                duplicates.forEach { hints += Txt.viewColumns.columnOccursMoreThanOnce(column = it, db = db) }
             }
             ViewAnalysis.Columns(columns, hints.distinct())
         } catch (e: Unresolvable) {
@@ -153,7 +153,7 @@ object ViewColumns {
                         val source = sources.firstOrNull { same(it.alias, name) } ?: throw Unresolvable(Txt.viewColumns.refersNoSourceQuery(name = name))
                         source.columns ?: throw Unresolvable(Txt.viewColumns.tableNotDiagramColumnsUnknown(name = name))
                     }
-                    is AllColumns -> sources.flatMap { it.columns ?: throw Unresolvable(Txt.viewColumns.tableNotDiagramColumnsUnknown2(alias = it.alias)) }
+                    is AllColumns -> sources.flatMap { it.columns ?: throw Unresolvable(Txt.viewColumns.starTableNotDiagramColumnsUnknown(alias = it.alias)) }
                     else -> listOf(DerivedColumn(item.alias?.name?.let(::identifier) ?: defaultName(e), type(e, sources)))
                 }
             }
@@ -176,7 +176,7 @@ object ViewColumns {
             val schema = t.schemaName?.let(::identifier)
             val match = d.tables.firstOrNull { same(it.name, name) && (!config.features.schemas || schema == null || (it.schema ?: config.identifiers.defaultSchema) == schema) }
             if (match == null) {
-                hints += Txt.viewColumns.tableNotDiagramTypesUnknown(value = listOfNotNull(schema, name).joinToString("."))
+                hints += Txt.viewColumns.tableNotDiagramTypesUnknown(table = listOfNotNull(schema, name).joinToString("."))
                 return null
             }
             if (match.isView && match.id !in visiting) {

@@ -185,7 +185,7 @@ private fun app(args: Array<String>) = application {
                     }
                     Separator()
                     Item(Txt.appMain.save, shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
-                    Item(Txt.common.save, shortcut = KeyShortcut(Key.S, ctrl = true, shift = true)) { window.save(editor, choose = true) }
+                    Item(Txt.common.saveAs, shortcut = KeyShortcut(Key.S, ctrl = true, shift = true)) { window.save(editor, choose = true) }
                     Item(Txt.appMain.saveAnotherDatabase, enabled = editor.diagram.tables.isNotEmpty()) { showConvert = true }
                     Separator()
                     Item(Txt.appMain.exit) { if (window.confirmDiscard(editor)) { mcp.stop(); exitApplication() } }
@@ -258,12 +258,12 @@ private fun app(args: Array<String>) = application {
                             themeSetting = setting
                             AppSettings.saveTheme(setting)
                         }
-                        val system = if (systemDark) Txt.common.dark else Txt.common.light
+                        val system = if (systemDark) Txt.common.darkNow else Txt.common.lightNow
                         RadioButtonItem(Txt.appMain.likeSystem(system = system), selected = themeSetting == ThemeSetting.SYSTEM) {
                             choose(ThemeSetting.SYSTEM)
                         }
-                        RadioButtonItem(Txt.common.light3, selected = themeSetting == ThemeSetting.LIGHT) { choose(ThemeSetting.LIGHT) }
-                        RadioButtonItem(Txt.common.dark3, selected = themeSetting == ThemeSetting.DARK) { choose(ThemeSetting.DARK) }
+                        RadioButtonItem(Txt.common.lightTheme, selected = themeSetting == ThemeSetting.LIGHT) { choose(ThemeSetting.LIGHT) }
+                        RadioButtonItem(Txt.common.darkTheme, selected = themeSetting == ThemeSetting.DARK) { choose(ThemeSetting.DARK) }
                     }
                     Separator()
                     CheckboxItem(Txt.appMain.aiInterfaceMcp, checked = mcp.settings.enabled) { on ->
@@ -277,7 +277,7 @@ private fun app(args: Array<String>) = application {
                         if (!AppInfo.browse(AppInfo.manualUrl)) editor.message = AppInfo.manualUrl
                     }
                     Separator()
-                    Item(Txt.appMain.aboutErmaster2) { showAbout = true }
+                    Item(Txt.appMain.about) { showAbout = true }
                 }
             }
             if (showAbout) AboutDialog(onClose = { showAbout = false })
@@ -437,7 +437,7 @@ private fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
         if (editor.importWarnings.isNotEmpty()) {
             TextButton(onClick = onShowWarnings) { Text(
                 if (editor.imported) Txt.appMain.importNotes(importWarningsCount = editor.importWarnings.size)
-                else Txt.appMain.notes(importWarningsCount = editor.importWarnings.size),
+                else Txt.appMain.notesCount(importWarningsCount = editor.importWarnings.size),
             ) }
         }
         Spacer(Modifier.width(8.dp))
@@ -470,7 +470,7 @@ private fun FrameWindowScope.confirmDiscard(editor: EditorState): Boolean {
  */
 private fun FrameWindowScope.saveBeforeExport(editor: EditorState): Boolean {
     if (!editor.dirty) {
-        return window.confirmDespiteErrors(editor, Txt.appMain.exportAnyway, Txt.appMain.exportAnyway3)
+        return window.confirmDespiteErrors(editor, Txt.appMain.exportAnywayQuestion, Txt.appMain.exportAnywayButton)
     }
     val options = arrayOf(Txt.appMain.saveExport, Txt.common.cancel)
     val choice = JOptionPane.showOptionDialog(
@@ -486,11 +486,11 @@ private fun FrameWindowScope.saveBeforeExport(editor: EditorState): Boolean {
 
 /** Saves in the native format; `true` on success. An imported .erm is never overwritten. */
 private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false): Boolean {
-    if (!window.confirmDespiteErrors(editor, Txt.appMain.saveAnyway, Txt.appMain.saveAnyway3)) return false
+    if (!window.confirmDespiteErrors(editor, Txt.appMain.saveAnywayQuestion, Txt.appMain.saveAnywayButton)) return false
     val target = editor.path.takeUnless { choose } ?: run {
         val base = editor.name.substringBeforeLast('.')
         val chosen = FileChooser.save(
-            window, Txt.appMain.save4, editor.directory, "$base.${NativeFormat.EXTENSION}", listOf(NativeFormat.EXTENSION),
+            window, Txt.appMain.saveAsTitle, editor.directory, "$base.${NativeFormat.EXTENSION}", listOf(NativeFormat.EXTENSION),
         ) ?: return false
         if (chosen.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) chosen
         else chosen.resolveSibling("${chosen.fileName}.${NativeFormat.EXTENSION}")
@@ -499,8 +499,7 @@ private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false):
         NativeFormat.write(editor.diagram, target)
         editor.markSaved(target)
         val warnings = editor.issues.size
-        editor.say { Txt.appMain.saved(target = target) +
-            if (warnings > 0) Txt.appMain.warningSeeOverview(warnings = warnings) else "" }
+        editor.say { if (warnings > 0) Txt.appMain.savedWithWarnings(target = target, warnings = warnings) else Txt.appMain.saved(target = target) }
         true
     } catch (e: Exception) {
         window.showError(Txt.appMain.savingFailed(message = e.message))
@@ -515,7 +514,7 @@ private fun FrameWindowScope.save(editor: EditorState, choose: Boolean = false):
 private fun FrameWindowScope.saveConverted(editor: EditorState, target: Database, result: DatabaseConversion.Result): Path? {
     val name = DialectConfig.of(target).name
     val chosen = FileChooser.save(
-        window, Txt.appMain.save2(name = name), editor.directory, NativeFormat.fileNameFor(editor.name, target), listOf(NativeFormat.EXTENSION),
+        window, Txt.appMain.saveForTitle(name = name), editor.directory, NativeFormat.fileNameFor(editor.name, target), listOf(NativeFormat.EXTENSION),
     ) ?: return null
     val appended = !chosen.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)
     val file = if (appended) chosen.resolveSibling("${chosen.fileName}.${NativeFormat.EXTENSION}") else chosen
@@ -527,12 +526,12 @@ private fun FrameWindowScope.saveConverted(editor: EditorState, target: Database
     }
     // the file dialog asked about the name without the extension only
     if (appended && Files.exists(file) && JOptionPane.showConfirmDialog(
-            window, Txt.appMain.existsAlreadyReplace(file = file), Txt.appMain.save2(name = name), JOptionPane.YES_NO_OPTION,
+            window, Txt.appMain.existsAlreadyReplace(file = file), Txt.appMain.saveForTitle(name = name), JOptionPane.YES_NO_OPTION,
         ) != JOptionPane.YES_OPTION
     ) return null
     return try {
         NativeFormat.write(result.diagram, file)
-        editor.say { Txt.appMain.saved3(name = name, file = file) }
+        editor.say { Txt.appMain.savedFor(name = name, file = file) }
         file
     } catch (e: Exception) {
         window.showError(Txt.appMain.savingFailed(message = e.message))
@@ -542,7 +541,7 @@ private fun FrameWindowScope.saveConverted(editor: EditorState, target: Database
 
 /** Asks whether to open the model just saved for [target]. */
 private fun FrameWindowScope.askOpenConverted(file: Path, target: Database): Boolean {
-    val options = arrayOf(Txt.appMain.open3, Txt.appMain.doNotOpen)
+    val options = arrayOf(Txt.appMain.openButton, Txt.appMain.doNotOpen)
     return JOptionPane.showOptionDialog(
         window, Txt.appMain.modelSavedOpenNow(ofName = DialectConfig.of(target).name, file = file),
         Txt.appMain.savedAnotherDatabase, JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0],
@@ -576,7 +575,7 @@ internal fun insertTsv(editor: EditorState, plan: TsvTables.Plan) {
     editor.edit { d -> TsvTables.apply(d, plan).also { touched = it.second }.first }
     editor.selection = touched
     editor.view(ViewCommand.FIT_ALL)
-    editor.say { Txt.appMain.insertedCtrlZUndoes(value = counted(plan.newTables, plan.newColumns)) }
+    editor.say { Txt.appMain.insertedCtrlZUndoes(what = counted(plan.newTables, plan.newColumns)) }
 }
 
 internal fun importSql(file: SqlFile, database: org.ermaster2.model.Database): EditorState =
@@ -614,7 +613,7 @@ internal fun Window.confirmDespiteErrors(editor: EditorState, question: String, 
     val errors = editor.errors
     if (errors.isEmpty()) return true
     val shown = errors.take(15).joinToString("\n") { "• ${it.message}" } +
-        if (errors.size > 15) Txt.appMain.more(value = errors.size - 15) else ""
+        if (errors.size > 15) Txt.appMain.more(count = errors.size - 15) else ""
     val options = arrayOf(proceed, Txt.appMain.goFirstError, Txt.common.cancel)
     val choice = JOptionPane.showOptionDialog(
         this,
@@ -633,7 +632,7 @@ private fun Window.showError(message: String) =
 private fun FrameWindowScope.showWarnings(editor: EditorState) {
     val text = JTextArea(editor.importWarnings.joinToString("\n"), 20, 80).apply { isEditable = false; lineWrap = true; wrapStyleWord = true }
     val title = if (editor.imported) Txt.appMain.notesImporting(editorName = editor.name)
-    else Txt.appMain.notes3(editorName = editor.name)
+    else Txt.appMain.notesTitle(editorName = editor.name)
     JOptionPane.showMessageDialog(window, JScrollPane(text), title, JOptionPane.INFORMATION_MESSAGE)
 }
 
@@ -654,7 +653,7 @@ internal fun ExternalChangeBar(editor: EditorState) {
             )
             if (change.problems.isNotEmpty()) {
                 Text(
-                    Txt.appMain.repairedFound + change.problems.joinToString("; ") { it.message },
+                    Txt.appMain.repairedFound(problems = change.problems.joinToString("; ") { it.message }),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2,
                 )
             }

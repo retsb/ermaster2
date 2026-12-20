@@ -779,12 +779,14 @@ e.g. from a data catalog. One row describes one column.
   **Column** (also *Name*, *Field*), **Logical name**, **Type** (*Data type*), **Length**, **Scale**, **NN**
   (*NOT NULL*, *Required*) or **Nullable**, **PK** (*Primary key*), **Unique**, **Default** and **Comment**
   (*Description*). Without a header row the order is table, column, type, NOT NULL, primary key, default, comment.
+  The Japanese headings of a table definition sheet (テーブル定義書) are recognized too, e.g. テーブル名, カラム名
+  (*物理名*, *列名*, *項目名*), 論理名, データ型, 桁数, 必須, 主キー, デフォルト (*初期値*) and 備考.
 - **Table name:** an empty table cell means "the same table as in the row above". Rows before the first table name go
   into the table in the field **Table for rows without a table name**; if exactly one table is selected when the dialog
   opens, it is there already. This way, columns can also be added to an existing table. `schema.table` is allowed for
   PostgreSQL.
 - **Values:** length and scale are appended to the type (`varchar` + `200` → `varchar(200)`). Yes/no fields understand
-  `x`, `ja`, `yes`, `1`, `✓` and empty, `nein`, `no`, `0`. A default in `'…'` or as a word becomes a value; numbers,
+  `x`, `ja`, `yes`, `1`, `✓`, `○` and empty, `nein`, `no`, `0`, `×`. A default in `'…'` or as a word becomes a value; numbers,
   function calls, `true`/`false` and `CURRENT_…` become an expression. Logical name and comment together make the
   comment.
 - **Preview:** below the text field it says which fields were recognized, which tables are created and which get new

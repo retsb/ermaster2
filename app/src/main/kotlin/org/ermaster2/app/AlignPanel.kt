@@ -40,7 +40,7 @@ internal fun AlignSection(editor: EditorState) {
     Text(
         reference?.let { id ->
             val name = d.table(id)?.let { Txt.alignPanel.table(name = it.name) }
-                ?: Txt.alignPanel.note(value = d.notes.first { it.id == id }.text.lineSequence().first().take(30))
+                ?: Txt.alignPanel.note(text = d.notes.first { it.id == id }.text.lineSequence().first().take(30))
             Txt.alignPanel.referenceClickedLast(name = name)
         } ?: Txt.alignPanel.referenceWholeSelection,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -60,8 +60,8 @@ internal fun AlignSection(editor: EditorState) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             AlignButton(AlignAction.SAME_WIDTH, Txt.common.sameWidth, Modifier.weight(1f)) { editor.sameWidth() }
-            AlignButton(AlignAction.DISTRIBUTE_H, Txt.alignPanel.distribute, Modifier.weight(1f), enabled = count >= 3) { editor.distribute(horizontal = true) }
-            AlignButton(AlignAction.DISTRIBUTE_V, Txt.alignPanel.distribute3, Modifier.weight(1f), enabled = count >= 3) { editor.distribute(horizontal = false) }
+            AlignButton(AlignAction.DISTRIBUTE_H, Txt.alignPanel.distributeHorizontally, Modifier.weight(1f), enabled = count >= 3) { editor.distribute(horizontal = true) }
+            AlignButton(AlignAction.DISTRIBUTE_V, Txt.alignPanel.distributeVertically, Modifier.weight(1f), enabled = count >= 3) { editor.distribute(horizontal = false) }
         }
     }
     if (count < 3) {

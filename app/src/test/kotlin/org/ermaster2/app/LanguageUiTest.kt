@@ -43,6 +43,13 @@ class LanguageUiTest {
     }
 
     @Test
+    fun `Han characters prefer the system's glyphs, else Japanese ones`() {
+        assertEquals(listOf("de", "ja"), hanLanguages("de"))
+        assertEquals(listOf("ja"), hanLanguages("ja"))
+        assertEquals(listOf("zh"), hanLanguages("zh"))
+    }
+
+    @Test
     fun `English user interface and SQL`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         Texts.language = Language.ENGLISH
         val editor = EditorState(
@@ -55,7 +62,7 @@ class LanguageUiTest {
         onNodeWithText("All").assertExists()
         onNodeWithText("N:M relationship").performClick()
         waitForIdle()
-        assertEquals(Tool.MANY_TO_MANY.hint, editor.message ?: Tool.MANY_TO_MANY.hint)
+        assertEquals(Tool.MANY_TO_MANY, editor.tool)
         onNodeWithText("Click one table, then the other (or drag); a junction table is created between them").assertExists()
 
         onNodeWithText("Select").performClick()

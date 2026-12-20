@@ -795,13 +795,15 @@ LibreOffice kopiert wurden, z. B. aus einem Datenkatalog. Eine Zeile beschreibt 
   **Tabelle**, **Schema**, **Spalte** (auch *Name*, *Feld*), **Logischer Name**, **Typ** (*Datentyp*), **Länge**,
   **Nachkommastellen**, **NN** (*NOT NULL*, *Pflicht*) oder **Nullable**, **PK** (*Primärschlüssel*), **Unique**,
   **Default** (*Standardwert*) und **Kommentar** (*Beschreibung*). Ohne Kopfzeile gilt die Reihenfolge Tabelle,
-  Spalte, Typ, NOT NULL, Primärschlüssel, Default, Kommentar.
+  Spalte, Typ, NOT NULL, Primärschlüssel, Default, Kommentar. Auch die japanischen Überschriften einer テーブル定義書
+  werden erkannt, z. B. テーブル名, カラム名 (*物理名*, *列名*, *項目名*), 論理名, データ型, 桁数, 必須, 主キー, デフォルト
+  (*初期値*) und 備考.
 - **Tabellenname:** Eine leere Tabellenzelle bedeutet „dieselbe Tabelle wie in der Zeile darüber“. Zeilen vor dem ersten
   Tabellennamen gehen in die Tabelle im Feld **Tabelle für Zeilen ohne Tabellenname**; ist beim Öffnen genau eine
   Tabelle ausgewählt, steht sie dort schon. So lassen sich auch nur Spalten in eine vorhandene Tabelle einfügen.
   `schema.tabelle` ist bei PostgreSQL erlaubt.
 - **Werte:** Länge und Nachkommastellen werden an den Typ gehängt (`varchar` + `200` → `varchar(200)`). Ja/Nein-Felder
-  verstehen `x`, `ja`, `yes`, `1`, `✓` bzw. leer, `nein`, `no`, `0`. Ein Default in `'…'` oder als Wort wird ein Wert,
+  verstehen `x`, `ja`, `yes`, `1`, `✓`, `○` bzw. leer, `nein`, `no`, `0`, `×`. Ein Default in `'…'` oder als Wort wird ein Wert,
   Zahlen, Funktionsaufrufe, `true`/`false` und `CURRENT_…` ein Ausdruck. Logischer Name und Kommentar ergeben zusammen
   den Kommentar.
 - **Vorschau:** Unter dem Textfeld steht, welche Felder erkannt wurden, welche Tabellen neu angelegt und welche um

@@ -105,4 +105,22 @@ class TsvTablesTest {
         assertEquals(listOf(true, true, false, null), listOf("X", "✓", "nein", "vielleicht").map(TsvTables::yesNo))
         assertTrue(TsvTables.plan("\n \n", diagram).isEmpty)
     }
+
+    @Test
+    fun `a Japanese table definition sheet is understood`() {
+        val rows = listOf(
+            listOf("テーブル名", "論理名", "カラム名", "データ型", "桁数", "必須", "主キー", "デフォルト", "備考"),
+            listOf("orders", "注文番号", "order_no", "bigint", "", "○", "○", "", ""),
+            listOf("", "顧客名", "customer_name", "varchar", "100", "×", "", "", "敬称なし"),
+        ).map { it.joinToString("\t") }
+        val plan = TsvTables.plan(rows.joinToString("\n"), diagram)
+        assertTrue(plan.header)
+        assertTrue(plan.messages.isEmpty(), "messages: ${plan.messages}")
+        val table = plan.tables.single()
+        assertEquals("orders", table.name)
+        val (id, name) = table.columns
+        assertEquals(listOf("order_no", "bigint", true, true), listOf(id.name, id.type, id.notNull, id.primaryKey))
+        assertEquals(listOf("customer_name", "varchar(100)", false, false), listOf(name.name, name.type, name.notNull, name.primaryKey))
+        assertTrue("顧客名" in name.comment.orEmpty() && "敬称なし" in name.comment.orEmpty(), name.comment)
+    }
 }

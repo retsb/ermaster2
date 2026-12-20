@@ -42,10 +42,10 @@ object PostgresDdlGenerator {
                 extensions.forEach { line("CREATE EXTENSION IF NOT EXISTS ${quoteIdentifier(it.name)};") }
             }
             val schemas = (tables + views).mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
-            if (o.createSchemas && schemas.isNotEmpty()) section("Schemas") {
+            if (o.createSchemas && schemas.isNotEmpty()) section(Txt.common.schemasSection) {
                 schemas.forEach { line("CREATE SCHEMA IF NOT EXISTS ${quoteIdentifier(it)};") }
             }
-            section(Txt.common.tables3) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
 
             // indexes first: a foreign key may reference a unique index
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
@@ -55,7 +55,7 @@ object PostgresDdlGenerator {
             if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
-            if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
+            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
             if (o.comments) {
                 val comments = tables.flatMap(::comments) + views.filter { it.view!!.sql.isNotBlank() }.flatMap(::comments)
                 if (comments.isNotEmpty()) section(Txt.common.comments) { comments.forEach(::line) }

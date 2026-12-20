@@ -13,32 +13,38 @@ import org.ermaster2.model.Txt
  * Tables and columns from tab-separated text, as copied from a spreadsheet: one row per column. New tables are created,
  * rows for existing tables add columns to them; existing columns stay unchanged.
  *
- * The first row is a header if it names at least two known fields (German or English, any order, see [Field]);
+ * The first row is a header if it names at least two known fields (German, English or Japanese, any order, see [Field]);
  * otherwise the fields are in the order [DEFAULT_ORDER]. An empty table cell means the table of the row above;
  * rows before the first table name go to the table given as default (e.g. the selected one).
  */
 object TsvTables {
 
     enum class Field(vararg val names: String) {
-        SCHEMA("schema"),
-        TABLE("tabelle", "table", "tabellenname", "table name", "tablename", "entität", "entity"),
-        COLUMN("spalte", "column", "spaltenname", "column name", "columnname", "name", "feld", "field", "physischer name", "physical name", "attribut", "attribute"),
-        LOGICAL_NAME("logischer name", "logical name", "bezeichnung", "label"),
-        TYPE("typ", "type", "datentyp", "data type", "datatype", "sql-typ", "sql type"),
-        LENGTH("länge", "length", "größe", "size", "len"),
-        SCALE("nachkommastellen", "dezimalstellen", "scale", "decimal", "decimals"),
-        NOT_NULL("nn", "not null", "notnull", "pflicht", "pflichtfeld", "required", "mandatory"),
-        NULLABLE("nullable", "null", "null erlaubt", "optional"),
-        PRIMARY_KEY("pk", "primärschlüssel", "primary key", "primarykey", "schlüssel", "key"),
-        UNIQUE("unique", "eindeutig", "uq", "uk"),
-        DEFAULT("default", "standardwert", "vorgabe", "vorgabewert", "default value"),
-        COMMENT("kommentar", "comment", "beschreibung", "description", "bemerkung", "remarks", "remark", "notiz", "note"),
+        SCHEMA("schema", "スキーマ"),
+        TABLE("tabelle", "table", "tabellenname", "table name", "tablename", "entität", "entity", "テーブル", "テーブル名", "エンティティ"),
+        COLUMN(
+            "spalte", "column", "spaltenname", "column name", "columnname", "name", "feld", "field", "physischer name", "physical name", "attribut", "attribute",
+            "カラム", "カラム名", "列", "列名", "物理名", "項目名", "フィールド",
+        ),
+        LOGICAL_NAME("logischer name", "logical name", "bezeichnung", "label", "論理名", "論理名称"),
+        TYPE("typ", "type", "datentyp", "data type", "datatype", "sql-typ", "sql type", "型", "データ型"),
+        LENGTH("länge", "length", "größe", "size", "len", "長さ", "桁数", "サイズ"),
+        SCALE("nachkommastellen", "dezimalstellen", "scale", "decimal", "decimals", "小数桁数", "小数桁", "小数点以下桁数"),
+        NOT_NULL("nn", "not null", "notnull", "pflicht", "pflichtfeld", "required", "mandatory", "必須", "非null"),
+        NULLABLE("nullable", "null", "null erlaubt", "optional", "null許可", "null 許可"),
+        PRIMARY_KEY("pk", "primärschlüssel", "primary key", "primarykey", "schlüssel", "key", "主キー", "キー"),
+        UNIQUE("unique", "eindeutig", "uq", "uk", "ユニーク", "一意"),
+        DEFAULT("default", "standardwert", "vorgabe", "vorgabewert", "default value", "デフォルト", "デフォルト値", "初期値", "既定値"),
+        COMMENT(
+            "kommentar", "comment", "beschreibung", "description", "bemerkung", "remarks", "remark", "notiz", "note",
+            "コメント", "備考", "説明",
+        ),
         ;
 
         /** Column heading in the preview. */
         val label: String
             get() = when (this) {
-                SCHEMA -> "Schema"
+                SCHEMA -> Txt.propertiesPanel.schema
                 TABLE -> Txt.common.table
                 COLUMN -> Txt.tsvTables.column
                 LOGICAL_NAME -> Txt.tsvTables.logicalName
@@ -46,10 +52,10 @@ object TsvTables {
                 LENGTH -> Txt.tsvTables.length
                 SCALE -> Txt.tsvTables.scale
                 NOT_NULL -> "NOT NULL"
-                NULLABLE -> "Nullable"
+                NULLABLE -> Txt.tsvTables.nullable
                 PRIMARY_KEY -> Txt.common.primaryKey
-                UNIQUE -> "Unique"
-                DEFAULT -> "Default"
+                UNIQUE -> Txt.tsvTables.unique
+                DEFAULT -> Txt.propertiesPanel.defaultValue
                 COMMENT -> Txt.common.comment
             }
     }
@@ -98,7 +104,7 @@ object TsvTables {
                 val value = cell(f)
                 if (value.isEmpty()) return null
                 return yesNo(value) ?: run {
-                    note(Txt.tsvTables.underNotUnderstoodYesNo(value = value, label = f.label))
+                    note(Txt.tsvTables.underNotUnderstoodYesNo(text = value, label = f.label))
                     false
                 }
             }
@@ -173,10 +179,11 @@ object TsvTables {
         return Field.entries.firstOrNull { name in it.names }
     }
 
-    /** `x`, `ja`, `yes`, `1`, `✓` … and `nein`, `no`, `0`, `-` …; `null` = neither. */
+    /** `x`, `ja`, `yes`, `1`, `✓`, `○` … and `nein`, `no`, `0`, `-`, `×` …; `null` = neither. */
     fun yesNo(value: String): Boolean? = when (value.trim().lowercase()) {
-        "x", "✓", "✔", "ja", "j", "yes", "y", "true", "wahr", "1", "nn", "not null", "pk", "p", "primary key", "u", "uq", "unique", "*" -> true
-        "nein", "n", "no", "false", "falsch", "0", "-", "null" -> false
+        "x", "✓", "✔", "ja", "j", "yes", "y", "true", "wahr", "1", "nn", "not null", "pk", "p", "primary key", "u", "uq", "unique", "*",
+        "○", "◯", "〇", "●", "◎", "はい", "有", "あり", "必須" -> true
+        "nein", "n", "no", "false", "falsch", "0", "-", "null", "×", "✕", "いいえ", "無", "なし", "－", "ー" -> false
         else -> null
     }
 

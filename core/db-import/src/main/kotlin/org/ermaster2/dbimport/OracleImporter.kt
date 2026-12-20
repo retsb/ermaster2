@@ -114,7 +114,7 @@ object OracleImporter {
                 val users = query("SELECT username FROM all_users") { it.getString(1) }.toSet()
                 val chosen = schemas.map { wanted -> users.firstOrNull { it == wanted || modelName(it) == wanted } ?: wanted }
                 (chosen - users).takeIf { it.isNotEmpty() }?.let {
-                    warn(Txt.common.schemaNotFound(value = it.joinToString(", ")))
+                    warn(Txt.common.schemaNotFound(schemas = it.joinToString(", ")))
                 }
                 chosen.filter { it in users }
             }
@@ -140,7 +140,7 @@ object OracleImporter {
                     Relation(it.getString(1), it.getString(2), Kind.VIEW, it.getString(3))
                 } +
                 materialized.map { (key, sql) -> Relation(key.first, key.second, Kind.MATERIALIZED, sql) }
-            if (logs.isNotEmpty()) warn(Txt.oracleImporter.materializedViewLogNotTaken(logsCount = logs.size, value = logs.joinToString(", ") { qualified(it.first, it.second) }),
+            if (logs.isNotEmpty()) warn(Txt.oracleImporter.materializedViewLogNotTaken(logsCount = logs.size, names = logs.joinToString(", ") { qualified(it.first, it.second) }),
             )
 
             val comments = query(
@@ -181,7 +181,7 @@ object OracleImporter {
                     comment = columnComments[key].orEmpty(), identity = identity,
                 ) to key.third
             }
-            if (defaultOnNull.isNotEmpty()) warn(Txt.oracleImporter.defaultNullTakenOverPlain(value = defaultOnNull.joinToString(", ")),
+            if (defaultOnNull.isNotEmpty()) warn(Txt.oracleImporter.defaultNullTakenOverPlain(columns = defaultOnNull.joinToString(", ")),
             )
 
             val constraints = perTable(
@@ -293,7 +293,7 @@ object OracleImporter {
                 )
                 ReadTable(r, table, foreignKeys, uniqueSets, byStored)
             }
-            if (otherIndexes.isNotEmpty()) warn(Txt.oracleImporter.indexEsAnotherKindNot(otherIndexesCount = otherIndexes.size, value = otherIndexes.joinToString(", ")),
+            if (otherIndexes.isNotEmpty()) warn(Txt.oracleImporter.indexEsAnotherKindNot(otherIndexesCount = otherIndexes.size, names = otherIndexes.joinToString(", ")),
             )
             val relationships = foreignKeys(readTables, keyColumns, keyOwners)
             reportLowerCaseNames(relations.map { it.name } + columns.filterKeys { k -> relations.any { it.owner to it.name == k } }
@@ -327,7 +327,7 @@ object OracleImporter {
                     val childName = qualified(child.relation.owner, child.relation.name)
                     val parent = keyOwners[referenced]?.let { byRelation[it] }
                     if (parent == null) {
-                        warn(Txt.oracleImporter.foreignKeyNotTakenOver(value = modelName(fk.name), childName = childName))
+                        warn(Txt.oracleImporter.foreignKeyNotTakenOver(name = modelName(fk.name), childName = childName))
                         return@mapNotNull null
                     }
                     val pairs = keyColumns[child.relation.owner to fk.name].orEmpty().zip(keyColumns[referenced].orEmpty())
@@ -357,7 +357,7 @@ object OracleImporter {
 
         private fun reportLowerCaseNames(stored: List<String>) {
             val found = stored.filter { names.keptLowerCase(it.substringAfterLast('.')) }
-            if (found.isNotEmpty()) warn(Txt.oracleImporter.nameCreatedLowerCaseExport(foundCount = found.size, value = found.joinToString(", ")),
+            if (found.isNotEmpty()) warn(Txt.oracleImporter.nameCreatedLowerCaseExport(foundCount = found.size, names = found.joinToString(", ")),
             )
         }
 

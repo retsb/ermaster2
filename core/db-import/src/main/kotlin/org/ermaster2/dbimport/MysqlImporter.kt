@@ -180,7 +180,7 @@ object MysqlImporter {
             val relationships = read.flatMap { foreignKeys(it, byName) }
             reportOtherObjects()
             relations.filter { it.type == "SEQUENCE" }.map { it.name }.takeIf { it.isNotEmpty() }?.let {
-                warn(Txt.mysqlImporter.sequenceNotTakenOver(count = it.size, value = it.joinToString(", ")))
+                warn(Txt.mysqlImporter.sequenceNotTakenOver(count = it.size, names = it.joinToString(", ")))
             }
             return DbImportResult(Diagram(tables = read.map { it.table }, relationships = relationships, database = database), warnings)
         }

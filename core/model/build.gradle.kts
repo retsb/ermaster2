@@ -16,6 +16,9 @@ val generateTexts by tasks.registering {
         // language code of the file → entry of org.ermaster2.model.Language
         val languages = mapOf("de" to "GERMAN", "en" to "ENGLISH", "ja" to "JAPANESE")
         val identifier = Regex("[a-z][A-Za-z0-9]*")
+        // Kotlin's hard keywords cannot be names in the generated code
+        val keywords = setOf("as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface", "is",
+            "null", "object", "package", "return", "super", "this", "throw", "true", "try", "typealias", "typeof", "val", "var", "when", "while")
         val placeholder = Regex("""\{([^{}]*)}""")
         val problems = mutableListOf<String>()
 
@@ -28,7 +31,10 @@ val generateTexts by tasks.registering {
                     'n' -> append('\n')
                     't' -> append('\t')
                     '\\' -> append('\\')
-                    'u' -> append(raw.substring(i + 2, i + 6).toInt(16).toChar()).also { i += 4 }
+                    'u' -> raw.substring(i + 2, minOf(i + 6, raw.length)).toIntOrNull(16)
+                        ?.takeIf { i + 6 <= raw.length }
+                        ?.let { append(it.toChar()); i += 4 }
+                        ?: problems.add("$where: \\u needs four hex digits")
                     else -> problems += "$where: unknown escape \\$n"
                 }
                 i += 2
@@ -46,6 +52,7 @@ val generateTexts by tasks.registering {
                 val value = unescape(line.substring(separator + 1).trim(), where)
                 val parts = key.split('.')
                 if (parts.size != 2 || parts.any { !identifier.matches(it) }) problems += "$where: key \"$key\" is not area.name"
+                else if (parts.any { it in keywords }) problems += "$where: key \"$key\" uses a Kotlin keyword"
                 if (value.isBlank()) problems += "$where: empty text for $key"
                 if (entries.put(key, value to index + 1) != null) problems += "$where: $key appears twice"
             }
@@ -64,7 +71,7 @@ val generateTexts by tasks.registering {
             for ((key, entry) in entries) {
                 val (text, line) = entry
                 val names = placeholders(text)
-                names.filter { !identifier.matches(it) }.forEach { problems += "$code.properties:$line: placeholder {$it} is not a name" }
+                names.filter { !identifier.matches(it) || it in keywords }.forEach { problems += "$code.properties:$line: placeholder {$it} is not a name (or a Kotlin keyword)" }
                 val rest = placeholder.replace(text, "")
                 if ('{' in rest || '}' in rest) problems += "$code.properties:$line: unmatched brace in $key"
                 val expected = reference[key]?.let { placeholders(it.first) } ?: continue

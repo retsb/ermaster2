@@ -45,10 +45,10 @@ object SqliteDdlGenerator {
                 views.asReversed().forEach { line("DROP VIEW IF EXISTS ${q(it.name)};") }
                 dropOrder().forEach { line("DROP TABLE IF EXISTS ${q(it.name)};") }
             }
-            section(Txt.common.tables3) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
             if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
-            if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
+            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
             return out.toString()
         }
 
@@ -129,7 +129,7 @@ object SqliteDdlGenerator {
         private fun createView(v: Table) {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
             if (sql.isEmpty()) {
-                line(Txt.common.viewNoQuerySkipped2(value = q(v.name)))
+                line(Txt.common.viewNoQuerySkipped(qualifiedName = q(v.name)))
             } else {
                 if (o.comments && v.comment.isNotBlank()) line(comment(v.comment))
                 line("CREATE VIEW ${q(v.name)} AS")

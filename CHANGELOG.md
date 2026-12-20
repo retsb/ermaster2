@@ -32,6 +32,10 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   fails when a language lacks a text (#79) (#85).
 
 ### Fixed
+- Japanese user interface after a review: clearer wording in about 50 texts (align menu, hints, import messages,
+  context menu), no more English pieces in model check findings, search results, the conversion report and the
+  generated SQL (“View …”, “Index …”, `/* Views */`, `/* Schemas */`); “Insert tables from a spreadsheet” understands
+  the Japanese headings of a table definition sheet and ○/× (#79) (#88).
 - Japanese (and other) characters that the diagram font lacks are drawn with a matching font of the system instead of
   as boxes, and measured correctly, in the editor and in the PNG and SVG export; the web viewer loads Noto Sans JP for
   models with Japanese text. Notes wrap text without spaces between characters, without putting closing punctuation

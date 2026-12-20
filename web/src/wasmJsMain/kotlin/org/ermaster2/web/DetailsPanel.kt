@@ -50,7 +50,7 @@ fun DetailsPanel(state: ViewerState, modifier: Modifier = Modifier) {
                     Txt.common.parentChild(parentName = parent?.name, childName = child?.name),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                relationship.name?.let { Small(Txt.detailsPanel.constraint(value = it)) }
+                relationship.name?.let { Small(Txt.detailsPanel.constraint(text = it)) }
                 Spacer(Modifier.height(8.dp))
                 relationship.columns.forEach { pair ->
                     Text(
@@ -80,11 +80,11 @@ private fun Overview(state: ViewerState) {
     if (state.fileName != null) {
         val database = org.ermaster2.dialect.DialectConfig.of(d.database).name
         Text(Txt.detailsPanel.database(database = database))
-        Text(Txt.common.tables(value = d.tables.count { !it.isView }))
-        Text(Txt.detailsPanel.views(value = d.tables.count { it.isView }))
-        Text(Txt.common.relationships(relationshipsCount = d.relationships.size))
-        Text(Txt.common.notes(notesCount = d.notes.size))
-        Text(Txt.common.categories(categoriesCount = d.categories.size))
+        Text(Txt.common.tablesCount(count = d.tables.count { !it.isView }))
+        Text(Txt.detailsPanel.views(count = d.tables.count { it.isView }))
+        Text(Txt.common.relationshipsCount(relationshipsCount = d.relationships.size))
+        Text(Txt.common.notesCount(notesCount = d.notes.size))
+        Text(Txt.common.categoriesCount(categoriesCount = d.categories.size))
         Spacer(Modifier.height(16.dp))
     }
     Small(
