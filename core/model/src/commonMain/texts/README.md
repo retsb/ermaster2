@@ -26,6 +26,11 @@ area.name = Text with a {placeholder}
 - No plural rules: where a count changes the wording, there are two keys (e.g. `tsvDialog.oneTable` and
   `tsvDialog.tables`) and the code picks one; otherwise "(s)" as in "{count} table(s)".
 - Do not build sentences from pieces: give the whole sentence its own key, so that other languages can order it.
+  This includes labels such as "Table {name}": no `Txt.x + name`, and no spaces at the start or end of a text that
+  only exist to glue pieces together (Japanese puts no space after 。 or before （).
+- Name keys after what the text says or does (`appMain.saveAsTitle`, `tableItems.addIndex`), not with numbers, and
+  placeholders after what is put in (`{table}`, `{count}`, `{names}`), not `{value}`.
+- Kotlin keywords (`in`, `is`, `object` …) cannot be key parts or placeholders; `\u` takes four hex digits.
 
 ## Checks
 

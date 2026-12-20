@@ -19,7 +19,7 @@ object DiagramSearch {
         fun String?.hit() = this != null && contains(q, ignoreCase = true)
         val matches = mutableListOf<Match>()
         d.tables.forEach { t ->
-            val kind = if (t.isView) "View" else Txt.common.table
+            val kind = if (t.isView) Txt.common.view else Txt.common.table
             val qualified = listOfNotNull(t.schema, t.name).joinToString(".")
             when {
                 t.name.hit() || t.schema.hit() -> matches += Match(t.id, "$kind $qualified")
@@ -28,14 +28,14 @@ object DiagramSearch {
             }
             t.columns.forEach { c ->
                 when {
-                    c.name.hit() -> matches += Match(t.id, Txt.common.column3(table = t.name, column = c.name), c.id)
+                    c.name.hit() -> matches += Match(t.id, Txt.common.columnNamed(table = t.name, column = c.name), c.id)
                     c.comment.hit() -> matches += Match(t.id, Txt.diagramSearch.columnComment(table = t.name, column = c.name), c.id)
                 }
             }
             t.indexes.filter { it.name.hit() || it.comment.hit() }.forEach { matches += Match(t.id, Txt.diagramSearch.index(name = it.name, table = t.name)) }
             t.uniqueConstraints.filter { it.name.hit() }.forEach { matches += Match(t.id, Txt.diagramSearch.unique(name = it.name, table = t.name)) }
             t.checkConstraints.filter { it.name.hit() || it.expression.hit() }.forEach {
-                matches += Match(t.id, Txt.diagramSearch.check(value = it.name ?: it.expression, table = t.name))
+                matches += Match(t.id, Txt.diagramSearch.check(name = it.name ?: it.expression, table = t.name))
             }
         }
         d.notes.filter { it.text.hit() }.forEach { n ->

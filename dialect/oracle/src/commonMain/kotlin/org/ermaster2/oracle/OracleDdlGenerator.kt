@@ -38,7 +38,7 @@ object OracleDdlGenerator {
 
         fun write(): String {
             val schemas = (tables + views).mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
-            if (schemas.isNotEmpty()) section("Schemas") {
+            if (schemas.isNotEmpty()) section(Txt.common.schemasSection) {
                 line(Txt.oracleDdlGenerator.oracleSchemaUserTheseUsers)
                 schemas.forEach { line("-- ${quoteIdentifier(it)}") }
             }
@@ -46,7 +46,7 @@ object OracleDdlGenerator {
                 views.asReversed().forEach { line("DROP ${it.viewKind()} IF EXISTS ${it.qualifiedName()};") }
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()} CASCADE CONSTRAINTS PURGE;") }
             }
-            section(Txt.common.tables3) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
 
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
             if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
@@ -55,7 +55,7 @@ object OracleDdlGenerator {
             if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
-            if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
+            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
             if (o.comments) {
                 val comments = tables.flatMap(::comments) + views.filter { it.view!!.sql.isNotBlank() }.flatMap(::comments)
                 if (comments.isNotEmpty()) section(Txt.common.comments) { comments.forEach(::line) }

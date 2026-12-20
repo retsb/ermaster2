@@ -62,7 +62,7 @@ internal fun TableItems(editor: EditorState, table: Table) {
                 CompactField(
                     text,
                     { v -> editor.edit("$tid.raw$i") { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints.toMutableList().apply { set(i, v) }) } } },
-                    Modifier.weight(1f), placeholder = examples.freeConstraint?.let { Txt.tableItems.eG(value = it) }.orEmpty(),
+                    Modifier.weight(1f), placeholder = examples.freeConstraint?.let { Txt.tableItems.example(example = it) }.orEmpty(),
                 )
                 TinyButton("✕") {
                     editor.edit { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints.filterIndexed { j, _ -> j != i }) } }
@@ -74,7 +74,7 @@ internal fun TableItems(editor: EditorState, table: Table) {
     if (examples.tableOptions != null || table.rawOptions.isNotBlank()) Labeled(Txt.tableItems.tableOptions) {
         CompactField(
             table.rawOptions, { v -> editor.edit("$tid.options") { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawOptions = v) } } },
-            Modifier.fillMaxWidth(), placeholder = examples.tableOptions?.let { Txt.tableItems.eG(value = it) }.orEmpty(),
+            Modifier.fillMaxWidth(), placeholder = examples.tableOptions?.let { Txt.tableItems.example(example = it) }.orEmpty(),
         )
     }
 }
@@ -180,7 +180,7 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
             TextButton(onClick = {
                 val unused = table.columns.firstOrNull { col -> index.columns.none { it.columnId == col.id } } ?: table.columns.firstOrNull()
                 if (unused != null) editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns + IndexColumn(unused.id)) } }
-            }) { Text(Txt.common.column) }
+            }) { Text(Txt.common.addColumn) }
             TextButton(onClick = {
                 editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns + IndexColumn(null, expression = "")) } }
             }) { Text(Txt.tableItems.expression) }
@@ -194,7 +194,7 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
                 }
                 val candidates = table.columns.filter { it.id !in index.includeColumnIds }
                 if (candidates.isNotEmpty()) {
-                    Dropdown(Txt.tableItems.add, candidates, { it.name }, Modifier.width(120.dp)) { col ->
+                    Dropdown(Txt.tableItems.addInclude, candidates, { it.name }, Modifier.width(120.dp)) { col ->
                         change("include") { it.copy(includeColumnIds = it.includeColumnIds + col.id) }
                     }
                 }
@@ -205,10 +205,10 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
         }
         if (features.indexOptions || index.options.isNotBlank()) Labeled(Txt.tableItems.options) {
             val example = config.indexMethods.rulesOf(index.method)?.example ?: config.examples.indexOptions
-            CompactField(index.options, { v -> change("options") { it.copy(options = v) } }, Modifier.fillMaxWidth(), placeholder = example?.let { Txt.tableItems.eG(value = it) }.orEmpty(), tag = "index-options-${index.id}")
+            CompactField(index.options, { v -> change("options") { it.copy(options = v) } }, Modifier.fillMaxWidth(), placeholder = example?.let { Txt.tableItems.example(example = it) }.orEmpty(), tag = "index-options-${index.id}")
         }
         // what the model check finds in this index, e.g. a pgvector index without operator class
-        val prefix = "Index ${index.name.ifBlank { "?" }} (${table.name}): "
+        val prefix = Txt.modelCheck.subjectProblem(what = Txt.common.indexOfTable(name = index.name.ifBlank { "?" }, table = table.name), text = "")
         editor.issues.filter { it.elementId == tid && it.message.startsWith(prefix) }.forEach { issue ->
             Text(
                 (if (issue.isError) "✖ " else "⚠ ") + issue.message.removePrefix(prefix), style = MaterialTheme.typography.bodySmall,
@@ -256,7 +256,7 @@ private fun UniqueEditor(editor: EditorState, table: Table, u: UniqueConstraint)
         TextButton(onClick = {
             val unused = table.columns.firstOrNull { it.id !in u.columnIds }
             if (unused != null) editor.edit { d -> DiagramEdits.updateUniqueConstraint(d, tid, u.id) { it.copy(columnIds = it.columnIds + unused.id) } }
-        }) { Text(Txt.common.column) }
+        }) { Text(Txt.common.addColumn) }
         val features = DialectConfig.of(editor.diagram.database).features
         if (features.nullsNotDistinct || u.nullsNotDistinct) {
             CheckRow(Txt.tableItems.nullsNotDistinctNullValues, u.nullsNotDistinct) { v -> change("nnd") { it.copy(nullsNotDistinct = v) } }
@@ -280,7 +280,7 @@ private fun CheckEditor(editor: EditorState, table: Table, c: CheckConstraint) {
             CompactField(c.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = Txt.common.assignedDatabase)
         }
         Labeled(Txt.tableItems.condition) {
-            CompactField(c.expression, { v -> change("expr") { it.copy(expression = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2, placeholder = Txt.tableItems.eGPrice0)
+            CompactField(c.expression, { v -> change("expr") { it.copy(expression = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2, placeholder = Txt.tableItems.conditionExample)
         }
         TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, c.id) } }) { Text(Txt.tableItems.deleteConstraint) }
     }

@@ -147,7 +147,7 @@ internal fun ConvertPanel(
         HorizontalDivider()
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { onSave(target, choices, result) }) { Text(Txt.common.save) }
+            Button(onClick = { onSave(target, choices, result) }) { Text(Txt.common.saveAs) }
             OutlinedButton(onClick = onCancel) { Text(Txt.common.cancel) }
         }
     }

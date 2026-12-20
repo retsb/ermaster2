@@ -1,7 +1,6 @@
 package org.ermaster2.app
 
 import org.ermaster2.model.Language
-import org.ermaster2.model.Texts
 import org.ermaster2.model.Txt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -529,7 +528,7 @@ private fun startExistingColumnsRelationship(editor: EditorState, parent: String
     when {
         involvesView(editor, parent, child) -> editor.say { VIEW_MESSAGE }
         ExistingColumnsRelationship.referenceKeys(d.table(parent)!!).isEmpty() ->
-            editor.say { Txt.diagramCanvas.parentTableNeedsPrimaryKey2 }
+            editor.say { Txt.diagramCanvas.parentTableNeedsKeyOrUnique }
         d.table(child)!!.columns.isEmpty() -> editor.say { Txt.diagramCanvas.childTableHasNoColumns }
         else -> editor.pendingRelationship = parent to child
     }
@@ -714,8 +713,13 @@ private class ClickTracker {
 private val MOVE_ICON = PointerIcon(java.awt.Cursor(java.awt.Cursor.MOVE_CURSOR))
 
 /** One renderer for the canvas and for calculations in the properties panel (fonts are loaded only once). */
-internal val sharedRenderer by lazy {
-    // Han characters look different in Japanese and Chinese fonts: prefer the UI's or else the system's language
-    val languages = listOfNotNull(Language.JAPANESE.code.takeIf { Texts.language == Language.JAPANESE }, java.util.Locale.getDefault().language)
-    DiagramRenderer(DiagramStyle(fallbackLanguages = languages))
-}
+internal val sharedRenderer by lazy { DiagramRenderer(DiagramStyle(fallbackLanguages = hanLanguages(java.util.Locale.getDefault().language))) }
+
+/**
+ * Which language's glyphs Han characters take in the diagram: Japanese, Chinese and Korean fonts draw some of them
+ * differently. The system's language first; then Japanese (ERMaster came from Japan), unless the system is Chinese or
+ * Korean. Fixed for the session, independent of the UI language, so that a language switch neither changes how a
+ * diagram looks nor the width of its tables.
+ */
+internal fun hanLanguages(systemLanguage: String): List<String> =
+    if (systemLanguage in setOf("zh", "ko", "ja")) listOf(systemLanguage) else listOf(systemLanguage, Language.JAPANESE.code)

@@ -67,7 +67,7 @@ internal fun TsvPanel(diagram: Diagram, initialText: String, initialTable: Strin
         Text(Txt.tsvDialog.insertTablesColumnsSpreadsheet, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
-            Txt.tsvDialog.copyCellsExcelLibreofficePaste(value = TsvTables.DEFAULT_ORDER.joinToString(", ") { it.label }),
+            Txt.tsvDialog.copyCellsExcelLibreofficePaste(fields = TsvTables.DEFAULT_ORDER.joinToString(", ") { it.label }),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(10.dp))
@@ -113,7 +113,7 @@ internal fun TsvPanel(diagram: Diagram, initialText: String, initialTable: Strin
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onApply(plan) }, enabled = !plan.isEmpty) {
-                Text(Txt.tsvDialog.insert(value = counted(plan.newTables, plan.newColumns)))
+                Text(Txt.tsvDialog.insert(what = counted(plan.newTables, plan.newColumns)))
             }
             OutlinedButton(onClick = onCancel) { Text(Txt.common.cancel) }
         }

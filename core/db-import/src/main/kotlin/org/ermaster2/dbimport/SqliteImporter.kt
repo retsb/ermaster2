@@ -95,7 +95,7 @@ object SqliteImporter {
             val tables = read.map { it.table }
 
             val triggers = schema.filter { it.type == "trigger" }
-            if (triggers.isNotEmpty()) warn(Txt.sqliteImporter.triggerNotTakenOverErmaster2(triggersCount = triggers.size, value = triggers.joinToString(", ") { it.name }),
+            if (triggers.isNotEmpty()) warn(Txt.sqliteImporter.triggerNotTakenOver(triggersCount = triggers.size, names = triggers.joinToString(", ") { it.name }),
             )
             return DbImportResult(Diagram(tables = tables, relationships = relationships, database = Database.SQLITE), warnings)
         }
@@ -112,7 +112,7 @@ object SqliteImporter {
                 infos.map { ColumnText() }
             }
             val pkNames = infos.filter { it.pk > 0 }.sortedBy { it.pk }.map { it.name }
-            if (pkNames != infos.filter { it.pk > 0 }.map { it.name }) warn(Txt.sqliteImporter.tablePrimaryKeyOrderedDifferently(name = e.name, value = pkNames.joinToString(", ")),
+            if (pkNames != infos.filter { it.pk > 0 }.map { it.name }) warn(Txt.sqliteImporter.tablePrimaryKeyOrderedDifferently(name = e.name, columns = pkNames.joinToString(", ")),
             )
 
             val indexes = query("SELECT name, \"unique\", origin, partial FROM pragma_index_list(?) ORDER BY seq DESC", e.name) {
@@ -221,7 +221,7 @@ object SqliteImporter {
                 val fk = group.sortedBy { it.seq }
                 val parent = tables[fk.first().table.lowercase()]?.takeIf { !it.table.isView }
                 if (parent == null) {
-                    warn(Txt.sqliteImporter.foreignKeyNotTakenOver(tableName = child.table.name, table = fk.first().table))
+                    warn(Txt.sqliteImporter.foreignKeyTableNotFound(tableName = child.table.name, table = fk.first().table))
                     return@mapNotNull null
                 }
                 val parentColumns = if (fk.all { it.to == null }) parent.table.primaryKey.map { it.name } else fk.map { it.to.orEmpty() }
@@ -230,7 +230,7 @@ object SqliteImporter {
                         parent.table.columns.firstOrNull { it.name.equals(to, ignoreCase = true) }
                 }
                 if (pairs.size != fk.size || pairs.any { it.first == null || it.second == null }) {
-                    warn(Txt.sqliteImporter.foreignKeyNotTakenOver2(tableName = child.table.name, tableName2 = parent.table.name))
+                    warn(Txt.sqliteImporter.foreignKeyColumnsDoNotMatch(tableName = child.table.name, tableName2 = parent.table.name))
                     return@mapNotNull null
                 }
                 val childColumns = pairs.map { it.first!! }

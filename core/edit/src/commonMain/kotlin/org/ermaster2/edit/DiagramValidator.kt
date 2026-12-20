@@ -33,14 +33,14 @@ object DiagramValidator {
         // ---- IDs and names that cannot be repaired without guessing
         val elementIds = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id } +
             d.categories.map { it.id } + d.noteConnections.map { it.id }
-        elementIds.duplicates().forEach { reported { Txt.diagramValidator.idOccursMoreThanOnce(value = it) } }
+        elementIds.duplicates().forEach { reported { Txt.diagramValidator.idOccursMoreThanOnce(id = it) } }
         d.tables.groupBy { (it.schema.orEmpty() + "." + it.name).lowercase() }.values.filter { it.size > 1 }.forEach {
             reported { Txt.diagramValidator.nameOccursMoreThanOnce(firstName = it.first().name) }
         }
         for (t in d.tables) {
             if (t.name.isBlank()) reported { Txt.diagramValidator.tableHasNoName(id = t.id) }
             t.columns.map { it.id }.duplicates().forEach {
-                reported { Txt.diagramValidator.tableColumnIdOccursMore(table = t.name, value = it) }
+                reported { Txt.diagramValidator.tableColumnIdOccursMore(table = t.name, id = it) }
             }
             t.columns.groupBy { it.name.lowercase() }.values.filter { it.size > 1 }.forEach {
                 reported { Txt.diagramValidator.tableColumnOccursMoreThan(table = t.name, firstName = it.first().name) }

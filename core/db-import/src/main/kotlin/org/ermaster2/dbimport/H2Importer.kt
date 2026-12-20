@@ -131,7 +131,7 @@ object H2Importer {
             read = if (schemas.isEmpty()) existing else {
                 val chosen = schemas.map { wanted -> existing.firstOrNull { modelName(it) == wanted || it == wanted } ?: wanted }
                 (chosen - existing.toSet()).takeIf { it.isNotEmpty() }?.let {
-                    warn(Txt.common.schemaNotFound(value = it.joinToString(", ")))
+                    warn(Txt.common.schemaNotFound(schemas = it.joinToString(", ")))
                 }
                 chosen.filter { it in existing }
             }
@@ -145,7 +145,7 @@ object H2Importer {
             val materialized = relations.filter { it.isMaterialized }.map { it.schema to it.name }.toSet()
             val storage = relations.filter { r -> r.type == "BASE TABLE" && materialized.any { (s, n) -> s == r.schema && Regex(Regex.escape(n) + "\\$\\d+").matches(r.name) } }
             val others = relations.filter { it.type != "BASE TABLE" && it.type != "VIEW" }
-            if (others.isNotEmpty()) warn(Txt.h2Importer.tableAnotherKindNotTaken(othersCount = others.size, value = others.joinToString(", ") { "${it.qualified} (${it.type})" }),
+            if (others.isNotEmpty()) warn(Txt.h2Importer.tableAnotherKindNotTaken(othersCount = others.size, names = others.joinToString(", ") { "${it.qualified} (${it.type})" }),
             )
             val wanted = relations - storage.toSet() - others.toSet()
 
@@ -172,7 +172,7 @@ object H2Importer {
                 ).let { Triple(it, domain, rs.getString(3)) }
             }
             val domains = columns.values.flatten().mapNotNull { it.second }.distinct()
-            if (domains.isNotEmpty()) warn(Txt.h2Importer.domainNotTakenOverColumns(domainsCount = domains.size, value = domains.joinToString(", ")),
+            if (domains.isNotEmpty()) warn(Txt.h2Importer.domainNotTakenOverColumns(domainsCount = domains.size, names = domains.joinToString(", ")),
             )
 
             val constraints = perTable(
@@ -369,7 +369,7 @@ object H2Importer {
          */
         private fun reportLowerCaseNames(stored: List<String>) {
             val names = stored.filter { keptLowerCase(it.substringAfterLast('.')) }
-            if (names.isNotEmpty()) warn(Txt.h2Importer.nameCreatedLowerCaseExport(namesCount = names.size, value = names.joinToString(", ")),
+            if (names.isNotEmpty()) warn(Txt.h2Importer.nameCreatedLowerCaseExport(namesCount = names.size, names = names.joinToString(", ")),
             )
         }
 

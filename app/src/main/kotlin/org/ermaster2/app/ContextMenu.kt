@@ -111,7 +111,7 @@ private fun NodeEntries(editor: EditorState, run: (() -> Unit) -> () -> Unit) {
     }
     Entry(Txt.contextMenu.fitSizeContent, onClick = run { editor.edit { DiagramEdits.fitToContent(it, nodes) } })
     if (d.categories.isNotEmpty()) {
-        SubMenu(Txt.common.categories3) { close ->
+        SubMenu(Txt.common.categoriesLabel) { close ->
             d.categories.forEach { c ->
                 // checked when all selected elements belong to the category; a click sets the membership for all of them
                 val member = nodes.all { it in c.nodeIds }

@@ -71,8 +71,8 @@ internal fun ExistingColumnsPanel(
         Choice(Txt.existingColumnsDialog.references, key, keys, { keyText(parent, it) }) { key = it }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth()) {
-            HeaderCell(Txt.existingColumnsDialog.column(parentName = parent.name), Modifier.weight(1f))
-            HeaderCell(Txt.existingColumnsDialog.column3(childName = child.name), Modifier.weight(1f))
+            HeaderCell(Txt.existingColumnsDialog.parentColumn(parentName = parent.name), Modifier.weight(1f))
+            HeaderCell(Txt.existingColumnsDialog.childColumn(childName = child.name), Modifier.weight(1f))
         }
         pairs.forEachIndexed { i, pair ->
             val parentColumn = parent.column(pair.parentColumnId)!!

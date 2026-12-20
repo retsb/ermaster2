@@ -114,6 +114,24 @@ class TextFontTest {
     }
 
     @Test
+    fun `combining marks stay with their base character`() {
+        // decomposed kana (が = か + U+3099) and an accent: the mark must not start a run of its own
+        val font = TextFont(Font(latin, 13f), listOf(japanese), systemFallback = false)
+        assertEquals(listOf("e\u0301 ", "か\u3099"), runs(font, "e\u0301 か\u3099").map { it.first })
+    }
+
+    @Test
+    fun `no line of a Japanese note ends with an opening bracket`() {
+        val text = "顧客の区分は「法人」「個人」「団体」のいずれかで、詳細は（別表）を参照してください。"
+        for (width in 100..220 step 7) {
+            val box = DiagramLayout.compute(Diagram(notes = listOf(Note("n", text, Bounds(0, 0, width = width)))), style).notes.single()
+            assertEquals(text, box.lines.joinToString(""))
+            box.lines.dropLast(1).forEach { assertFalse(it.last() in "「（", "width $width, line ends with a bracket: $it") }
+            box.lines.drop(1).forEach { assertFalse(it.first() in "」）、。", "width $width, line starts with punctuation: $it") }
+        }
+    }
+
+    @Test
     fun `long words in Latin notes are wrapped as well`() {
         val note = Note("n", "see https://example.com/a/very/long/path/that/does/not/fit/on/one/line", Bounds(0, 0, width = 120))
         val box = DiagramLayout.compute(Diagram(notes = listOf(note)), style).notes.single()

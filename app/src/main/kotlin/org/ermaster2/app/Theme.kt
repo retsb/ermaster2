@@ -182,7 +182,7 @@ fun AppTheme(dark: Boolean = Appearance.dark, content: @Composable () -> Unit) {
 }
 
 /**
- * The UI language as Compose state: composables that call `tr` recompose when it changes, and keep their state
+ * The UI language as Compose state: composables that read `Txt` recompose when it changes, and keep their state
  * (expanded rows, open menus). Installed by [AppTheme], so it is in place before any text is read.
  */
 internal object ObservableLanguage : LanguageStore {

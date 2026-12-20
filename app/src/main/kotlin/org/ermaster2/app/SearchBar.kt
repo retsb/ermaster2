@@ -86,7 +86,7 @@ internal fun SearchBar(editor: EditorState) {
             matches.isEmpty() -> Txt.searchBar.noMatches
             else -> {
                 val i = editor.searchIndex.coerceIn(matches.indices)
-                Txt.searchBar.of(value = i + 1, matchesCount = matches.size, value2 = matches[i].label)
+                Txt.searchBar.of(number = i + 1, matchesCount = matches.size, label = matches[i].label)
             }
         }
         Text(

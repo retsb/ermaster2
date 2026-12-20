@@ -22,8 +22,16 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   in Java Preferences); everything on GitHub (code comments, docs, commits) is English. Japanese came with 2026-12-20
   (#79), since the original ERMaster came from Japan: user interface only, no Japanese manual (the manuals note that
   Japanese is supported, with one screenshot); translated with the help of an AI, terms fixed in
-  `texts/glossary-ja.md`, a native speaker's review is still open. SQL keywords and abbreviations (PK, NN, UNIQUE)
-  stay untranslated.
+  `texts/glossary-ja.md`, a native speaker's review is still open (an AI review on 2026-12-20 replaced it for now).
+  SQL keywords and abbreviations (PK, NN, UNIQUE) stay untranslated.
+- `Txt` answers in the one global UI language (`Texts.language`); `Texts.inLanguage`/`Translated.of` switch it for a
+  moment without locking. Read texts on the UI thread or in code that the UI thread waits for; an import on a
+  background thread may, in a rare race with `Translated.of`, give a warning in another language (accepted
+  2026-12-20, #79). Import notes and the notes shown after an external change are plain strings and stay in the
+  language they were made in.
+- Han characters in the diagram take the glyphs of the system's language, else Japanese ones (Chinese and Korean
+  systems keep their own), fixed for the session: a switch of the UI language does not change how a diagram looks or
+  how wide its tables are (2026-12-20, #79).
 - UI texts live in a catalog, one file per language (`core/model/src/commonMain/texts/<code>.properties`), turned
   into the typed object `Txt` at build time; the build fails on a missing key or differing placeholders (2026-12-20,
   #79; replaces the `tr("Deutsch", "English")` pairs in the code). A Gradle task as for the dialect files, not Compose

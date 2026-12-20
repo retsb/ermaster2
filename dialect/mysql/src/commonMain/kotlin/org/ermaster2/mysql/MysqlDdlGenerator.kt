@@ -48,7 +48,7 @@ object MysqlDdlGenerator {
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${q(it.name)};") }
                 line("SET FOREIGN_KEY_CHECKS = 1;")
             }
-            section(Txt.common.tables3) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
             // indexes first: a foreign key uses an index that is there and creates one of its own otherwise
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
             if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
@@ -57,7 +57,7 @@ object MysqlDdlGenerator {
             if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
-            if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
+            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
             return out.toString()
         }
 
@@ -114,7 +114,7 @@ object MysqlDdlGenerator {
         private fun createView(v: Table) {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
             if (sql.isEmpty()) {
-                line(Txt.common.viewNoQuerySkipped2(value = q(v.name)))
+                line(Txt.common.viewNoQuerySkipped(qualifiedName = q(v.name)))
             } else {
                 line("CREATE VIEW ${q(v.name)} AS")
                 line("$sql;")

@@ -380,22 +380,31 @@ class DiagramLayout(
 
         /**
          * Length of the longest start of [text] that fits into [maxWidth], at least one character; never splits a
-         * surrogate pair, and keeps closing punctuation (、。」…) with the character before it.
+         * surrogate pair, keeps closing punctuation (、。」…) with the character before it and opening brackets (「（…)
+         * with the character after it. Measures piece by piece, so that a long line without spaces stays linear.
          */
         private fun fittingPrefix(text: String, font: TextFont, maxWidth: Float): Int {
             var end = 0
+            var width = 0f
             while (end < text.length) {
                 var next = end + 1
                 if (text[end].isHighSurrogate() && next < text.length) next++
                 while (next < text.length && text[next] in CLOSING_PUNCTUATION) next++
-                if (end > 0 && font.textWidth(text.substring(0, next)) > maxWidth) break
+                val pieceWidth = font.textWidth(text.substring(end, next))
+                if (end > 0 && width + pieceWidth > maxWidth) break
+                width += pieceWidth
                 end = next
             }
-            return end
+            var cut = end
+            while (cut > 1 && cut < text.length && text[cut - 1] in OPENING_BRACKETS) cut--
+            return if (cut > 0 && text[cut - 1] !in OPENING_BRACKETS) cut else end
         }
 
         /** Characters that must not start a line in Japanese text (kinsoku). */
-        private const val CLOSING_PUNCTUATION = "、。，．,.!?！？)）」』】〕〉》ー々ゝゞヽヾぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ"
+        private const val CLOSING_PUNCTUATION = "、。，．,.!?！？:;：；・’”)）」』】〕〉》］｝ー々ゝゞヽヾぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ"
+
+        /** Characters that must not end a line in Japanese text (kinsoku). */
+        private const val OPENING_BRACKETS = "(（「『【〔〈《［｛‘“"
 
         /**
          * Routing as in ERMaster: from anchor to anchor, via bendpoints. Without a fixed

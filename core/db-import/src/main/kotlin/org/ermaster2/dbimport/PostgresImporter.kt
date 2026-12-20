@@ -96,12 +96,12 @@ object PostgresImporter {
         fun read(): DbImportResult {
             val version = query("SELECT current_setting('server_version_num')::int") { it.getInt(1) }.single()
             require(version >= 120000) {
-                Txt.postgresImporter.postgresqlNotSupportedVersion12(value = version / 10000)
+                Txt.postgresImporter.postgresqlNotSupportedVersion12(version = version / 10000)
             }
             if (schemas.isNotEmpty()) {
                 val existing = query("SELECT nspname FROM pg_namespace n WHERE $schemaFilter", *schemaArgs) { it.getString(1) }.toSet()
                 (schemas - existing).takeIf { it.isNotEmpty() }?.let {
-                    warn(Txt.common.schemaNotFound(value = it.joinToString(", ")))
+                    warn(Txt.common.schemaNotFound(schemas = it.joinToString(", ")))
                 }
             }
             val relations = query(
@@ -117,7 +117,7 @@ object PostgresImporter {
             ) { Relation(it.getLong(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getBoolean(6), it.getString(7), it.getString(8), it.getString(9), it.getBoolean(10)) }
 
             val partitions = relations.filter { it.isPartition }
-            if (partitions.isNotEmpty()) warn(Txt.postgresImporter.partitionNotTakenOverOnly(partitionsCount = partitions.size, value = partitions.joinToString(", ") { it.qualified }),
+            if (partitions.isNotEmpty()) warn(Txt.postgresImporter.partitionNotTakenOverOnly(partitionsCount = partitions.size, names = partitions.joinToString(", ") { it.qualified }),
             )
             relations.filter { it.inherits && !it.isPartition }.forEach {
                 warn(Txt.postgresImporter.tableInheritsAnotherTableInherits(qualified = it.qualified))
