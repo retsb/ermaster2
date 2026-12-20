@@ -24,6 +24,7 @@ import org.junit.jupiter.api.DynamicNode
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.parallel.ExecutionMode
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
@@ -34,6 +35,9 @@ import java.sql.Connection
 import java.sql.SQLException
 import java.time.Duration
 import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.extension
 import kotlin.io.path.name
 import kotlin.test.assertEquals
@@ -46,6 +50,9 @@ import kotlin.test.assertTrue
  * Runs the generated DDL in real servers of the MySQL family (Docker; the versions are in the subclasses) and reads it
  * back with the import, from the database and from the DDL (export and the dump tool). Without Docker the test is
  * skipped; without testdata/ only the feature tests run.
+ *
+ * The versions run at the same time, and so do the corpus models on each server (each in a database of its own); the
+ * data directory lives in memory (tmpfs) without binary log or flushing at commit, since nothing has to survive the test.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
@@ -71,17 +78,17 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     protected val config = DialectConfig.of(database)
     private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
     private val outDir: Path = Path.of("build/test-output/sql/${database.id}")
-    private val containers = mutableListOf<GenericContainer<*>>()
+    private val containers = CopyOnWriteArrayList<GenericContainer<*>>()
     /** Words each server refuses as plain names. */
-    private val refused = mutableMapOf<String, Set<String>>()
+    private val refused = ConcurrentHashMap<String, Set<String>>()
     /** Name rules each server enforces, by image. */
-    private val nameRules = mutableMapOf<String, Set<String>>()
+    private val nameRules = ConcurrentHashMap<String, Set<String>>()
 
     @AfterAll
     fun stop() = containers.forEach { it.stop() }
 
     protected inner class Server(val container: GenericContainer<*>) {
-        private var databases = 0
+        private val databases = AtomicInteger()
 
         fun connect(database: String = ""): Connection {
             val driver = org.mariadb.jdbc.Driver()
@@ -93,7 +100,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
 
         /** A new empty database, so that the tests do not see each other's tables. */
         fun database(): String {
-            val name = "db${++databases}"
+            val name = "db${databases.incrementAndGet()}"
             connect().use { c -> c.createStatement().use { it.execute("CREATE DATABASE $name") } }
             return name
         }
@@ -104,6 +111,12 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             check(result.exitCode == 0) { result.stderr }
             return result.stdout
         }
+    }
+
+    /** Writes a script to look at; the versions run at the same time and write the same files with the same content. */
+    private fun output(name: String, text: String) = synchronized(outDir) {
+        Files.createDirectories(outDir)
+        Files.writeString(outDir.resolve(name), text)
     }
 
     protected fun Connection.run(sql: String) = createStatement().use { it.execute(sql) }
@@ -126,24 +139,35 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                 val container = GenericContainer(image)
                     .withEnv(passwordVariable, PASSWORD)
                     .withExposedPorts(3306)
+                    // nothing has to survive the test: data in memory, no binary log, no flush at every commit
+                    .withTmpFs(mapOf("/var/lib/mysql" to "rw"))
+                    .withCommand("--skip-log-bin", "--innodb-flush-log-at-trx-commit=0", "--innodb-doublewrite=0")
                     // the entrypoint starts a temporary server first (port 0), then the real one
                     .waitingFor(Wait.forLogMessage(".*port: 3306.*\\s", 1).withStartupTimeout(Duration.ofMinutes(3)))
                 container.start()
                 containers += container
                 Server(container)
             }
-            DynamicContainer.dynamicContainer(
-                image,
-                listOf(
-                    DynamicTest.dynamicTest("sample model") { sample(server, image) },
-                    DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server, image) },
-                    DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
-                    DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
-                    DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
-                    DynamicTest.dynamicTest("names of constraints") { constraintNames(server, image) },
-                ) + files.map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, image, file) } },
-            )
+            // the feature tests one after the other, then the corpus models at the same time
+            DynamicContainer.dynamicContainer { c ->
+                c.displayName(image).childExecutionMode(ExecutionMode.SAME_THREAD).children(
+                    listOf(
+                        DynamicTest.dynamicTest("sample model") { sample(server, image) },
+                        DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server, image) },
+                        DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
+                        DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
+                        DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
+                        DynamicTest.dynamicTest("names of constraints") { constraintNames(server, image) },
+                        DynamicContainer.dynamicContainer { corpus ->
+                            corpus.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
+                                .children(files.map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, image, file) } })
+                        },
+                    ),
+                )
+            }
         }
+        // the versions at the same time; the checks over all of them afterwards
+        val versions = DynamicContainer.dynamicContainer { c -> c.displayName("versions").childExecutionMode(ExecutionMode.CONCURRENT).children(perVersion) }
         val union = DynamicTest.dynamicTest("reserved words of the configuration are those of the servers together") {
             assertEquals(refused.values.flatten().toSortedSet(), config.identifiers.reserved.toSortedSet())
         }
@@ -157,7 +181,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             )
             assertEquals(configured, nameRules.values.flatten().toSet())
         }
-        return perVersion + union + names
+        return listOf(versions, union, names)
     }
 
     // ------------------------------------------------------------ Sample model
@@ -165,8 +189,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     private fun sample(server: Server, image: String) {
         val db = server.database()
         val sql = MysqlDdlGenerator.generate(sample, DdlOptions(dropTables = true))
-        Files.createDirectories(outDir)
-        Files.writeString(outDir.resolve("features.sql"), sql)
+        output("features.sql", sql)
         server.connect(db).use { c ->
             c.run(sql)
             c.run(sql) // DROP … IF EXISTS makes the script repeatable
@@ -190,7 +213,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             assertEquals(emptyList(), fromFile.warnings)
             assertEquals(sql, MysqlDdlGenerator.generate(fromFile.diagram, DdlOptions(dropTables = true)))
             val dump = server.dump(db)
-            Files.writeString(outDir.resolve("features-dump-${image.substringAfter(':')}.sql"), dump)
+            output("features-dump-${image.substringAfter(':')}.sql", dump)
             assertEquals(database, DdlImporter.guessDatabase(dump))
             val fromDump = DdlImporter.import(dump, database)
             assertEquals(emptyList(), fromDump.warnings)
@@ -212,7 +235,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             assertEquals(emptyList(), fromFile.warnings)
             assertEquals(sql, MysqlDdlGenerator.generate(fromFile.diagram, DdlOptions(dropTables = true)))
             val dump = server.dump(db)
-            Files.writeString(outDir.resolve("japanese-dump-${image.substringAfter(':')}.sql"), dump)
+            output("japanese-dump-${image.substringAfter(':')}.sql", dump)
             val fromDump = DdlImporter.import(dump, database)
             assertEquals(emptyList(), fromDump.warnings)
             assertEquals(stored(back.diagram), stored(fromDump.diagram))
@@ -337,8 +360,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
         )
         val errors = ModelCheck.check(diagram).filter { it.isError }
         val sql = MysqlDdlGenerator.generate(diagram)
-        Files.createDirectories(outDir)
-        Files.writeString(outDir.resolve(file.name.removeSuffix(".erm") + ".sql"), sql)
+        output(file.name.removeSuffix(".erm") + ".sql", sql)
         assertEquals(emptyList(), errors.map { it.message })
         val db = server.database()
         server.connect(db).use { c ->

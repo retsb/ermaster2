@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DynamicNode
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.parallel.ExecutionMode
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
@@ -28,6 +29,11 @@ import java.sql.Connection
 import java.sql.SQLException
 import java.time.Duration
 import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.extension
 import kotlin.io.path.name
 import kotlin.test.assertEquals
@@ -40,6 +46,10 @@ import kotlin.test.assertTrue
  * what Oracle stores in its catalog; reads it back with the Oracle import and the DDL import (the export and what
  * `DBMS_METADATA` writes); tries the reserved words, type and name rules of `oracle.json` against the server.
  * Without Docker the test is skipped; without testdata/ only the feature tests run.
+ *
+ * The versions run at the same time, the tests on each server one after the other. The corpus runs on the newest
+ * version only (the oldest one adds nothing the sample does not check), two models at a time: a model uses one session,
+ * Oracle Free two CPU threads.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OracleDatabaseTest {
@@ -49,15 +59,19 @@ class OracleDatabaseTest {
 
     private val config = OracleDialect.config
     private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
-    private val containers = mutableListOf<GenericContainer<*>>()
+    private val containers = CopyOnWriteArrayList<GenericContainer<*>>()
     /** Words each server refuses as plain names. */
-    private val refused = mutableMapOf<String, Set<String>>()
+    private val refused = ConcurrentHashMap<String, Set<String>>()
 
     @AfterAll
     fun stop() = containers.forEach { it.stop() }
 
     private inner class Server(val container: GenericContainer<*>, val image: String) {
-        private var users = 0
+        private val users = AtomicInteger()
+        /** Corpus models running on this server at the same time. */
+        val corpusSlots = Semaphore(CORPUS_PARALLEL)
+        /** One lock per schema of the corpus: a model drops and creates the users of its schemas. */
+        val schemaLocks = ConcurrentHashMap<String, Any>()
         val outDir: Path = Path.of("build/test-output/sql/oracle-${image.substringAfter(':').removeSuffix("-slim")}")
 
         fun connect(user: String, password: String): Connection {
@@ -68,7 +82,7 @@ class OracleDatabaseTest {
         fun system(): Connection = connect("system", PASSWORD)
 
         /** A new user (= schema) with the privileges of a developer, so that the tests do not see each other's tables. */
-        fun user(name: String = "u${++users}"): String {
+        fun user(name: String = "u${users.incrementAndGet()}"): String {
             system().use { c ->
                 c.run("DROP USER IF EXISTS $name CASCADE")
                 c.run("CREATE USER $name IDENTIFIED BY $PASSWORD QUOTA UNLIMITED ON users")
@@ -121,22 +135,29 @@ class OracleDatabaseTest {
                 containers += container
                 Server(container, image)
             }
-            DynamicContainer.dynamicContainer(
-                image,
-                listOf(
-                    DynamicTest.dynamicTest("sample model") { sample(server) },
-                    DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
-                    DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
-                    DynamicTest.dynamicTest("type rules") { typeRules(server) },
-                    DynamicTest.dynamicTest("names and indexes") { names(server) },
-                    DynamicTest.dynamicTest("keys and foreign keys") { keys(server) },
-                ) + files.map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, file) } },
-            )
+            DynamicContainer.dynamicContainer { c ->
+                c.displayName(image).childExecutionMode(ExecutionMode.SAME_THREAD).children(
+                    listOf(
+                        DynamicTest.dynamicTest("sample model") { sample(server) },
+                        DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
+                        DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
+                        DynamicTest.dynamicTest("type rules") { typeRules(server) },
+                        DynamicTest.dynamicTest("names and indexes") { names(server) },
+                        DynamicTest.dynamicTest("keys and foreign keys") { keys(server) },
+                        DynamicContainer.dynamicContainer { corpus ->
+                            corpus.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
+                                .children(files.takeIf { image == images.last() }.orEmpty().map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, file) } })
+                        },
+                    ),
+                )
+            }
         }
+        // the versions at the same time; the check over both afterwards
+        val versions = DynamicContainer.dynamicContainer { c -> c.displayName("versions").childExecutionMode(ExecutionMode.CONCURRENT).children(perVersion) }
         val union = DynamicTest.dynamicTest("reserved words of the configuration are those of the servers together") {
             assertEquals(refused.values.flatten().toSortedSet(), config.identifiers.reserved.toSortedSet())
         }
-        return perVersion + union
+        return listOf(versions, union)
     }
 
     // ------------------------------------------------------------ Sample model
@@ -355,22 +376,37 @@ class OracleDatabaseTest {
 
     // ------------------------------------------------------------ Names and types
 
-    /** Every keyword of `V$RESERVED_WORDS`, tried as a table and as a column name. */
+    /**
+     * Every keyword of `V$RESERVED_WORDS`, tried as a table and as a column name: several thousand DDL statements, so
+     * spread over [PARALLEL] users (each with a connection of its own).
+     */
     private fun reservedWords(server: Server) {
         val keywords = server.system().use { c -> c.lines("SELECT keyword FROM v\$reserved_words") }.filter { Regex("[A-Z][A-Z0-9_$#]*").matches(it) }
-        server.asUser { c ->
+        val words = server.inParallel(keywords) { c, keyword ->
             // dropped by the quoted name: some words work in CREATE TABLE but not in DROP TABLE
             fun refusedAs(create: String, table: String) = c.refuses(create).also { refused -> if (!refused) c.run("DROP TABLE \"$table\" PURGE") }
-            val words = keywords.filter { refusedAs("CREATE TABLE $it (x int)", it) || refusedAs("CREATE TABLE t (x int, $it int)", "T") }.toSet()
-            assertTrue(config.identifiers.reserved.containsAll(words), "not in the configuration: ${words - config.identifiers.reserved}")
-            refused[server.image] = words
-            // quoted, every reserved word is a valid name; ROWID stays the pseudo column even quoted
-            config.identifiers.reserved.forEach { w ->
-                val column = if (w == "ROWID") "x" else config.naming.quote(w)
-                assertTrue(!c.refuses("CREATE TABLE ${config.naming.quote(w)} ($column int)"), w)
-                c.run("DROP TABLE ${config.naming.quote(w)} PURGE")
-            }
-            assertTrue(c.refuses("CREATE TABLE quoted_rowid (\"ROWID\" int)"))
+            keyword.takeIf { refusedAs("CREATE TABLE $it (x int)", it) || refusedAs("CREATE TABLE t (x int, $it int)", "T") }
+        }.filterNotNull().toSet()
+        assertTrue(config.identifiers.reserved.containsAll(words), "not in the configuration: ${words - config.identifiers.reserved}")
+        refused[server.image] = words
+        // quoted, every reserved word is a valid name; ROWID stays the pseudo column even quoted
+        server.inParallel(config.identifiers.reserved.toList()) { c, w ->
+            val column = if (w == "ROWID") "x" else config.naming.quote(w)
+            assertTrue(!c.refuses("CREATE TABLE ${config.naming.quote(w)} ($column int)"), w)
+            c.run("DROP TABLE ${config.naming.quote(w)} PURGE")
+        }
+        server.asUser { c -> assertTrue(c.refuses("CREATE TABLE quoted_rowid (\"ROWID\" int)")) }
+    }
+
+    /** [check] for every item, spread over [PARALLEL] new users of [server]; the results in the order of [items]. */
+    private fun <T, R> Server.inParallel(items: List<T>, check: (Connection, T) -> R): List<R> {
+        val chunks = items.withIndex().groupBy { it.index % PARALLEL }.values
+        val pool = Executors.newFixedThreadPool(chunks.size)
+        try {
+            val parts = chunks.map { chunk -> pool.submit<List<Pair<Int, R>>> { asUser { c -> chunk.map { (i, item) -> i to check(c, item) } } } }
+            return parts.flatMap { it.get() }.sortedBy { it.first }.map { it.second }
+        } finally {
+            pool.shutdownNow()
         }
     }
 
@@ -487,13 +523,32 @@ class OracleDatabaseTest {
      * not exist).
      */
     private fun corpusModel(server: Server, file: Path) {
+        server.corpusSlots.acquire()
+        try {
+            corpusModelInSlot(server, file)
+        } finally {
+            server.corpusSlots.release()
+        }
+    }
+
+    private fun corpusModelInSlot(server: Server, file: Path) {
         val converted = DatabaseConversion.convert(ErmImporter.import(file).diagram, Database.ORACLE).diagram
         val diagram = converted.copy(tables = converted.tables.filter { !it.isView }.map { it.copy(rawConstraints = emptyList()) })
         assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
-        val sql = OracleDdlGenerator.generate(diagram, DdlOptions(dropTables = true))
         // tables without a schema go into the user's own schema; the schemas of the model are users that must exist
         val schemas = diagram.tables.mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
-        schemas.forEach { server.user(config.naming.quote(it)) }
+        // locked in a fixed order, so that two models with the same schemas cannot wait for each other
+        fun locked(rest: List<String>, block: () -> Unit) {
+            if (rest.isEmpty()) block() else synchronized(server.schemaLocks.computeIfAbsent(rest.first().uppercase()) { Any() }) { locked(rest.drop(1), block) }
+        }
+        locked(schemas.map { it.uppercase() }.distinct().sorted()) {
+            schemas.forEach { server.user(config.naming.quote(it)) }
+            corpusRun(server, file, diagram, schemas)
+        }
+    }
+
+    private fun corpusRun(server: Server, file: Path, diagram: Diagram, schemas: List<String>) {
+        val sql = OracleDdlGenerator.generate(diagram, DdlOptions(dropTables = true))
         server.system().use { c ->
             val user = server.user()
             c.run("ALTER SESSION SET CURRENT_SCHEMA = $user")
@@ -513,6 +568,10 @@ class OracleDatabaseTest {
 
     private companion object {
         const val PASSWORD = "Test1234"
+        /** Connections that try the reserved words at the same time (Oracle Free uses at most two CPU threads). */
+        const val PARALLEL = 4
+        /** Corpus models at the same time on one server. */
+        const val CORPUS_PARALLEL = 2
 
         /** Statements of a script: split at `;` outside strings, quoted names and comments. */
         fun statements(sql: String): List<String> {

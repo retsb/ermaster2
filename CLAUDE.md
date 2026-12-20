@@ -85,8 +85,8 @@ User interface rules: `docs/ux-guidelines.md`.
 
 ### Which tests for which change
 
-Run the targeted tests while working, `./gradlew build` once before committing. Times measured 2026-12-19 on the
-development machine (8 cores, Docker, local `testdata/`, compiled, forced with `--rerun`); modules run in parallel
+Run the targeted tests while working, `./gradlew build` once before committing. Times measured 2026-12-19 (MySQL and
+Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker, local `testdata/`, compiled, forced with `--rerun`); modules run in parallel
 (`org.gradle.parallel`), so the full build takes a little longer than the Oracle test alone.
 
 | Change in | Run | Time |
@@ -100,12 +100,12 @@ development machine (8 cores, Docker, local `testdata/`, compiled, forced with `
 | `app` | `:app:test` (UI tests, screenshots) | 25 s |
 | `dialect/sqlite`, `dialect/h2` | `:dialect:sqlite:jvmTest`, `:dialect:h2:jvmTest` (in-process) | 3–6 s |
 | `dialect/postgres` | `:dialect:postgres:jvmTest` (2 containers) | 20 s |
-| `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest` (4 containers, corpus in each) | 5–6 min |
-| `dialect/oracle` | `:dialect:oracle:jvmTest` (2 heavy containers) | about 10 min |
+| `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest` (4 containers at once, data in tmpfs, corpus in each) | 16 s |
+| `dialect/oracle` | `:dialect:oracle:jvmTest` (2 heavy containers at once, corpus on the newest only) | 3.5 min |
 | `web` | `:web:wasmJsBrowserDistribution` (no tests; check in the browser, `.claude/rules/web.md`) | – |
 
-A change of the model or of `DatabaseConversion` reaches every dialect: run the in-process ones and PostgreSQL while
-working, and leave MySQL/Oracle to the final `build` (or run them in the background).
+A change of the model or of `DatabaseConversion` reaches every dialect: run the in-process ones, PostgreSQL and MySQL
+while working, and leave Oracle to the final `build` (or run it in the background).
 
 ## Git, GitHub, packages
 
