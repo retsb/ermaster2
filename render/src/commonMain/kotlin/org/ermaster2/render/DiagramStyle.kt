@@ -16,6 +16,15 @@ class DiagramStyle(
     /** Typefaces to use instead of looking up [fontFamily] (the browser has no system fonts). */
     typeface: Typeface? = null,
     boldTypeface: Typeface? = null,
+    /**
+     * Typefaces for characters the main typeface lacks (e.g. Japanese), tried before the system's fonts;
+     * in the bold header a regular fallback is emboldened.
+     */
+    fallbackTypefaces: List<Typeface> = emptyList(),
+    /** Whether the system's fonts are searched for characters no other typeface has (not in the browser: it has none). */
+    systemFallback: Boolean = true,
+    /** Language hints (BCP 47) for picking a system font, e.g. "ja" for Japanese rather than Chinese glyph forms. */
+    fallbackLanguages: List<String> = emptyList(),
     fontSize: Float = 13f,
     val headerHeight: Float = 26f,
     val rowHeight: Float = 22f,
@@ -36,8 +45,14 @@ class DiagramStyle(
     val categoryMargin: Float = 16f,
     val colors: Colors = Colors(),
 ) {
-    val font: Font = Font(typeface ?: FontMgr.default.matchFamilyStyle(fontFamily, FontStyle.NORMAL), fontSize)
-    val headerFont: Font = Font(boldTypeface ?: FontMgr.default.matchFamilyStyle(fontFamily, FontStyle.BOLD), fontSize)
+    val font: TextFont = TextFont(
+        Font(typeface ?: FontMgr.default.matchFamilyStyle(fontFamily, FontStyle.NORMAL), fontSize),
+        fallbackTypefaces, systemFallback, fallbackLanguages,
+    )
+    val headerFont: TextFont = TextFont(
+        Font(boldTypeface ?: FontMgr.default.matchFamilyStyle(fontFamily, FontStyle.BOLD), fontSize),
+        fallbackTypefaces, systemFallback, fallbackLanguages,
+    )
 
     data class Colors(
         val background: Int = Color.WHITE,

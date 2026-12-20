@@ -27,6 +27,12 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   files, `generate_ddl` takes the options of the SQL export, and `show_diagram` gives the AI the diagram as an image to
   look at (#75) (#77).
 
+### Fixed
+- Japanese (and other) characters that the diagram font lacks are drawn with a matching font of the system instead of
+  as boxes, and measured correctly, in the editor and in the PNG and SVG export; the web viewer loads Noto Sans JP for
+  models with Japanese text. Notes wrap text without spaces between characters, without putting closing punctuation
+  at the start of a line (#79) (#84).
+
 ## [1.1.0] – 2026-12-18
 
 ### Added
