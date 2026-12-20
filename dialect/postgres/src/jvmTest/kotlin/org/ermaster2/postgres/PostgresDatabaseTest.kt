@@ -92,6 +92,17 @@ class PostgresDatabaseTest {
                     )
                 }
             }
+            val japanese = DynamicTest.dynamicTest("Japanese names without quotes") {
+                val diagram = japaneseNames(Database.POSTGRESQL, "integer", "varchar(50)")
+                val sql = PostgresDdlGenerator.generate(diagram)
+                assertTrue("CREATE TABLE 顧客\n" in sql && '"' !in sql, sql)
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { it.execute(sql) }
+                    verifyCatalog(conn, diagram)
+                    verifyImport(db, conn, diagram)
+                }
+            }
             val uniqueTargets = DynamicTest.dynamicTest("foreign keys to unique keys") {
                 db.createConnection("").use { conn ->
                     reset(conn)
@@ -304,7 +315,7 @@ class PostgresDatabaseTest {
                     assertTrue(!itemRooms.view!!.materialized && "LEFT JOIN shop.room r ON r.id = i.id" in itemRooms.view!!.sql, itemRooms.view!!.sql)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
+            DynamicContainer.dynamicContainer(image, listOf(features, japanese, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
                 DynamicTest.dynamicTest(file.name) {
                     val diagram = ErmImporter.import(file).diagram
                     Files.createDirectories(outDir)

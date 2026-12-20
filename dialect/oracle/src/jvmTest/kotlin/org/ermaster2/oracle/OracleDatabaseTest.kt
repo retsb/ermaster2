@@ -125,6 +125,7 @@ class OracleDatabaseTest {
                 image,
                 listOf(
                     DynamicTest.dynamicTest("sample model") { sample(server) },
+                    DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
                     DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
                     DynamicTest.dynamicTest("type rules") { typeRules(server) },
                     DynamicTest.dynamicTest("names and indexes") { names(server) },
@@ -243,6 +244,20 @@ class OracleDatabaseTest {
             c.run("CREATE TABLE empty_text (a varchar2(5) DEFAULT '', b varchar2(5))")
             c.run("INSERT INTO empty_text (b) VALUES ('')")
             assertEquals(listOf("null null"), c.lines("SELECT a, b FROM empty_text"))
+        }
+    }
+
+    private fun japaneseNames(server: Server) {
+        val diagram = japaneseNames(Database.ORACLE, "number(10)", "varchar2(50 char)")
+        assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
+        val sql = OracleDdlGenerator.generate(diagram, DdlOptions(dropTables = true))
+        assertTrue("CREATE TABLE 顧客\n" in sql && '"' !in sql, sql)
+        server.asUser(server.user("nihon")) { c ->
+            c.script(sql, server.outDir.resolve("japanese.sql"))
+            val back = OracleImporter.import(c)
+            assertEquals(emptyList(), back.warnings)
+            assertStored(diagram, back.diagram, indexComments = false)
+            ddlImport(c, sql, server, "japanese", listOf("nihon"))
         }
     }
 

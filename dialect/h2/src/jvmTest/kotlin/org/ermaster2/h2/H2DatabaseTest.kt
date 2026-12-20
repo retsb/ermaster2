@@ -97,6 +97,18 @@ abstract class H2DatabaseTest {
         }
     }
 
+    @Test
+    fun `Japanese names need no quotes and come back unchanged`() = db { c ->
+        val diagram = japaneseNames(Database.H2, "integer", "varchar(50)")
+        val sql = H2DdlGenerator.generate(diagram, DdlOptions(dropTables = true))
+        assertTrue("CREATE TABLE 顧客\n" in sql && '"' !in sql, sql)
+        c.script(sql, "japanese")
+        val back = H2Importer.import(c)
+        assertEquals(emptyList(), back.warnings)
+        assertStored(diagram, back.diagram)
+        ddlImport(c, sql, back.diagram, "japanese")
+    }
+
     private fun sample(c: Connection, sql: String) {
         // DROP … IF EXISTS makes the script repeatable
         c.script(sql, "features")

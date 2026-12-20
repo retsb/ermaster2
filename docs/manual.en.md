@@ -670,7 +670,7 @@ probable mistake.
 | Warning | Example |
 |---|---|
 | unknown type (own type or extension?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
-| name needs quotes in SQL (upper case, special characters, reserved word) | `Mail Address`, `order` |
+| name needs quotes in SQL (upper case, special characters, reserved word); Japanese names and lower-case umlauts need none (`顧客`, `größe`), in H2 and Oracle only `ß` and upper-case umlauts do | `Mail Address`, `order`, `ステータス・区分` |
 | name longer than 63 bytes (PostgreSQL truncates it), constraints too | |
 | MySQL and MariaDB: a foreign key has the name of an index of its table; without a fitting index the database creates one with the foreign key's name, which is then a duplicate | foreign key and index `by_customer` |
 | element is skipped on export | index without columns, view without query, empty check constraint |

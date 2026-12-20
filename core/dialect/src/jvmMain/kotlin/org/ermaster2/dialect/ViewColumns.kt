@@ -113,11 +113,14 @@ object ViewColumns {
         private val postgres = d.database == Database.POSTGRESQL
         private val h2 = d.database == Database.H2
 
-        /** Unquoted identifiers fold to lower case in PostgreSQL; quoted ones keep their spelling. SQLite and MySQL keep both. */
+        /**
+         * Unquoted identifiers fold to lower case in PostgreSQL (ASCII letters only: `Äpfel` stays); quoted ones keep
+         * their spelling. SQLite and MySQL keep both.
+         */
         fun identifier(name: String): String {
             val q = name.firstOrNull()
             return if (name.length >= 2 && (q == '"' || q == '`') && name.endsWith(q)) name.substring(1, name.length - 1).replace("$q$q", "$q")
-            else if (config.identifiers.unquotedCase == "lower") name.lowercase() else name
+            else if (config.identifiers.unquotedCase == "lower") name.lowercaseAscii() else name
         }
 
         fun same(a: String, b: String) = if (config.identifiers.caseInsensitive) a.equals(b, ignoreCase = true) else a == b

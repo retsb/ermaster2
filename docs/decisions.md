@@ -29,6 +29,10 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   background thread may, in a rare race with `Translated.of`, give a warning in another language (accepted
   2026-12-20, #79). Import notes and the notes shown after an external change are plain strings and stay in the
   language they were made in.
+- Names with letters beyond ASCII (Japanese, umlauts) are written without quotes, as all supported databases take
+  them (probed 2026-12-20, #87); where a database stores unquoted names in upper case (H2, Oracle), only letters that
+  come back unchanged when lowered (`ä`, `顧`, not `Ä` or `ß`). Other characters beyond ASCII (`・`, full-width
+  digits) stay quoted, although some databases would take them.
 - Han characters in the diagram take the glyphs of the system's language, else Japanese ones (Chinese and Korean
   systems keep their own), fixed for the session: a switch of the UI language does not change how a diagram looks or
   how wide its tables are (2026-12-20, #79).

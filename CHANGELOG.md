@@ -32,6 +32,9 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   fails when a language lacks a text (#79) (#85).
 
 ### Fixed
+- Japanese names and lower-case umlauts no longer trigger the warning "name needs quotes in SQL", and the SQL export
+  writes them without quotes, as every supported database takes them so; the SQL file import reads H2's Unicode
+  escapes (`U&"…"`) in its `SCRIPT` output (#87) (#90).
 - Japanese user interface after a review: clearer wording in about 50 texts (align menu, hints, import messages,
   context menu), no more English pieces in model check findings, search results, the conversion report and the
   generated SQL (“View …”, “Index …”, `/* Views */`, `/* Schemas */`); “Insert tables from a spreadsheet” understands
