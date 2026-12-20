@@ -228,7 +228,7 @@ private fun app(args: Array<String>) = application {
                     Item(Txt.common.showEverything, shortcut = KeyShortcut(Key.Zero, ctrl = true)) { editor.view(ViewCommand.FIT_ALL) }
                     Item(Txt.appMain.actualSize100, shortcut = KeyShortcut(Key.One, ctrl = true)) { editor.view(ViewCommand.ACTUAL_SIZE) }
                 }
-                Menu("Export", enabled = editor.diagram.tables.isNotEmpty() || editor.diagram.notes.isNotEmpty()) {
+                Menu(Txt.common.export, enabled = editor.diagram.tables.isNotEmpty() || editor.diagram.notes.isNotEmpty()) {
                     // exports always reflect a saved state: unsaved changes are saved first (or the export is cancelled)
                     Item(Txt.appMain.imagePng) { if (window.saveBeforeExport(editor)) window.window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
                     Item(Txt.appMain.imageSvg) { if (window.saveBeforeExport(editor)) window.window.exportTo(editor, "svg") { ImageExport.svg(it) } }
@@ -244,13 +244,14 @@ private fun app(args: Array<String>) = application {
                             languageSetting = setting
                             AppSettings.saveLanguage(setting)
                         }
-                        val system = if (LanguageSetting.SYSTEM.resolve() == Language.GERMAN) "Deutsch" else "English"
+                        val system = LanguageSetting.SYSTEM.resolve().nativeName
                         RadioButtonItem(Txt.appMain.systemLanguage(system = system), selected = languageSetting == LanguageSetting.SYSTEM) {
                             choose(LanguageSetting.SYSTEM)
                         }
                         // language names in their own language, so that they can be found in either UI language
                         RadioButtonItem("Deutsch", selected = languageSetting == LanguageSetting.GERMAN) { choose(LanguageSetting.GERMAN) }
                         RadioButtonItem("English", selected = languageSetting == LanguageSetting.ENGLISH) { choose(LanguageSetting.ENGLISH) }
+                        RadioButtonItem(Language.JAPANESE.nativeName, selected = languageSetting == LanguageSetting.JAPANESE) { choose(LanguageSetting.JAPANESE) }
                     }
                     Menu(Txt.common.appearance) {
                         fun choose(setting: ThemeSetting) {

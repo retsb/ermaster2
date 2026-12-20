@@ -18,8 +18,12 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   newer); next SQL Server (#7). Current versions only, with modern features. Each model is bound to one database (#23).
 - V1 scope: open and edit a model, export SQL and images.
 - Usability modeled on ERMaster (palette on the left, canvas), but a properties panel on the right instead of modal dialogs.
-- The user interface is German and English (menu "Einstellungen → Sprache", default: system language, stored in Java
-  Preferences); everything on GitHub (code comments, docs, commits) is English.
+- The user interface is German, English and Japanese (menu "Einstellungen → Sprache", default: system language, stored
+  in Java Preferences); everything on GitHub (code comments, docs, commits) is English. Japanese came with 2026-12-20
+  (#79), since the original ERMaster came from Japan: user interface only, no Japanese manual (the manuals note that
+  Japanese is supported, with one screenshot); translated with the help of an AI, terms fixed in
+  `texts/glossary-ja.md`, a native speaker's review is still open. SQL keywords and abbreviations (PK, NN, UNIQUE)
+  stay untranslated.
 - UI texts live in a catalog, one file per language (`core/model/src/commonMain/texts/<code>.properties`), turned
   into the typed object `Txt` at build time; the build fails on a missing key or differing placeholders (2026-12-20,
   #79; replaces the `tr("Deutsch", "English")` pairs in the code). A Gradle task as for the dialect files, not Compose

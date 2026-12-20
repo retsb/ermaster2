@@ -135,7 +135,7 @@ private fun Overview(editor: EditorState) {
     Title(Txt.common.diagram)
     DatabaseRow(editor)
     Text(Txt.common.tables(value = d.tables.count { !it.isView }))
-    if (d.tables.any { it.isView }) Text("Views: ${d.tables.count { it.isView }}")
+    if (d.tables.any { it.isView }) Text(Txt.propertiesPanel.views(count = d.tables.count { it.isView }))
     Text(Txt.common.relationships(relationshipsCount = d.relationships.size))
     Text(Txt.common.notes(notesCount = d.notes.size))
     if (d.categories.isNotEmpty()) Text(Txt.common.categories(categoriesCount = d.categories.size))
@@ -200,7 +200,7 @@ private fun TableProperties(editor: EditorState, table: Table) {
     val fkColumns = editor.diagram.relationships.filter { it.childTableId == id }.flatMap { r -> r.columns.map { it.childColumnId } }.toSet()
 
     Title(Txt.common.table)
-    Labeled("Name") {
+    Labeled(Txt.common.name) {
         CompactField(table.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth(), selectAllOnFocus = DiagramEdits.isGeneratedName(table.name))
     }
     val config = DialectConfig.of(editor.diagram.database)
@@ -234,7 +234,7 @@ private fun TableProperties(editor: EditorState, table: Table) {
     }
     Row(Modifier.padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         HeaderCell("PK", Modifier.width(24.dp))
-        HeaderCell("Name", Modifier.weight(1f))
+        HeaderCell(Txt.common.name, Modifier.weight(1f))
         HeaderCell(Txt.common.type, Modifier.weight(1f))
         HeaderCell("NN", Modifier.width(24.dp))
         HeaderCell("U", Modifier.width(24.dp))
@@ -303,7 +303,7 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
             asExpression -> ColumnDefault.Expression(text)
             else -> ColumnDefault.Literal(text)
         }
-        Labeled("Default") {
+        Labeled(Txt.propertiesPanel.defaultValue) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CompactField(defaultText, { v -> change("default") { it.copy(default = default(v, expression)) } }, Modifier.weight(1f),
                     placeholder = Txt.propertiesPanel.noDefault)
@@ -366,8 +366,8 @@ private fun ViewProperties(editor: EditorState, v: Table) {
     fun change(key: String, f: (Table) -> Table) = editor.edit("$id.$key") { DiagramEdits.updateTable(it, id, f) }
     fun column(c: Column, key: String, f: (Column) -> Column) = editor.edit("$id.${c.id}.$key") { DiagramEdits.updateColumn(it, id, c.id, f) }
 
-    Title(if (definition.materialized) Txt.propertiesPanel.materializedView else "View")
-    Labeled("Name") {
+    Title(if (definition.materialized) Txt.propertiesPanel.materializedView else Txt.common.view)
+    Labeled(Txt.common.name) {
         CompactField(v.name, { s -> change("name") { it.copy(name = s) } }, Modifier.fillMaxWidth(), selectAllOnFocus = DiagramEdits.isGeneratedName(v.name))
     }
     val config = DialectConfig.of(editor.diagram.database)
@@ -410,7 +410,7 @@ private fun ViewProperties(editor: EditorState, v: Table) {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     if (v.columns.isNotEmpty()) Row(Modifier.padding(top = 4.dp)) {
-        HeaderCell("Name", Modifier.weight(1f))
+        HeaderCell(Txt.common.name, Modifier.weight(1f))
         HeaderCell(Txt.common.type, Modifier.weight(1f))
         HeaderCell(Txt.common.comment, Modifier.weight(1.3f))
         if (derived == null) Spacer(Modifier.width(44.dp))
@@ -444,7 +444,7 @@ private fun CategoryProperties(editor: EditorState, c: Category) {
     val d = editor.diagram
     fun change(key: String, f: (Category) -> Category) = editor.edit("${c.id}.$key") { CategoryEdits.update(it, c.id, f) }
     Title(Txt.common.category)
-    Labeled("Name") {
+    Labeled(Txt.common.name) {
         CompactField(c.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth(), selectAllOnFocus = DiagramEdits.isGeneratedName(c.name))
     }
     ColorRow(editor, setOf(c.id), c.color)

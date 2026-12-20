@@ -158,7 +158,7 @@ internal fun ServerImportPanel(
             Text(Txt.common.file, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.width(16.dp))
             RadioButton(!fromFile, onClick = { fromFile = false }, Modifier.testTag("db-from-server"), enabled = !busy)
-            Text("Server", style = MaterialTheme.typography.bodyMedium)
+            Text(Txt.serverImportDialog.server, style = MaterialTheme.typography.bodyMedium)
         }
         if (fromFile) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -174,9 +174,9 @@ internal fun ServerImportPanel(
             )
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(host, { host = it }, Modifier.weight(1f).testTag("db-host"), label = { Text("Host") }, singleLine = true, enabled = !busy)
+                OutlinedTextField(host, { host = it }, Modifier.weight(1f).testTag("db-host"), label = { Text(Txt.serverImportDialog.host) }, singleLine = true, enabled = !busy)
                 OutlinedTextField(
-                    port, { port = it }, Modifier.width(100.dp).testTag("db-port"), label = { Text("Port") }, singleLine = true, enabled = !busy,
+                    port, { port = it }, Modifier.width(100.dp).testTag("db-port"), label = { Text(Txt.common.port) }, singleLine = true, enabled = !busy,
                     isError = portNumber == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             }

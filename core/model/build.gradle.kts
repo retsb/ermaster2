@@ -14,7 +14,7 @@ val generateTexts by tasks.registering {
     outputs.dir(output)
     doLast {
         // language code of the file → entry of org.ermaster2.model.Language
-        val languages = mapOf("de" to "GERMAN", "en" to "ENGLISH")
+        val languages = mapOf("de" to "GERMAN", "en" to "ENGLISH", "ja" to "JAPANESE")
         val identifier = Regex("[a-z][A-Za-z0-9]*")
         val placeholder = Regex("""\{([^{}]*)}""")
         val problems = mutableListOf<String>()

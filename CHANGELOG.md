@@ -26,6 +26,10 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - MCP: the AI can export the model: `export_ddl` and `export_image` write the DDL and the diagram (PNG or SVG) to
   files, `generate_ddl` takes the options of the SQL export, and `show_diagram` gives the AI the diagram as an image to
   look at (#75) (#77).
+- Japanese as a third user interface language: Settings → Language → 日本語, or the system language; the web viewer
+  follows the browser's language. Translated with the help of an AI, a review by a native speaker is welcome (#79) (#86).
+- The user interface texts live in one catalog file per language (`core/model/src/commonMain/texts`); the build
+  fails when a language lacks a text (#79) (#85).
 
 ### Fixed
 - Japanese (and other) characters that the diagram font lacks are drawn with a matching font of the system instead of

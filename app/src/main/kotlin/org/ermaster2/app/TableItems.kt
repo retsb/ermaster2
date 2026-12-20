@@ -44,13 +44,13 @@ internal fun TableItems(editor: EditorState, table: Table) {
     val focusedColumn = editor.focusedColumnId?.takeIf { table.column(it) != null }
     val examples = DialectConfig.of(editor.diagram.database).examples
 
-    SectionHeader(Txt.common.indexes, "+ Index") { expandNew { DiagramEdits.addIndex(it, tid, listOfNotNull(focusedColumn)) } }
+    SectionHeader(Txt.common.indexes, Txt.tableItems.addIndex) { expandNew { DiagramEdits.addIndex(it, tid, listOfNotNull(focusedColumn)) } }
     table.indexes.forEach { key(it.id) { IndexEditor(editor, table, it) } }
 
-    SectionHeader(Txt.tableItems.uniqueConstraints, "+ Unique") { expandNew { DiagramEdits.addUniqueConstraint(it, tid, listOfNotNull(focusedColumn)) } }
+    SectionHeader(Txt.tableItems.uniqueConstraints, Txt.tableItems.addUnique) { expandNew { DiagramEdits.addUniqueConstraint(it, tid, listOfNotNull(focusedColumn)) } }
     table.uniqueConstraints.forEach { key(it.id) { UniqueEditor(editor, table, it) } }
 
-    SectionHeader(Txt.tableItems.checkConstraints, "+ Check") { expandNew { DiagramEdits.addCheckConstraint(it, tid) } }
+    SectionHeader(Txt.tableItems.checkConstraints, Txt.tableItems.addCheck) { expandNew { DiagramEdits.addCheckConstraint(it, tid) } }
     table.checkConstraints.forEach { key(it.id) { CheckEditor(editor, table, it) } }
 
     SectionHeader(Txt.tableItems.freeTextConstraints, Txt.tableItems.freeText) {
@@ -132,7 +132,7 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
     }
     val flags = listOfNotNull("UNIQUE".takeIf { index.unique }, index.method?.takeIf { it != DialectConfig.of(editor.diagram.database).indexMethods.default }, Txt.tableItems.partial.takeIf { !index.where.isNullOrBlank() })
     Expandable(editor, index.id, "${index.name} (${elements.ifEmpty { Txt.tableItems.empty }})" + if (flags.isEmpty()) "" else " – " + flags.joinToString(", ")) {
-        Labeled("Name") { CompactField(index.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth()) }
+        Labeled(Txt.common.name) { CompactField(index.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth()) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
             SmallCheckbox(index.unique, Modifier.width(24.dp)) { v -> change("unique") { it.copy(unique = v) } }
             Text("UNIQUE", style = MaterialTheme.typography.bodySmall)
@@ -240,7 +240,7 @@ private fun UniqueEditor(editor: EditorState, table: Table, u: UniqueConstraint)
     val summary = (u.name?.let { "$it: " } ?: "") + "UNIQUE (" + u.columnIds.joinToString(", ") { table.columnName(it) } + ")" +
         (if (u.deferrable) " DEFERRABLE" else "")
     Expandable(editor, u.id, summary) {
-        Labeled("Name") {
+        Labeled(Txt.common.name) {
             CompactField(u.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = Txt.common.assignedDatabase)
         }
         Labeled(Txt.common.columns) {}
@@ -276,7 +276,7 @@ private fun CheckEditor(editor: EditorState, table: Table, c: CheckConstraint) {
         editor.edit("$tid.${c.id}.$key") { DiagramEdits.updateCheckConstraint(it, tid, c.id, f) }
 
     Expandable(editor, c.id, (c.name?.let { "$it: " } ?: "") + "CHECK (${c.expression.ifBlank { "…" }})") {
-        Labeled("Name") {
+        Labeled(Txt.common.name) {
             CompactField(c.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = Txt.common.assignedDatabase)
         }
         Labeled(Txt.tableItems.condition) {

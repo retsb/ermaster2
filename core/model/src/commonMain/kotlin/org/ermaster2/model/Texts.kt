@@ -3,14 +3,20 @@ package org.ermaster2.model
 import kotlin.concurrent.Volatile
 
 /** Languages of the user interface (also import hints and the headings of generated SQL). */
-enum class Language(val code: String) {
-    GERMAN("de"),
-    ENGLISH("en"),
+enum class Language(
+    val code: String,
+    /** The language's name in itself, as menus show it, so that it can be found in any UI language. */
+    val nativeName: String,
+) {
+    GERMAN("de", "Deutsch"),
+    ENGLISH("en", "English"),
+    JAPANESE("ja", "日本語"),
     ;
 
     companion object {
-        /** German for a German system language (ISO code such as "de"), English otherwise. */
-        fun of(languageCode: String): Language = if (languageCode.lowercase().startsWith(GERMAN.code)) GERMAN else ENGLISH
+        /** The language of a system or browser language (ISO code such as "de" or "ja-JP"); English for all others. */
+        fun of(languageCode: String): Language =
+            entries.firstOrNull { languageCode.lowercase().substringBefore('-').substringBefore('_') == it.code } ?: ENGLISH
     }
 }
 
