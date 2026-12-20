@@ -169,7 +169,9 @@ class StdioServerTest {
         assertEquals(false, error, written)
         val pngFile = dir.resolve("shop.png")
         assertEquals("Wrote the diagram as PNG at scale 2.0 (${Files.size(pngFile)} bytes) to $pngFile.", written)
-        assertEquals(image.width * 2, javax.imageio.ImageIO.read(pngFile.toFile()).width, "twice the size of scale 1")
+        // the image is ceil(width * scale) pixels wide, so for a fractional diagram width twice scale 1 can be one more
+        val width = javax.imageio.ImageIO.read(pngFile.toFile()).width
+        assertTrue(width in image.width * 2 - 1..image.width * 2, "twice the size of scale 1: $width for ${image.width}")
         val (svg, svgError) = call("export_image", """{"path":"img/shop.svg"}""")
         assertEquals(false, svgError, svg)
         assertContains(Files.readString(dir.resolve("img/shop.svg")), "<svg")
