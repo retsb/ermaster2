@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 import java.awt.Desktop
 import java.net.URI
 
@@ -43,7 +43,7 @@ internal object AppInfo {
     /** Set by the launcher (`-Dermaster2.version`, from `gradle.properties`); "dev" when started otherwise. */
     val version: String get() = System.getProperty("ermaster2.version") ?: "dev"
     const val PROJECT_URL = "https://github.com/retsb/ermaster2"
-    val manualUrl: String get() = "$PROJECT_URL/blob/main/docs/" + tr("manual.md", "manual.en.md")
+    val manualUrl: String get() = "$PROJECT_URL/blob/main/docs/" + Txt.aboutDialog.manualEnMd
     val runtime: String get() =
         "Java ${System.getProperty("java.version")} (${System.getProperty("java.vendor")}), " +
             "${System.getProperty("os.name")} ${System.getProperty("os.version")} ${System.getProperty("os.arch")}"
@@ -63,7 +63,7 @@ internal object AppInfo {
 @Composable
 fun AboutDialog(onClose: () -> Unit) {
     DialogWindow(
-        onCloseRequest = onClose, title = tr("Über ERMaster2", "About ERMaster2"), icon = AppIcon.painter,
+        onCloseRequest = onClose, title = Txt.aboutDialog.aboutErmaster2, icon = AppIcon.painter,
         state = rememberDialogState(width = 640.dp, height = 560.dp),
     ) {
         AppTheme {
@@ -84,18 +84,17 @@ internal fun AboutPanel(onClose: () -> Unit) {
             Column {
                 Text("ERMaster2", style = MaterialTheme.typography.headlineSmall)
                 Text("Version ${AppInfo.version}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("about-version"))
-                Text(tr("Editor für ER-Diagramme", "Editor for ER diagrams"), style = MaterialTheme.typography.bodyMedium)
+                Text(Txt.aboutDialog.editorErDiagrams, style = MaterialTheme.typography.bodyMedium)
             }
         }
         Spacer(Modifier.height(16.dp))
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
         Text(
-            tr("Unabhängiges Projekt, angelehnt an das Eclipse-Plugin ERMaster; es enthält keinen Code daraus und ist nicht mit dessen Autoren verbunden.",
-                "Independent project, modeled on the Eclipse plugin ERMaster; it contains no code from it and is not affiliated with its authors."),
+            Txt.aboutDialog.independentProjectModeledEclipsePlugin,
             style = MaterialTheme.typography.bodySmall, color = muted,
         )
         Spacer(Modifier.height(8.dp))
-        Text(tr("Lizenz: Apache License 2.0", "License: Apache License 2.0"), style = MaterialTheme.typography.bodyMedium)
+        Text(Txt.aboutDialog.licenseApacheLicense20, style = MaterialTheme.typography.bodyMedium)
         Text(
             AppInfo.PROJECT_URL,
             style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.Underline),
@@ -109,17 +108,17 @@ internal fun AboutPanel(onClose: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { shown = if (shown == LegalText.LICENSE) null else LegalText.LICENSE }) {
-                Text(tr("Lizenz", "License"))
+                Text(Txt.aboutDialog.license)
             }
             OutlinedButton(onClick = { shown = if (shown == LegalText.NOTICES) null else LegalText.NOTICES }) {
-                Text(tr("Komponenten von Dritten", "Third-party components"))
+                Text(Txt.aboutDialog.thirdPartyComponents)
             }
             Spacer(Modifier.weight(1f))
-            Button(onClick = onClose) { Text(tr("Schließen", "Close")) }
+            Button(onClick = onClose) { Text(Txt.common.close) }
         }
         shown?.let { legal ->
             Spacer(Modifier.height(12.dp))
-            val text = AppInfo.legalText(legal.file) ?: tr("Text nicht gefunden.", "Text not found.")
+            val text = AppInfo.legalText(legal.file) ?: Txt.aboutDialog.textNotFound
             SelectionContainer(Modifier.weight(1f).fillMaxWidth()) {
                 Text(
                     text,

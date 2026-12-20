@@ -15,9 +15,9 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
-import org.ermaster2.model.tr
 import java.sql.Connection
 import java.sql.Driver
 import java.sql.ResultSet
@@ -83,8 +83,8 @@ object OracleImporter {
         private val warnings = mutableListOf<String>()
         private var nextId = 0
         private fun id(prefix: String) = prefix + ++nextId
-        private fun warn(de: String, en: String) {
-            warnings += tr(de, en)
+        private fun warn(text: String) {
+            warnings += text
         }
 
         private fun <T> query(sql: String, vararg args: Any?, row: (ResultSet) -> T): List<T> =
@@ -107,14 +107,14 @@ object OracleImporter {
 
         fun read(): DbImportResult {
             val version = db.metaData.databaseMajorVersion
-            require(version >= 23) { tr("Oracle $version wird nicht unterstützt (ab 23ai).", "Oracle $version is not supported (23ai or later).") }
+            require(version >= 23) { Txt.oracleImporter.oracleNotSupported23aiLater(version = version) }
 
             current = query("SELECT SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') FROM dual") { it.getString(1) }.single()
             read = if (schemas.isEmpty()) listOf(current) else {
                 val users = query("SELECT username FROM all_users") { it.getString(1) }.toSet()
                 val chosen = schemas.map { wanted -> users.firstOrNull { it == wanted || modelName(it) == wanted } ?: wanted }
                 (chosen - users).takeIf { it.isNotEmpty() }?.let {
-                    warn("Schema nicht gefunden: ${it.joinToString(", ")}", "Schema not found: ${it.joinToString(", ")}")
+                    warn(Txt.common.schemaNotFound(value = it.joinToString(", ")))
                 }
                 chosen.filter { it in users }
             }
@@ -140,9 +140,7 @@ object OracleImporter {
                     Relation(it.getString(1), it.getString(2), Kind.VIEW, it.getString(3))
                 } +
                 materialized.map { (key, sql) -> Relation(key.first, key.second, Kind.MATERIALIZED, sql) }
-            if (logs.isNotEmpty()) warn(
-                "${logs.size} Protokoll(e) materialisierter Views nicht übernommen: ${logs.joinToString(", ") { qualified(it.first, it.second) }}",
-                "${logs.size} materialized view log(s) not taken over: ${logs.joinToString(", ") { qualified(it.first, it.second) }}",
+            if (logs.isNotEmpty()) warn(Txt.oracleImporter.materializedViewLogNotTaken(logsCount = logs.size, value = logs.joinToString(", ") { qualified(it.first, it.second) }),
             )
 
             val comments = query(
@@ -183,9 +181,7 @@ object OracleImporter {
                     comment = columnComments[key].orEmpty(), identity = identity,
                 ) to key.third
             }
-            if (defaultOnNull.isNotEmpty()) warn(
-                "DEFAULT ON NULL bei ${defaultOnNull.joinToString(", ")} als normaler Default übernommen.",
-                "DEFAULT ON NULL of ${defaultOnNull.joinToString(", ")} taken over as a plain default.",
+            if (defaultOnNull.isNotEmpty()) warn(Txt.oracleImporter.defaultNullTakenOverPlain(value = defaultOnNull.joinToString(", ")),
             )
 
             val constraints = perTable(
@@ -297,9 +293,7 @@ object OracleImporter {
                 )
                 ReadTable(r, table, foreignKeys, uniqueSets, byStored)
             }
-            if (otherIndexes.isNotEmpty()) warn(
-                "${otherIndexes.size} Index(e) anderer Art nicht übernommen: ${otherIndexes.joinToString(", ")}",
-                "${otherIndexes.size} index(es) of another kind not taken over: ${otherIndexes.joinToString(", ")}",
+            if (otherIndexes.isNotEmpty()) warn(Txt.oracleImporter.indexEsAnotherKindNot(otherIndexesCount = otherIndexes.size, value = otherIndexes.joinToString(", ")),
             )
             val relationships = foreignKeys(readTables, keyColumns, keyOwners)
             reportLowerCaseNames(relations.map { it.name } + columns.filterKeys { k -> relations.any { it.owner to it.name == k } }
@@ -333,8 +327,7 @@ object OracleImporter {
                     val childName = qualified(child.relation.owner, child.relation.name)
                     val parent = keyOwners[referenced]?.let { byRelation[it] }
                     if (parent == null) {
-                        warn("Fremdschlüssel „${modelName(fk.name)}“ von „$childName“ nicht übernommen: Die referenzierte Tabelle wird nicht importiert (anderes Schema?).",
-                            "Foreign key “${modelName(fk.name)}” of “$childName” not taken over: the referenced table is not imported (other schema?).")
+                        warn(Txt.oracleImporter.foreignKeyNotTakenOver(value = modelName(fk.name), childName = childName))
                         return@mapNotNull null
                     }
                     val pairs = keyColumns[child.relation.owner to fk.name].orEmpty().zip(keyColumns[referenced].orEmpty())
@@ -364,27 +357,21 @@ object OracleImporter {
 
         private fun reportLowerCaseNames(stored: List<String>) {
             val found = stored.filter { names.keptLowerCase(it.substringAfterLast('.')) }
-            if (found.isNotEmpty()) warn(
-                "${found.size} Name(n) in Kleinbuchstaben angelegt: ${found.joinToString(", ")}. Der Export schreibt sie ohne Anführungszeichen; Oracle legt sie dann in Großbuchstaben an.",
-                "${found.size} name(s) created in lower case: ${found.joinToString(", ")}. The export writes them unquoted; Oracle then creates them in upper case.",
+            if (found.isNotEmpty()) warn(Txt.oracleImporter.nameCreatedLowerCaseExport(foundCount = found.size, value = found.joinToString(", ")),
             )
         }
 
         private fun reportOtherObjects() {
             fun names(sql: String) = query(sql, *read.toTypedArray()) { qualified(it.getString(1), it.getString(2)) + (it.getString(3)?.let { t -> " (${modelName(t)})" } ?: "") }
-            fun report(found: List<String>, de: String, en: String) {
-                if (found.isNotEmpty()) warn("${found.size} $de nicht übernommen: ${found.joinToString(", ")}", "${found.size} $en not taken over: ${found.joinToString(", ")}")
+            fun report(found: List<String>, what: String) {
+                if (found.isNotEmpty()) warn(Txt.common.notTakenOver(count = found.size, what = what, names = found.joinToString(", ")))
             }
-            report(names("SELECT sequence_owner, sequence_name, NULL FROM all_sequences WHERE ${inSchemas("sequence_owner")} AND sequence_name NOT LIKE 'ISEQ$$%' ORDER BY 1, 2"),
-                "Sequenz(en)", "sequence(s)")
-            report(names("SELECT owner, trigger_name, table_name FROM all_triggers WHERE ${inSchemas("owner")} ORDER BY 1, 2"), "Trigger", "trigger(s)")
-            report(names("SELECT owner, object_name, NULL FROM all_objects WHERE ${inSchemas("owner")} AND object_type IN ('FUNCTION', 'PROCEDURE', 'PACKAGE') ORDER BY 1, 2"),
-                "Funktion(en)/Prozedur(en)/Paket(e)", "function(s)/procedure(s)/package(s)")
-            report(names("SELECT owner, type_name, NULL FROM all_types WHERE ${inSchemas("owner")} ORDER BY 1, 2"),
-                "eigene(r) Typ(en) (Spalten behalten den Typnamen)", "own type(s) (columns keep the type name)")
-            report(names("SELECT owner, synonym_name, NULL FROM all_synonyms WHERE ${inSchemas("owner")} ORDER BY 1, 2"), "Synonym(e)", "synonym(s)")
-            report(names("SELECT owner, table_name, NULL FROM all_part_tables WHERE ${inSchemas("owner")} ORDER BY 1, 2"),
-                "Partitionierung(en) (nur die Tabelle)", "partitioning(s) (only the table)")
+            report(names("SELECT sequence_owner, sequence_name, NULL FROM all_sequences WHERE ${inSchemas("sequence_owner")} AND sequence_name NOT LIKE 'ISEQ$$%' ORDER BY 1, 2"), Txt.common.sequence)
+            report(names("SELECT owner, trigger_name, table_name FROM all_triggers WHERE ${inSchemas("owner")} ORDER BY 1, 2"), Txt.common.trigger)
+            report(names("SELECT owner, object_name, NULL FROM all_objects WHERE ${inSchemas("owner")} AND object_type IN ('FUNCTION', 'PROCEDURE', 'PACKAGE') ORDER BY 1, 2"), Txt.oracleImporter.functionProcedurePackage)
+            report(names("SELECT owner, type_name, NULL FROM all_types WHERE ${inSchemas("owner")} ORDER BY 1, 2"), Txt.common.ownTypeColumnsKeepType)
+            report(names("SELECT owner, synonym_name, NULL FROM all_synonyms WHERE ${inSchemas("owner")} ORDER BY 1, 2"), Txt.common.synonym)
+            report(names("SELECT owner, table_name, NULL FROM all_part_tables WHERE ${inSchemas("owner")} ORDER BY 1, 2"), Txt.common.partitioningOnlyTable)
         }
     }
 

@@ -46,7 +46,7 @@ import org.ermaster2.dbimport.PostgresImporter
 import org.ermaster2.dbimport.ServerConnection
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Database
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 import java.nio.file.Path
 
 /** The databases read over a server connection, with their JDBC driver. */
@@ -83,7 +83,7 @@ private fun readServer(database: Database, c: ServerConnection, driver: java.sql
 fun ServerImportDialog(database: Database, driver: java.sql.Driver, onImported: (ServerConnection, DbImportResult) -> Unit, onClose: () -> Unit) {
     val name = DialectConfig.of(database).name
     DialogWindow(
-        onCloseRequest = onClose, title = tr("Aus $name importieren", "Import from $name"), icon = AppIcon.painter,
+        onCloseRequest = onClose, title = Txt.serverImportDialog.import(name = name), icon = AppIcon.painter,
         state = rememberDialogState(width = 480.dp, height = 640.dp),
     ) {
         AppTheme {
@@ -91,7 +91,7 @@ fun ServerImportDialog(database: Database, driver: java.sql.Driver, onImported: 
                 val (connection, schemas) = remember { AppSettings.loadServerImport(database) }
                 // H2 also reads database files
                 val chooseFile = if (database == Database.H2) {
-                    { FileChooser.open(window, tr("H2-Datenbankdatei wählen", "Choose H2 database file"), null, listOf("db"))?.toString() }
+                    { FileChooser.open(window, Txt.serverImportDialog.chooseH2DatabaseFile, null, listOf("db"))?.toString() }
                 } else null
                 ServerImportPanel(database, connection, schemas, read = { c, s -> readServer(database, c, driver, s) }, onImported = { c, s, result ->
                     AppSettings.saveServerImport(database, c, s)
@@ -146,17 +146,16 @@ internal fun ServerImportPanel(
     }
 
     Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()).testTag("server-import")) {
-        Text(tr("Schema einer ${config.name}-Datenbank einlesen", "Read the schema of a ${config.name} database"), style = MaterialTheme.typography.titleMedium)
+        Text(Txt.serverImportDialog.readSchemaDatabase(database = config.name), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
-            tr("Gelesen werden nur Tabellen, Views, Schlüssel und Indizes (keine Daten); die Verbindung ist schreibgeschützt. Das Passwort wird nicht gespeichert.",
-                "Only tables, views, keys and indexes are read (no data); the connection is read-only. The password is not stored."),
+            Txt.serverImportDialog.onlyTablesViewsKeysIndexes,
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(12.dp))
         if (chooseFile != null) Row(verticalAlignment = Alignment.CenterVertically) {
             RadioButton(fromFile, onClick = { fromFile = true }, Modifier.testTag("db-from-file"), enabled = !busy)
-            Text(tr("Datei", "File"), style = MaterialTheme.typography.bodyMedium)
+            Text(Txt.common.file, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.width(16.dp))
             RadioButton(!fromFile, onClick = { fromFile = false }, Modifier.testTag("db-from-server"), enabled = !busy)
             Text("Server", style = MaterialTheme.typography.bodyMedium)
@@ -164,14 +163,13 @@ internal fun ServerImportPanel(
         if (fromFile) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    name, { name = it }, Modifier.weight(1f).testTag("db-database"), label = { Text(tr("Datenbankdatei (.mv.db)", "Database file (.mv.db)")) },
+                    name, { name = it }, Modifier.weight(1f).testTag("db-database"), label = { Text(Txt.serverImportDialog.databaseFileMvDb) },
                     singleLine = true, enabled = !busy,
                 )
-                OutlinedButton(onClick = { chooseFile?.invoke()?.let { name = it } }, enabled = !busy) { Text(tr("Durchsuchen…", "Browse…")) }
+                OutlinedButton(onClick = { chooseFile?.invoke()?.let { name = it } }, enabled = !busy) { Text(Txt.serverImportDialog.browse) }
             }
             Text(
-                tr("H2 liest die Datei schreibgeschützt und verändert sie nicht, auch wenn eine Anwendung sie gerade geöffnet hat.",
-                    "H2 reads the file read-only and leaves it unchanged, also while an application has it open."),
+                Txt.serverImportDialog.h2ReadsFileReadOnly,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
@@ -186,36 +184,36 @@ internal fun ServerImportPanel(
                 name, { name = it }, Modifier.fillMaxWidth().testTag("db-database"),
                 label = {
                     Text(when {
-                        chooseFile != null -> tr("Datenbank (Name oder Pfad auf dem Server)", "Database (name or path on the server)")
-                        database == Database.ORACLE -> tr("Dienstname (z. B. FREEPDB1)", "Service name (e.g. FREEPDB1)")
-                        else -> tr("Datenbank", "Database")
+                        chooseFile != null -> Txt.serverImportDialog.databaseNamePathServer
+                        database == Database.ORACLE -> Txt.serverImportDialog.serviceNameEGFreepdb1
+                        else -> Txt.common.database
                     })
                 },
                 singleLine = true, enabled = !busy,
             )
         }
-        OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth().testTag("db-user"), label = { Text(tr("Benutzer", "User")) }, singleLine = true, enabled = !busy)
+        OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth().testTag("db-user"), label = { Text(Txt.serverImportDialog.user) }, singleLine = true, enabled = !busy)
         OutlinedTextField(
-            password, { password = it }, Modifier.fillMaxWidth().testTag("db-password"), label = { Text(tr("Passwort", "Password")) }, singleLine = true,
+            password, { password = it }, Modifier.fillMaxWidth().testTag("db-password"), label = { Text(Txt.serverImportDialog.password) }, singleLine = true,
             enabled = !busy, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
         if (withSchemas) OutlinedTextField(
             schemas, { schemas = it }, Modifier.fillMaxWidth().testTag("db-schemas"),
             // Oracle: a schema is a user; all of them would include Oracle's own
-            label = { Text(if (database == Database.ORACLE) tr("Schemas (leer: das eigene)", "Schemas (empty: your own)") else tr("Schemas (leer: alle)", "Schemas (empty: all)")) },
+            label = { Text(if (database == Database.ORACLE) Txt.serverImportDialog.schemasEmptyYourOwn else Txt.serverImportDialog.schemasEmptyAll) },
             placeholder = { Text(if (database == Database.ORACLE) "shop, sales" else "public, sales") }, singleLine = true, enabled = !busy,
         )
         error?.let {
             Spacer(Modifier.height(8.dp))
-            Text(tr("Import fehlgeschlagen: $it", "Import failed: $it"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("db-error"))
+            Text(Txt.serverImportDialog.importFailed(value = it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("db-error"))
         }
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = ::start, enabled = ready) { Text(tr("Importieren", "Import")) }
-            OutlinedButton(onClick = onCancel) { Text(tr("Abbrechen", "Cancel")) }
+            Button(onClick = ::start, enabled = ready) { Text(Txt.common.import) }
+            OutlinedButton(onClick = onCancel) { Text(Txt.common.cancel) }
             if (busy) {
                 CircularProgressIndicator(Modifier.width(20.dp).height(20.dp), strokeWidth = 2.dp)
-                Text(tr("Verbinde …", "Connecting …"), style = MaterialTheme.typography.bodySmall)
+                Text(Txt.serverImportDialog.connecting, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

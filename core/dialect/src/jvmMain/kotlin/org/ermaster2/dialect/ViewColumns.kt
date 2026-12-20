@@ -1,6 +1,6 @@
 package org.ermaster2.dialect
 
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 import net.sf.jsqlparser.JSQLParserException
 import net.sf.jsqlparser.expression.CastExpression
 import net.sf.jsqlparser.expression.DoubleValue
@@ -86,7 +86,7 @@ object ViewColumns {
 
     private fun analyze(d: Diagram, sql: String, visiting: Set<String>): ViewAnalysis {
         if (sql.isBlank()) return ViewAnalysis.Failed("Keine Abfrage.")
-        val select = parse(sql) ?: return ViewAnalysis.Failed(tr("Die Abfrage lässt sich nicht auswerten (Syntax).", "The query cannot be analyzed (syntax)."))
+        val select = parse(sql) ?: return ViewAnalysis.Failed(Txt.viewColumns.queryCannotAnalyzedSyntax)
         val hints = mutableListOf<String>()
         return try {
             val columns = Analyzer(d, visiting, hints).select(select, emptyMap())
@@ -94,7 +94,7 @@ object ViewColumns {
             // SQLite renames duplicates itself (x, x:1); PostgreSQL and MySQL reject the view
             if (d.database != Database.SQLITE) {
                 val db = DialectConfig.of(d.database).name
-                duplicates.forEach { hints += tr("Spalte $it kommt mehrfach vor; $db lehnt die View so ab.", "Column $it occurs more than once; $db rejects the view like this.") }
+                duplicates.forEach { hints += Txt.viewColumns.columnOccursMoreThanOnce(value = it, db = db) }
             }
             ViewAnalysis.Columns(columns, hints.distinct())
         } catch (e: Unresolvable) {
@@ -137,7 +137,7 @@ object ViewColumns {
                 // UNION etc.: names and types come from the first branch
                 is SetOperationList -> select(s.selects.first(), ctes)
                 is ParenthesedSelect -> select(s.select, ctes)
-                else -> throw Unresolvable(tr("Diese Art von Abfrage wird nicht ausgewertet.", "This kind of query is not analyzed."))
+                else -> throw Unresolvable(Txt.viewColumns.kindQueryNotAnalyzed)
             }
         }
 
@@ -150,10 +150,10 @@ object ViewColumns {
                 when (val e = item.expression) {
                     is AllTableColumns -> {
                         val name = identifier(e.table.name)
-                        val source = sources.firstOrNull { same(it.alias, name) } ?: throw Unresolvable(tr("$name.* bezieht sich auf keine Quelle der Abfrage.", "$name.* refers to no source of the query."))
-                        source.columns ?: throw Unresolvable(tr("$name.*: Tabelle nicht im Diagramm, Spalten unbekannt.", "$name.*: table not in the diagram, columns unknown."))
+                        val source = sources.firstOrNull { same(it.alias, name) } ?: throw Unresolvable(Txt.viewColumns.refersNoSourceQuery(name = name))
+                        source.columns ?: throw Unresolvable(Txt.viewColumns.tableNotDiagramColumnsUnknown(name = name))
                     }
-                    is AllColumns -> sources.flatMap { it.columns ?: throw Unresolvable(tr("*: Tabelle ${it.alias} nicht im Diagramm, Spalten unbekannt.", "*: table ${it.alias} not in the diagram, columns unknown.")) }
+                    is AllColumns -> sources.flatMap { it.columns ?: throw Unresolvable(Txt.viewColumns.tableNotDiagramColumnsUnknown2(alias = it.alias)) }
                     else -> listOf(DerivedColumn(item.alias?.name?.let(::identifier) ?: defaultName(e), type(e, sources)))
                 }
             }
@@ -176,7 +176,7 @@ object ViewColumns {
             val schema = t.schemaName?.let(::identifier)
             val match = d.tables.firstOrNull { same(it.name, name) && (!config.features.schemas || schema == null || (it.schema ?: config.identifiers.defaultSchema) == schema) }
             if (match == null) {
-                hints += tr("Tabelle ${listOfNotNull(schema, name).joinToString(".")} ist nicht im Diagramm; Typen unbekannt.", "Table ${listOfNotNull(schema, name).joinToString(".")} is not in the diagram; types unknown.")
+                hints += Txt.viewColumns.tableNotDiagramTypesUnknown(value = listOfNotNull(schema, name).joinToString("."))
                 return null
             }
             if (match.isView && match.id !in visiting) {

@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
 import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 import org.ermaster2.dialects.Dialects
 import org.ermaster2.render.DiagramRenderer
 import org.ermaster2.render.DiagramStyle
@@ -69,7 +69,7 @@ fun main() {
         fetchText(
             url,
             onText = { state.open(url.substringAfterLast('/').substringBefore('?'), it) },
-            onError = { state.message = tr("„$url“ lässt sich nicht laden: $it", "Cannot load “$url”: $it") },
+            onError = { state.message = Txt.webMain.cannotLoad(url = url, value = it) },
         )
     }
     ComposeViewport("viewer") { ViewerApp(state, appearance) }
@@ -129,7 +129,7 @@ fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearanc
                             ViewerCanvas(state, renderer, Modifier.fillMaxSize())
                             if (state.fileName == null) {
                                 Text(
-                                    tr("Eine .erm2-Datei öffnen oder hierher ziehen.", "Open an .erm2 file or drop it here."),
+                                    Txt.webMain.openErm2FileDropHere,
                                     Modifier.align(Alignment.Center),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -162,20 +162,20 @@ private fun Toolbar(state: ViewerState, renderer: DiagramRenderer, appearance: V
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Button(onClick = { chooseFile { name, text -> state.open(name, text) } }) { Text(tr("Öffnen …", "Open …")) }
+        Button(onClick = { chooseFile { name, text -> state.open(name, text) } }) { Text(Txt.webMain.open) }
         Spacer(Modifier.width(8.dp))
         Text(
-            state.fileName ?: tr("ERMaster2 Viewer", "ERMaster2 Viewer"),
+            state.fileName ?: Txt.webMain.ermaster2Viewer,
             Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium,
         )
         val open = state.fileName != null
-        TextButton(onClick = state::fitAll, enabled = open) { Text(tr("Alles anzeigen", "Show everything")) }
+        TextButton(onClick = state::fitAll, enabled = open) { Text(Txt.common.showEverything) }
         TextButton(onClick = state::actualSize, enabled = open) { Text("100 %") }
         TextButton(
             enabled = open,
             onClick = { downloadBytes("${state.baseName}.png", ImageExport.png(state.shown, scale = 2f, renderer = renderer), "image/png") },
-        ) { Text(tr("Bild (PNG)", "Image (PNG)")) }
+        ) { Text(Txt.webMain.imagePng) }
         TextButton(
             enabled = open,
             onClick = { downloadText("${state.baseName}.sql", Dialects.of(state.diagram.database).generate(state.diagram)) },
@@ -189,13 +189,13 @@ private fun Toolbar(state: ViewerState, renderer: DiagramRenderer, appearance: V
 private fun AppearanceMenu(appearance: ViewerAppearance) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }, Modifier.testTag("appearance")) { Text(tr("Darstellung", "Appearance")) }
+        TextButton(onClick = { open = true }, Modifier.testTag("appearance")) { Text(Txt.common.appearance) }
         DropdownMenu(open, onDismissRequest = { open = false }) {
-            val browser = if (appearance.browserDark) tr("dunkel", "dark") else tr("hell", "light")
+            val browser = if (appearance.browserDark) Txt.common.dark else Txt.common.light
             listOf(
-                ViewerTheme.SYSTEM to tr("Wie der Browser ($browser)", "Like the browser ($browser)"),
-                ViewerTheme.LIGHT to tr("Hell", "Light"),
-                ViewerTheme.DARK to tr("Dunkel", "Dark"),
+                ViewerTheme.SYSTEM to Txt.webMain.likeBrowser(browser = browser),
+                ViewerTheme.LIGHT to Txt.common.light3,
+                ViewerTheme.DARK to Txt.common.dark3,
             ).forEach { (theme, label) ->
                 DropdownMenuItem(
                     text = { Text(label) },
@@ -212,7 +212,7 @@ private fun AppearanceMenu(appearance: ViewerAppearance) {
 @Composable
 private fun CategoryTabs(state: ViewerState) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Tab(tr("Alle", "All"), null, state.activeCategoryId == null) { state.showCategory(null) }
+        Tab(Txt.common.all, null, state.activeCategoryId == null) { state.showCategory(null) }
         state.diagram.categories.forEach { c ->
             Tab("${c.name} (${c.nodeIds.size})", c.color?.let { Color(it.r, it.g, it.b) }, state.activeCategoryId == c.id) { state.showCategory(c.id) }
         }

@@ -1,7 +1,7 @@
 package org.ermaster2.edit
 
 import org.ermaster2.model.Diagram
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /** Full-text search over names, comments and texts of a diagram (case-insensitive substring). */
 object DiagramSearch {
@@ -19,30 +19,30 @@ object DiagramSearch {
         fun String?.hit() = this != null && contains(q, ignoreCase = true)
         val matches = mutableListOf<Match>()
         d.tables.forEach { t ->
-            val kind = if (t.isView) "View" else tr("Tabelle", "Table")
+            val kind = if (t.isView) "View" else Txt.common.table
             val qualified = listOfNotNull(t.schema, t.name).joinToString(".")
             when {
                 t.name.hit() || t.schema.hit() -> matches += Match(t.id, "$kind $qualified")
-                t.comment.hit() -> matches += Match(t.id, tr("$kind $qualified (Kommentar)", "$kind $qualified (comment)"))
-                t.view?.sql.hit() -> matches += Match(t.id, tr("View $qualified (Abfrage)", "View $qualified (query)"))
+                t.comment.hit() -> matches += Match(t.id, Txt.diagramSearch.comment(kind = kind, qualified = qualified))
+                t.view?.sql.hit() -> matches += Match(t.id, Txt.diagramSearch.viewQuery(qualified = qualified))
             }
             t.columns.forEach { c ->
                 when {
-                    c.name.hit() -> matches += Match(t.id, tr("Spalte ${t.name}.${c.name}", "Column ${t.name}.${c.name}"), c.id)
-                    c.comment.hit() -> matches += Match(t.id, tr("Spalte ${t.name}.${c.name} (Kommentar)", "Column ${t.name}.${c.name} (comment)"), c.id)
+                    c.name.hit() -> matches += Match(t.id, Txt.common.column3(table = t.name, column = c.name), c.id)
+                    c.comment.hit() -> matches += Match(t.id, Txt.diagramSearch.columnComment(table = t.name, column = c.name), c.id)
                 }
             }
-            t.indexes.filter { it.name.hit() || it.comment.hit() }.forEach { matches += Match(t.id, tr("Index ${it.name} (${t.name})", "Index ${it.name} (${t.name})")) }
-            t.uniqueConstraints.filter { it.name.hit() }.forEach { matches += Match(t.id, tr("Unique ${it.name} (${t.name})", "Unique ${it.name} (${t.name})")) }
+            t.indexes.filter { it.name.hit() || it.comment.hit() }.forEach { matches += Match(t.id, Txt.diagramSearch.index(name = it.name, table = t.name)) }
+            t.uniqueConstraints.filter { it.name.hit() }.forEach { matches += Match(t.id, Txt.diagramSearch.unique(name = it.name, table = t.name)) }
             t.checkConstraints.filter { it.name.hit() || it.expression.hit() }.forEach {
-                matches += Match(t.id, tr("Check ${it.name ?: it.expression} (${t.name})", "Check ${it.name ?: it.expression} (${t.name})"))
+                matches += Match(t.id, Txt.diagramSearch.check(value = it.name ?: it.expression, table = t.name))
             }
         }
         d.notes.filter { it.text.hit() }.forEach { n ->
             val first = n.text.lineSequence().first().let { if (it.length > 40) it.take(39) + "…" else it }
-            matches += Match(n.id, tr("Notiz „$first“", "Note “$first”"))
+            matches += Match(n.id, Txt.diagramSearch.note(text = first))
         }
-        d.relationships.filter { it.name.hit() }.forEach { r -> matches += Match(r.id, tr("Beziehung ${r.name}", "Relationship ${r.name}")) }
+        d.relationships.filter { it.name.hit() }.forEach { r -> matches += Match(r.id, Txt.diagramSearch.relationship(table = r.name)) }
         return matches
     }
 }

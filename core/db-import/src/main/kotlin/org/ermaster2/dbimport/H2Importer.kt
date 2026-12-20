@@ -15,9 +15,9 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
-import org.ermaster2.model.tr
 import java.nio.file.Path
 import java.sql.Connection
 import java.sql.Driver
@@ -103,8 +103,8 @@ object H2Importer {
         private val warnings = mutableListOf<String>()
         private var nextId = 0
         private fun id(prefix: String) = prefix + ++nextId
-        private fun warn(de: String, en: String) {
-            warnings += tr(de, en)
+        private fun warn(text: String) {
+            warnings += text
         }
 
         private fun <T> query(sql: String, vararg args: Any?, row: (ResultSet) -> T): List<T> =
@@ -125,13 +125,13 @@ object H2Importer {
         fun read(): DbImportResult {
             val version = query("SELECT H2VERSION()") { it.getString(1) }.single()
             val (major, minor) = version.split('.').let { (it.getOrNull(0)?.toIntOrNull() ?: 0) to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
-            require(major > 2 || major == 2 && minor >= 3) { tr("H2 $version wird nicht unterstützt (ab Version 2.3).", "H2 $version is not supported (version 2.3 or later).") }
+            require(major > 2 || major == 2 && minor >= 3) { Txt.h2Importer.h2NotSupportedVersion2(version = version) }
 
             val existing = query("SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME <> 'INFORMATION_SCHEMA' ORDER BY 1") { it.getString(1) }
             read = if (schemas.isEmpty()) existing else {
                 val chosen = schemas.map { wanted -> existing.firstOrNull { modelName(it) == wanted || it == wanted } ?: wanted }
                 (chosen - existing.toSet()).takeIf { it.isNotEmpty() }?.let {
-                    warn("Schema nicht gefunden: ${it.joinToString(", ")}", "Schema not found: ${it.joinToString(", ")}")
+                    warn(Txt.common.schemaNotFound(value = it.joinToString(", ")))
                 }
                 chosen.filter { it in existing }
             }
@@ -145,9 +145,7 @@ object H2Importer {
             val materialized = relations.filter { it.isMaterialized }.map { it.schema to it.name }.toSet()
             val storage = relations.filter { r -> r.type == "BASE TABLE" && materialized.any { (s, n) -> s == r.schema && Regex(Regex.escape(n) + "\\$\\d+").matches(r.name) } }
             val others = relations.filter { it.type != "BASE TABLE" && it.type != "VIEW" }
-            if (others.isNotEmpty()) warn(
-                "${others.size} Tabelle(n) anderer Art nicht übernommen: ${others.joinToString(", ") { "${it.qualified} (${it.type})" }}",
-                "${others.size} table(s) of another kind not taken over: ${others.joinToString(", ") { "${it.qualified} (${it.type})" }}",
+            if (others.isNotEmpty()) warn(Txt.h2Importer.tableAnotherKindNotTaken(othersCount = others.size, value = others.joinToString(", ") { "${it.qualified} (${it.type})" }),
             )
             val wanted = relations - storage.toSet() - others.toSet()
 
@@ -174,9 +172,7 @@ object H2Importer {
                 ).let { Triple(it, domain, rs.getString(3)) }
             }
             val domains = columns.values.flatten().mapNotNull { it.second }.distinct()
-            if (domains.isNotEmpty()) warn(
-                "${domains.size} Domain(s) nicht übernommen (Spalten behalten den Namen als Typ): ${domains.joinToString(", ")}",
-                "${domains.size} domain(s) not taken over (columns keep the name as type): ${domains.joinToString(", ")}",
+            if (domains.isNotEmpty()) warn(Txt.h2Importer.domainNotTakenOverColumns(domainsCount = domains.size, value = domains.joinToString(", ")),
             )
 
             val constraints = perTable(
@@ -221,9 +217,7 @@ object H2Importer {
                 fun column(name: String) = byName.getValue(modelName(name))
                 if (r.type == "VIEW") {
                     val sql = viewSql[key]?.let { modelSql(it.trim()) }
-                    if (sql == null) warn(
-                        "Materialisierte View „${r.qualified}“: H2 gibt ihre Abfrage nicht heraus; bitte im Modell eintragen.",
-                        "Materialized view “${r.qualified}”: H2 does not give out its query; please enter it in the model.",
+                    if (sql == null) warn(Txt.h2Importer.materializedViewH2DoesNot(qualified = r.qualified),
                     )
                     val table = Table(
                         id = id("t"), name = modelName(r.name), bounds = Bounds(0, 0), schema = schemaOf(r.schema), comment = r.comment,
@@ -313,8 +307,7 @@ object H2Importer {
                     val ref = referential[child.relation.schema to fk.name] ?: return@mapNotNull null
                     val parent = byRelation[ref.parentTable]
                     if (parent == null) {
-                        warn("Fremdschlüssel „${fk.name}“ von „${child.relation.qualified}“ nicht übernommen: Die referenzierte Tabelle wird nicht importiert (anderes Schema?).",
-                            "Foreign key “${fk.name}” of “${child.relation.qualified}” not taken over: the referenced table is not imported (other schema?).")
+                        warn(Txt.common.foreignKeyNotTakenOver(fkName = fk.name, qualified = child.relation.qualified))
                         return@mapNotNull null
                     }
                     val parentKey = keyColumns[ref.unique].orEmpty().map { it.first }
@@ -376,27 +369,20 @@ object H2Importer {
          */
         private fun reportLowerCaseNames(stored: List<String>) {
             val names = stored.filter { keptLowerCase(it.substringAfterLast('.')) }
-            if (names.isNotEmpty()) warn(
-                "${names.size} Name(n) in Kleinbuchstaben angelegt: ${names.joinToString(", ")}. Der Export schreibt sie ohne Anführungszeichen; H2 legt sie dann in Großbuchstaben an.",
-                "${names.size} name(s) created in lower case: ${names.joinToString(", ")}. The export writes them unquoted; H2 then creates them in upper case.",
+            if (names.isNotEmpty()) warn(Txt.h2Importer.nameCreatedLowerCaseExport(namesCount = names.size, value = names.joinToString(", ")),
             )
         }
 
         private fun reportOtherObjects() {
             fun names(sql: String) = query(sql, *read.toTypedArray()) { it.getString(1) }
-            fun report(found: List<String>, de: String, en: String) {
-                if (found.isNotEmpty()) warn("${found.size} $de nicht übernommen: ${found.joinToString(", ")}", "${found.size} $en not taken over: ${found.joinToString(", ")}")
+            fun report(found: List<String>, what: String) {
+                if (found.isNotEmpty()) warn(Txt.common.notTakenOver(count = found.size, what = what, names = found.joinToString(", ")))
             }
-            report(names("SELECT SEQUENCE_SCHEMA || '.' || SEQUENCE_NAME FROM INFORMATION_SCHEMA.SEQUENCES WHERE ${inSchemas("SEQUENCE_SCHEMA")} ORDER BY 1"),
-                "Sequenz(en)", "sequence(s)")
-            report(names("SELECT TRIGGER_SCHEMA || '.' || TRIGGER_NAME || ' (' || EVENT_OBJECT_TABLE || ')' FROM INFORMATION_SCHEMA.TRIGGERS WHERE ${inSchemas("TRIGGER_SCHEMA")} ORDER BY 1"),
-                "Trigger", "trigger(s)")
-            report(names("SELECT DISTINCT ROUTINE_SCHEMA || '.' || ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES WHERE ${inSchemas("ROUTINE_SCHEMA")} ORDER BY 1"),
-                "Funktion(en)/Prozedur(en)", "function(s)/procedure(s)")
-            report(names("SELECT SYNONYM_SCHEMA || '.' || SYNONYM_NAME FROM INFORMATION_SCHEMA.SYNONYMS WHERE ${inSchemas("SYNONYM_SCHEMA")} ORDER BY 1"),
-                "Synonym(e)", "synonym(s)")
-            report(names("SELECT CONSTANT_SCHEMA || '.' || CONSTANT_NAME FROM INFORMATION_SCHEMA.CONSTANTS WHERE ${inSchemas("CONSTANT_SCHEMA")} ORDER BY 1"),
-                "Konstante(n)", "constant(s)")
+            report(names("SELECT SEQUENCE_SCHEMA || '.' || SEQUENCE_NAME FROM INFORMATION_SCHEMA.SEQUENCES WHERE ${inSchemas("SEQUENCE_SCHEMA")} ORDER BY 1"), Txt.common.sequence)
+            report(names("SELECT TRIGGER_SCHEMA || '.' || TRIGGER_NAME || ' (' || EVENT_OBJECT_TABLE || ')' FROM INFORMATION_SCHEMA.TRIGGERS WHERE ${inSchemas("TRIGGER_SCHEMA")} ORDER BY 1"), Txt.common.trigger)
+            report(names("SELECT DISTINCT ROUTINE_SCHEMA || '.' || ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES WHERE ${inSchemas("ROUTINE_SCHEMA")} ORDER BY 1"), Txt.common.functionProcedure)
+            report(names("SELECT SYNONYM_SCHEMA || '.' || SYNONYM_NAME FROM INFORMATION_SCHEMA.SYNONYMS WHERE ${inSchemas("SYNONYM_SCHEMA")} ORDER BY 1"), Txt.common.synonym)
+            report(names("SELECT CONSTANT_SCHEMA || '.' || CONSTANT_NAME FROM INFORMATION_SCHEMA.CONSTANTS WHERE ${inSchemas("CONSTANT_SCHEMA")} ORDER BY 1"), Txt.h2Importer.constant)
         }
     }
 

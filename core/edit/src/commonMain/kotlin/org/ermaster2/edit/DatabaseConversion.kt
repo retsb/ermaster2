@@ -15,8 +15,8 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
-import org.ermaster2.model.tr
 
 /**
  * Saves a model for another database: column types through the neutral kinds of the configurations
@@ -88,8 +88,8 @@ object DatabaseConversion {
         /** Type translations that lose something → the columns (table id, `table.column`): one line in the report each. */
         val losses = linkedMapOf<Triple<String, String, TypeLoss>, MutableList<Pair<String, String>>>()
 
-        fun note(kind: NoteKind, id: String?, de: String, en: String) {
-            notes += Note(kind, id, tr(de, en))
+        fun note(kind: NoteKind, id: String?, text: String) {
+            notes += Note(kind, id, text)
         }
 
         fun run(): Result {
@@ -101,10 +101,10 @@ object DatabaseConversion {
             losses.forEach { (translation, columns) ->
                 val (raw, type, loss) = translation
                 val single = columns.singleOrNull()
-                if (single != null) note(NoteKind.CHANGED, single.first, "Spalte ${single.second}: $raw → $type (${loss.message})", "Column ${single.second}: $raw → $type (${loss.message})")
+                if (single != null) note(NoteKind.CHANGED, single.first, Txt.databaseConversion.column(column = single.second, raw = raw, type = type, message = loss.message))
                 else {
                     val list = columns.joinToString { it.second }
-                    note(NoteKind.CHANGED, null, "${columns.size} Spalten $raw → $type (${loss.message}): $list", "${columns.size} columns $raw → $type (${loss.message}): $list")
+                    note(NoteKind.CHANGED, null, Txt.databaseConversion.columns(columnsCount = columns.size, raw = raw, type = type, message = loss.message, list = list))
                 }
             }
             val rules = ruleColumns.map { (key, uses) ->
@@ -126,34 +126,33 @@ object DatabaseConversion {
             val label = t.label()
             var r = t
             if (!t.schema.isNullOrBlank() && !features.schemas) {
-                note(NoteKind.REMOVED, t.id, "$label: Schema ${t.schema} entfernt", "$label: schema ${t.schema} removed")
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.schemaRemoved(label = label, schema = t.schema))
                 r = r.copy(schema = null)
             }
             r = r.copy(columns = t.columns.map { column(t, it) })
             if (t.isView) {
                 val view = t.view!!
                 if (view.materialized && !features.materializedViews) {
-                    note(NoteKind.CHANGED, t.id, "$label: wird eine normale View (${to.name} hat keine materialisierten Views)",
-                        "$label: becomes a normal view (${to.name} has no materialized views)")
+                    note(NoteKind.CHANGED, t.id, Txt.databaseConversion.becomesNormalViewHasNo(label = label, database = to.name))
                     r = r.copy(view = view.copy(materialized = false))
                 }
-                if (foreignSql && view.sql.isNotBlank()) note(NoteKind.CHECK, t.id, "$label: Abfrage prüfen", "$label: check the query")
+                if (foreignSql && view.sql.isNotBlank()) note(NoteKind.CHECK, t.id, Txt.databaseConversion.checkQuery(label = label))
                 return r
             }
             if (!t.primaryKeyName.isNullOrBlank() && !features.namedPrimaryKey) {
-                note(NoteKind.REMOVED, t.id, "$label: Name des Primärschlüssels ${t.primaryKeyName} entfernt", "$label: name of the primary key ${t.primaryKeyName} removed")
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.namePrimaryKeyRemoved(label = label, primaryKeyName = t.primaryKeyName))
                 r = r.copy(primaryKeyName = null)
             }
             if (t.strict && !features.strictTables) {
-                note(NoteKind.REMOVED, t.id, "$label: STRICT entfernt", "$label: STRICT removed")
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.strictRemoved(label = label))
                 r = r.copy(strict = false)
             }
             if (t.withoutRowid && !features.withoutRowid) {
-                note(NoteKind.REMOVED, t.id, "$label: WITHOUT ROWID entfernt", "$label: WITHOUT ROWID removed")
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.withoutRowidRemoved(label = label))
                 r = r.copy(withoutRowid = false)
             }
             if (foreignSql && t.rawOptions.isNotBlank()) {
-                note(NoteKind.REMOVED, t.id, "$label: Tabellenoptionen „${t.rawOptions.trim()}“ entfernt", "$label: table options “${t.rawOptions.trim()}” removed")
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.tableOptionsRemoved(label = label, text = t.rawOptions.trim()))
                 r = r.copy(rawOptions = "")
             }
             // free-text unique constraints the model can hold become structured, so that the target's rules apply
@@ -162,23 +161,23 @@ object DatabaseConversion {
             val allUniques = t.uniqueConstraints + uniques.map { uniqueConstraint(t, it)!! }
             if (foreignSql) {
                 rawConstraints.filter { it.isNotBlank() }.forEach {
-                    note(NoteKind.CHECK, t.id, "$label: Constraint „${it.trim()}“ prüfen", "$label: check the constraint “${it.trim()}”")
+                    note(NoteKind.CHECK, t.id, Txt.databaseConversion.checkConstraint(label = label, text = it.trim()))
                 }
                 t.checkConstraints.filter { it.expression.isNotBlank() }.forEach {
-                    note(NoteKind.CHECK, t.id, "$label: Check-Constraint „${it.expression.trim()}“ prüfen", "$label: check the check constraint “${it.expression.trim()}”")
+                    note(NoteKind.CHECK, t.id, Txt.databaseConversion.checkCheckConstraint(label = label, text = it.expression.trim()))
                 }
             }
             r = r.copy(
                 indexes = t.indexes.mapNotNull { index(t, it) },
                 uniqueConstraints = allUniques.map { u ->
-                    val what = tr("$label: Unique-Constraint ${u.name ?: ""}", "$label: unique constraint ${u.name ?: ""}").trimEnd()
+                    val what = Txt.databaseConversion.uniqueConstraint(label = label, value = u.name ?: "").trimEnd()
                     var v = u
                     if (u.nullsNotDistinct && !features.nullsNotDistinct) {
-                        note(NoteKind.REMOVED, t.id, "$what: NULLS NOT DISTINCT entfernt", "$what: NULLS NOT DISTINCT removed")
+                        note(NoteKind.REMOVED, t.id, Txt.databaseConversion.nullsNotDistinctRemoved(what = what))
                         v = v.copy(nullsNotDistinct = false)
                     }
                     if (u.deferrable && !features.deferrableUnique) {
-                        note(NoteKind.REMOVED, t.id, "$what: DEFERRABLE entfernt", "$what: DEFERRABLE removed")
+                        note(NoteKind.REMOVED, t.id, Txt.databaseConversion.deferrableRemoved(what = what))
                         v = v.copy(deferrable = false, initiallyDeferred = false)
                     }
                     v
@@ -188,8 +187,7 @@ object DatabaseConversion {
                 // the target refuses a unique constraint or index over the columns of another one: the weaker one goes
                 val same = ModelCheck.sameColumns(r)
                 same.forEach {
-                    note(NoteKind.REMOVED, t.id, "${it.label} entfernt (dieselben Spalten wie ${it.other}, das lehnt ${to.name} ab)",
-                        "${it.label} removed (same columns as ${it.other}, which ${to.name} refuses)")
+                    note(NoteKind.REMOVED, t.id, Txt.databaseConversion.removedSameColumnsWhichRefuses(label = it.label, other = it.other, database = to.name))
                 }
                 val ids = same.map { it.elementId }.toSet()
                 r = r.copy(
@@ -214,14 +212,14 @@ object DatabaseConversion {
         }
 
         fun column(t: Table, c: Column): Column {
-            val what = tr("Spalte ${t.name}.${c.name}", "Column ${t.name}.${c.name}")
+            val what = Txt.common.column3(table = t.name, column = c.name)
             var r = c
             if (!c.collation.isNullOrBlank() && (foreignSql || !features.collation)) {
-                note(NoteKind.REMOVED, t.id, "$what: Sortierfolge ${c.collation} entfernt", "$what: collation ${c.collation} removed")
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.collationRemoved(what = what, collation = c.collation))
                 r = r.copy(collation = null)
             }
             if (foreignSql && c.rawConstraint.isNotBlank() && !t.isView) {
-                note(NoteKind.CHECK, t.id, "$what: Constraint „${c.rawConstraint.trim()}“ prüfen", "$what: check the constraint “${c.rawConstraint.trim()}”")
+                note(NoteKind.CHECK, t.id, Txt.databaseConversion.checkConstraint3(what = what, text = c.rawConstraint.trim()))
             }
             if (!t.isView) r = r.copy(default = c.default?.let { default(t, what, it) })
             return r
@@ -233,62 +231,62 @@ object DatabaseConversion {
             fromTypes.standardExpression(sql)?.let { name ->
                 val spelled = toTypes.expression(name)
                 if (spelled == null) {
-                    note(NoteKind.REMOVED, t.id, "$what: Default $sql entfernt (${to.name} kennt es nicht)", "$what: default $sql removed (${to.name} has no counterpart)")
+                    note(NoteKind.REMOVED, t.id, Txt.databaseConversion.defaultRemovedHasNoCounterpart(what = what, sql = sql, database = to.name))
                     return null
                 }
                 return ColumnDefault.Expression(spelled)
             }
             if (PLAIN_DEFAULT.matches(sql)) return d
             CAST_LITERAL.matchEntire(sql)?.let { m ->
-                note(NoteKind.CHANGED, t.id, "$what: Default $sql → ${m.groupValues[1]}", "$what: default $sql → ${m.groupValues[1]}")
+                note(NoteKind.CHANGED, t.id, Txt.databaseConversion.default(what = what, sql = sql, value = m.groupValues[1]))
                 return ColumnDefault.Expression(m.groupValues[1])
             }
-            note(NoteKind.CHECK, t.id, "$what: Default „$sql“ prüfen", "$what: check the default “$sql”")
+            note(NoteKind.CHECK, t.id, Txt.databaseConversion.checkDefault(what = what, sql = sql))
             return d
         }
 
         fun index(t: Table, i: Index): Index? {
-            val what = tr("${t.label()}: Index ${i.name}", "${t.label()}: index ${i.name}")
+            val what = Txt.databaseConversion.index(label = t.label(), index = i.name)
             val method = i.method?.trim()?.lowercase()?.ifEmpty { null }?.takeIf { it != from.indexMethods.default }
             if (method != null && method !in to.indexMethods.all) {
-                note(NoteKind.REMOVED, t.id, "$what entfernt (${to.name} hat die Methode $method nicht)", "$what removed (${to.name} has no method $method)")
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.removedHasNoMethod(what = what, database = to.name, method = method))
                 return null
             }
             if (!i.where.isNullOrBlank() && !features.partialIndexes && i.unique) {
-                note(NoteKind.REMOVED, t.id, "$what entfernt (${to.name} hat keine Unique-Indizes mit WHERE)", "$what removed (${to.name} has no unique indexes with WHERE)")
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.removedHasNoUniqueIndexes(what = what, database = to.name))
                 return null
             }
             var r = i.copy(method = method)
             if (i.columns.any { !it.operatorClass.isNullOrBlank() } && (foreignSql || !features.operatorClasses)) {
-                note(NoteKind.REMOVED, t.id, "$what: Operator-Klassen entfernt", "$what: operator classes removed")
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.operatorClassesRemoved(what = what))
                 r = r.copy(columns = r.columns.map { it.copy(operatorClass = null) })
             }
             if (r.columns.any { !it.expression.isNullOrBlank() }) {
                 if (!features.expressionIndexes) {
-                    note(NoteKind.REMOVED, t.id, "$what: Ausdrücke entfernt", "$what: expressions removed")
+                    note(NoteKind.REMOVED, t.id, Txt.databaseConversion.expressionsRemoved(what = what))
                     r = r.copy(columns = r.columns.filter { it.expression.isNullOrBlank() })
                     if (r.columns.isEmpty()) {
-                        note(NoteKind.REMOVED, t.id, "$what entfernt (keine Spalten übrig)", "$what removed (no columns left)")
+                        note(NoteKind.REMOVED, t.id, Txt.databaseConversion.removedNoColumnsLeft(what = what))
                         return null
                     }
-                } else if (foreignSql) note(NoteKind.CHECK, t.id, "$what: Ausdrücke prüfen", "$what: check the expressions")
+                } else if (foreignSql) note(NoteKind.CHECK, t.id, Txt.databaseConversion.checkExpressions(what = what))
             }
             if (i.includeColumnIds.isNotEmpty() && !features.indexInclude) {
-                note(NoteKind.REMOVED, t.id, "$what: INCLUDE entfernt", "$what: INCLUDE removed")
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.includeRemoved(what = what))
                 r = r.copy(includeColumnIds = emptyList())
             }
             if (!i.where.isNullOrBlank()) {
                 if (!features.partialIndexes) {
-                    note(NoteKind.CHANGED, t.id, "$what: WHERE entfernt, der Index umfasst alle Zeilen", "$what: WHERE removed, the index covers all rows")
+                    note(NoteKind.CHANGED, t.id, Txt.databaseConversion.whereRemovedIndexCoversAll(what = what))
                     r = r.copy(where = null)
-                } else if (foreignSql) note(NoteKind.CHECK, t.id, "$what: Bedingung „${i.where!!.trim()}“ prüfen", "$what: check the condition “${i.where!!.trim()}”")
+                } else if (foreignSql) note(NoteKind.CHECK, t.id, Txt.databaseConversion.checkCondition(what = what, text = i.where!!.trim()))
             }
             if (i.unique && i.nullsNotDistinct && !features.nullsNotDistinct) {
-                note(NoteKind.REMOVED, t.id, "$what: NULLS NOT DISTINCT entfernt", "$what: NULLS NOT DISTINCT removed")
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.nullsNotDistinctRemoved(what = what))
                 r = r.copy(nullsNotDistinct = false)
             }
             if (i.options.isNotBlank() && (foreignSql || !features.indexOptions)) {
-                note(NoteKind.REMOVED, t.id, "$what: Optionen „${i.options.trim()}“ entfernt", "$what: options “${i.options.trim()}” removed")
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.optionsRemoved(what = what, text = i.options.trim()))
                 r = r.copy(options = "")
             }
             return r
@@ -297,10 +295,10 @@ object DatabaseConversion {
         fun relationships() = source.relationships.map { r ->
             val parent = source.table(r.parentTableId)?.name
             val child = source.table(r.childTableId)?.name
-            val what = tr("Beziehung $child → $parent", "Relationship $child → $parent")
+            val what = Txt.databaseConversion.relationship(child = child, parent = parent)
             fun action(a: ReferentialAction?, on: String, allowed: List<ReferentialAction>): ReferentialAction? {
                 if (a == null || a in allowed) return a
-                note(NoteKind.CHANGED, r.id, "$what: $on ${a.sql} entfernt (${to.name} kennt es nicht)", "$what: $on ${a.sql} removed (${to.name} does not have it)")
+                note(NoteKind.CHANGED, r.id, Txt.databaseConversion.removedDoesNotHave(what = what, on = on, sql = a.sql, database = to.name))
                 return null
             }
             r.copy(onUpdate = action(r.onUpdate, "ON UPDATE", features.onUpdateActions), onDelete = action(r.onDelete, "ON DELETE", features.referentialActions))
@@ -314,7 +312,7 @@ object DatabaseConversion {
             fun namespace(t: Table) = if (features.schemas) t.schema?.ifBlank { null } ?: to.identifiers.defaultSchema.orEmpty() else ""
             val renamedTables = tables.map { t ->
                 val name = fit(t.name, relations.getOrPut(namespace(t)) { mutableSetOf() })
-                if (name != t.name) note(NoteKind.CHANGED, t.id, "${t.label()}: umbenannt in $name", "${t.label()}: renamed to $name")
+                if (name != t.name) note(NoteKind.CHANGED, t.id, Txt.databaseConversion.renamed(label = t.label(), name = name))
                 t.copy(name = name)
             }
             val indexNames = mutableMapOf<String, MutableSet<String>>()
@@ -323,10 +321,9 @@ object DatabaseConversion {
                 val columns = t.columns.map { c ->
                     val name = fit(c.name, taken)
                     if (name != c.name) {
-                        note(NoteKind.CHANGED, t.id, "Spalte ${t.name}.${c.name}: umbenannt in $name", "Column ${t.name}.${c.name}: renamed to $name")
+                        note(NoteKind.CHANGED, t.id, Txt.databaseConversion.columnRenamed(table = t.name, column = c.name, name = name))
                         val word = Regex("""(?i)(?<![\w$])${Regex.escape(c.name)}(?![\w$])""")
-                        if (sqlTexts.any { word.containsMatchIn(it) }) note(NoteKind.CHECK, t.id, "Spalte ${t.name}.${c.name}: SQL-Text mit dem alten Namen prüfen",
-                            "Column ${t.name}.${c.name}: check SQL text that uses the old name")
+                        if (sqlTexts.any { word.containsMatchIn(it) }) note(NoteKind.CHECK, t.id, Txt.databaseConversion.columnCheckSqlTextUses(table = t.name, column = c.name))
                     }
                     c.copy(name = name)
                 }
@@ -337,7 +334,7 @@ object DatabaseConversion {
                 }
                 val indexes = t.indexes.map { i ->
                     val name = fit(i.name, space)
-                    if (name != i.name) note(NoteKind.CHANGED, t.id, "${t.label()}: Index ${i.name} umbenannt in $name", "${t.label()}: index ${i.name} renamed to $name")
+                    if (name != i.name) note(NoteKind.CHANGED, t.id, Txt.databaseConversion.indexRenamed(label = t.label(), index = i.name, name = name))
                     i.copy(name = name)
                 }
                 t.copy(columns = columns, indexes = indexes)
@@ -361,7 +358,7 @@ object DatabaseConversion {
                 taken += ModelCheck.nameKeys(n.copy(name = candidate), to)
                 if (candidate != n.name) {
                     renamed[n.elementId] = candidate
-                    note(NoteKind.CHANGED, n.id, "${n.label}: umbenannt in $candidate", "${n.label}: renamed to $candidate")
+                    note(NoteKind.CHANGED, n.id, Txt.databaseConversion.renamed3(label = n.label, candidate = candidate))
                 }
             }
             if (renamed.isEmpty()) return d
@@ -423,7 +420,7 @@ object DatabaseConversion {
         }
 
         fun type(t: Table, c: Column, inKey: Boolean): String {
-            val what = tr("Spalte ${t.name}.${c.name}", "Column ${t.name}.${c.name}")
+            val what = Txt.common.column3(table = t.name, column = c.name)
             val raw = c.type.trim()
             if (raw.isEmpty() || raw == "?") return c.type
             // within a family (MySQL, MariaDB) a type the target knows stays as it is
@@ -438,8 +435,7 @@ object DatabaseConversion {
             } else !wide
             val portable = fromTypes.portable(raw, unsigned)
             if (portable == null) {
-                if (!t.isView) note(NoteKind.CHECK, t.id, "$what: Typ $raw hat keine Entsprechung in ${to.name}, unverändert übernommen",
-                    "$what: type $raw has no counterpart in ${to.name}, kept as it is")
+                if (!t.isView) note(NoteKind.CHECK, t.id, Txt.databaseConversion.typeHasNoCounterpartKept(what = what, raw = raw, database = to.name))
                 return c.type
             }
             val kind = if (portable.array && !to.types.arrays) PortableKind.ARRAY else portable.kind
@@ -457,8 +453,7 @@ object DatabaseConversion {
                 val keyKind = if (binary) PortableKind.VARBINARY else PortableKind.VARCHAR
                 val keyType = toTypes.choices(keyKind).indices.mapNotNull { toTypes.fromPortable(PortableType(keyKind), it) }.firstOrNull { !toTypes.notInKeys(it.type) }
                 if (keyType != null) {
-                    note(NoteKind.CHANGED, t.id, "$what: ${keyType.type} statt ${result.type}, weil die Spalte in einem Schlüssel oder Index steht",
-                        "$what: ${keyType.type} instead of ${result.type}, because the column is part of a key or index")
+                    note(NoteKind.CHANGED, t.id, Txt.databaseConversion.insteadBecauseColumnPartKey(what = what, type = keyType.type, type2 = result.type))
                     return keyType.type
                 }
             }
@@ -467,7 +462,7 @@ object DatabaseConversion {
         }
 
         fun option(result: TargetType?, size: String?): Option =
-            Option(result?.type ?: "?", listOfNotNull(size?.let { tr("bis $it", "up to $it") }, result?.loss?.message).joinToString(", ").ifEmpty { null })
+            Option(result?.type ?: "?", listOfNotNull(size?.let { Txt.databaseConversion.up(value = it) }, result?.loss?.message).joinToString(", ").ifEmpty { null })
 
         /** Source type without its modifier, as the rule shows it: `varchar` for `varchar(20)`. */
         fun sourceLabel(type: String): String = (fromTypes.classify(type) as? TypeCheck.Known)?.base?.let { if (fromTypes.isArray(type)) "$it[]" else it } ?: type
@@ -493,20 +488,18 @@ object DatabaseConversion {
                     Identity.BY_DEFAULT in to.keyGeneration -> Identity.BY_DEFAULT
                     else -> to.keyGeneration.firstOrNull()
                 }
-                val what = tr("Spalte ${t.name}.${c.name}", "Column ${t.name}.${c.name}")
+                val what = Txt.common.column3(table = t.name, column = c.name)
                 val allowed = kind != null && toTypes.identityAllowed(c.type) &&
                     (!features.keyGenerationOnPrimaryKeyOnly || (c.primaryKey && t.primaryKey.size == 1 && !t.withoutRowid)) &&
                     (!features.keyGenerationStartsKey || (!generated && ModelCheck.startsKey(t, c.id))) &&
                     (!features.singleKeyGeneration || c.id == single)
                 if (!allowed) {
-                    note(NoteKind.REMOVED, t.id, "$what: Schlüsselerzeugung entfernt (in ${to.name} hier nicht möglich)",
-                        "$what: key generation removed (not possible here in ${to.name})")
+                    note(NoteKind.REMOVED, t.id, Txt.databaseConversion.keyGenerationRemovedNotPossible(what = what, database = to.name))
                     return@map c.copy(identity = null)
                 }
                 generated = true
                 if ((features.keyGenerationStartsKey || features.singleKeyGeneration) && c.default != null) {
-                    note(NoteKind.REMOVED, t.id, "$what: Default entfernt (${ModelCheck.keyLabel(kind!!, to)} schließt ihn aus)",
-                        "$what: default removed (${ModelCheck.keyLabel(kind, to)} excludes it)")
+                    note(NoteKind.REMOVED, t.id, Txt.databaseConversion.defaultRemoved(what = what, key = ModelCheck.keyLabel(kind!!, to)))
                     return@map c.copy(identity = kind, default = null)
                 }
                 c.copy(identity = kind)
@@ -514,7 +507,7 @@ object DatabaseConversion {
             return t.copy(columns = columns)
         }
 
-        fun Table.label() = (if (isView) "View " else tr("Tabelle ", "Table ")) + name
+        fun Table.label() = (if (isView) "View " else Txt.common.table2) + name
     }
 
     /** Defaults every database reads the same way: numbers, strings, TRUE, FALSE, NULL. */

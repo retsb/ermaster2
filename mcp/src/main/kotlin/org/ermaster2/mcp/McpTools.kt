@@ -522,7 +522,7 @@ object McpTools {
         ) { host, a ->
             host.change { d ->
                 // the importer's warnings in English, whatever language the app shows
-                val result = Texts.inBothLanguages { DdlImporter.import(a.string("sql"), d.database, existing = d.tables) }.second
+                val result = Texts.inLanguage(Language.ENGLISH) { DdlImporter.import(a.string("sql"), d.database, existing = d.tables) }
                 ModelOps.addImported(d, result.diagram, result.warnings)
             }
         },

@@ -2,7 +2,8 @@ package org.ermaster2.app
 
 import org.ermaster2.model.Texts
 import org.ermaster2.model.Language
-import org.ermaster2.model.tr
+import org.ermaster2.model.Translated
+import org.ermaster2.model.Txt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,27 +32,22 @@ private const val PASTE_OFFSET = 30
 enum class ViewCommand { FIT_ALL, ACTUAL_SIZE }
 
 /** Palette tools. */
-enum class Tool(private val labelDe: String, private val labelEn: String, private val hintDe: String, private val hintEn: String) {
-    SELECT("Auswahl", "Select", "Klicken wählt aus, Ziehen verschiebt, Shift-Klick erweitert die Auswahl",
-        "Click selects, drag moves, Shift+click extends the selection"),
-    TABLE("Tabelle", "Table", "Auf die Zeichenfläche klicken, um eine Tabelle anzulegen", "Click on the canvas to create a table"),
-    VIEW("View", "View", "Auf die Zeichenfläche klicken, um eine View anzulegen", "Click on the canvas to create a view"),
-    NOTE("Notiz", "Note", "Auf die Zeichenfläche klicken, um eine Notiz anzulegen", "Click on the canvas to create a note"),
-    RELATIONSHIP("1:N-Beziehung", "1:N relationship", "Elterntabelle, dann Kindtabelle anklicken (oder von der einen zur anderen ziehen)", "Click the parent table, then the child table (or drag from one to the other)"),
-    CATEGORY("Kategorie", "Category", "Rahmen um Tabellen und Notizen ziehen; daraus wird eine Kategorie",
-        "Drag a frame around tables and notes; it becomes a category"),
-    NOTE_CONNECTION("Notiz verbinden", "Connect note", "Notiz, dann Tabelle oder Notiz anklicken (oder ziehen)",
-        "Click a note, then a table or note (or drag)"),
-    MANY_TO_MANY("N:M-Beziehung", "N:M relationship", "Eine Tabelle, dann die andere anklicken (oder ziehen); dazwischen entsteht eine Verbindungstabelle",
-        "Click one table, then the other (or drag); a junction table is created between them"),
-    EXISTING_COLUMNS_RELATIONSHIP("Beziehung über Spalten", "Relationship over columns",
-        "Elterntabelle, dann Kindtabelle anklicken (oder ziehen), dann vorhandene Spalten zuordnen",
-        "Click the parent table, then the child table (or drag), then assign existing columns"),
-    SELF_RELATIONSHIP("Selbstbeziehung", "Self relationship", "Auf eine Tabelle klicken", "Click on a table"),
+/** [labelText] and [hintText] are read on every use, so that they follow a language switch. */
+enum class Tool(private val labelText: () -> String, private val hintText: () -> String) {
+    SELECT({ Txt.editorState.select }, { Txt.editorState.selectHint }),
+    TABLE({ Txt.common.table }, { Txt.editorState.tableHint }),
+    VIEW({ Txt.common.view }, { Txt.editorState.viewHint }),
+    NOTE({ Txt.common.note }, { Txt.editorState.noteHint }),
+    RELATIONSHIP({ Txt.editorState.oneToManyRelationship }, { Txt.editorState.relationshipHint }),
+    CATEGORY({ Txt.common.category }, { Txt.editorState.categoryHint }),
+    NOTE_CONNECTION({ Txt.editorState.connectNote }, { Txt.editorState.noteConnectionHint }),
+    MANY_TO_MANY({ Txt.editorState.manyToManyRelationship }, { Txt.editorState.manyToManyHint }),
+    EXISTING_COLUMNS_RELATIONSHIP({ Txt.editorState.relationshipOverColumns }, { Txt.editorState.existingColumnsRelationshipHint }),
+    SELF_RELATIONSHIP({ Txt.editorState.selfRelationship }, { Txt.editorState.selfRelationshipHint }),
     ;
 
-    val label: String get() = tr(labelDe, labelEn)
-    val hint: String get() = tr(hintDe, hintEn)
+    val label: String get() = labelText()
+    val hint: String get() = hintText()
 }
 
 /**
@@ -93,7 +89,7 @@ class EditorState(
     val imported: Boolean get() = importedFrom != null || importedName != null
 
     val name: String
-        get() = path?.fileName?.toString() ?: importedFrom?.fileName?.toString() ?: importedName ?: tr("Unbenannt", "Untitled")
+        get() = path?.fileName?.toString() ?: importedFrom?.fileName?.toString() ?: importedName ?: Txt.editorState.untitled
 
     var selection by mutableStateOf(emptySet<String>())
     /** New column whose name field should get the keyboard focus (set by "+ Spalte", cleared by the field). */
@@ -105,18 +101,18 @@ class EditorState(
     var tool by mutableStateOf(Tool.SELECT)
     /** Parent and child table of a relationship over existing columns whose columns are being assigned. */
     var pendingRelationship by mutableStateOf<Pair<String, String>?>(null)
-    // kept in both languages, so that it follows a language switch
-    private var messageTexts by mutableStateOf<Pair<String, String>?>(null)
+    // kept in every language, so that it follows a language switch
+    private var messageTexts by mutableStateOf<Translated?>(null)
     /** Status message in the current language; a plain string here stays as it is, [say] translates. */
     var message: String?
-        get() = messageTexts?.let { (de, en) -> tr(de, en) }
+        get() = messageTexts?.text
         set(value) {
-            messageTexts = value?.let { it to it }
+            messageTexts = value?.let { Translated.same(it) }
         }
 
-    /** Shows a status message that follows a language switch: [text] is evaluated in both languages right away. */
+    /** Shows a status message that follows a language switch: [text] is evaluated in every language right away. */
     fun say(text: () -> String) {
-        messageTexts = Texts.inBothLanguages(text)
+        messageTexts = Translated.of(text)
     }
 
     /**
@@ -187,7 +183,7 @@ class EditorState(
         val before = diagram
         history = history.push(next)
         externalChange = ExternalChange(diff, result.problems, next, before = before)
-        say { tr("Datei von außen geändert: ${diff.summary}", "File changed outside: ${diff.summary}") }
+        say { Txt.common.fileChangedOutside(summary = diff.summary) }
         cleanSelection()
     }
 
@@ -205,7 +201,7 @@ class EditorState(
         history = history.push(next, round)
         val diff = DiagramDiff.of(before, next)
         externalChange = if (diff.isEmpty) null else ExternalChange(diff, emptyList(), next, fromAi = true, before = before, round = round)
-        if (!diff.isEmpty) say { tr("Änderung durch die KI: ${diff.summary}", "Change by the AI: ${diff.summary}") }
+        if (!diff.isEmpty) say { Txt.common.changeAi(summary = diff.summary) }
         cleanSelection()
         return report
     }
@@ -220,8 +216,8 @@ class EditorState(
         val change = externalChange ?: return
         if (diagram == change.applied) history = history.undo()
         externalChange = null
-        if (change.fromAi) say { tr("Änderung der KI verworfen.", "Change by the AI discarded.") }
-        else say { tr("Externe Änderung verworfen; Speichern überschreibt die Datei.", "External change discarded; saving overwrites the file.") }
+        if (change.fromAi) say { Txt.editorState.changeAiDiscarded }
+        else say { Txt.editorState.externalChangeDiscardedSavingOverwrites }
         cleanSelection()
     }
 
@@ -249,7 +245,7 @@ class EditorState(
         if (fragment.tables.isEmpty() && fragment.notes.isEmpty()) return false
         clipboard.text = NativeFormat.write(fragment)
         lastPasted = null
-        say { tr("${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) kopiert", "${fragment.tables.size} table(s), ${fragment.notes.size} note(s) copied") }
+        say { Txt.editorState.tableNoteCopied(tablesCount = fragment.tables.size, notesCount = fragment.notes.size) }
         return true
     }
 
@@ -267,11 +263,11 @@ class EditorState(
     fun paste(at: Point? = null) {
         val text = clipboard.text ?: return
         if (!text.contains("\"${NativeFormat.FORMAT}\"")) {
-            say { tr("Die Zwischenablage enthält kein ERMaster2-Diagramm.", "The clipboard contains no ERMaster2 diagram.") }
+            say { Txt.editorState.clipboardContainsNoErmaster2Diagram }
             return
         }
         val fragment = runCatching { NativeFormat.read(text) }.getOrElse {
-            say { tr("Einfügen nicht möglich: ${it.message}", "Cannot paste: ${it.message}") }
+            say { Txt.editorState.cannotPaste(message = it.message) }
             return
         }
         if (at != null) {
@@ -299,7 +295,7 @@ class EditorState(
 
     private fun inserted(fragment: Diagram, ids: Set<String>) {
         selection = ids
-        say { tr("${fragment.tables.size} Tabelle(n), ${fragment.notes.size} Notiz(en) eingefügt", "${fragment.tables.size} table(s), ${fragment.notes.size} note(s) pasted") }
+        say { Txt.editorState.tableNotePasted(tablesCount = fragment.tables.size, notesCount = fragment.notes.size) }
     }
 
     /** Orthogonal routing for a relationship between two different tables: squares the line as it is drawn now. */
@@ -323,7 +319,7 @@ class EditorState(
         selection = setOf(created!!)
         pendingRelationship = null
         tool = Tool.SELECT
-        say { tr("Beziehung über ${pairs.size} vorhandene Spalte(n) angelegt", "Relationship over ${pairs.size} existing column(s) created") }
+        say { Txt.editorState.relationshipOverExistingColumnCreated(pairsCount = pairs.size) }
     }
 
     fun cancelPendingRelationship() {

@@ -1,7 +1,7 @@
 package org.ermaster2.edit
 
 import org.ermaster2.dialect.DialectConfig
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 import org.ermaster2.model.Anchor
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
@@ -59,7 +59,7 @@ object DiagramEdits {
         return d.copy(tables = d.tables + view) to view.id
     }
 
-    fun addNote(d: Diagram, x: Int, y: Int, text: String = tr("Notiz", "Note")): Pair<Diagram, String> {
+    fun addNote(d: Diagram, x: Int, y: Int, text: String = Txt.common.note): Pair<Diagram, String> {
         val note = Note(newId("n"), text, Bounds(x, y))
         return d.copy(notes = d.notes + note) to note.id
     }

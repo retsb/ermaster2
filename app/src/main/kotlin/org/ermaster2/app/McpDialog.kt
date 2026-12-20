@@ -33,12 +33,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 @Composable
 fun McpDialog(service: McpService, onClose: () -> Unit) {
     DialogWindow(
-        onCloseRequest = onClose, title = tr("KI-Schnittstelle (MCP)", "AI interface (MCP)"), icon = AppIcon.painter,
+        onCloseRequest = onClose, title = Txt.mcpDialog.aiInterfaceMcp, icon = AppIcon.painter,
         state = rememberDialogState(width = 720.dp, height = 760.dp),
     ) {
         AppTheme {
@@ -68,10 +68,7 @@ internal fun McpPanel(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()).testTag("mcp")) {
         Text(
-            tr("Über das Model Context Protocol (MCP) kann eine KI wie Claude Code das offene Modell lesen und ändern. " +
-                "Ihre Änderungen erscheinen sofort hervorgehoben; Sie behalten oder verwerfen sie, gespeichert wird nur von Ihnen.",
-                "Through the Model Context Protocol (MCP), an AI such as Claude Code can read and change the open model. " +
-                    "Its changes show up highlighted at once; you keep or discard them, and only you save."),
+            Txt.mcpDialog.throughModelContextProtocolMcp,
             style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(12.dp))
@@ -81,7 +78,7 @@ internal fun McpPanel(
                 onCheckedChange = { on -> onUpdate(settings.copy(enabled = on, port = port ?: settings.port)) },
                 modifier = Modifier.testTag("mcp-enabled"),
             )
-            Text(tr("MCP-Server einschalten", "Switch the MCP server on"))
+            Text(Txt.mcpDialog.switchMcpServer)
             Spacer(Modifier.width(24.dp))
             OutlinedTextField(
                 portText, { portText = it }, Modifier.width(120.dp).testTag("mcp-port"),
@@ -89,17 +86,17 @@ internal fun McpPanel(
             )
             if (port != null && port != settings.port) {
                 Spacer(Modifier.width(8.dp))
-                TextButton(onClick = { onUpdate(settings.copy(port = port)) }, Modifier.testTag("mcp-apply-port")) { Text(tr("Übernehmen", "Apply")) }
+                TextButton(onClick = { onUpdate(settings.copy(port = port)) }, Modifier.testTag("mcp-apply-port")) { Text(Txt.mcpDialog.apply) }
             }
         }
         if (port == null) {
-            Text(tr("Port zwischen 1024 und 65535", "Port between 1024 and 65535"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(Txt.mcpDialog.portBetween102465535, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.height(8.dp))
         val status = when {
-            error != null -> tr("Start fehlgeschlagen (Port ${settings.port} belegt?): $error", "Start failed (port ${settings.port} in use?): $error")
-            runningUrl != null -> tr("Läuft: $runningUrl (nur von diesem Rechner erreichbar)", "Running: $runningUrl (reachable from this computer only)")
-            else -> tr("Aus", "Off")
+            error != null -> Txt.mcpDialog.startFailedPortUse(port = settings.port, error = error)
+            runningUrl != null -> Txt.mcpDialog.runningReachableComputerOnly(runningUrl = runningUrl)
+            else -> Txt.mcpDialog.off
         }
         Text(
             status, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("mcp-status"),
@@ -108,41 +105,37 @@ internal fun McpPanel(
         val token = settings.token
         if (token != null) {
             Spacer(Modifier.height(16.dp))
-            Text(tr("Einrichten in Claude Code (einmal im Terminal ausführen):", "Setup in Claude Code (run once in a terminal):"), style = MaterialTheme.typography.titleSmall)
+            Text(Txt.mcpDialog.setupClaudeCodeRunOnce, style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(4.dp))
             val command = McpServer.claudeCodeCommand(settings.port, token)
             Code(command, "mcp-command")
             Spacer(Modifier.height(12.dp))
-            Text(tr("Andere MCP-Clients (Streamable HTTP):", "Other MCP clients (Streamable HTTP):"), style = MaterialTheme.typography.titleSmall)
+            Text(Txt.mcpDialog.otherMcpClientsStreamableHttp, style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(4.dp))
             val json = """{ "type": "http", "url": "http://127.0.0.1:${settings.port}/mcp", "headers": { "Authorization": "Bearer $token" } }"""
             Code(json, "mcp-json")
             Spacer(Modifier.height(8.dp))
             Text(
-                tr("Wer das Token kennt, kann das offene Modell lesen und ändern. Ein neues Token macht alte Einrichtungen ungültig.",
-                    "Anyone who knows the token can read and change the open model. A new token invalidates earlier setups."),
+                Txt.mcpDialog.anyoneWhoKnowsTokenCan,
                 style = MaterialTheme.typography.bodySmall, color = muted,
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { clipboard.text = command; copied = tr("Befehl kopiert.", "Command copied.") }, Modifier.testTag("mcp-copy-command")) {
-                    Text(tr("Befehl kopieren", "Copy command"))
+                OutlinedButton(onClick = { clipboard.text = command; copied = Txt.mcpDialog.commandCopied }, Modifier.testTag("mcp-copy-command")) {
+                    Text(Txt.mcpDialog.copyCommand)
                 }
-                OutlinedButton(onClick = { clipboard.text = json; copied = tr("Konfiguration kopiert.", "Configuration copied.") }) {
-                    Text(tr("JSON kopieren", "Copy JSON"))
+                OutlinedButton(onClick = { clipboard.text = json; copied = Txt.mcpDialog.configurationCopied }) {
+                    Text(Txt.mcpDialog.copyJson)
                 }
-                OutlinedButton(onClick = { onRenewToken(); copied = null }, Modifier.testTag("mcp-renew")) { Text(tr("Neues Token", "New token")) }
+                OutlinedButton(onClick = { onRenewToken(); copied = null }, Modifier.testTag("mcp-renew")) { Text(Txt.mcpDialog.newToken) }
                 copied?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text(tr("Ohne laufende App (stdio)", "Without the app running (stdio)"), style = MaterialTheme.typography.titleSmall)
+        Text(Txt.mcpDialog.withoutAppRunningStdio, style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(4.dp))
         Text(
-            tr("Der KI-Client startet das installierte Programm selbst und bearbeitet damit .erm2-Dateien, auch wenn ERMaster2 nicht läuft. " +
-                "Dafür braucht es weder den Server oben noch ein Token. Einmal im Terminal ausführen:",
-                "The AI client starts the installed program itself and edits .erm2 files with it, even when ERMaster2 is not running. " +
-                    "This needs neither the server above nor a token. Run once in a terminal:"),
+            Txt.mcpDialog.aiClientStartsInstalledProgram,
             style = MaterialTheme.typography.bodySmall, color = muted,
         )
         Spacer(Modifier.height(4.dp))
@@ -152,23 +145,20 @@ internal fun McpPanel(
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = { clipboard.text = stdioCommand; stdioCopied = true }, Modifier.testTag("mcp-copy-stdio")) {
-                    Text(tr("Befehl kopieren", "Copy command"))
+                    Text(Txt.mcpDialog.copyCommand)
                 }
-                if (stdioCopied) Text(tr("Befehl kopiert.", "Command copied."), style = MaterialTheme.typography.bodySmall, color = muted)
+                if (stdioCopied) Text(Txt.mcpDialog.commandCopied, style = MaterialTheme.typography.bodySmall, color = muted)
             }
         } else {
             Text(
-                tr("Nur im installierten Programm verfügbar: diese Sitzung wurde nicht über dessen Starter gestartet (z. B. aus Gradle). " +
-                    "Die Pfade je System nennt das Handbuch.",
-                    "Only available in the installed program: this session was not started through its launcher (e.g. from Gradle). " +
-                        "The manual lists the paths for each system."),
+                Txt.mcpDialog.onlyAvailableInstalledProgramSession,
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("mcp-stdio-missing"),
             )
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth()) {
             Spacer(Modifier.weight(1f))
-            Button(onClick = onClose) { Text(tr("Schließen", "Close")) }
+            Button(onClick = onClose) { Text(Txt.common.close) }
         }
     }
 }

@@ -10,7 +10,7 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * Generates SQLite DDL from the model.
@@ -37,18 +37,17 @@ object SqliteDdlGenerator {
 
         fun write(): String {
             if (o.foreignKeys && diagram.relationships.any { foreignKey(it) != null }) {
-                line(tr("/* Fremdschlüssel prüft SQLite nur mit PRAGMA foreign_keys = ON (je Verbindung) */",
-                    "/* SQLite checks foreign keys only with PRAGMA foreign_keys = ON (per connection) */"))
+                line(Txt.sqliteDdlGenerator.sqliteChecksForeignKeysOnly)
                 line("PRAGMA foreign_keys = ON;")
                 line()
             }
-            if (o.dropTables) section(tr("Tabellen löschen", "Drop tables")) {
+            if (o.dropTables) section(Txt.common.dropTables) {
                 views.asReversed().forEach { line("DROP VIEW IF EXISTS ${q(it.name)};") }
                 dropOrder().forEach { line("DROP TABLE IF EXISTS ${q(it.name)};") }
             }
-            section(tr("Tabellen", "Tables")) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tables3) { tables.forEach { createTable(it); line() } }
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
-            if (o.indexes && indexes.isNotEmpty()) section(tr("Indizes", "Indexes")) { indexes.forEach(::line) }
+            if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
             if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
             return out.toString()
         }
@@ -130,7 +129,7 @@ object SqliteDdlGenerator {
         private fun createView(v: Table) {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
             if (sql.isEmpty()) {
-                line(tr("/* View ${q(v.name)}: keine Abfrage, übersprungen */", "/* View ${q(v.name)}: no query, skipped */"))
+                line(Txt.common.viewNoQuerySkipped2(value = q(v.name)))
             } else {
                 if (o.comments && v.comment.isNotBlank()) line(comment(v.comment))
                 line("CREATE VIEW ${q(v.name)} AS")

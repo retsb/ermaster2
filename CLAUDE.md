@@ -15,11 +15,13 @@ texts up to date while working on them (details, dated decisions, links to commi
     this file), code comments, test names and test messages, CI step names, issues, pull requests,
     the GitHub project (items, README, status updates).
   - The app's **user interface is German and English** (UI texts, status messages, import warnings, section headings
-    in the generated SQL, default names): every user-visible text is written as a pair `tr("Deutsch", "English")`
-    (`core/model` `Texts.kt`). German is the default in tests; tests check the texts verbatim. The user picks the
-    language under "Einstellungen → Sprache" (default: system language).
+    in the generated SQL, default names): every user-visible text is a key in the text catalog, one file per language
+    (`core/model/src/commonMain/texts/de.properties`, `en.properties`; format and rules in the `README.md` there),
+    used through the generated object `Txt` (`Txt.area.name`, placeholders as named arguments). The build fails if a
+    language lacks a key or the placeholders differ. German is the default in tests; tests check the texts verbatim.
+    The user picks the language under "Einstellungen → Sprache" (default: system language).
   - The **user manual** exists twice: `docs/manual.md` (German, describes the German UI; the original) and
-    `docs/manual.en.md` (English translation with the English UI labels from the `tr()` pairs). Keep both in step.
+    `docs/manual.en.md` (English translation with the English UI labels from `en.properties`). Keep both in step.
     The same holds for its appendix `docs/conversion.md`/`docs/conversion.en.md` (what "save for another database"
     does per target database), which changes with `DatabaseConversion` and the dialect configurations.
   - Older commits (up to `06fcbc1`) have German messages; history is not rewritten for that.
@@ -34,13 +36,13 @@ texts up to date while working on them (details, dated decisions, links to commi
 - Every user-visible feature or behavior change also updates `docs/manual.md` and `docs/manual.en.md` in the same commit. Screenshots for it
   live in `docs/images/` and are copied from the UI test output (`app/build/test-output/`). UI tests take them with `manualShot(name)`
   (`ManualShots.kt`), which writes `<name>.png` with the German UI for `manual.md` and `<name>-en.png` with the English UI for
-  `manual.en.md`. Status messages that should follow a language switch are set with `editor.say { tr(…) }`.
+  `manual.en.md`. Status messages that should follow a language switch are set with `editor.say { Txt.… }`.
 
 ## Architecture
 
 | Module | Content | Rule |
 |---|---|---|
-| `core/model` | immutable domain model, references by ID only | free of UI and serialization |
+| `core/model` | immutable domain model, references by ID only; UI language (`Texts`) and the text catalog (`src/commonMain/texts`, generated `Txt`) | free of UI and serialization |
 | `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`), saving for another database (`DatabaseConversion`: types through `types.portable`, report, choices per rule) | no UI; deleting cleans up dependents |
 | `core/erm-import` | `.erm` importer; `testFixtures`: parser for reference DDL | reads direct child elements only |
 | `core/db-import` | schema import from a database (`PostgresImporter`: system catalog; `MysqlImporter`: `information_schema` of MySQL and MariaDB, MariaDB Connector/J; `SqliteImporter`: pragmas plus the stored `CREATE` text via `SqlTokens`; `H2Importer`: `INFORMATION_SCHEMA` of a file (read-only) or server; `OracleImporter`: the `ALL_*` views of the data dictionary, the session's own schema without a name; both fold upper-case names back with `UpperCaseNames`) and from an SQL file (`DdlImporter`, own parser on `SqlTokens`, no database) | JVM only; never writes to the database; round trip tests against the dialect's export; JDBC drivers are not shipped: `JdbcDrivers` downloads them (pinned version and SHA-256) or loads a local jar, for the session only |

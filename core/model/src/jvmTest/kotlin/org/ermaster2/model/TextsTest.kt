@@ -15,12 +15,26 @@ class TextsTest {
     }
 
     @Test
-    fun `tr follows the current language`() {
+    fun `texts follow the current language`() {
         try {
             Texts.language = Language.ENGLISH
-            assertEquals("Table", tr("Tabelle", "Table"))
+            assertEquals("Table", Txt.common.table)
             Texts.language = Language.GERMAN
-            assertEquals("Tabelle", tr("Tabelle", "Table"))
+            assertEquals("Tabelle", Txt.common.table)
+        } finally {
+            Texts.language = Language.GERMAN
+        }
+    }
+
+    @Test
+    fun `a translated text keeps every language and follows a switch`() {
+        try {
+            val text = Translated.of { Txt.common.table }
+            assertEquals(mapOf(Language.GERMAN to "Tabelle", Language.ENGLISH to "Table"), text.texts)
+            assertEquals("Tabelle", text.text)
+            Texts.language = Language.ENGLISH
+            assertEquals("Table", text.text)
+            assertEquals("Table", Texts.inLanguage(Language.ENGLISH) { Txt.common.table })
         } finally {
             Texts.language = Language.GERMAN
         }

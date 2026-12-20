@@ -4,7 +4,7 @@ import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Database
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
@@ -33,32 +33,32 @@ object PostgresDdlGenerator {
         private val out = StringBuilder()
 
         fun write(): String {
-            if (o.dropTables) section(tr("Tabellen löschen", "Drop tables")) {
+            if (o.dropTables) section(Txt.common.dropTables) {
                 views.asReversed().forEach { line("DROP ${it.viewKind()} IF EXISTS ${it.qualifiedName()} CASCADE;") }
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()} CASCADE;") }
             }
             val extensions = config.extensionsUsed(diagram)
-            if (o.extensions && extensions.isNotEmpty()) section(tr("Erweiterungen", "Extensions")) {
+            if (o.extensions && extensions.isNotEmpty()) section(Txt.postgresDdlGenerator.extensions) {
                 extensions.forEach { line("CREATE EXTENSION IF NOT EXISTS ${quoteIdentifier(it.name)};") }
             }
             val schemas = (tables + views).mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
             if (o.createSchemas && schemas.isNotEmpty()) section("Schemas") {
                 schemas.forEach { line("CREATE SCHEMA IF NOT EXISTS ${quoteIdentifier(it)};") }
             }
-            section(tr("Tabellen", "Tables")) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tables3) { tables.forEach { createTable(it); line() } }
 
             // indexes first: a foreign key may reference a unique index
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
-            if (o.indexes && indexes.isNotEmpty()) section(tr("Indizes", "Indexes")) { indexes.forEach(::line) }
+            if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
             val relationships = diagram.relationships.mapNotNull { r -> foreignKey(r)?.let { r to it } }
                 .sortedWith(compareBy({ tablesById.getValue(it.first.childTableId).name }, { it.first.name.orEmpty() }))
-            if (o.foreignKeys && relationships.isNotEmpty()) section(tr("Fremdschlüssel", "Foreign keys")) {
+            if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
             if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
             if (o.comments) {
                 val comments = tables.flatMap(::comments) + views.filter { it.view!!.sql.isNotBlank() }.flatMap(::comments)
-                if (comments.isNotEmpty()) section(tr("Kommentare", "Comments")) { comments.forEach(::line) }
+                if (comments.isNotEmpty()) section(Txt.common.comments) { comments.forEach(::line) }
             }
             return out.toString()
         }
@@ -124,7 +124,7 @@ object PostgresDdlGenerator {
         private fun createView(v: Table) {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
             if (sql.isEmpty()) {
-                line(tr("/* View ${v.qualifiedName()}: keine Abfrage, übersprungen */", "/* View ${v.qualifiedName()}: no query, skipped */"))
+                line(Txt.common.viewNoQuerySkipped(qualifiedName = v.qualifiedName()))
             } else {
                 line("CREATE ${v.viewKind()} ${v.qualifiedName()} AS")
                 line("$sql;")

@@ -31,7 +31,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * Search bar above the canvas (Ctrl+F): finds tables, columns, comments, notes and relationships while typing.
@@ -52,7 +52,7 @@ internal fun SearchBar(editor: EditorState) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(tr("Suchen:", "Find:"), style = MaterialTheme.typography.bodyMedium)
+        Text(Txt.searchBar.find, style = MaterialTheme.typography.bodyMedium)
         BasicTextField(
             state = state,
             modifier = Modifier.width(240.dp).focusRequester(focus).testTag("search-field")
@@ -75,7 +75,7 @@ internal fun SearchBar(editor: EditorState) {
             decorator = { inner ->
                 Box {
                     if (state.text.isEmpty()) {
-                        Text(tr("Name, Spalte, Kommentar …", "Name, column, comment …"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+                        Text(Txt.searchBar.nameColumnComment, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
                     }
                     inner()
                 }
@@ -83,10 +83,10 @@ internal fun SearchBar(editor: EditorState) {
         )
         val status = when {
             query.isBlank() -> ""
-            matches.isEmpty() -> tr("Keine Treffer", "No matches")
+            matches.isEmpty() -> Txt.searchBar.noMatches
             else -> {
                 val i = editor.searchIndex.coerceIn(matches.indices)
-                tr("${i + 1} von ${matches.size}: ${matches[i].label}", "${i + 1} of ${matches.size}: ${matches[i].label}")
+                Txt.searchBar.of(value = i + 1, matchesCount = matches.size, value2 = matches[i].label)
             }
         }
         Text(

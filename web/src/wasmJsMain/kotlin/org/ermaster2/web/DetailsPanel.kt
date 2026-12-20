@@ -23,7 +23,7 @@ import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /** Read-only details of the clicked element; without a selection an overview of the diagram. */
 @Composable
@@ -38,19 +38,19 @@ fun DetailsPanel(state: ViewerState, modifier: Modifier = Modifier) {
         when {
             table != null -> TableDetails(d, table)
             note != null -> {
-                Heading(tr("Notiz", "Note"))
+                Heading(Txt.common.note)
                 Text(note.text, style = MaterialTheme.typography.bodyMedium)
             }
             relationship != null -> {
                 val parent = d.table(relationship.parentTableId)
                 val child = d.table(relationship.childTableId)
-                Heading(tr("Beziehung", "Relationship"))
+                Heading(Txt.common.relationship)
                 // as in the properties panel of the app: parent → child, columns as FK column → referenced column
                 Text(
-                    tr("${parent?.name} (Eltern) → ${child?.name} (Kind)", "${parent?.name} (parent) → ${child?.name} (child)"),
+                    Txt.common.parentChild(parentName = parent?.name, childName = child?.name),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                relationship.name?.let { Small(tr("Constraint: $it", "Constraint: $it")) }
+                relationship.name?.let { Small(Txt.detailsPanel.constraint(value = it)) }
                 Spacer(Modifier.height(8.dp))
                 relationship.columns.forEach { pair ->
                     Text(
@@ -59,14 +59,14 @@ fun DetailsPanel(state: ViewerState, modifier: Modifier = Modifier) {
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                Small("${tr("Eltern", "Parent")} ${relationship.parentCardinality.notation}, ${tr("Kind", "Child")} ${relationship.childCardinality.notation}")
+                Small(Txt.detailsPanel.cardinalities(parent = relationship.parentCardinality.notation, child = relationship.childCardinality.notation))
                 relationship.onDelete?.let { Small("ON DELETE ${it.sql}") }
                 relationship.onUpdate?.let { Small("ON UPDATE ${it.sql}") }
             }
             category != null -> {
-                Heading(tr("Kategorie", "Category"))
+                Heading(Txt.common.category)
                 Text(category.name, style = MaterialTheme.typography.titleMedium)
-                Small(tr("${category.nodeIds.size} Element(e)", "${category.nodeIds.size} element(s)"))
+                Small(Txt.detailsPanel.element(nodeIdsCount = category.nodeIds.size))
             }
             else -> Overview(state)
         }
@@ -76,37 +76,32 @@ fun DetailsPanel(state: ViewerState, modifier: Modifier = Modifier) {
 @Composable
 private fun Overview(state: ViewerState) {
     val d = state.diagram
-    Heading(tr("Diagramm", "Diagram"))
+    Heading(Txt.common.diagram)
     if (state.fileName != null) {
         val database = org.ermaster2.dialect.DialectConfig.of(d.database).name
-        Text(tr("Datenbank: $database", "Database: $database"))
-        Text(tr("Tabellen: ${d.tables.count { !it.isView }}", "Tables: ${d.tables.count { !it.isView }}"))
-        Text(tr("Views: ${d.tables.count { it.isView }}", "Views: ${d.tables.count { it.isView }}"))
-        Text(tr("Beziehungen: ${d.relationships.size}", "Relationships: ${d.relationships.size}"))
-        Text(tr("Notizen: ${d.notes.size}", "Notes: ${d.notes.size}"))
-        Text(tr("Kategorien: ${d.categories.size}", "Categories: ${d.categories.size}"))
+        Text(Txt.detailsPanel.database(database = database))
+        Text(Txt.common.tables(value = d.tables.count { !it.isView }))
+        Text(Txt.detailsPanel.views(value = d.tables.count { it.isView }))
+        Text(Txt.common.relationships(relationshipsCount = d.relationships.size))
+        Text(Txt.common.notes(notesCount = d.notes.size))
+        Text(Txt.common.categories(categoriesCount = d.categories.size))
         Spacer(Modifier.height(16.dp))
     }
     Small(
-        tr(
-            "Nur ansehen: Änderungen sind hier nicht möglich.\n\n" +
-                "Klick auf ein Element: Details\nZiehen oder Mausrad: verschieben\nStrg+Mausrad: zoomen",
-            "View only: nothing can be changed here.\n\n" +
-                "Click an element: details\nDrag or mouse wheel: move\nCtrl+mouse wheel: zoom",
-        ),
+        Txt.detailsPanel.viewOnlyNothingCanChanged,
     )
 }
 
 @Composable
 private fun TableDetails(d: Diagram, table: Table) {
-    Heading(if (table.isView) tr("View", "View") else tr("Tabelle", "Table"))
+    Heading(if (table.isView) Txt.common.view else Txt.common.table)
     Text(listOfNotNull(table.schema, table.name).joinToString("."), style = MaterialTheme.typography.titleMedium)
     if (table.comment.isNotBlank()) Small(table.comment)
     listOfNotNull("STRICT".takeIf { table.strict }, "WITHOUT ROWID".takeIf { table.withoutRowid }).takeIf { it.isNotEmpty() }?.let { Small(it.joinToString(" · ")) }
     Spacer(Modifier.height(10.dp))
 
     val foreignKeys = d.relationships.filter { it.childTableId == table.id }.flatMap { r -> r.columns.map { it.childColumnId } }.toSet()
-    Label(tr("Spalten", "Columns"))
+    Label(Txt.common.columns)
     table.columns.forEach { c ->
         val key = when {
             c.primaryKey -> "PK"
@@ -135,12 +130,12 @@ private fun TableDetails(d: Diagram, table: Table) {
     }
     table.view?.let { v ->
         Spacer(Modifier.height(10.dp))
-        Label(if (v.materialized) tr("Abfrage (materialisiert)", "Query (materialized)") else tr("Abfrage", "Query"))
+        Label(if (v.materialized) Txt.detailsPanel.queryMaterialized else Txt.detailsPanel.query)
         Text(v.sql, style = MaterialTheme.typography.bodySmall)
     }
     if (table.indexes.isNotEmpty()) {
         Spacer(Modifier.height(10.dp))
-        Label(tr("Indizes", "Indexes"))
+        Label(Txt.common.indexes)
         table.indexes.forEach { i ->
             val columns = i.columns.joinToString(", ") { ic ->
                 (ic.expression ?: ic.columnId?.let { table.column(it)?.name }.orEmpty()) + (ic.operatorClass?.let { " $it" } ?: "") + if (ic.descending) " DESC" else ""

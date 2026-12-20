@@ -35,7 +35,7 @@ import androidx.compose.ui.text.input.TransformedText
 import org.ermaster2.model.Texts
 import org.ermaster2.edit.TsvTables
 import org.ermaster2.model.Diagram
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 
@@ -48,7 +48,7 @@ fun TsvDialog(diagram: Diagram, defaultTable: String, onApply: (TsvTables.Plan) 
             ?.takeIf { '\t' in it }.orEmpty()
     }
     DialogWindow(
-        onCloseRequest = onClose, title = tr("Tabellen aus Tabellenkalkulation", "Tables from a spreadsheet"), icon = AppIcon.painter,
+        onCloseRequest = onClose, title = Txt.tsvDialog.tablesSpreadsheet, icon = AppIcon.painter,
         state = rememberDialogState(width = 860.dp, height = 720.dp),
     ) {
         AppTheme {
@@ -64,23 +64,16 @@ internal fun TsvPanel(diagram: Diagram, initialText: String, initialTable: Strin
     val plan = remember(text, defaultTable, diagram, Texts.language) { TsvTables.plan(text, diagram, defaultTable) }
 
     Column(Modifier.padding(20.dp).fillMaxSize().testTag("tsv")) {
-        Text(tr("Tabellen und Spalten aus einer Tabellenkalkulation einfügen", "Insert tables and columns from a spreadsheet"), style = MaterialTheme.typography.titleMedium)
+        Text(Txt.tsvDialog.insertTablesColumnsSpreadsheet, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
-            tr(
-                "Zellen in Excel oder LibreOffice kopieren und hier einfügen (Strg+V), eine Zeile je Spalte. Die erste Zeile darf " +
-                    "die Felder benennen, z. B. Tabelle, Spalte, Typ, Länge, NN, PK, Default, Kommentar (Reihenfolge beliebig). Ohne " +
-                    "Kopfzeile gilt: ${TsvTables.DEFAULT_ORDER.joinToString(", ") { it.label }}. Vorhandene Spalten bleiben unverändert.",
-                "Copy cells in Excel or LibreOffice and paste them here (Ctrl+V), one row per column. The first row may name the " +
-                    "fields, e.g. Table, Column, Type, Length, NN, PK, Default, Comment (any order). Without a header row: " +
-                    "${TsvTables.DEFAULT_ORDER.joinToString(", ") { it.label }}. Existing columns stay unchanged.",
-            ),
+            Txt.tsvDialog.copyCellsExcelLibreofficePaste(value = TsvTables.DEFAULT_ORDER.joinToString(", ") { it.label }),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             text, { text = it }, Modifier.fillMaxWidth().height(200.dp).testTag("tsv-text"),
-            label = { Text(tr("Eingefügte Zellen", "Pasted cells")) },
+            label = { Text(Txt.tsvDialog.pastedCells) },
             textStyle = MaterialTheme.typography.bodySmall.merge(TextStyle(fontFamily = FontFamily.Monospace)),
             // tabs would look like spaces: show the cell borders (one character for one, the text stays as it is)
             visualTransformation = { s -> TransformedText(AnnotatedString(s.text.replace('\t', '→')), OffsetMapping.Identity) },
@@ -88,7 +81,7 @@ internal fun TsvPanel(diagram: Diagram, initialText: String, initialTable: Strin
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             defaultTable, { defaultTable = it }, Modifier.fillMaxWidth().testTag("tsv-default-table"), singleLine = true,
-            label = { Text(tr("Tabelle für Zeilen ohne Tabellenname", "Table for rows without a table name")) },
+            label = { Text(Txt.tsvDialog.tableRowsWithoutTableName) },
         )
         Spacer(Modifier.height(10.dp))
         HorizontalDivider()
@@ -96,8 +89,8 @@ internal fun TsvPanel(diagram: Diagram, initialText: String, initialTable: Strin
             if (plan.fields.isNotEmpty()) {
                 val fields = plan.fields.joinToString(" | ") { it?.label ?: "–" }
                 Text(
-                    if (plan.header) tr("Kopfzeile erkannt: $fields", "Header row recognized: $fields")
-                    else tr("Ohne Kopfzeile: $fields", "Without a header row: $fields"),
+                    if (plan.header) Txt.tsvDialog.headerRowRecognized(fields = fields)
+                    else Txt.tsvDialog.withoutHeaderRow(fields = fields),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(6.dp))
@@ -107,9 +100,9 @@ internal fun TsvPanel(diagram: Diagram, initialText: String, initialTable: Strin
                 val columns = t.columns.joinToString(", ") { c -> c.name + (if (c.type.isNotEmpty()) " ${c.type}" else "") + (if (c.primaryKey) " (PK)" else "") }
                 Text(
                     when {
-                        t.existingId == null -> tr("Neue Tabelle „$name“: $columns", "New table “$name”: $columns")
-                        t.columns.isEmpty() -> tr("„$name“: nichts zu ergänzen", "“$name”: nothing to add")
-                        else -> tr("„$name“ ergänzen: $columns", "Add to “$name”: $columns")
+                        t.existingId == null -> Txt.tsvDialog.newTable(name = name, columns = columns)
+                        t.columns.isEmpty() -> Txt.tsvDialog.nothingAdd(name = name)
+                        else -> Txt.tsvDialog.add(name = name, columns = columns)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -120,15 +113,15 @@ internal fun TsvPanel(diagram: Diagram, initialText: String, initialTable: Strin
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onApply(plan) }, enabled = !plan.isEmpty) {
-                Text(tr("Einfügen (${counted(plan.newTables, plan.newColumns)})", "Insert (${counted(plan.newTables, plan.newColumns)})"))
+                Text(Txt.tsvDialog.insert(value = counted(plan.newTables, plan.newColumns)))
             }
-            OutlinedButton(onClick = onCancel) { Text(tr("Abbrechen", "Cancel")) }
+            OutlinedButton(onClick = onCancel) { Text(Txt.common.cancel) }
         }
     }
 }
 
 /** "1 Tabelle, 4 Spalten" */
-internal fun counted(tables: Int, columns: Int): String = tr(
-    "$tables ${if (tables == 1) "Tabelle" else "Tabellen"}, $columns ${if (columns == 1) "Spalte" else "Spalten"}",
-    "$tables ${if (tables == 1) "table" else "tables"}, $columns ${if (columns == 1) "column" else "columns"}",
+internal fun counted(tables: Int, columns: Int): String = Txt.tsvDialog.tablesAndColumns(
+    tables = if (tables == 1) Txt.tsvDialog.oneTable else Txt.tsvDialog.tables(count = tables),
+    columns = if (columns == 1) Txt.tsvDialog.oneColumn else Txt.tsvDialog.columns(count = columns),
 )

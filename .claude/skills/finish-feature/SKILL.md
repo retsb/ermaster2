@@ -19,14 +19,15 @@ Commit and push only when the user asked for it (CLAUDE.md).
 
 ## 2. User-visible texts
 
-- Every new visible text is a `tr("Deutsch", "English")` pair; status messages that should follow a language switch
-  use `editor.say { tr(…) }`. Tests check the German text verbatim.
-- Check `git diff` for string literals in UI code that are not wrapped in `tr(`.
+- Every new visible text is a key in the text catalog, in every language file of `core/model/src/commonMain/texts`
+  (rules in the README there), used as `Txt.area.name` with named arguments; status messages that should follow a
+  language switch use `editor.say { Txt.… }`. Tests check the German text verbatim.
+- Check `git diff` for string literals in UI code that do not come from `Txt`.
 - UI behavior follows `docs/ux-guidelines.md`.
 
 ## 3. Manuals and screenshots (every user-visible change)
 
-- `docs/manual.md` (German, original) and `docs/manual.en.md` (English, labels from the `tr()` pairs) changed in
+- `docs/manual.md` (German, original) and `docs/manual.en.md` (English, labels from `en.properties`) changed in
   step: same sections, same order.
 - New or changed screens: a UI test takes them with `manualShot(name)`; copy `<name>.png` and `<name>-en.png` from
   `app/build/test-output/` to `docs/images/` and look at both images (opaque menus, nothing cut off).

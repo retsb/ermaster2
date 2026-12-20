@@ -14,9 +14,9 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
-import org.ermaster2.model.tr
 import java.sql.Connection
 import java.sql.Driver
 import java.sql.ResultSet
@@ -69,8 +69,8 @@ object PostgresImporter {
         private val warnings = mutableListOf<String>()
         private var nextId = 0
         private fun id(prefix: String) = prefix + ++nextId
-        private fun warn(de: String, en: String) {
-            warnings += tr(de, en)
+        private fun warn(text: String) {
+            warnings += text
         }
 
         private fun <T> query(sql: String, vararg args: Any?, row: (ResultSet) -> T): List<T> =
@@ -96,12 +96,12 @@ object PostgresImporter {
         fun read(): DbImportResult {
             val version = query("SELECT current_setting('server_version_num')::int") { it.getInt(1) }.single()
             require(version >= 120000) {
-                tr("PostgreSQL ${version / 10000} wird nicht unterstützt (ab Version 12).", "PostgreSQL ${version / 10000} is not supported (version 12 or later).")
+                Txt.postgresImporter.postgresqlNotSupportedVersion12(value = version / 10000)
             }
             if (schemas.isNotEmpty()) {
                 val existing = query("SELECT nspname FROM pg_namespace n WHERE $schemaFilter", *schemaArgs) { it.getString(1) }.toSet()
                 (schemas - existing).takeIf { it.isNotEmpty() }?.let {
-                    warn("Schema nicht gefunden: ${it.joinToString(", ")}", "Schema not found: ${it.joinToString(", ")}")
+                    warn(Txt.common.schemaNotFound(value = it.joinToString(", ")))
                 }
             }
             val relations = query(
@@ -117,16 +117,13 @@ object PostgresImporter {
             ) { Relation(it.getLong(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getBoolean(6), it.getString(7), it.getString(8), it.getString(9), it.getBoolean(10)) }
 
             val partitions = relations.filter { it.isPartition }
-            if (partitions.isNotEmpty()) warn(
-                "${partitions.size} Partition(en) nicht übernommen (nur die partitionierte Tabelle): ${partitions.joinToString(", ") { it.qualified }}",
-                "${partitions.size} partition(s) not taken over (only the partitioned table): ${partitions.joinToString(", ") { it.qualified }}",
+            if (partitions.isNotEmpty()) warn(Txt.postgresImporter.partitionNotTakenOverOnly(partitionsCount = partitions.size, value = partitions.joinToString(", ") { it.qualified }),
             )
             relations.filter { it.inherits && !it.isPartition }.forEach {
-                warn("Tabelle „${it.qualified}“ erbt von einer anderen Tabelle (INHERITS); das wird nicht übernommen.",
-                    "Table “${it.qualified}” inherits from another table (INHERITS); this is not taken over.")
+                warn(Txt.postgresImporter.tableInheritsAnotherTableInherits(qualified = it.qualified))
             }
             relations.filter { it.persistence == "u" }.forEach {
-                warn("Tabelle „${it.qualified}“ ist UNLOGGED; das wird nicht übernommen.", "Table “${it.qualified}” is UNLOGGED; this is not taken over.")
+                warn(Txt.postgresImporter.tableUnloggedNotTakenOver(qualified = it.qualified))
             }
 
             val read = relations.filter { !it.isPartition }.map { r -> if (r.kind == "v" || r.kind == "m") ReadRelation(r, view(r)) else table(r) }
@@ -307,8 +304,7 @@ object PostgresImporter {
         private fun foreignKeys(child: ReadRelation, tables: Map<Long, ReadRelation>): List<Relationship> = child.foreignKeys.mapNotNull { fk ->
             val parent = tables[fk.parent]
             if (parent == null || parent.table.isView) {
-                warn("Fremdschlüssel „${fk.name}“ von „${child.relation.qualified}“ nicht übernommen: Die referenzierte Tabelle wird nicht importiert (anderes Schema?).",
-                    "Foreign key “${fk.name}” of “${child.relation.qualified}” not taken over: the referenced table is not imported (other schema?).")
+                warn(Txt.common.foreignKeyNotTakenOver(fkName = fk.name, qualified = child.relation.qualified))
                 return@mapNotNull null
             }
             val childColumns = fk.columns.map { child.columns.getValue(it) }
@@ -330,16 +326,14 @@ object PostgresImporter {
 
         private fun reportOtherObjects() {
             fun names(sql: String) = query(sql, *schemaArgs) { it.getString(1) }
-            fun report(found: List<String>, de: String, en: String) {
-                if (found.isNotEmpty()) warn("${found.size} $de nicht übernommen: ${found.joinToString(", ")}", "${found.size} $en not taken over: ${found.joinToString(", ")}")
+            fun report(found: List<String>, what: String) {
+                if (found.isNotEmpty()) warn(Txt.common.notTakenOver(count = found.size, what = what, names = found.joinToString(", ")))
             }
             report(
-                names("SELECT n.nspname || '.' || t.tgname || ' (' || c.relname || ')' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT t.tgisinternal AND $schemaFilter ORDER BY 1"),
-                "Trigger", "trigger(s)",
+                names("SELECT n.nspname || '.' || t.tgname || ' (' || c.relname || ')' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT t.tgisinternal AND $schemaFilter ORDER BY 1"), Txt.common.trigger,
             )
             report(
-                names("SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE $schemaFilter AND ${notExtension("p.oid", "pg_proc")} ORDER BY 1"),
-                "Funktion(en)/Prozedur(en)", "function(s)/procedure(s)",
+                names("SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE $schemaFilter AND ${notExtension("p.oid", "pg_proc")} ORDER BY 1"), Txt.common.functionProcedure,
             )
             report(
                 names(
@@ -348,8 +342,7 @@ object PostgresImporter {
                     WHERE t.typtype IN ('e', 'd', 'c', 'r') AND (t.typtype <> 'c' OR (SELECT relkind FROM pg_class WHERE oid = t.typrelid) = 'c')
                       AND $schemaFilter AND ${notExtension("t.oid", "pg_type")} ORDER BY 1
                     """.trimIndent(),
-                ),
-                "eigene(r) Typ(en) (Spalten behalten den Typnamen)", "own type(s) (columns keep the type name)",
+                ), Txt.common.ownTypeColumnsKeepType,
             )
             report(
                 names(
@@ -359,8 +352,7 @@ object PostgresImporter {
                       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.classid = 'pg_class'::regclass AND d.deptype IN ('a', 'i'))
                     ORDER BY 1
                     """.trimIndent(),
-                ),
-                "eigenständige Sequenz(en)", "standalone sequence(s)",
+                ), Txt.common.standaloneSequence,
             )
         }
 
