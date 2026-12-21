@@ -14,51 +14,116 @@ import org.ermaster2.model.Txt
  */
 @Serializable
 enum class PortableKind(val id: String) {
-    @SerialName("int16") INT16("int16"),
-    @SerialName("int32") INT32("int32"),
-    @SerialName("int64") INT64("int64"),
-    @SerialName("decimal") DECIMAL("decimal"),
-    @SerialName("float32") FLOAT32("float32"),
-    @SerialName("float64") FLOAT64("float64"),
-    @SerialName("boolean") BOOLEAN("boolean"),
-    @SerialName("char") CHAR("char"),
-    @SerialName("varchar") VARCHAR("varchar"),
-    @SerialName("text") TEXT("text"),
-    @SerialName("binary") BINARY("binary"),
-    @SerialName("varbinary") VARBINARY("varbinary"),
-    @SerialName("blob") BLOB("blob"),
-    @SerialName("date") DATE("date"),
-    @SerialName("time") TIME("time"),
-    @SerialName("timestamp") TIMESTAMP("timestamp"),
-    @SerialName("timestamptz") TIMESTAMPTZ("timestamptz"),
-    @SerialName("interval") INTERVAL("interval"),
-    @SerialName("uuid") UUID("uuid"),
-    @SerialName("json") JSON("json"),
-    @SerialName("xml") XML("xml"),
+    @SerialName("int16")
+    INT16("int16"),
+
+    @SerialName("int32")
+    INT32("int32"),
+
+    @SerialName("int64")
+    INT64("int64"),
+
+    @SerialName("decimal")
+    DECIMAL("decimal"),
+
+    @SerialName("float32")
+    FLOAT32("float32"),
+
+    @SerialName("float64")
+    FLOAT64("float64"),
+
+    @SerialName("boolean")
+    BOOLEAN("boolean"),
+
+    @SerialName("char")
+    CHAR("char"),
+
+    @SerialName("varchar")
+    VARCHAR("varchar"),
+
+    @SerialName("text")
+    TEXT("text"),
+
+    @SerialName("binary")
+    BINARY("binary"),
+
+    @SerialName("varbinary")
+    VARBINARY("varbinary"),
+
+    @SerialName("blob")
+    BLOB("blob"),
+
+    @SerialName("date")
+    DATE("date"),
+
+    @SerialName("time")
+    TIME("time"),
+
+    @SerialName("timestamp")
+    TIMESTAMP("timestamp"),
+
+    @SerialName("timestamptz")
+    TIMESTAMPTZ("timestamptz"),
+
+    @SerialName("interval")
+    INTERVAL("interval"),
+
+    @SerialName("uuid")
+    UUID("uuid"),
+
+    @SerialName("json")
+    JSON("json"),
+
+    @SerialName("xml")
+    XML("xml"),
 
     /** Only as a target: an array type, for databases without arrays. */
-    @SerialName("array") ARRAY("array"),
+    @SerialName("array")
+    ARRAY("array"),
 }
 
 /** What a translation of a type loses. */
 @Serializable
 enum class TypeLoss {
-    @SerialName("timeZone") TIME_ZONE,
-    @SerialName("text") TEXT,
-    @SerialName("jsonValidation") JSON_VALIDATION,
-    @SerialName("arrayAsJson") ARRAY_AS_JSON,
-    @SerialName("arrayAsText") ARRAY_AS_TEXT,
-    @SerialName("utcUntil2038") UTC_UNTIL_2038,
-    @SerialName("binaryUuid") BINARY_UUID,
-    @SerialName("length") LENGTH,
+    @SerialName("timeZone")
+    TIME_ZONE,
+
+    @SerialName("text")
+    TEXT,
+
+    @SerialName("jsonValidation")
+    JSON_VALIDATION,
+
+    @SerialName("arrayAsJson")
+    ARRAY_AS_JSON,
+
+    @SerialName("arrayAsText")
+    ARRAY_AS_TEXT,
+
+    @SerialName("utcUntil2038")
+    UTC_UNTIL_2038,
+
+    @SerialName("binaryUuid")
+    BINARY_UUID,
+
+    @SerialName("length")
+    LENGTH,
+
     /** An interval of days to seconds: no months or years (H2). */
-    @SerialName("intervalDayToSecond") INTERVAL_DAY_TO_SECOND,
+    @SerialName("intervalDayToSecond")
+    INTERVAL_DAY_TO_SECOND,
+
     /** An interval of years and months: no days or times (H2). */
-    @SerialName("intervalYearToMonth") INTERVAL_YEAR_TO_MONTH,
+    @SerialName("intervalYearToMonth")
+    INTERVAL_YEAR_TO_MONTH,
+
     /** A time of day stored as a time span since midnight (Oracle has no time type). */
-    @SerialName("timeAsInterval") TIME_AS_INTERVAL,
+    @SerialName("timeAsInterval")
+    TIME_AS_INTERVAL,
+
     /** Text of a code page instead of Unicode (SQL Server `varchar` under a collation that is not UTF-8). */
-    @SerialName("codePage") CODE_PAGE,
+    @SerialName("codePage")
+    CODE_PAGE,
 
     /** An integer without its wider kind: large values no longer fit (`int unsigned` → `integer`). */
     RANGE;
@@ -103,5 +168,13 @@ internal object PortableSourceSerializer : JsonTransformingSerializer<DialectCon
         if (element is JsonPrimitive) JsonObject(mapOf("kind" to element)) else element
 }
 
-internal typealias PortableTargets = Map<PortableKind, @Serializable(PortableTargetSerializer::class) DialectConfig.PortableTarget>
-internal typealias PortableSources = Map<String, @Serializable(PortableSourceSerializer::class) DialectConfig.PortableSource>
+internal typealias PortableTargets = Map<
+    PortableKind,
+    @Serializable(PortableTargetSerializer::class)
+    DialectConfig.PortableTarget
+    >
+internal typealias PortableSources = Map<
+    String,
+    @Serializable(PortableSourceSerializer::class)
+    DialectConfig.PortableSource
+    >

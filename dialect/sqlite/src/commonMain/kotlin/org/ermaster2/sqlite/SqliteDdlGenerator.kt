@@ -30,6 +30,7 @@ object SqliteDdlGenerator {
 
     private class Writer(val diagram: Diagram, val o: DdlOptions) {
         private val tables = diagram.tables.filter { !it.isView }.sortedBy { it.name.lowercase() }
+
         /** In diagram order, since a view may use another view. */
         private val views = diagram.tables.filter { it.isView }
         private val tablesById = tables.associateBy { it.id }

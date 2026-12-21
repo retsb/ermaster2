@@ -2,8 +2,8 @@ package org.ermaster2.postgres
 
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Bounds
-import org.ermaster2.model.Database
 import org.ermaster2.model.Column
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
 import kotlin.test.Test

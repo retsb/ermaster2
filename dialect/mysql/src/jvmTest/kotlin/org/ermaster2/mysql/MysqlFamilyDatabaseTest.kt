@@ -1,7 +1,5 @@
 package org.ermaster2.mysql
 
-import org.ermaster2.edit.DiagramEdits
-import org.ermaster2.erm.TestCorpus
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.MysqlImporter
 import org.ermaster2.dialect.DdlOptions
@@ -10,6 +8,8 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -60,19 +60,26 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
 
     /** Docker images, oldest supported version first; the newest one also checks the dump of every corpus model. */
     protected abstract val images: List<String>
+
     /** Environment variable of the image for the root password. */
     protected abstract val passwordVariable: String
+
     /** Dump tool in the image. */
     protected abstract val dumpTool: String
     protected abstract val sample: Diagram
+
     /** What the sample does in the database, beyond what the import reads back. */
     protected abstract fun behavior(c: Connection, back: Diagram)
+
     /** Types that take AUTO_INCREMENT although the model check does not offer it there. */
     protected open val autoIncrementAlsoOn: Set<String> = setOf("boolean")
+
     /** Types only newer versions know (not tried on the oldest image). */
     protected open val newerTypes: Set<String> = emptySet()
+
     /** Types the type system refuses (and the database too). */
     protected open val refusedTypes = listOf("varchar", "varbinary", "text unsigned", "enum(1, 2)", "int character set ascii", "geometry(4326)")
+
     /** TLS of the test connection: MariaDB's image has none. */
     protected open val sslMode = "trust"
 
@@ -80,8 +87,10 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     private val corpus: Path = Path.of(System.getProperty("ermaster2.corpus"))
     private val outDir: Path = Path.of("build/test-output/sql/${database.id}")
     private val containers = CopyOnWriteArrayList<GenericContainer<*>>()
+
     /** Words each server refuses as plain names. */
     private val refused = ConcurrentHashMap<String, Set<String>>()
+
     /** Name rules each server enforces, by image. */
     private val nameRules = ConcurrentHashMap<String, Set<String>>()
 
@@ -245,7 +254,6 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
 
     // ------------------------------------------------------------ Names and types
 
-    /** Every keyword of the server, tried as a table and as a column name (PREPARE parses without running). */
     /** The model check refuses a CHECK on columns a foreign key changes itself, as the server does; ON DELETE CASCADE is fine. */
     private fun checksAndActions(server: Server) = server.connect(server.database()).use { c ->
         assertTrue(config.features.checksExcludeForeignKeyActions)
@@ -286,6 +294,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
         assertTrue(refuses("CREATE TABLE nf (id int, CONSTRAINT ${"f".repeat(65)} FOREIGN KEY (id) REFERENCES np (id))"))
     }
 
+    /** Every keyword of the server, tried as a table and as a column name (PREPARE parses without running). */
     private fun reservedWords(server: Server, image: String) = server.connect(server.database()).use { c ->
         // MariaDB lists operators (<=>, && …) too
         val keywords = c.rows("SELECT WORD FROM information_schema.KEYWORDS").map { it["WORD"] as String }.filter { Regex(config.identifiers.plain).matches(it) }
@@ -386,9 +395,11 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
         val tables = d.tables.associateBy { it.id }
         val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
         val types = config.typeSystem
+
         // MariaDB writes current_timestamp(), ucase, lcase
         fun sql(text: String) = text.lowercase().replace(Regex("""[\s`]|_utf8mb4"""), "").replace("current_timestamp()", "current_timestamp")
             .replace("ucase(", "upper(").replace("lcase(", "lower(")
+
         // a precision of 0 is the default (datetime(0) is stored as datetime)
         fun type(t: String) = types.normalize(t).let { if (it == "decimal") "decimal(10,0)" else it.replace(Regex("^(tinyint|smallint|mediumint|int|bigint)\\(\\d+\\)"), "$1") }
             .replace(Regex("^(datetime|timestamp|time)\\(0\\)"), "$1")
@@ -405,6 +416,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             }
         }
         fun columnCheck(raw: String) = Regex("""(?is)^\s*CHECK\s*\((.*)\)\s*$""").find(raw)?.groupValues?.get(1)
+
         // InnoDB treats NO ACTION and RESTRICT alike; MariaDB reports a missing action as RESTRICT
         fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION && !(database == Database.MARIADB && it == ReferentialAction.RESTRICT) }
         return (d.tables.flatMap { t ->

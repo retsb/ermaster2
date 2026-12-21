@@ -6,9 +6,9 @@ import org.ermaster2.model.Rgb
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Color
 import org.jetbrains.skia.Paint
-import org.jetbrains.skia.PathEffect
 import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.PathBuilder
+import org.jetbrains.skia.PathEffect
 import org.jetbrains.skia.Point
 import org.jetbrains.skia.RRect
 import org.jetbrains.skia.Rect
@@ -185,8 +185,10 @@ class DiagramRenderer(
     /** Two columns of three dots, the usual sign for "can be dragged"; [x] is the left edge, [cy] the middle. */
     private fun drawGrip(canvas: Canvas, x: Float, cy: Float, color: Int) {
         val paint = fill(Color.withA(color, 0xB0))
-        for (col in 0..1) for (row in -1..1) {
-            canvas.drawCircle(x + col * 2 * GRIP_DOT + GRIP_DOT / 2, cy + row * 2 * GRIP_DOT, GRIP_DOT / 2, paint)
+        for (col in 0..1) {
+            for (row in -1..1) {
+                canvas.drawCircle(x + col * 2 * GRIP_DOT + GRIP_DOT / 2, cy + row * 2 * GRIP_DOT, GRIP_DOT / 2, paint)
+            }
         }
     }
 

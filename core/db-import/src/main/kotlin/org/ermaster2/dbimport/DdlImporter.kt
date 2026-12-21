@@ -147,13 +147,16 @@ object DdlImporter {
     private val UNICODE_STRING = Regex("""\bU&'((?:[^']|'')*)'""")
 
     private val CONSTRAINT_START = setOf("CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN", "EXCLUDE")
+
     /** MySQL: indexes stand inside CREATE TABLE. */
     private val MYSQL_CONSTRAINT_START = CONSTRAINT_START + setOf("KEY", "INDEX", "FULLTEXT", "SPATIAL")
     private val COLUMN_KEYWORDS = setOf("CONSTRAINT", "PRIMARY", "NOT", "NULL", "UNIQUE", "CHECK", "DEFAULT", "COLLATE", "REFERENCES", "GENERATED", "AS")
     private val H2_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("COMMENT", "ON", "INVISIBLE", "VISIBLE", "SELECTIVITY")
+
     /** Oracle: constraint states and column options. */
     private val ORACLE_STATES = setOf("ENABLE", "DISABLE", "VALIDATE", "NOVALIDATE", "RELY", "NORELY", "VISIBLE", "INVISIBLE", "USING")
     private val ORACLE_COLUMN_KEYWORDS = COLUMN_KEYWORDS + ORACLE_STATES
+
     /** SQL Server: identity, clustering of keys, column options. */
     private val SQL_SERVER_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("IDENTITY", "ROWGUIDCOL", "SPARSE", "FILESTREAM", "MASKED", "PERSISTED", "FOREIGN", "WITH")
     private val MYSQL_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("CHARACTER", "CHARSET", "AUTO_INCREMENT", "COMMENT", "ON", "INVISIBLE", "VISIBLE",
@@ -197,6 +200,7 @@ object DdlImporter {
     /** [external]: a table of the model the script is added to, as it was before (not part of the result). */
     private class Holder(var table: Table, val external: Table? = null) {
         val fks = mutableListOf<Fk>()
+
         /** Attached as a partition (pg_dump: CREATE TABLE, then ALTER TABLE … ATTACH PARTITION): left out at the end. */
         var partition = false
     }
@@ -205,30 +209,36 @@ object DdlImporter {
         private val config = DialectConfig.of(database)
         private val sql: String
         private val copies: Int
+
         /** Oracle: the script ends PL/SQL blocks with `/` lines (become `;`), so a block ends only there. */
         private var slashScript = false
+
         /** Lines (from 1) that hold only `;`: in an Oracle script with `/` lines, where PL/SQL blocks end. */
         private val slashLines: Set<Int> by lazy { sql.split("\n").withIndex().filter { it.value.trim() == ";" }.map { it.index + 1 }.toSet() }
+
         /** MySQL and MariaDB. */
         private val mysql = config.family == "mysql"
         private val mariadb = database == Database.MARIADB
         private val h2 = database == Database.H2
         private val oracle = database == Database.ORACLE
         private val sqlServer = database == Database.SQLSERVER
+
         /** SQL Server: identity columns with another start or step than (1,1). */
         private val identitySteps = mutableListOf<String>()
+
         /** H2 and Oracle store unquoted names in upper case; the model keeps them as the database import reads them. */
         private val upperNames = if (h2) H2Importer.names else if (oracle) OracleImporter.names else null
         private fun modelSql(text: String) = upperNames?.modelSql(text) ?: text
         private val constraintStart = if (mysql) MYSQL_CONSTRAINT_START else CONSTRAINT_START
         private val columnKeywords = if (mysql) MYSQL_COLUMN_KEYWORDS else if (h2) H2_COLUMN_KEYWORDS else if (oracle) ORACLE_COLUMN_KEYWORDS
-            else if (sqlServer) SQL_SERVER_COLUMN_KEYWORDS else COLUMN_KEYWORDS
+        else if (sqlServer) SQL_SERVER_COLUMN_KEYWORDS else COLUMN_KEYWORDS
         init {
             val (text, count) = clean(source, mysql, h2, oracle, sqlServer)
             slashScript = oracle && source.lines().any { it.trim() == "/" }
             sql = text
             copies = count
         }
+
         /** SQLite keeps `--` comments; databases with `COMMENT ON` get comments from there. */
         private val inlineComments = !config.features.comments
         private val postgres = database == Database.POSTGRESQL
@@ -305,14 +315,14 @@ object DdlImporter {
                 // MySQL: CREATE DEFINER=`root`@`%` TRIGGER …
                 if (!t.isComment && code.size in 1..8 && code[0].isWord("CREATE") &&
                     (t.isWord("TRIGGER") || t.isWord("FUNCTION") || t.isWord("PROCEDURE") || t.isWord("EVENT") ||
-                        oracle && (t.isWord("PACKAGE") || slashScript && t.isWord("TYPE")))) routine = true
+                        (oracle && (t.isWord("PACKAGE") || (slashScript && t.isWord("TYPE")))))) routine = true
                 // Oracle with `/` lines: a PL/SQL block ends at its `/` (a `;` alone on its line), not at the `;` inside
                 val oracleBlock = routine && slashScript
                 when {
                     t.isSymbol("(") -> depth++
                     t.isSymbol(")") -> depth--
                     oracleBlock -> Unit
-                    routine && (t.isWord("BEGIN") || block > 0 && t.isWord("CASE")) -> block++
+                    routine && (t.isWord("BEGIN") || (block > 0 && t.isWord("CASE"))) -> block++
                     routine && block > 0 && t.isWord("END") -> block--
                 }
                 val ends = if (oracleBlock) t.isSymbol(";") && t.line in slashLines
@@ -460,7 +470,7 @@ object DdlImporter {
             else -> throw IllegalArgumentException("name expected")
         }
 
-        /** `[schema.]name`; the default schema and schemas of databases without schemas (SQLite `main`) become `null`. */
+        /** `name` or `schema.name`; the default schema and schemas of databases without schemas (SQLite `main`) become `null`. */
         private fun qualifiedName(c: Cursor): Pair<String?, String> {
             val parts = mutableListOf(ident(c.next()))
             while (c.isSymbol(".")) { c.k++; parts += ident(c.next()) }
@@ -495,18 +505,18 @@ object DdlImporter {
         /** Names PostgreSQL gives constraints itself stay unset, so that an export lets it choose them again. */
         private fun constraintName(name: String?, table: String, columns: List<String>?, suffix: String): String? =
             name?.takeUnless {
-                postgres && PostgresImporter.generatedName(it, table, columns, suffix) ||
-                    mysql && suffix == "fkey" && Regex("${Regex.escape(table)}_ibfk_\\d+").matches(it) ||
-                    mysql && suffix == "check" && Regex("${Regex.escape(table)}_chk_\\d+").matches(it) ||
+                (postgres && PostgresImporter.generatedName(it, table, columns, suffix)) ||
+                    (mysql && suffix == "fkey" && Regex("${Regex.escape(table)}_ibfk_\\d+").matches(it)) ||
+                    (mysql && suffix == "check" && Regex("${Regex.escape(table)}_chk_\\d+").matches(it)) ||
                     // newer MariaDB: foreign keys 1, 2 …, check constraints CONSTRAINT_1 …
-                    mariadb && suffix == "fkey" && Regex("\\d+").matches(it) ||
-                    mariadb && suffix == "check" && Regex("CONSTRAINT_\\d+").matches(it) ||
+                    (mariadb && suffix == "fkey" && Regex("\\d+").matches(it)) ||
+                    (mariadb && suffix == "check" && Regex("CONSTRAINT_\\d+").matches(it)) ||
                     // H2: CONSTRAINT_1A (folded to lower case like every name)
-                    h2 && Regex("constraint_[0-9a-f]+").matches(it) ||
+                    (h2 && Regex("constraint_[0-9a-f]+").matches(it)) ||
                     // Oracle: SYS_C… (folded to lower case like every name)
-                    oracle && GENERATED_ORACLE.matches(it) ||
+                    (oracle && GENERATED_ORACLE.matches(it)) ||
                     // SQL Server: PK__customer__3213E83F…
-                    sqlServer && SqlServerImporter.generatedName(it)
+                    (sqlServer && SqlServerImporter.generatedName(it))
             }
 
         // ------------------------------------------------------------ CREATE TABLE
@@ -1055,7 +1065,7 @@ object DdlImporter {
             for (part in SqlTokens.splitTopLevel(c.rest())) {
                 val a = Cursor(sql, part)
                 when {
-                    a.accept("ADD") && a.peek()?.let { it.kind == Token.Kind.WORD && (it.text.uppercase() in constraintStart || sqlServer && it.isWord("DEFAULT")) } == true -> {
+                    a.accept("ADD") && a.peek()?.let { it.kind == Token.Kind.WORD && (it.text.uppercase() in constraintStart || (sqlServer && it.isWord("DEFAULT"))) } == true -> {
                         val primaryKey = mutableListOf<String>()
                         tableConstraint(s, holder, Cursor(sql, a.rest()), primaryKey)
                         setPrimaryKey(s, holder, primaryKey)
@@ -1070,8 +1080,10 @@ object DdlImporter {
                         alterColumn(s, holder, ident(a.next()), a)
                     }
                     a.accept("ATTACH", "PARTITION") -> table(qualifiedName(a))?.partition = true
-                    a.peek()?.let { w -> listOf("OWNER", "ENABLE", "DISABLE", "REPLICA", "CLUSTER", "SET", "RESET", "FORCE", "NO", "INHERIT",
-                        "ATTACH", "DETACH", "VALIDATE", "OF", "NOT").any { w.isWord(it) } } == true -> Unit
+                    a.peek()?.let { w ->
+                        listOf("OWNER", "ENABLE", "DISABLE", "REPLICA", "CLUSTER", "SET", "RESET", "FORCE", "NO", "INHERIT",
+                            "ATTACH", "DETACH", "VALIDATE", "OF", "NOT").any { w.isWord(it) }
+                    } == true -> Unit
                     else -> warn(s.line, Txt.ddlImporter.alterTableNotApplied(table = display(name), part = SqlTokens.text(sql, part)))
                 }
             }
@@ -1275,7 +1287,7 @@ object DdlImporter {
             }
             val generated = t.indexes.filter { i ->
                 val columns = i.columns.map { it.columnId }
-                keys.any { (name, ids) -> i.name == name || GENERATED_ORACLE.matches(i.name) && columns == ids }
+                keys.any { (name, ids) -> i.name == name || (GENERATED_ORACLE.matches(i.name) && columns == ids) }
             }
             if (generated.isNotEmpty()) holder.table = t.copy(indexes = t.indexes - generated.toSet())
         }
@@ -1376,7 +1388,7 @@ object DdlImporter {
         // ------------------------------------------------------------ SQL Server
 
         /**
-         * `EXEC [sys.]sp_addextendedproperty` with the property `MS_Description` is a comment of a table, view, column
+         * `EXEC sp_addextendedproperty` (also `sys.sp_addextendedproperty`) with the property `MS_Description` is a comment of a table, view, column
          * or index (named or positional arguments); `sp_executesql` runs dynamic SQL (the drop section of the export).
          */
         private fun execute(s: Statement, c: Cursor) {

@@ -76,7 +76,6 @@ internal fun NewModelPanel(
     }
 }
 
-
 /** Import of an SQL file: for which database it is written (preselected: [guess], else [fallback]). */
 @Composable
 fun SqlImportDialog(fileName: String, guess: Database?, fallback: Database, onImport: (Database) -> Unit, onClose: () -> Unit) {

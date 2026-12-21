@@ -1,28 +1,28 @@
 package org.ermaster2.app
 
-import org.ermaster2.model.Texts
-import org.ermaster2.model.Language
-import org.ermaster2.model.Translated
-import org.ermaster2.model.Txt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.ermaster2.edit.AlignEdits
-import org.ermaster2.edit.CategoryEdits
-import org.ermaster2.edit.DiagramDiff
-import org.ermaster2.edit.DiagramSearch
-import org.ermaster2.edit.DiagramValidator
-import org.ermaster2.edit.ClipboardEdits
-import org.ermaster2.edit.DiagramEdits
-import org.ermaster2.edit.ExistingColumnsRelationship
-import org.ermaster2.format.NativeFormat
-import org.ermaster2.render.DiagramLayout
-import org.ermaster2.edit.History
-import org.ermaster2.model.ColumnPair
-import org.ermaster2.model.Diagram
-import org.ermaster2.model.Point
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.edit.AlignEdits
+import org.ermaster2.edit.CategoryEdits
+import org.ermaster2.edit.ClipboardEdits
+import org.ermaster2.edit.DiagramDiff
+import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.edit.DiagramSearch
+import org.ermaster2.edit.DiagramValidator
+import org.ermaster2.edit.ExistingColumnsRelationship
+import org.ermaster2.edit.History
+import org.ermaster2.format.NativeFormat
+import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Language
+import org.ermaster2.model.Point
+import org.ermaster2.model.Texts
+import org.ermaster2.model.Translated
+import org.ermaster2.model.Txt
+import org.ermaster2.render.DiagramLayout
 import java.nio.file.Path
 import kotlin.math.roundToInt
 
@@ -31,8 +31,7 @@ private const val PASTE_OFFSET = 30
 /** Commands of the menu "Ansicht" for the canvas. */
 enum class ViewCommand { FIT_ALL, ACTUAL_SIZE }
 
-/** Palette tools. */
-/** [labelText] and [hintText] are read on every use, so that they follow a language switch. */
+/** Palette tools; [labelText] and [hintText] are read on every use, so that they follow a language switch. */
 enum class Tool(private val labelText: () -> String, private val hintText: () -> String) {
     SELECT({ Txt.editorState.select }, { Txt.editorState.selectHint }),
     TABLE({ Txt.common.table }, { Txt.editorState.tableHint }),
@@ -72,6 +71,7 @@ class EditorState(
 
     /** Category whose tab is open; `null` = "Alle". */
     var activeCategoryId by mutableStateOf<String?>(null)
+
     /** What the canvas shows: the whole diagram or the open category. */
     val visibleDiagram: Diagram get() = CategoryEdits.view(diagram, activeCategoryId)
 
@@ -83,7 +83,7 @@ class EditorState(
     val directory: java.nio.file.Path? get() = (path ?: importedFrom)?.toAbsolutePath()?.parent
 
     /** Unsaved changes; an imported diagram counts as unsaved. */
-    val dirty: Boolean get() = path == null && imported || diagram != saved
+    val dirty: Boolean get() = (path == null && imported) || diagram != saved
 
     /** The diagram comes from an import (file or database). */
     val imported: Boolean get() = importedFrom != null || importedName != null
@@ -92,17 +92,23 @@ class EditorState(
         get() = path?.fileName?.toString() ?: importedFrom?.fileName?.toString() ?: importedName ?: Txt.editorState.untitled
 
     var selection by mutableStateOf(emptySet<String>())
+
     /** New column whose name field should get the keyboard focus (set by "+ Spalte", cleared by the field). */
     var focusColumnName by mutableStateOf<String?>(null)
+
     /** Column expanded in the properties panel. */
     var focusedColumnId by mutableStateOf<String?>(null)
+
     /** Index or constraint expanded in the properties panel. */
     var expandedItemId by mutableStateOf<String?>(null)
     var tool by mutableStateOf(Tool.SELECT)
+
     /** Parent and child table of a relationship over existing columns whose columns are being assigned. */
     var pendingRelationship by mutableStateOf<Pair<String, String>?>(null)
+
     // kept in every language, so that it follows a language switch
     private var messageTexts by mutableStateOf<Translated?>(null)
+
     /** Status message in the current language; a plain string here stays as it is, [say] translates. */
     var message: String?
         get() = messageTexts?.text
@@ -351,9 +357,11 @@ class EditorState(
 
     /** Text of the search bar; `null` = search bar closed. */
     var searchQuery by mutableStateOf<String?>(null)
+
     /** Position of the current hit in [searchMatches]. */
     var searchIndex by mutableStateOf(0)
         private set
+
     /** Counts requests to focus the search field (Ctrl+F again while the bar is open). */
     var searchFocusRequests by mutableStateOf(0)
         private set
@@ -412,6 +420,7 @@ class EditorState(
 
     // the diagram is immutable: the findings are computed once per state (and language, since they are texts)
     private var issuesCache: Triple<Diagram, Language, List<ModelCheck.Issue>>? = null
+
     /** Findings of [ModelCheck] for the current diagram; with errors, saving and exporting ask first. */
     val issues: List<ModelCheck.Issue>
         get() {

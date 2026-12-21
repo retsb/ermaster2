@@ -1,9 +1,9 @@
 package org.ermaster2.edit
 
-import org.ermaster2.model.Txt
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Category
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Txt
 
 /**
  * Categories: named partial views of the diagram (tabs below the canvas), drawn as areas in the overall view.

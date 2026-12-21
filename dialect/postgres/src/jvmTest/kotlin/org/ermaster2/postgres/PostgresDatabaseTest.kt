@@ -1,25 +1,25 @@
 package org.ermaster2.postgres
 
-import org.ermaster2.erm.TestCorpus
-import org.ermaster2.model.Database
 import org.ermaster2.dbimport.DdlImporter
+import org.ermaster2.dbimport.PostgresImporter
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
-import org.ermaster2.model.Diagram
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
+import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Database
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
+import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicContainer
-import org.ermaster2.dbimport.PostgresImporter
-import org.ermaster2.model.ColumnPair
-import org.ermaster2.model.IndexColumn
-import org.ermaster2.model.Identity
-import org.ermaster2.model.ColumnDefault
-import org.ermaster2.model.CheckConstraint
-import org.ermaster2.model.ReferentialAction
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
@@ -34,8 +34,8 @@ import kotlin.io.path.extension
 import kotlin.io.path.name
 import kotlin.io.path.nameWithoutExtension
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -416,7 +416,7 @@ class PostgresDatabaseTest {
                 t.copy(
                     id = "", columns = t.columns.map { it.copy(id = columnName.getValue(it.id)) },
                     indexes = t.indexes.map { i ->
-                        i.copy(id = "", columns = i.columns.map { it.copy(columnId = it.columnId?.let(columnName::getValue) ) }, includeColumnIds = i.includeColumnIds.map(columnName::getValue))
+                        i.copy(id = "", columns = i.columns.map { it.copy(columnId = it.columnId?.let(columnName::getValue)) }, includeColumnIds = i.includeColumnIds.map(columnName::getValue))
                     },
                     uniqueConstraints = t.uniqueConstraints.map { u -> u.copy(id = "", columnIds = u.columnIds.map(columnName::getValue)) },
                     checkConstraints = t.checkConstraints.map { it.copy(id = "") },

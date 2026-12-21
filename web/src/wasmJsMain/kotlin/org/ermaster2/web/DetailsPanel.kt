@@ -20,8 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.ColumnDefault
-import org.ermaster2.model.Identity
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 

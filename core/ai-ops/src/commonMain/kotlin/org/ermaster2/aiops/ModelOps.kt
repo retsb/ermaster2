@@ -48,10 +48,10 @@ data class ColumnSpec(
     val comment: String = "",
 )
 
-/** Changes to a column; `null` leaves a property as it is. An empty [default] or [identity] `none` removes it. */
 /** Where an element goes: [element] is a table or view name, or `note <n>` (numbered as get_layout lists them). */
 data class Position(val element: String, val x: Int, val y: Int)
 
+/** Changes to a column; `null` leaves a property as it is. An empty [default] or [identity] `none` removes it. */
 data class ColumnChange(
     val newName: String? = null,
     val type: String? = null,

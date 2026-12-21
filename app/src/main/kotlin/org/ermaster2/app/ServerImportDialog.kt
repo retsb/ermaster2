@@ -133,7 +133,7 @@ internal fun ServerImportPanel(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val portNumber = port.trim().toIntOrNull()?.takeIf { it in 1..65535 }
-    val ready = !busy && name.isNotBlank() && user.isNotBlank() && (fromFile || host.isNotBlank() && portNumber != null)
+    val ready = !busy && name.isNotBlank() && user.isNotBlank() && (fromFile || (host.isNotBlank() && portNumber != null))
 
     fun start() {
         if (!ready) return

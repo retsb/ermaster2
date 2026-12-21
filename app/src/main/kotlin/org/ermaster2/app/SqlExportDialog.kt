@@ -1,7 +1,5 @@
 package org.ermaster2.app
 
-import org.ermaster2.model.Texts
-import org.ermaster2.model.Txt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,10 +36,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
-import org.ermaster2.model.Diagram
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialects.Dialects
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Texts
+import org.ermaster2.model.Txt
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 
@@ -97,6 +97,7 @@ internal fun SqlExportPanel(
             Spacer(Modifier.height(8.dp))
             // only the options the database offers, with its SQL hints (configuration file, "export")
             val hints = dialect.config.export.hints
+
             @Composable
             fun offer(key: String, label: String, checked: Boolean, change: (Boolean) -> DdlOptions) {
                 if (key in offered) Option(label, hints[key].orEmpty(), checked) { onOptionsChange(change(it)) }

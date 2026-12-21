@@ -107,11 +107,10 @@ object MysqlImporter {
             val version = query("SELECT VERSION()") { it.getString(1) }.single()
             val (major, minor) = version.split('.').let { (it.getOrNull(0)?.toIntOrNull() ?: 0) to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
             mariadb = "mariadb" in version.lowercase()
-            if (mariadb) require(major > 10 || major == 10 && minor >= 11) {
+            if (mariadb) require(major > 10 || (major == 10 && minor >= 11)) {
                 Txt.mysqlImporter.mariadbNotSupportedVersion10(version = version)
             } else require(major >= 8) { Txt.mysqlImporter.mysqlNotSupportedVersion8(version = version) }
-            if (expected != null && expected != database) warn(Txt.mysqlImporter.serverModelTherefore(database = config.name, version = version),
-            )
+            if (expected != null && expected != database) warn(Txt.mysqlImporter.serverModelTherefore(database = config.name, version = version),)
             val schemaCollation = query("SELECT DEFAULT_COLLATION_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?", schema) { it.getString(1) }
                 .singleOrNull() ?: throw IllegalArgumentException(Txt.mysqlImporter.databaseNotFound(schema = schema))
 
@@ -230,19 +229,17 @@ object MysqlImporter {
                 // MariaDB indexes TEXT and BLOB over a prefix of its own choice
                 val ownPrefix = mariadb && parts.all { p -> !p.prefix || columns.any { it.name.equals(p.column, ignoreCase = true) && config.typeSystem.notInKeys(it.type) } }
                 val plain = parts.all { it.column != null && !it.descending && (!it.prefix || ownPrefix) }
-                if (parts.any { it.prefix } && !ownPrefix) warn(Txt.mysqlImporter.indexHasPrefixLengthNot(table = r.name, name = name),
-                )
+                if (parts.any { it.prefix } && !ownPrefix) warn(Txt.mysqlImporter.indexHasPrefixLengthNot(table = r.name, name = name),)
                 when {
                     name == "PRIMARY" -> {
                         val pk = parts.mapNotNull { columnId(it.column) }.toSet()
                         columns = columns.map { if (it.id in pk) it.copy(primaryKey = true) else it }
                         uniqueSets += pk
                         val order = columns.filter { it.primaryKey }.map { it.id }
-                        if (order != parts.mapNotNull { columnId(it.column) }) warn(Txt.mysqlImporter.primaryKeyHasAnotherColumn(table = r.name),
-                        )
+                        if (order != parts.mapNotNull { columnId(it.column) }) warn(Txt.mysqlImporter.primaryKeyHasAnotherColumn(table = r.name),)
                     }
                     // MariaDB keeps a unique key over TEXT as a hash
-                    parts.first().unique && plain && (parts.first().type == "BTREE" || mariadb && parts.first().type == "HASH") && parts.first().comment.isEmpty() -> {
+                    parts.first().unique && plain && (parts.first().type == "BTREE" || (mariadb && parts.first().type == "HASH")) && parts.first().comment.isEmpty() -> {
                         val ids = parts.mapNotNull { columnId(it.column) }
                         val constraintName = name.takeUnless { generatedKeyName(it, parts.first().column!!) }
                         val single = ids.singleOrNull()?.let { id -> columns.first { it.id == id } }
@@ -280,7 +277,7 @@ object MysqlImporter {
             val raw = mutableListOf<String>()
             for (c in checkRows.filter { !it.columnLevel }) {
                 val clause = SqliteImporter.stripParentheses(expression(unescape(c.clause)))
-                val name = c.name.takeUnless { Regex("${Regex.escape(r.name)}_chk_\\d+").matches(it) || mariadb && Regex("CONSTRAINT_\\d+").matches(it) }
+                val name = c.name.takeUnless { Regex("${Regex.escape(r.name)}_chk_\\d+").matches(it) || (mariadb && Regex("CONSTRAINT_\\d+").matches(it)) }
                 if (c.enforced) checks += CheckConstraint(id("k"), name, clause)
                 else raw += "CONSTRAINT ${config.naming.quote(c.name)} CHECK ($clause) NOT ENFORCED"
             }
@@ -298,7 +295,6 @@ object MysqlImporter {
             )
             return ReadTable(table, fks, uniqueSets)
         }
-
 
         /** A default given as expression: a string alone (`_utf8mb4'x'`) is a value. */
         private fun generatedDefault(sql: String): ColumnDefault {
@@ -334,7 +330,7 @@ object MysqlImporter {
             Relationship(
                 id = id("r"),
                 // MySQL and MariaDB 10.11 call them <table>_ibfk_1 …, newer MariaDB 1, 2 …
-                name = fk.name.takeUnless { Regex("${Regex.escape(child.table.name)}_ibfk_\\d+").matches(it) || mariadb && Regex("\\d+").matches(it) },
+                name = fk.name.takeUnless { Regex("${Regex.escape(child.table.name)}_ibfk_\\d+").matches(it) || (mariadb && Regex("\\d+").matches(it)) },
                 parentTableId = parent.table.id,
                 childTableId = child.table.id,
                 columns = childColumns.zip(parentColumns) { c, p -> ColumnPair(c.id, p.id) },

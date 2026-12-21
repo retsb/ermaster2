@@ -5,8 +5,8 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.PortableKind
 import org.ermaster2.dialect.PortableType
 import org.ermaster2.dialect.TargetType
-import org.ermaster2.dialect.TypeLoss
 import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.dialect.TypeLoss
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -65,10 +65,12 @@ object DatabaseConversion {
         val fromTypes = from.typeSystem
         val toTypes = to.typeSystem
         val features = to.features
+
         /** SQL text of the source is written for another family and should be looked at. */
         val foreignSql = (from.family ?: from.id) != (to.family ?: to.id)
         val notes = mutableListOf<Note>()
         val sourceTables = source.tables.associateBy { it.id }
+
         /** Columns that keys are made of or refer to, and generated ones: an unsigned type there stays an integer. */
         val keyColumns: Set<String> = buildSet {
             source.tables.forEach { t ->
@@ -77,6 +79,7 @@ object DatabaseConversion {
             }
             source.relationships.forEach { r -> r.columns.forEach { add(it.childColumnId); add(it.parentColumnId) } }
         }
+
         /** SQL text of the source (views, checks, constraints, defaults, indexes): renamed columns may occur in it. */
         val sqlTexts: List<String> by lazy {
             source.tables.flatMap { t ->
@@ -379,7 +382,7 @@ object DatabaseConversion {
                 return if (!quoted && spelled == name && name == column.name) null else spelled
             }
             fun sql(text: String) = if (text.isBlank()) text
-                else SqlNames.rewrite(text, from.identifiers.quote.single(), from.strings.backslashEscapes, ::spell)
+            else SqlNames.rewrite(text, from.identifiers.quote.single(), from.strings.backslashEscapes, ::spell)
             return t.copy(
                 checkConstraints = t.checkConstraints.map { it.copy(expression = sql(it.expression)) },
                 rawConstraints = t.rawConstraints.map(::sql),
@@ -514,7 +517,7 @@ object DatabaseConversion {
             }
             val result = spelled[choiceOf(kind.id, choices.size)]
             val forKey = inKey && toTypes.notInKeys(result.type)
-            if (forKey || inCheck && toTypes.notInChecks(result.type)) {
+            if (forKey || (inCheck && toTypes.notInChecks(result.type))) {
                 val binary = portable.kind in setOf(PortableKind.BINARY, PortableKind.VARBINARY, PortableKind.BLOB)
                 val keyKind = if (binary) PortableKind.VARBINARY else PortableKind.VARCHAR
                 // without a length the target may write a type that is not allowed in keys either (SQL Server: nvarchar(max)): then with 255
@@ -537,10 +540,12 @@ object DatabaseConversion {
             val found = HashSet<String>()
             val texts = t.checkConstraints.map { it.expression } + t.rawConstraints.filter { it.contains("CHECK", ignoreCase = true) } +
                 t.columns.filter { it.rawConstraint.isNotBlank() }.map { it.rawConstraint }
-            for (text in texts) SqlNames.rewrite(text, to.identifiers.quote.single(), to.strings.backslashEscapes) { name, quoted ->
-                t.columns.filter { if (quoted && !to.identifiers.caseInsensitive) it.name == name else it.name.equals(name, ignoreCase = true) }
-                    .forEach { found += it.id }
-                null
+            for (text in texts) {
+                SqlNames.rewrite(text, to.identifiers.quote.single(), to.strings.backslashEscapes) { name, quoted ->
+                    t.columns.filter { if (quoted && !to.identifiers.caseInsensitive) it.name == name else it.name.equals(name, ignoreCase = true) }
+                        .forEach { found += it.id }
+                    null
+                }
             }
             return found
         }

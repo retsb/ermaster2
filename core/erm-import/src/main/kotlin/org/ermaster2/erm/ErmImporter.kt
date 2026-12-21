@@ -1,6 +1,5 @@
 package org.ermaster2.erm
 
-import org.ermaster2.model.Txt
 import org.ermaster2.model.Anchor
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
@@ -8,8 +7,8 @@ import org.ermaster2.model.Category
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
-import org.ermaster2.model.Identity
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
@@ -19,6 +18,7 @@ import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
 import org.w3c.dom.Element

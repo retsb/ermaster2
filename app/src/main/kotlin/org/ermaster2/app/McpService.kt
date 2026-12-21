@@ -1,12 +1,12 @@
 package org.ermaster2.app
 
-import org.ermaster2.mcp.ModelHost
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.ermaster2.aiops.OpResult
+import org.ermaster2.mcp.ModelHost
 import org.ermaster2.model.Diagram
 
 /** Stored settings of the MCP server; [token] is created when the server is first switched on. */
@@ -19,9 +19,11 @@ data class McpSettings(val enabled: Boolean = false, val port: Int = McpServer.D
 class McpService(private val editor: () -> EditorState) {
     var settings by mutableStateOf(AppSettings.loadMcp())
         private set
+
     /** Address while the server runs. */
     var runningUrl by mutableStateOf<String?>(null)
         private set
+
     /** Why the server could not start (e.g. port taken). */
     var error by mutableStateOf<String?>(null)
         private set

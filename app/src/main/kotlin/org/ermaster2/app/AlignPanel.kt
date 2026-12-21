@@ -23,8 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import org.ermaster2.edit.AlignEdits.Alignment as Align
 import org.ermaster2.model.Txt
+import org.ermaster2.edit.AlignEdits.Alignment as Align
 
 /** Kinds of the buttons in [AlignSection], each with its own small icon. */
 internal enum class AlignAction { LEFT, CENTER, RIGHT, TOP, MIDDLE, BOTTOM, SAME_WIDTH, DISTRIBUTE_H, DISTRIBUTE_V }

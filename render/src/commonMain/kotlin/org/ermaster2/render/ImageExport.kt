@@ -1,7 +1,7 @@
 package org.ermaster2.render
 
-import org.ermaster2.model.Txt
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Txt
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Color
 import org.jetbrains.skia.EncodedImageFormat

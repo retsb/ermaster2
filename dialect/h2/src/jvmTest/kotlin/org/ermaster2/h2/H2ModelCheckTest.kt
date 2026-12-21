@@ -23,7 +23,7 @@ class H2ModelCheckTest {
     private val types = H2Dialect.config.typeSystem
 
     private fun table(name: String, schema: String? = null, vararg columns: Column, indexes: List<Index> = emptyList(), checks: List<CheckConstraint> = emptyList(),
-                      unique: List<UniqueConstraint> = emptyList()) =
+        unique: List<UniqueConstraint> = emptyList()) =
         Table("t_${schema.orEmpty()}$name", name, Bounds(0, 0), schema = schema, columns = columns.toList(), indexes = indexes, checkConstraints = checks, uniqueConstraints = unique)
 
     private fun messages(vararg tables: Table, relationships: List<Relationship> = emptyList()) =

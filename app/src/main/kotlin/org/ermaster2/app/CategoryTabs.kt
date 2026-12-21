@@ -1,6 +1,5 @@
 package org.ermaster2.app
 
-import org.ermaster2.model.Txt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.ermaster2.model.Rgb
+import org.ermaster2.model.Txt
 
 /** Tabs below the canvas: "Alle" ("All") and one per category. */
 @Composable

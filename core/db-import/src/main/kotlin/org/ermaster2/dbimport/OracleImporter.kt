@@ -140,8 +140,7 @@ object OracleImporter {
                     Relation(it.getString(1), it.getString(2), Kind.VIEW, it.getString(3))
                 } +
                 materialized.map { (key, sql) -> Relation(key.first, key.second, Kind.MATERIALIZED, sql) }
-            if (logs.isNotEmpty()) warn(Txt.oracleImporter.materializedViewLogNotTaken(logsCount = logs.size, names = logs.joinToString(", ") { qualified(it.first, it.second) }),
-            )
+            if (logs.isNotEmpty()) warn(Txt.oracleImporter.materializedViewLogNotTaken(logsCount = logs.size, names = logs.joinToString(", ") { qualified(it.first, it.second) }),)
 
             val comments = query(
                 "SELECT owner, table_name, comments FROM all_tab_comments WHERE ${inSchemas("owner")} AND comments IS NOT NULL",
@@ -181,8 +180,7 @@ object OracleImporter {
                     comment = columnComments[key].orEmpty(), identity = identity,
                 ) to key.third
             }
-            if (defaultOnNull.isNotEmpty()) warn(Txt.oracleImporter.defaultNullTakenOverPlain(columns = defaultOnNull.joinToString(", ")),
-            )
+            if (defaultOnNull.isNotEmpty()) warn(Txt.oracleImporter.defaultNullTakenOverPlain(columns = defaultOnNull.joinToString(", ")),)
 
             val constraints = perTable(
                 """
@@ -293,8 +291,7 @@ object OracleImporter {
                 )
                 ReadTable(r, table, foreignKeys, uniqueSets, byStored)
             }
-            if (otherIndexes.isNotEmpty()) warn(Txt.oracleImporter.indexEsAnotherKindNot(otherIndexesCount = otherIndexes.size, names = otherIndexes.joinToString(", ")),
-            )
+            if (otherIndexes.isNotEmpty()) warn(Txt.oracleImporter.indexEsAnotherKindNot(otherIndexesCount = otherIndexes.size, names = otherIndexes.joinToString(", ")),)
             val relationships = foreignKeys(readTables, keyColumns, keyOwners)
             reportLowerCaseNames(relations.map { it.name } + columns.filterKeys { k -> relations.any { it.owner to it.name == k } }
                 .flatMap { (k, cs) -> cs.map { "${k.second}.${it.second}" } })
@@ -357,8 +354,7 @@ object OracleImporter {
 
         private fun reportLowerCaseNames(stored: List<String>) {
             val found = stored.filter { names.keptLowerCase(it.substringAfterLast('.')) }
-            if (found.isNotEmpty()) warn(Txt.oracleImporter.nameCreatedLowerCaseExport(foundCount = found.size, names = found.joinToString(", ")),
-            )
+            if (found.isNotEmpty()) warn(Txt.oracleImporter.nameCreatedLowerCaseExport(foundCount = found.size, names = found.joinToString(", ")),)
         }
 
         private fun reportOtherObjects() {

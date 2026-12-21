@@ -117,8 +117,7 @@ object PostgresImporter {
             ) { Relation(it.getLong(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getBoolean(6), it.getString(7), it.getString(8), it.getString(9), it.getBoolean(10)) }
 
             val partitions = relations.filter { it.isPartition }
-            if (partitions.isNotEmpty()) warn(Txt.postgresImporter.partitionNotTakenOverOnly(partitionsCount = partitions.size, names = partitions.joinToString(", ") { it.qualified }),
-            )
+            if (partitions.isNotEmpty()) warn(Txt.postgresImporter.partitionNotTakenOverOnly(partitionsCount = partitions.size, names = partitions.joinToString(", ") { it.qualified }),)
             relations.filter { it.inherits && !it.isPartition }.forEach {
                 warn(Txt.postgresImporter.tableInheritsAnotherTableInherits(qualified = it.qualified))
             }
@@ -258,8 +257,10 @@ object PostgresImporter {
                 val oid = rs.getLong(1)
                 val keys = numbers(rs, 7)
                 val options = numbers(rs, 8)
+
                 @Suppress("UNCHECKED_CAST")
                 val ownClass = (rs.getArray(9)?.array as Array<Any?>?).orEmpty().map { it == true }
+
                 @Suppress("UNCHECKED_CAST")
                 val classNames = (rs.getArray(10)?.array as Array<Any?>?).orEmpty().map { it as String }
                 val keyCount = rs.getInt(6)

@@ -1,40 +1,15 @@
 package org.ermaster2.app
 
-import org.ermaster2.model.Texts
-import org.ermaster2.model.Txt
-import androidx.compose.ui.draw.shadow
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.TextRange
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
-import org.ermaster2.dialect.DialectConfig
-import org.ermaster2.dialect.ModelCheck
-import org.ermaster2.edit.ForeignKeyIndexes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -61,35 +37,58 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.launch
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.ModelCheck
+import org.ermaster2.dialect.ViewAnalysis
+import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.edit.CategoryEdits
 import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.edit.ForeignKeyIndexes
 import org.ermaster2.model.Cardinality
+import org.ermaster2.model.Category
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.Identity
-import org.ermaster2.model.Category
-import org.ermaster2.dialect.ViewAnalysis
-import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
+import org.ermaster2.model.Texts
+import org.ermaster2.model.Txt
 
 /** Properties panel on the right: shows and edits the selected element (non-modal). */
 @Composable
@@ -106,26 +105,28 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
         val category = (single ?: editor.activeCategoryId.takeIf { selection.isEmpty() })
             ?.let { id -> diagram.categories.firstOrNull { it.id == id } }
         // separate field states per element so that nothing carries over when the selection changes
-        key(single ?: editor.activeCategoryId) { when {
-            table != null && table.isView -> ViewProperties(editor, table)
-            table != null -> TableProperties(editor, table)
-            note != null -> NoteProperties(editor, note)
-            relationship != null -> RelationshipProperties(editor, relationship)
-            noteConnection != null -> NoteConnectionProperties(editor, noteConnection)
-            category != null -> CategoryProperties(editor, category)
-            selection.size > 1 -> {
-                Title(Txt.propertiesPanel.elementsSelected(selectionCount = selection.size))
-                AlignSection(editor)
-                val colorable = selection.filter { id -> diagram.table(id) != null || diagram.notes.any { it.id == id } }.toSet()
-                if (colorable.isNotEmpty()) {
-                    val colors = colorable.map { id -> diagram.table(id)?.let { it.color } ?: diagram.notes.firstOrNull { it.id == id }?.color }.toSet()
-                    ColorRow(editor, colorable, colors.singleOrNull())
-                    Spacer(Modifier.height(8.dp))
+        key(single ?: editor.activeCategoryId) {
+            when {
+                table != null && table.isView -> ViewProperties(editor, table)
+                table != null -> TableProperties(editor, table)
+                note != null -> NoteProperties(editor, note)
+                relationship != null -> RelationshipProperties(editor, relationship)
+                noteConnection != null -> NoteConnectionProperties(editor, noteConnection)
+                category != null -> CategoryProperties(editor, category)
+                selection.size > 1 -> {
+                    Title(Txt.propertiesPanel.elementsSelected(selectionCount = selection.size))
+                    AlignSection(editor)
+                    val colorable = selection.filter { id -> diagram.table(id) != null || diagram.notes.any { it.id == id } }.toSet()
+                    if (colorable.isNotEmpty()) {
+                        val colors = colorable.map { id -> diagram.table(id)?.let { it.color } ?: diagram.notes.firstOrNull { it.id == id }?.color }.toSet()
+                        ColorRow(editor, colorable, colors.singleOrNull())
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    OutlinedButton(onClick = editor::deleteSelection) { Text(Txt.common.delete) }
                 }
-                OutlinedButton(onClick = editor::deleteSelection) { Text(Txt.common.delete) }
+                else -> Overview(editor)
             }
-            else -> Overview(editor)
-        } }
+        }
     }
 }
 

@@ -3,13 +3,13 @@ package org.ermaster2.postgres
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
-import org.ermaster2.model.Database
-import org.ermaster2.model.Txt
 import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 
 /**
  * Generates PostgreSQL DDL from the model.
@@ -27,6 +27,7 @@ object PostgresDdlGenerator {
 
     private class Writer(val diagram: Diagram, val o: DdlOptions) {
         private val tables = diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name }))
+
         /** In diagram order, since a view may use another view. */
         private val views = diagram.tables.filter { it.isView }
         private val tablesById = diagram.tables.filter { !it.isView }.associateBy { it.id }
