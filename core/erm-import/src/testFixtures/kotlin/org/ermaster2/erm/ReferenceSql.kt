@@ -2,7 +2,7 @@ package org.ermaster2.erm
 
 /**
  * Minimal parser for PostgreSQL DDL in ERMaster's style (one element per line). For tests only:
- * reads the reference SQL files from testdata/ and the DDL of our own generator to compare both.
+ * reads the reference SQL files from corpus/ and the DDL of our own generator to compare both.
  */
 object ReferenceSql {
 

@@ -3,6 +3,7 @@ package org.ermaster2.edit
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.edit.DatabaseConversion.NoteKind
 import org.ermaster2.model.Bounds
+import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
@@ -14,6 +15,7 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
+import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -549,5 +551,83 @@ class DatabaseConversionTest {
         val back = DatabaseConversion.convert(mysql.diagram, Database.POSTGRESQL)
         assertEquals(listOf("CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP", "CURRENT_DATE"), back.diagram.t("a").columns.map { (it.default as ColumnDefault.Expression).sql }, "recognized with its precision")
         assertEquals(emptyList(), back.messages(NoteKind.CHECK))
+    }
+
+    @Test
+    fun `column names in checks and index expressions are written as the target's export writes them`() {
+        val book = Table(
+            "b", "book", at,
+            columns = listOf(
+                Column("y", "year", "smallint"),
+                Column("n", "Name", "text"),
+                Column("p", "pages", "integer"),
+            ),
+            checkConstraints = listOf(CheckConstraint("k", "book_year", "\"year\" BETWEEN 1450 AND 2100 AND \"Name\" <> 'a \"year\"' AND pages > 0")),
+            indexes = listOf(Index("i", "book_name_idx", columns = listOf(IndexColumn(null, expression = "lower(\"Name\")")), where = "\"year\" > 0")),
+        )
+        val pg = Diagram(tables = listOf(book))
+        fun converted(db: Database) = DatabaseConversion.convert(pg, db).diagram.table("b")!!
+        val oracle = converted(Database.ORACLE)
+        assertEquals("year BETWEEN 1450 AND 2100 AND \"Name\" <> 'a \"year\"' AND pages > 0", oracle.checkConstraints.single().expression)
+        assertEquals("lower(\"Name\")", oracle.indexes.single().columns.single().expression)
+        assertEquals("year > 0", converted(Database.SQLITE).indexes.single().where, "SQLite has partial indexes")
+        val mysql = converted(Database.MYSQL)
+        assertEquals("year BETWEEN 1450 AND 2100 AND Name <> 'a \"year\"' AND pages > 0", mysql.checkConstraints.single().expression)
+    }
+
+    @Test
+    fun `a unique constraint over one column becomes a unique column where the database cannot tell them apart`() {
+        val pg = Diagram(tables = listOf(Table(
+            "m", "member", at,
+            columns = listOf(Column("a", "public_id", "uuid", notNull = true), Column("b", "email", "text"), Column("c", "tenant", "integer")),
+            uniqueConstraints = listOf(
+                UniqueConstraint("u1", null, listOf("a")),
+                UniqueConstraint("u2", "member_email_uq", listOf("b")),
+                UniqueConstraint("u3", "member_tenant_email_uq", listOf("c", "b")),
+            ),
+        )))
+        val mysql = DatabaseConversion.convert(pg, Database.MYSQL).diagram.table("m")!!
+        assertEquals(listOf(true to null, true to "member_email_uq", false to null), mysql.columns.map { it.unique to it.uniqueName })
+        assertEquals(listOf("member_tenant_email_uq"), mysql.uniqueConstraints.map { it.name })
+        assertEquals(3, DatabaseConversion.convert(pg, Database.H2).diagram.table("m")!!.uniqueConstraints.size, "H2 tells them apart")
+    }
+
+    @Test
+    fun `a column in a hash index takes a type the index can hold`() {
+        val pg = Diagram(tables = listOf(Table(
+            "b", "book", at,
+            columns = listOf(Column("i", "id", "integer", primaryKey = true, notNull = true), Column("t", "title", "text")),
+            indexes = listOf(Index("x", "book_title_idx", method = "hash", columns = listOf(IndexColumn("t")))),
+        )))
+        val result = DatabaseConversion.convert(pg, Database.H2)
+        assertEquals("varchar", result.diagram.table("b")!!.c("title").type, "H2 refuses clob in an index")
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
+    fun `a column a check compares takes a type the check can compare in Oracle`() {
+        val pg = Diagram(tables = listOf(Table(
+            "m", "member", at,
+            columns = listOf(
+                Column("s", "status", "text", rawConstraint = "CHECK (status IN ('active', 'left'))"),
+                Column("n", "note", "text"),
+                Column("c", "code", "text"),
+            ),
+            checkConstraints = listOf(CheckConstraint("k", null, "\"code\" <> ''")),
+        )))
+        val result = DatabaseConversion.convert(pg, Database.ORACLE)
+        assertEquals(listOf("varchar2(4000)", "clob", "varchar2(4000)"), result.diagram.table("m")!!.columns.map { it.type })
+        assertTrue("Spalte member.status: varchar2(4000) statt clob, weil ein Check-Constraint die Spalte vergleicht" in result.messages(NoteKind.CHANGED), result.notes.toString())
+        assertEquals("text", DatabaseConversion.convert(pg, Database.MYSQL).diagram.table("m")!!.columns.first().type.lowercase().takeIf { it.endsWith("text") }?.let { "text" }, "MySQL compares text in checks")
+    }
+
+    @Test
+    fun `an interval literal as default is removed for another database`() {
+        val pg = Diagram(tables = listOf(Table("l", "loan", at, columns = listOf(
+            Column("d", "due", "interval", default = ColumnDefault.Literal("14 days")),
+        ))))
+        val result = DatabaseConversion.convert(pg, Database.ORACLE)
+        assertEquals(null, result.diagram.table("l")!!.columns.single().default)
+        assertTrue("Spalte loan.due: Default '14 days' entfernt (Oracle kennt es nicht)" in result.messages(NoteKind.REMOVED), result.notes.toString())
     }
 }

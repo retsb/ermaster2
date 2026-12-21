@@ -39,7 +39,22 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - The user interface texts live in one catalog file per language (`core/model/src/commonMain/texts`); the build
   fails when a language lacks a text (#79) (#85).
 
+### Changed
+- The test corpus is part of the repository (`corpus/`), so CI runs the corpus tests on every system: anonymized
+  real-world ERMaster models with their reference DDL, and a showcase model with about every feature (#78) (#110).
+
 ### Fixed
+- Saving for another database: column names in check constraints, free-text constraints and index expressions are
+  written the way the target's export writes them, so that `"year" BETWEEN …` no longer becomes a string comparison
+  in MySQL or names a missing column in Oracle; a column in an H2 hash or Oracle bitmap index gets a type the index can
+  hold, and so does a column an Oracle check compares (not `clob`); an interval literal as default (`'14 days'`) is
+  dropped, since every database writes intervals differently; for MySQL, MariaDB and Oracle a unique constraint over
+  one column becomes a unique column, as they read it back; H2: `timestamp(0) with time zone` instead of the invalid
+  `timestamp with time zone(0)` (#78) (#110).
+- H2 export: a foreign key from a table in a schema to a table in the default one names the parent with its schema,
+  since H2 looks for it in the child's schema otherwise (#78) (#110).
+- Oracle export: a foreign key into a table of another schema (user) is preceded by `GRANT REFERENCES`, without which
+  Oracle reports the parent as missing (#78) (#110).
 - Japanese names and lower-case umlauts no longer trigger the warning "name needs quotes in SQL", and the SQL export
   writes them without quotes, as every supported database takes them so; the SQL file import reads H2's Unicode
   escapes (`U&"…"`) in its `SCRIPT` output (#87) (#90).

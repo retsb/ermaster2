@@ -1,6 +1,6 @@
 package org.ermaster2.postgres
 
-import org.ermaster2.erm.ErmImporter
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
@@ -105,12 +105,12 @@ class ModelCheckTest {
 
     @Test
     fun `the test models have no errors`() {
-        val testdata = Path.of(System.getProperty("ermaster2.testdata"))
-        assumeTrue(Files.isDirectory(testdata), "testdata/ not available")
-        val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
-        val errors = files.flatMap { f -> ModelCheck.check(ErmImporter.import(f).diagram).filter { it.isError }.map { "${f.fileName}: ${it.message}" } }
+        val corpus = Path.of(System.getProperty("ermaster2.corpus"))
+        assumeTrue(Files.isDirectory(corpus), "corpus/ not available")
+        val files = TestCorpus.modelFiles()
+        val errors = files.flatMap { f -> ModelCheck.check(TestCorpus.load(f)).filter { it.isError }.map { "${f.fileName}: ${it.message}" } }
         assertEquals(emptyList(), errors)
-        val unknown = files.flatMap { f -> ErmImporter.import(f).diagram.tables.flatMap { it.columns }.map { it.type } }
+        val unknown = files.flatMap { f -> TestCorpus.load(f).tables.flatMap { it.columns }.map { it.type } }
             .filter { types.classify(it) == TypeCheck.Unknown }.toSet()
         assertEquals(emptySet(), unknown)
     }

@@ -30,6 +30,7 @@ class TypeSystem(private val config: DialectConfig) {
     private val lengthUnits = rules.lengthUnits.entries.associate { (type, units) -> type.lowercase() to units.map { it.lowercase() }.toSet() }
     private val noArguments = rules.noArguments.map { it.lowercase() }.toSet()
     private val notInKeys = rules.notInKeys.map { it.lowercase() }.toSet()
+    private val notInChecks = rules.notInChecks.map { it.lowercase() }.toSet()
     private val wordArguments = rules.wordArguments.entries.associate { (type, words) -> type.lowercase() to words.map { it.lowercase() }.toSet() }
     private val defaultArguments = rules.defaultArguments.entries.associate { it.key.lowercase() to it.value.replace(" ", "") }
 
@@ -190,6 +191,9 @@ class TypeSystem(private val config: DialectConfig) {
         return a == b
     }
 
+    /** A check constraint cannot compare the type ([DialectConfig.TypeRules.notInChecks]). */
+    fun notInChecks(type: String): Boolean = (classify(type) as? TypeCheck.Known)?.base in notInChecks
+
     /** Suffix words that foreign key columns must share with their parent column, e.g. `unsigned`; empty = none. */
     private fun significantSuffix(type: String): String = parts(type)?.takeIf { it.suffix?.significant == true }?.suffixText.orEmpty()
 
@@ -265,7 +269,7 @@ class TypeSystem(private val config: DialectConfig) {
         val without = target.arguments && type.arguments == null && target.withoutArguments != null
         val spelled = when {
             !target.arguments -> target.type
-            type.arguments != null -> target.type + "(" + arguments(target.type, type.arguments).joinToString(",") + ")"
+            type.arguments != null -> withArguments(target.type, "(" + arguments(target.type, type.arguments).joinToString(",") + ")")
             else -> target.withoutArguments ?: target.type
         }
         val loss = target.loss ?: target.withoutArgumentsLoss?.takeIf { without } ?: type.loss
@@ -304,6 +308,12 @@ class TypeSystem(private val config: DialectConfig) {
         if (name !in rules.portable?.precisionExpressions.orEmpty()) return spelled
         val precision = PRECISION_OF.find(type.trim())?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 } ?: return spelled
         return "$spelled($precision)"
+    }
+
+    /** [type] with its [arguments]: after the name, but before ` with time zone` (`timestamp(3) with time zone`). */
+    private fun withArguments(type: String, arguments: String): String {
+        val with = type.indexOf(" with ")
+        return if (with < 0) type + arguments else type.substring(0, with) + arguments + type.substring(with)
     }
 
     /** The type is allowed in a STRICT table (base name without modifiers, any case). */

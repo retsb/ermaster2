@@ -14,15 +14,15 @@ import kotlin.test.assertTrue
 
 class ErmImporterTest {
 
-    // The test files are not under version control (local only); without them the tests are skipped.
-    private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
+    // The test corpus in corpus/.
+    private val corpus: Path = Path.of(System.getProperty("ermaster2.corpus"))
 
     @BeforeEach
-    fun requireTestdata() = assumeTrue(Files.isDirectory(testdata), "testdata/ nicht vorhanden")
+    fun requireCorpus() = assumeTrue(Files.isDirectory(corpus), "corpus/ not available")
 
     private fun ermFiles(): List<Path> =
-        if (!Files.isDirectory(testdata)) emptyList()
-        else Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        if (!Files.isDirectory(corpus)) emptyList()
+        else Files.walk(corpus).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
 
     @Test
     fun `test corpus is complete`() {
@@ -46,9 +46,9 @@ class ErmImporterTest {
     }
 
     @Test
-    fun `tasks erm`() {
-        val diagram = ErmImporter.import(testdata.resolve("backend/tasks/db-model/tasks.erm")).diagram
+    fun `ferav erm`() {
+        val diagram = ErmImporter.import(corpus.resolve("erm/ferav.erm")).diagram
         assertEquals(5, diagram.tables.size)
-        assertTrue(diagram.tables.map { it.name }.containsAll(listOf("board", "task", "task_container")))
+        assertTrue(diagram.tables.map { it.name }.containsAll(listOf("fukip", "deki", "deki_bebusonas")))
     }
 }

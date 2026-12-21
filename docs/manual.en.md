@@ -451,7 +451,8 @@ that is 26ai):
   of a schema** share their names; index names apply per schema, apart from the tables. The index of a primary key or
   unique constraint has its name, so that name must not belong to another index.
 - **Schemas** are users in Oracle. The export puts the schema name before the names (`shop.customer`) but does not
-  create the users; the script names the users it needs at its start.
+  create the users; the script names the users it needs at its start. Before a foreign key into a table of another
+  schema it gives the foreign key's schema the right to do so (`GRANT REFERENCES ON customer TO shop`).
 - **Indexes:** methods btree (default) and bitmap (without UNIQUE and DESC), elements as a column or an expression (e.g.
   `lower(name)`) with DESC. Oracle refuses an index or unique constraint whose columns (in the same order) another index,
   the primary key or a unique constraint already has; the check reports that as an error. **Not available**: partial

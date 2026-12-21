@@ -1,5 +1,6 @@
 package org.ermaster2.h2
 
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.H2Importer
 import org.ermaster2.dialect.DdlOptions
@@ -7,8 +8,6 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
-import org.ermaster2.edit.DatabaseConversion
-import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -26,6 +25,7 @@ import java.sql.SQLException
 import java.util.Properties
 import kotlin.io.path.extension
 import kotlin.io.path.name
+import kotlin.io.path.nameWithoutExtension
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -236,6 +236,7 @@ abstract class H2DatabaseTest {
             is ColumnDefault.Literal -> "'${v.value}'"
             is ColumnDefault.Expression -> sql(v.sql)
         }
+        fun columnCheck(raw: String) = Regex("""(?is)^\s*CHECK\s*\((.*)\)\s*$""").find(raw)?.groupValues?.get(1)
         // H2 treats RESTRICT like NO ACTION, and 2.3 reports a missing action as RESTRICT
         fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION && it != ReferentialAction.RESTRICT }
         return (d.tables.flatMap { t ->
@@ -244,8 +245,10 @@ abstract class H2DatabaseTest {
             listOf("table $name pk=${t.primaryKeyName} -- ${t.comment}") +
                 t.columns.map { c ->
                     "column $name.${c.name} ${type(c.type)} nn=${c.notNull || c.primaryKey} pk=${c.primaryKey} ${c.identity} default=${default(c)} " +
-                        "raw=${sql(c.rawConstraint)} -- ${c.comment}"
+                        "raw=${sql(c.rawConstraint.takeIf { columnCheck(it) == null }.orEmpty())} -- ${c.comment}"
                 } +
+                // H2 stores a CHECK on a column as one of the table
+                t.columns.mapNotNull { c -> columnCheck(c.rawConstraint)?.let { "check $name null ${sql(it).removeSurrounding("(", ")")}" } } +
                 (t.columns.filter { it.unique }.map { Triple(it.uniqueName, listOf(it.name), false) } +
                     t.uniqueConstraints.map { u -> Triple(u.name, u.columnIds.map(columns::getValue), u.nullsNotDistinct) })
                     .map { (n, cols, nnd) -> "unique $name $n $cols nnd=$nnd" } +
@@ -328,24 +331,22 @@ abstract class H2DatabaseTest {
 
     @TestFactory
     fun `all test models saved for H2 run in H2`(): List<DynamicTest> {
-        val testdata = Path.of(System.getProperty("ermaster2.testdata"))
-        assumeTrue(Files.isDirectory(testdata), "testdata/ nicht vorhanden")
-        val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        val corpus = Path.of(System.getProperty("ermaster2.corpus"))
+        assumeTrue(Files.isDirectory(corpus), "corpus/ not available")
+        val files = TestCorpus.modelFiles()
         return files.map { file ->
             DynamicTest.dynamicTest(file.name) {
-                // the corpus is PostgreSQL: saved for H2 as the app does it; free-text constraints left are listed for
-                // checking (the corpus has one over a column that does not exist) and stay out
-                val converted = DatabaseConversion.convert(ErmImporter.import(file).diagram, Database.H2).diagram
-                val diagram = converted.copy(tables = converted.tables.map { it.copy(rawConstraints = emptyList()) })
+                // the corpus is PostgreSQL: saved for H2 as the app does it, without what the report lists for checking
+                val diagram = TestCorpus.loadFor(file, Database.H2)
                 assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
                 val sql = H2DdlGenerator.generate(diagram, DdlOptions(dropTables = true))
                 db { c ->
-                    c.script(sql, file.name.removeSuffix(".erm"))
-                    c.script(sql, file.name.removeSuffix(".erm"))
+                    c.script(sql, file.nameWithoutExtension)
+                    c.script(sql, file.nameWithoutExtension)
                     val back = H2Importer.import(c)
                     assertEquals(emptyList(), back.warnings)
                     assertStored(diagram, back.diagram)
-                    ddlImport(c, sql, back.diagram, file.name.removeSuffix(".erm"))
+                    ddlImport(c, sql, back.diagram, file.nameWithoutExtension)
                 }
             }
         }

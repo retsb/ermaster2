@@ -202,4 +202,13 @@ class PortableTypesTest {
         assertEquals("N'顧客'", config(Database.SQLSERVER).naming.literal("顧客"))
         assertEquals("'it''s'", config(Database.SQLSERVER).naming.literal("it's"))
     }
+
+    @Test
+    fun `the precision of a timestamp with time zone goes before the time zone`() {
+        val type = PortableType(PortableKind.TIMESTAMPTZ, listOf("0"))
+        for (db in listOf(Database.POSTGRESQL, Database.H2, Database.ORACLE)) {
+            val spelled = assertNotNull(config(db).typeSystem.fromPortable(type)).type
+            assertTrue(spelled.matches(Regex("""(timestamp|timestamptz)\(0\)( with time zone)?""")), "${db.id}: $spelled")
+        }
+    }
 }

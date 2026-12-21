@@ -147,7 +147,7 @@ object ModelCheck {
                 if (!t.primaryKeyName.isNullOrBlank() && !features.namedPrimaryKey) {
                     unsupported(t.id, t.label(), Txt.modelCheck.namePrimaryKey(primaryKeyName = t.primaryKeyName))
                 }
-                keyColumns(d, t, config.indexMethods.default, features.longTypeIndexes).filter { types.notInKeys(it.type) }.forEach { c ->
+                keyColumns(d, t, config, features.longTypeIndexes).filter { types.notInKeys(it.type) }.forEach { c ->
                     val type = c.type.trim()
                     if (features.longTypeIndexes) error(t.id, Txt.modelCheck.columnTypeCannotPartPrimary(table = t.name, column = c.name, type = type, database = config.name), c.id, Field.TYPE)
                     else if (!features.expressionIndexes) error(t.id, Txt.modelCheck.columnTypeCannotPartKeysUseLength(table = t.name, column = c.name, type = type, database = config.name), c.id, Field.TYPE)
@@ -542,15 +542,19 @@ object ModelCheck {
             t.indexes.any { it.columns.firstOrNull()?.columnId == columnId }
 
     /**
-     * Columns of [t] in a key: primary key, unique columns and constraints, plain indexes (not full-text or spatial ones,
-     * not expressions) and both sides of foreign keys; with [primaryAndForeignOnly] the primary key and foreign keys only.
+     * Columns of [t] in a key: primary key, unique columns and constraints, indexes with one of the [config]'s methods
+     * for plain values (those that can carry a foreign key: B-tree, and hash or bitmap where they can; not full-text,
+     * spatial or GIN ones, not expressions) and both sides of foreign keys; with [primaryAndForeignOnly] the primary
+     * key and foreign keys only.
      */
-    fun keyColumns(d: Diagram, t: Table, plainMethod: String?, primaryAndForeignOnly: Boolean = false): List<Column> {
+    fun keyColumns(d: Diagram, t: Table, config: DialectConfig, primaryAndForeignOnly: Boolean = false): List<Column> {
+        val plainMethods = config.indexMethods.foreignKey.keys + listOfNotNull(config.indexMethods.default)
         val ids = buildSet {
             t.columns.filter { it.primaryKey || (it.unique && !primaryAndForeignOnly) }.forEach { add(it.id) }
             if (!primaryAndForeignOnly) {
                 t.uniqueConstraints.forEach { addAll(it.columnIds) }
-                t.indexes.filter { it.method.isNullOrBlank() || it.method.equals(plainMethod, ignoreCase = true) }.forEach { i -> i.columns.mapNotNullTo(this) { it.columnId } }
+                t.indexes.filter { i -> i.method.isNullOrBlank() || plainMethods.any { it.equals(i.method?.trim(), ignoreCase = true) } }
+                    .forEach { i -> i.columns.mapNotNullTo(this) { it.columnId } }
             }
             d.relationships.forEach { r ->
                 if (r.childTableId == t.id) r.columns.forEach { add(it.childColumnId) }

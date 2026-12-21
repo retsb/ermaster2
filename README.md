@@ -168,8 +168,9 @@ opens a model right away.
 `core/model`, `core/edit`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform modules (JVM and
 Wasm); their tests run on the JVM. JVM only: file access, SVG export and deriving view columns (JSqlParser).
 
-Tests with real `.erm` files use `testdata/`. The directory is not under version control and only exists locally;
-if it is missing, these tests are skipped.
+Tests with real models use the test corpus in `corpus/`: ERMaster models with the DDL ERMaster generated for them
+(`corpus/erm/`, anonymized real-world models: every name and text replaced, structure and settings kept) and a
+showcase model that uses about every feature (`corpus/showcase/`).
 
 ## License
 

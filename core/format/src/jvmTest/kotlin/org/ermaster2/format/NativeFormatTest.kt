@@ -1,7 +1,7 @@
 package org.ermaster2.format
 
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.edit.DiagramValidator
-import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
@@ -233,12 +233,12 @@ class NativeFormatTest {
 
     @TestFactory
     fun `all test models survive saving and loading`(): List<DynamicTest> {
-        val testdata = Path.of(System.getProperty("ermaster2.testdata"))
-        assumeTrue(Files.isDirectory(testdata), "testdata/ nicht vorhanden")
-        val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        val corpus = Path.of(System.getProperty("ermaster2.corpus"))
+        assumeTrue(Files.isDirectory(corpus), "corpus/ not available")
+        val files = TestCorpus.modelFiles()
         return files.map { file ->
             DynamicTest.dynamicTest(file.name) {
-                val diagram = ErmImporter.import(file).diagram
+                val diagram = TestCorpus.load(file)
                 val text = NativeFormat.write(diagram)
                 assertEquals(diagram, NativeFormat.read(text))
                 assertEquals(emptyList(), DiagramValidator.check(diagram), "imported model is consistent")

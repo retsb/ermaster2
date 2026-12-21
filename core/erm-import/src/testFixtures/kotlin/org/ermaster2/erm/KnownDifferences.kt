@@ -5,7 +5,7 @@ import java.nio.file.Path
 
 /**
  * Differences between a test model and its reference SQL that are expected, e.g. because the SQL file is older than
- * the model. They name parts of the local test corpus, so they live in a file inside `testdata/`, not in the code.
+ * the model. They live next to the models, in `corpus/`.
  *
  * Format: one difference per line, `<file.sql><TAB><difference>`; empty lines and lines starting with `#` are skipped.
  * A missing file means no known differences.

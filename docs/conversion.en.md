@@ -10,7 +10,9 @@ Principles:
 
 - What the target database does not have is **removed** and named in the report, so the new model runs there at once.
 - **SQL text** (view queries, check constraints, defaults with functions, index conditions) is not translated but taken
-  over and listed under **Please check**. Exception: common defaults such as `now()`.
+  over and listed under **Please check**. Exceptions: common defaults such as `now()`, and in check constraints,
+  free-text constraints and index expressions the table's columns are written the way the target's export writes
+  them (`"year"` becomes `year` for Oracle and for MySQL; renamed columns by their new name).
 - How much is lost depends mainly on the **target**: PostgreSQL can do the most, then H2, Oracle and SQL Server, MySQL and MariaDB the least. Between
   MySQL and MariaDB SQL and types stay as they are; only what the target does not have is translated (e.g. `uuid`
   from MariaDB to MySQL).
@@ -25,7 +27,7 @@ Principles:
 | Views | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query |
 | Materialized views | kept | plain view | plain view | plain view | plain view | kept | plain view |
 | Check constraints | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression |
-| Unique constraints | kept | kept, without DEFERRABLE and NULLS NOT DISTINCT | like SQLite | like SQLite | kept, without DEFERRABLE | kept, without NULLS NOT DISTINCT; one over the columns of the primary key or another unique constraint is dropped | kept, without DEFERRABLE; over columns that may be NULL a unique index with `WHERE … IS NOT NULL` (SQL Server admits one NULL in the constraint), unless a foreign key references it |
+| Unique constraints | kept | kept, without DEFERRABLE and NULLS NOT DISTINCT | like SQLite; one over a single column becomes a unique column (MySQL does not tell them apart) | like MySQL | kept, without DEFERRABLE | kept, without NULLS NOT DISTINCT; one over a single column without DEFERRABLE becomes a unique column; one over the columns of the primary key or another unique constraint is dropped | kept, without DEFERRABLE; over columns that may be NULL a unique index with `WHERE … IS NOT NULL` (SQL Server admits one NULL in the constraint), unless a foreign key references it |
 | Index methods | btree, hash, gin, gist, brin, spgist, hnsw, ivfflat | only the usual one: an index with a special method (gin, hash …) is dropped | btree, fulltext, spatial; others: index dropped | like MySQL | btree, hash, spatial; others: index dropped | btree, bitmap; others: the index is dropped; an index over the columns of another index or key is dropped | nonclustered (default), clustered; others: index dropped |
 | Indexes with WHERE | kept | kept | WHERE removed; a unique index with WHERE is dropped | like MySQL | like MySQL | like MySQL | kept |
 | Expressions in an index, e.g. `lower(name)` | kept; check | kept; check | kept; check | removed | removed | kept; check | removed |
@@ -91,8 +93,9 @@ More rules:
 - **Precision:** without one, PostgreSQL stores microseconds and any number of digits; for MySQL and MariaDB that
   becomes `datetime(6)`, `time(6)` and `decimal(65,30)`, since `datetime` and `decimal` alone hold only whole seconds
   and numbers without decimal places there.
-- **Keys:** where a column is part of a key, unique constraint or index and the target does not allow its type there
-  (MySQL: `text`, `json`, `blob`), it becomes `varchar(255)` or `varbinary(255)`; in H2 (`clob`, `blob`) `varchar`
+- **Keys:** where a column is part of a key, unique constraint or index (B-tree, in H2 also hash, in Oracle also
+  bitmap) and the target does not allow its type there
+  (MySQL: `text`, `json`, `blob`), or a check constraint compares it in Oracle (`clob`), it becomes `varchar(255)` or `varbinary(255)`; in H2 (`clob`, `blob`) `varchar`
   or `varbinary` without a length; in Oracle (`clob`, `blob`) `varchar2(4000)` or `raw(2000)`; in SQL
   Server (`nvarchar(max)`, `varbinary(max)`) `nvarchar(255)` or `varbinary(255)`.
 - **Oracle:** integers become `number` with as many digits as every value needs; the other way, a `number` without
@@ -123,6 +126,8 @@ More rules:
   and `SYSDATE` is the current point in time elsewhere.
   In MySQL and MariaDB the current point in time takes the column's precision (`datetime(6)` → `CURRENT_TIMESTAMP(6)`).
 - `'{}'::jsonb` becomes `'{}'`, a truth value written as text (`'FALSE'`) becomes `FALSE`.
+- The default of an interval column (`'14 days'`) is dropped when the database family changes: every database writes
+  intervals differently.
 - SQL Server has no `TRUE` and `FALSE`: defaults of truth values become `1` and `0` there (type `bit`), and `TRUE` and
   `FALSE` again the other way.
 - Numbers, strings, `TRUE`, `FALSE` and `NULL` stay; everything else stays too but is listed under **Please check**.

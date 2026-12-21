@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Checks special cases of the import on small hand-made .erm snippets (independent of testdata/). */
+/** Checks special cases of the import on small hand-made .erm snippets (independent of corpus/). */
 class ErmImporterUnitTest {
 
     // ------------------------------------------------------------ Building blocks for .erm XML

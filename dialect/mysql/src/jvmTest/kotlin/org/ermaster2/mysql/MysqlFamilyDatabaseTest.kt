@@ -1,5 +1,7 @@
 package org.ermaster2.mysql
 
+import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.MysqlImporter
 import org.ermaster2.dialect.DdlOptions
@@ -8,8 +10,6 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
-import org.ermaster2.edit.DatabaseConversion
-import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -40,6 +40,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.extension
 import kotlin.io.path.name
+import kotlin.io.path.nameWithoutExtension
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -49,7 +50,7 @@ import kotlin.test.assertTrue
 /**
  * Runs the generated DDL in real servers of the MySQL family (Docker; the versions are in the subclasses) and reads it
  * back with the import, from the database and from the DDL (export and the dump tool). Without Docker the test is
- * skipped; without testdata/ only the feature tests run.
+ * skipped; without corpus/ only the feature tests run.
  *
  * The versions run at the same time, and so do the corpus models on each server (each in a database of its own); the
  * data directory lives in memory (tmpfs) without binary log or flushing at commit, since nothing has to survive the test.
@@ -76,7 +77,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     protected open val sslMode = "trust"
 
     protected val config = DialectConfig.of(database)
-    private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
+    private val corpus: Path = Path.of(System.getProperty("ermaster2.corpus"))
     private val outDir: Path = Path.of("build/test-output/sql/${database.id}")
     private val containers = CopyOnWriteArrayList<GenericContainer<*>>()
     /** Words each server refuses as plain names. */
@@ -132,8 +133,8 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     fun `the database runs the DDL and the import reads it back`(): List<DynamicNode> {
         assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
         assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
-        val files = if (!Files.isDirectory(testdata)) emptyList()
-        else Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        val files = if (!Files.isDirectory(corpus)) emptyList()
+        else TestCorpus.modelFiles()
         val perVersion: List<DynamicNode> = images.map { image ->
             val server by lazy {
                 val container = GenericContainer(image)
@@ -158,8 +159,8 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                         DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
                         DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
                         DynamicTest.dynamicTest("names of constraints") { constraintNames(server, image) },
-                        DynamicContainer.dynamicContainer { corpus ->
-                            corpus.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
+                        DynamicContainer.dynamicContainer { group ->
+                            group.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
                                 .children(files.map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, image, file) } })
                         },
                     ),
@@ -348,19 +349,18 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     // ------------------------------------------------------------ Test corpus
 
     /**
-     * A PostgreSQL model of the corpus saved for the database as the app does it. Views and free-text constraints are
-     * PostgreSQL SQL the report lists for checking; they stay out (the corpus has a constraint over a column that does
-     * not exist).
+     * A PostgreSQL model of the corpus saved for the database as the app does it, without what the report lists for
+     * checking (`TestCorpus.loadFor`).
      */
     private fun corpusModel(server: Server, image: String, file: Path) {
-        val converted = DatabaseConversion.convert(ErmImporter.import(file).diagram, database).diagram
-        val diagram = converted.copy(
-            tables = converted.tables.filter { !it.isView }.map { it.copy(rawConstraints = emptyList()) },
-            relationships = converted.relationships,
-        )
+        val saved = TestCorpus.loadFor(file, database)
+        // types only newer versions know stay out on the oldest one
+        val diagram = if (image != images.first()) saved else saved.tables.fold(saved) { d, t ->
+            DiagramEdits.deleteColumns(d, t.id, t.columns.filter { (config.typeSystem.classify(it.type) as? TypeCheck.Known)?.base in newerTypes }.mapTo(HashSet()) { it.id })
+        }
         val errors = ModelCheck.check(diagram).filter { it.isError }
         val sql = MysqlDdlGenerator.generate(diagram)
-        output(file.name.removeSuffix(".erm") + ".sql", sql)
+        output(file.nameWithoutExtension + ".sql", sql)
         assertEquals(emptyList(), errors.map { it.message })
         val db = server.database()
         server.connect(db).use { c ->
@@ -389,11 +389,14 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
         // MariaDB writes current_timestamp(), ucase, lcase
         fun sql(text: String) = text.lowercase().replace(Regex("""[\s`]|_utf8mb4"""), "").replace("current_timestamp()", "current_timestamp")
             .replace("ucase(", "upper(").replace("lcase(", "lower(")
+        // a precision of 0 is the default (datetime(0) is stored as datetime)
         fun type(t: String) = types.normalize(t).let { if (it == "decimal") "decimal(10,0)" else it.replace(Regex("^(tinyint|smallint|mediumint|int|bigint)\\(\\d+\\)"), "$1") }
+            .replace(Regex("^(datetime|timestamp|time)\\(0\\)"), "$1")
         fun default(c: Column) = when (val d = c.default) {
             null -> ""
             is ColumnDefault.Literal -> "'${d.value}'"
-            is ColumnDefault.Expression -> sql(d.sql).removeSurrounding("(", ")").let {
+            // a standard expression by its name: MySQL stores (CURRENT_DATE) as curdate()
+            is ColumnDefault.Expression -> types.standardExpression(d.sql)?.let { "standard $it" } ?: sql(d.sql).removeSurrounding("(", ")").let {
                 when (it) {
                     "false" -> "0"
                     "true" -> "1"
@@ -401,6 +404,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                 }
             }
         }
+        fun columnCheck(raw: String) = Regex("""(?is)^\s*CHECK\s*\((.*)\)\s*$""").find(raw)?.groupValues?.get(1)
         // InnoDB treats NO ACTION and RESTRICT alike; MariaDB reports a missing action as RESTRICT
         fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION && !(database == Database.MARIADB && it == ReferentialAction.RESTRICT) }
         return (d.tables.flatMap { t ->
@@ -408,8 +412,10 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             listOf("table ${t.name} -- ${t.comment}") +
                 t.columns.map { c ->
                     "column ${t.name}.${c.name} ${type(c.type)} nn=${c.notNull || c.primaryKey} pk=${c.primaryKey} ${c.identity} default=${default(c)} " +
-                        "collate=${c.collation} raw=${c.rawConstraint} -- ${c.comment}"
+                        "collate=${c.collation} raw=${c.rawConstraint.takeIf { columnCheck(it) == null }.orEmpty()} -- ${c.comment}"
                 } +
+                // MySQL stores a CHECK on a column as one of the table (MariaDB keeps it on the column)
+                t.columns.mapNotNull { c -> columnCheck(c.rawConstraint)?.let { "check ${t.name} null ${sql(it).removeSurrounding("(", ")")}" } } +
                 // MySQL does not tell unique constraints from unique indexes over plain columns
                 (t.columns.filter { it.unique }.map { it.uniqueName to listOf(it.name) } +
                     t.uniqueConstraints.map { u -> u.name to u.columnIds.map(columns::getValue) } +

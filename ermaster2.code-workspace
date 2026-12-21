@@ -74,7 +74,7 @@
 			},
 			{
 				"label": "Build and test",
-				"detail": "All modules; corpus tests run if testdata/ exists",
+				"detail": "All modules; the database tests need Docker",
 				"type": "shell",
 				"command": "./gradlew build",
 				"windows": { "command": ".\\gradlew.bat build" },

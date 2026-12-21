@@ -44,6 +44,24 @@ class OracleDdlGeneratorTest {
     }
 
     @Test
+    fun `a foreign key into another schema grants the right to reference the parent`() {
+        val parent = Table("t1", "branch", Bounds(0, 0), columns = listOf(Column("p1", "id", "number", primaryKey = true)))
+        val child = Table("t2", "copy", Bounds(0, 0), schema = "lending", columns = listOf(Column("c1", "branch_id", "number")))
+        val same = Table("t3", "loan", Bounds(0, 0), schema = "lending", columns = listOf(Column("c2", "copy_id", "number")))
+        val d = Diagram(
+            tables = listOf(parent, child.copy(columns = child.columns + Column("c0", "id", "number", primaryKey = true)), same),
+            relationships = listOf(
+                Relationship("r1", null, "t1", "t2", listOf(ColumnPair("c1", "p1"))),
+                Relationship("r2", null, "t2", "t3", listOf(ColumnPair("c2", "c0"))),
+            ),
+            database = Database.ORACLE,
+        )
+        val sql = OracleDdlGenerator.generate(d)
+        assertTrue("GRANT REFERENCES ON branch TO lending;\nALTER TABLE lending.copy\n" in sql, sql)
+        assertEquals(1, Regex("GRANT ").findAll(sql).count(), "not within one schema")
+    }
+
+    @Test
     fun `options leave out what they switch off`() {
         val sql = OracleDdlGenerator.generate(OracleSamples.diagram, DdlOptions(foreignKeys = false, indexes = false, comments = false))
         listOf("DROP ", "FOREIGN KEY", "CREATE INDEX", "CREATE UNIQUE INDEX", "CREATE BITMAP INDEX", "COMMENT ON", "-- for the status list").forEach { assertTrue(it !in sql, "$it in $sql") }

@@ -12,6 +12,7 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(project(":core:erm-import"))
+            implementation(project.dependencies.testFixtures(project(":core:erm-import")))
             implementation(project(":core:edit"))
             implementation(project(":core:db-import"))
             // SQLite runs inside the test process: no Docker needed

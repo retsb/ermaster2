@@ -131,7 +131,8 @@ The database test becomes an abstract base class with one subclass per member (`
       the schemas first. Run the script on an empty database too, not only twice.
 - [ ] When the test JDBC driver is not the database vendor's (MariaDB connector for MySQL), Testcontainers'
       database modules do not fit: use a `GenericContainer` with a log wait strategy and connect with the driver yourself.
-- [ ] Corpus test: all models of `testdata/` switched to the new database must have no model check errors and must run.
+- [ ] Corpus test: all models of `corpus/` saved for the new database (`TestCorpus.loadFor`) must have no model check
+      errors and must run.
 - [ ] Generated scripts to `dialect/<id>/build/test-output/sql/`.
 
 ## 5. Import

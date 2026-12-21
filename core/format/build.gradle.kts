@@ -14,6 +14,7 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(project(":core:erm-import"))
+            implementation(project.dependencies.testFixtures(project(":core:erm-import")))
             implementation(project(":core:edit"))
             // checks that docs/erm2.schema.json describes what the app writes
             implementation(libs.json.schema.validator)

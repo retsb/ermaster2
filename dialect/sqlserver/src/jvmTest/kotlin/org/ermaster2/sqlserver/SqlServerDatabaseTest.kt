@@ -6,8 +6,7 @@ import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
-import org.ermaster2.edit.DatabaseConversion
-import org.ermaster2.erm.ErmImporter
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -36,7 +35,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.io.path.extension
 import kotlin.io.path.name
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -45,7 +43,7 @@ import kotlin.test.assertTrue
 /**
  * Runs the generated DDL in SQL Server (Docker), in the oldest and the newest supported version, and checks what SQL
  * Server stores in its catalog; reads it back with the SQL Server import; tries the reserved words, type and name rules
- * of `sqlserver.json` against the server. Without Docker the test is skipped; without testdata/ only the feature tests run.
+ * of `sqlserver.json` against the server. Without Docker the test is skipped.
  *
  * Every test works in a database of its own as the login `dev`, owner of that database (not as `sa`). The versions run
  * at the same time, the tests on each server one after the other; the corpus runs on the newest version, several
@@ -58,7 +56,6 @@ class SqlServerDatabaseTest {
     private val images = listOf("mcr.microsoft.com/mssql/server:2019-latest", "mcr.microsoft.com/mssql/server:2025-latest")
 
     private val config = SqlServerDialect.config
-    private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
     private val containers = CopyOnWriteArrayList<GenericContainer<*>>()
     /** Words each server refuses as plain names. */
     private val refused = ConcurrentHashMap<String, Set<String>>()
@@ -140,8 +137,7 @@ class SqlServerDatabaseTest {
     fun `SQL Server runs the DDL and stores what the model says`(): List<DynamicNode> {
         assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
         assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
-        val files = if (!Files.isDirectory(testdata)) emptyList()
-        else Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        val files = TestCorpus.modelFiles()
         val perVersion: List<DynamicNode> = images.map { image ->
             val server by lazy {
                 val container = GenericContainer(image)
@@ -286,6 +282,7 @@ class SqlServerDatabaseTest {
             is ColumnDefault.Expression -> sql(v.sql).removeSurrounding("(", ")")
         }
         fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION }
+        fun columnCheck(raw: String) = Regex("""(?is)^\s*CHECK\s*\((.*)\)\s*$""").find(raw)?.groupValues?.get(1)
         return (d.tables.flatMap { t ->
             val name = listOfNotNull(t.schema, t.name).joinToString(".").lowercase()
             if (t.isView) return@flatMap listOf("view $name -- ${t.comment}")
@@ -297,8 +294,10 @@ class SqlServerDatabaseTest {
                 (t.columns.filter { it.unique }.map { Triple(it.uniqueName, listOf(it.name), false) } +
                     t.uniqueConstraints.map { u -> Triple(u.name, u.columnIds.map(columns::getValue), u.nullsNotDistinct) })
                     .map { (n, cols, nnd) -> "unique $name $n $cols nnd=$nnd" } +
-                t.checkConstraints.map { "check $name ${it.name} ${sql(it.expression).removeSurrounding("(", ")")}" } +
-                t.indexes.map { i ->
+                t.checkConstraints.map { "check $name ${it.name} ${check(it.expression)}" } +
+                // SQL Server keeps a CHECK on a column as one of the table
+                t.columns.mapNotNull { c -> columnCheck(c.rawConstraint)?.let { "check $name null ${check(it)}" } } +
+                t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
                     "index $name.${i.name} unique=${i.unique} nnd=${i.nullsNotDistinct} method=${i.method ?: config.indexMethods.default} " +
                         i.columns.map { columns.getValue(it.columnId!!) + if (it.descending) " DESC" else "" } +
                         " include=${i.includeColumnIds.map(columns::getValue)} where=${i.where?.let(::sql)} with=${sql(i.options)} -- ${i.comment}"
@@ -307,6 +306,21 @@ class SqlServerDatabaseTest {
             "fk ${r.name} ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
                 r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
         }).sorted()
+    }
+
+    /**
+     * A check expression in one spelling: SQL Server stores `x BETWEEN a AND b` as `x>=a AND x<=b`, `x IN (a, b)` as
+     * `x=b OR x=a` and numbers in parentheses.
+     */
+    private fun check(expression: String): String {
+        var s = expression.lowercase().replace(Regex("""["\[\]]"""), "").replace(Regex("""\s+"""), " ").trim()
+        s = s.replace(Regex("""\((-?\d+(\.\d+)?)\)"""), "$1")
+        s = s.replace(Regex("""(\w+) between (\S+) and (\S+)""")) { m -> "${m.groupValues[1]}>=${m.groupValues[2]} and ${m.groupValues[1]}<=${m.groupValues[3]}" }
+        s = s.replace(Regex("""(\w+) in \(([^()]*)\)""")) { m -> m.groupValues[2].split(",").joinToString(" or ") { "${m.groupValues[1]}=${it.trim()}" } }
+        while (s.startsWith("(") && s.endsWith(")")) s = s.substring(1, s.length - 1).trim()
+        val equalities = s.split(" or ").map { it.trim().removeSurrounding("(", ")").replace(" ", "") }
+        return if (equalities.size > 1 && equalities.all { Regex("""\w+=[^ ]+""").matches(it) }) equalities.sorted().joinToString(" or ")
+        else s.replace(" ", "")
     }
 
     // ------------------------------------------------------------ Names and types
@@ -491,15 +505,14 @@ class SqlServerDatabaseTest {
 
     // ------------------------------------------------------------ Test corpus
 
-    /** A PostgreSQL model of the corpus saved for SQL Server as the app does it; views and free-text constraints stay out. */
+    /** A model of the corpus saved for SQL Server as the app does it ([TestCorpus.loadFor]). */
     private fun corpusModel(server: Server, file: Path) {
         server.corpusSlots.acquire()
         try {
-            val converted = DatabaseConversion.convert(ErmImporter.import(file).diagram, Database.SQLSERVER).diagram
-            val diagram = converted.copy(tables = converted.tables.filter { !it.isView }.map { it.copy(rawConstraints = emptyList()) })
+            val diagram = TestCorpus.loadFor(file, Database.SQLSERVER)
             assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
             val sql = SqlServerDdlGenerator.generate(diagram, DdlOptions(dropTables = true))
-            val out = server.outDir.resolve(file.name.removeSuffix(".erm") + ".sql")
+            val out = server.outDir.resolve(file.name.substringBeforeLast('.') + ".sql")
             server.asDev { c ->
                 c.script(sql, out)
                 c.script(sql, out)
@@ -526,11 +539,12 @@ class SqlServerDatabaseTest {
         fun batches(sql: String): List<String> {
             val result = mutableListOf<String>()
             val current = StringBuilder()
-            for (line in sql.lines()) {
-                if (GO.matches(line)) {
+            // split after each line feed, so that a carriage return inside a comment stays
+            for (line in sql.split(Regex("(?<=\n)"))) {
+                if (GO.matches(line.trimEnd())) {
                     current.toString().trim().takeIf { it.isNotEmpty() }?.let(result::add)
                     current.clear()
-                } else current.append(line).append('\n')
+                } else current.append(line)
             }
             current.toString().trim().takeIf { it.isNotEmpty() }?.let(result::add)
             return result

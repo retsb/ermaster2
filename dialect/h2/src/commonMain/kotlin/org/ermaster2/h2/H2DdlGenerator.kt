@@ -135,7 +135,9 @@ object H2DdlGenerator {
                 append("ALTER TABLE ").append(child.qualifiedName()).append('\n')
                 append("\tADD ").append(constraintPrefix(r.name))
                 append("FOREIGN KEY (").append(pairs.joinToString(", ") { quoteIdentifier(it.first.name) }).append(")\n")
-                append("\tREFERENCES ").append(parent.qualifiedName())
+                // H2 looks for an unqualified parent in the child's schema, not in the default one
+                val parentSchema = parent.schema?.ifBlank { null } ?: config.identifiers.defaultSchema.takeIf { !child.schema.isNullOrBlank() }
+                append("\tREFERENCES ").append(qualify(parentSchema, parent.name))
                 append(" (").append(pairs.joinToString(", ") { quoteIdentifier(it.second.name) }).append(")\n")
                 r.onUpdate?.let { append("\tON UPDATE ").append(it.sql).append('\n') }
                 r.onDelete?.let { append("\tON DELETE ").append(it.sql).append('\n') }

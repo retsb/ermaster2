@@ -136,6 +136,11 @@ object OracleDdlGenerator {
             }
             if (pairs.isEmpty()) return null
             return buildString {
+                // a foreign key into another schema (user) needs the right to reference the parent there
+                val childSchema = child.schema?.ifBlank { null }
+                if (childSchema != null && !childSchema.equals(parent.schema?.ifBlank { null }, ignoreCase = true)) {
+                    append("GRANT REFERENCES ON ").append(parent.qualifiedName()).append(" TO ").append(quoteIdentifier(childSchema)).append(";\n")
+                }
                 append("ALTER TABLE ").append(child.qualifiedName()).append('\n')
                 append("\tADD ").append(constraintPrefix(r.name))
                 append("FOREIGN KEY (").append(pairs.joinToString(", ") { quoteIdentifier(it.first.name) }).append(")\n")

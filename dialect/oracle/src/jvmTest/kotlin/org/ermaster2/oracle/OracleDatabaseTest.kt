@@ -1,12 +1,11 @@
 package org.ermaster2.oracle
 
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.OracleImporter
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
-import org.ermaster2.edit.DatabaseConversion
-import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -36,6 +35,7 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.extension
 import kotlin.io.path.name
+import kotlin.io.path.nameWithoutExtension
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -45,7 +45,7 @@ import kotlin.test.assertTrue
  * Runs the generated DDL in Oracle Database Free (Docker), in the oldest and the newest supported version, and checks
  * what Oracle stores in its catalog; reads it back with the Oracle import and the DDL import (the export and what
  * `DBMS_METADATA` writes); tries the reserved words, type and name rules of `oracle.json` against the server.
- * Without Docker the test is skipped; without testdata/ only the feature tests run.
+ * Without Docker the test is skipped; without corpus/ only the feature tests run.
  *
  * The versions run at the same time, the tests on each server one after the other. The corpus runs on the newest
  * version only (the oldest one adds nothing the sample does not check), two models at a time: a model uses one session,
@@ -58,7 +58,7 @@ class OracleDatabaseTest {
     private val images = listOf("gvenzl/oracle-free:23.4-slim", "gvenzl/oracle-free:23.26.4-slim")
 
     private val config = OracleDialect.config
-    private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
+    private val corpus: Path = Path.of(System.getProperty("ermaster2.corpus"))
     private val containers = CopyOnWriteArrayList<GenericContainer<*>>()
     /** Words each server refuses as plain names. */
     private val refused = ConcurrentHashMap<String, Set<String>>()
@@ -123,8 +123,8 @@ class OracleDatabaseTest {
     fun `Oracle runs the DDL and stores what the model says`(): List<DynamicNode> {
         assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
         assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
-        val files = if (!Files.isDirectory(testdata)) emptyList()
-        else Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        val files = if (!Files.isDirectory(corpus)) emptyList()
+        else TestCorpus.modelFiles()
         val perVersion: List<DynamicNode> = images.map { image ->
             val server by lazy {
                 val container = GenericContainer(image)
@@ -144,8 +144,8 @@ class OracleDatabaseTest {
                         DynamicTest.dynamicTest("type rules") { typeRules(server) },
                         DynamicTest.dynamicTest("names and indexes") { names(server) },
                         DynamicTest.dynamicTest("keys and foreign keys") { keys(server) },
-                        DynamicContainer.dynamicContainer { corpus ->
-                            corpus.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
+                        DynamicContainer.dynamicContainer { group ->
+                            group.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
                                 .children(files.takeIf { image == images.last() }.orEmpty().map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, file) } })
                         },
                     ),
@@ -351,14 +351,17 @@ class OracleDatabaseTest {
             is ColumnDefault.Expression -> sql(v.sql)
         }
         fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION }
+        fun columnCheck(raw: String) = Regex("""(?is)^\s*CHECK\s*\((.*)\)\s*$""").find(raw)?.groupValues?.get(1)
         return (d.tables.flatMap { t ->
             val name = listOfNotNull(t.schema, t.name).joinToString(".")
             if (t.isView) return@flatMap listOf("view $name materialized=${t.view!!.materialized} -- ${t.comment}")
             listOf("table $name pk=${t.primaryKeyName} -- ${t.comment}") +
                 t.columns.map { c ->
                     "column $name.${c.name} ${OracleImporter.typeOf(c.type)} nn=${c.notNull || c.primaryKey} pk=${c.primaryKey} ${c.identity} " +
-                        "default=${default(c)} raw=${sql(c.rawConstraint)} -- ${c.comment}"
+                        "default=${default(c)} raw=${sql(c.rawConstraint.takeIf { columnCheck(it) == null }.orEmpty())} -- ${c.comment}"
                 } +
+                // Oracle stores a CHECK on a column as one of the table
+                t.columns.mapNotNull { c -> columnCheck(c.rawConstraint)?.let { "check $name null ${sql(it).removeSurrounding("(", ")")}" } } +
                 (t.columns.filter { it.unique }.map { Triple(it.uniqueName, listOf(it.name), "") } +
                     t.uniqueConstraints.map { u -> Triple(u.name, u.columnIds.map(columns::getValue), "deferrable=${u.deferrable} deferred=${u.initiallyDeferred}") })
                     .map { (n, cols, flags) -> "unique $name $n $cols $flags".trim() } +
@@ -518,9 +521,8 @@ class OracleDatabaseTest {
     // ------------------------------------------------------------ Test corpus
 
     /**
-     * A PostgreSQL model of the corpus saved for Oracle as the app does it. Views and free-text constraints are
-     * PostgreSQL SQL the report lists for checking; they stay out (the corpus has a constraint over a column that does
-     * not exist).
+     * A PostgreSQL model of the corpus saved for Oracle as the app does it, without what the report lists for checking
+     * (`TestCorpus.loadFor`).
      */
     private fun corpusModel(server: Server, file: Path) {
         server.corpusSlots.acquire()
@@ -532,8 +534,7 @@ class OracleDatabaseTest {
     }
 
     private fun corpusModelInSlot(server: Server, file: Path) {
-        val converted = DatabaseConversion.convert(ErmImporter.import(file).diagram, Database.ORACLE).diagram
-        val diagram = converted.copy(tables = converted.tables.filter { !it.isView }.map { it.copy(rawConstraints = emptyList()) })
+        val diagram = TestCorpus.loadFor(file, Database.ORACLE)
         assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
         // tables without a schema go into the user's own schema; the schemas of the model are users that must exist
         val schemas = diagram.tables.mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
@@ -552,8 +553,8 @@ class OracleDatabaseTest {
         server.system().use { c ->
             val user = server.user()
             c.run("ALTER SESSION SET CURRENT_SCHEMA = $user")
-            c.script(sql, server.outDir.resolve(file.name.removeSuffix(".erm") + ".sql"))
-            c.script(sql, server.outDir.resolve(file.name.removeSuffix(".erm") + ".sql"))
+            c.script(sql, server.outDir.resolve(file.nameWithoutExtension + ".sql"))
+            c.script(sql, server.outDir.resolve(file.nameWithoutExtension + ".sql"))
             val tables = diagram.tables.size
             assertEquals(
                 tables.toString(),
