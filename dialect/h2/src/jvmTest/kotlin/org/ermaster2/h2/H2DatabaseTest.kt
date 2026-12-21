@@ -7,6 +7,7 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -106,7 +107,7 @@ abstract class H2DatabaseTest {
         c.script(sql, "japanese")
         val back = H2Importer.import(c)
         assertEquals(emptyList(), back.warnings)
-        assertStored(diagram, back.diagram)
+        storedModel.assertKeeps(diagram, back.diagram)
         ddlImport(c, sql, back.diagram, "japanese")
     }
 
@@ -119,7 +120,7 @@ abstract class H2DatabaseTest {
         val back = H2Importer.import(c)
         assertEquals(emptyList(), back.warnings)
         assertEquals(Database.H2, back.diagram.database)
-        assertStored(H2Samples.diagram, back.diagram)
+        storedModel.assertKeeps(H2Samples.diagram, back.diagram)
         ddlImport(c, sql, back.diagram, "features")
 
         assertEquals(
@@ -215,56 +216,15 @@ abstract class H2DatabaseTest {
         assertEquals(Database.H2, DdlImporter.guessDatabase(dump))
         val fromDump = DdlImporter.import(dump, Database.H2)
         assertEquals(emptyList(), fromDump.warnings)
-        assertStored(fromDatabase, fromDump.diagram)
+        storedModel.assertKeeps(fromDatabase, fromDump.diagram)
     }
 
-    /** [actual] keeps what [expected] says; a failure lists only the lines that differ. */
-    private fun assertStored(expected: Diagram, actual: Diagram) {
-        val e = stored(expected)
-        val a = stored(actual)
-        assertEquals(e - a.toSet() to a - e.toSet(), emptyList<String>() to emptyList<String>(), "lines only in the model, lines only in H2")
-        assertEquals(e, a)
-    }
-
-    /** What H2 keeps of a model, one line per element, independent of ids, order and spelling. */
-    private fun stored(d: Diagram): List<String> {
-        val tables = d.tables.associateBy { it.id }
-        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
-        fun sql(text: String) = text.lowercase().replace(Regex("""[\s"]"""), "")
-        fun type(t: String) = config.typeSystem.normalize(t).let { if (it == "char") "char(1)" else it }
-        fun default(c: Column) = when (val v = c.default) {
-            null -> ""
-            is ColumnDefault.Literal -> "'${v.value}'"
-            is ColumnDefault.Expression -> sql(v.sql)
-        }
-        fun columnCheck(raw: String) = Regex("""(?is)^\s*CHECK\s*\((.*)\)\s*$""").find(raw)?.groupValues?.get(1)
-
+    private val storedModel = StoredModel(
+        "H2",
+        type = { config.typeSystem.normalize(it.type).let { t -> if (t == "char") "char(1)" else t } },
         // H2 treats RESTRICT like NO ACTION, and 2.3 reports a missing action as RESTRICT
-        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION && it != ReferentialAction.RESTRICT }
-        return (d.tables.flatMap { t ->
-            val name = listOfNotNull(t.schema, t.name).joinToString(".")
-            if (t.isView) return@flatMap listOf("view $name -- ${t.comment}")
-            listOf("table $name pk=${t.primaryKeyName} -- ${t.comment}") +
-                t.columns.map { c ->
-                    "column $name.${c.name} ${type(c.type)} nn=${c.notNull || c.primaryKey} pk=${c.primaryKey} ${c.identity} default=${default(c)} " +
-                        "raw=${sql(c.rawConstraint.takeIf { columnCheck(it) == null }.orEmpty())} -- ${c.comment}"
-                } +
-                // H2 stores a CHECK on a column as one of the table
-                t.columns.mapNotNull { c -> columnCheck(c.rawConstraint)?.let { "check $name null ${sql(it).removeSurrounding("(", ")")}" } } +
-                (t.columns.filter { it.unique }.map { Triple(it.uniqueName, listOf(it.name), false) } +
-                    t.uniqueConstraints.map { u -> Triple(u.name, u.columnIds.map(columns::getValue), u.nullsNotDistinct) })
-                    .map { (n, cols, nnd) -> "unique $name $n $cols nnd=$nnd" } +
-                t.checkConstraints.map { "check $name ${it.name} ${sql(it.expression).removeSurrounding("(", ")")}" } +
-                // the export skips an index without columns (the model check warns)
-                t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
-                    "index $name.${i.name} unique=${i.unique} method=${i.method} nnd=${i.nullsNotDistinct} " +
-                        i.columns.map { columns.getValue(it.columnId!!) + if (it.descending) " DESC" else "" } + " -- ${i.comment}"
-                }
-        } + d.relationships.map { r ->
-            "fk ${r.name} ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
-                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
-        }).sorted()
-    }
+        action = { it?.takeIf { a -> a != ReferentialAction.NO_ACTION && a != ReferentialAction.RESTRICT } },
+    )
 
     @Test
     fun `reserved words of the configuration are exactly those H2 refuses as plain names`() = db { c ->
@@ -347,7 +307,7 @@ abstract class H2DatabaseTest {
                     c.script(sql, file.nameWithoutExtension)
                     val back = H2Importer.import(c)
                     assertEquals(emptyList(), back.warnings)
-                    assertStored(diagram, back.diagram)
+                    storedModel.assertKeeps(diagram, back.diagram)
                     ddlImport(c, sql, back.diagram, file.nameWithoutExtension)
                 }
             }

@@ -8,7 +8,9 @@ paths:
 # Database tests per dialect
 
 Every dialect module runs its generated DDL in the real database and reads it back; add every new SQL feature to that
-test. Testcontainers tests need Docker with Linux containers and are skipped without it (also in CI on Windows and
+test. Model and database are compared with the shared `StoredModel` (`core/erm-import` test fixtures, #112): a new
+model feature gets its line there once, for every dialect; a dialect's test only sets what its database spells its
+own way or does not keep. Testcontainers tests need Docker with Linux containers and are skipped without it (also in CI on Windows and
 macOS, so new model-check rules also need a Docker-free unit test).
 
 - `dialect/postgres`: PostgreSQL 18 and 19 via Testcontainers (images `pgvector/pgvector:pg18`/`pg19`: official

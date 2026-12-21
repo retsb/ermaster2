@@ -6,6 +6,7 @@ import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
@@ -195,7 +196,7 @@ class SqlServerDatabaseTest {
                     else t.copy(checkConstraints = listOf(CheckConstraint("k1", "customer_status_known", "status='gone' OR status='active' OR status='new'")))
                 },
             )
-            assertStored(stored, back.diagram)
+            storedModel.assertKeeps(stored, back.diagram)
 
             assertEquals(
                 listOf("active_customer V", "customer U", "purchase U", "tag U"),
@@ -243,7 +244,7 @@ class SqlServerDatabaseTest {
             c.script(dump, server.outDir.resolve("ssms.sql"))
             val fromFile = DdlImporter.import(dump, Database.SQLSERVER)
             assertEquals(emptyList(), fromFile.warnings)
-            assertStored(SqlServerImporter.import(c).diagram, fromFile.diagram)
+            storedModel.assertKeeps(SqlServerImporter.import(c).diagram, fromFile.diagram)
         }
     }
 
@@ -257,56 +258,34 @@ class SqlServerDatabaseTest {
             c.script(sql, server.outDir.resolve("japanese.sql"))
             val back = SqlServerImporter.import(c)
             assertEquals(emptyList(), back.warnings)
-            assertStored(diagram, back.diagram)
+            storedModel.assertKeeps(diagram, back.diagram)
             val fromFile = DdlImporter.import(sql, Database.SQLSERVER)
             assertEquals(emptyList(), fromFile.warnings)
-            assertStored(diagram, fromFile.diagram)
+            storedModel.assertKeeps(diagram, fromFile.diagram)
         }
     }
 
-    /** [actual] keeps what [expected] says; a failure lists only the lines that differ. */
-    private fun assertStored(expected: Diagram, actual: Diagram) {
-        val e = stored(expected)
-        val a = stored(actual)
-        assertEquals(e - a.toSet() to a - e.toSet(), emptyList<String>() to emptyList<String>(), "lines only in the model, lines only in SQL Server")
-        assertEquals(e, a)
-    }
-
-    /** What SQL Server keeps of a model, one line per element, independent of ids, order and spelling. */
-    private fun stored(d: Diagram): List<String> {
-        val tables = d.tables.associateBy { it.id }
-        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
+    private val storedModel = run {
         fun sql(text: String) = text.lowercase().replace(Regex("""[\s"\[\]]"""), "")
-        fun default(c: Column) = when (val v = c.default) {
-            null -> ""
-            is ColumnDefault.Literal -> "'${v.value}'"
-            is ColumnDefault.Expression -> sql(v.sql).removeSurrounding("(", ")")
-        }
-        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION }
-        fun columnCheck(raw: String) = Regex("""(?is)^\s*CHECK\s*\((.*)\)\s*$""").find(raw)?.groupValues?.get(1)
-        return (d.tables.flatMap { t ->
-            val name = listOfNotNull(t.schema, t.name).joinToString(".").lowercase()
-            if (t.isView) return@flatMap listOf("view $name -- ${t.comment}")
-            listOf("table $name pk=${t.primaryKeyName} -- ${t.comment}") +
-                t.columns.map { c ->
-                    "column $name.${c.name} ${SqlServerImporter.typeOf(c.type)} nn=${c.notNull || c.primaryKey} pk=${c.primaryKey} ${c.identity} " +
-                        "collate=${c.collation} default=${default(c)} -- ${c.comment}"
-                } +
-                (t.columns.filter { it.unique }.map { Triple(it.uniqueName, listOf(it.name), false) } +
-                    t.uniqueConstraints.map { u -> Triple(u.name, u.columnIds.map(columns::getValue), u.nullsNotDistinct) })
-                    .map { (n, cols, nnd) -> "unique $name $n $cols nnd=$nnd" } +
-                t.checkConstraints.map { "check $name ${it.name} ${check(it.expression)}" } +
-                // SQL Server keeps a CHECK on a column as one of the table
-                t.columns.mapNotNull { c -> columnCheck(c.rawConstraint)?.let { "check $name null ${check(it)}" } } +
-                t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
-                    "index $name.${i.name} unique=${i.unique} nnd=${i.nullsNotDistinct} method=${i.method ?: config.indexMethods.default} " +
-                        i.columns.map { columns.getValue(it.columnId!!) + if (it.descending) " DESC" else "" } +
-                        " include=${i.includeColumnIds.map(columns::getValue)} where=${i.where?.let(::sql)} with=${sql(i.options)} -- ${i.comment}"
+        StoredModel(
+            "SQL Server",
+            tableName = { listOfNotNull(it.schema, it.name).joinToString(".").lowercase() },
+            type = { SqlServerImporter.typeOf(it.type) },
+            sql = ::sql,
+            check = ::check,
+            default = { d ->
+                when (d) {
+                    is ColumnDefault.Literal -> "'${d.value}'"
+                    is ColumnDefault.Expression -> sql(d.sql).removeSurrounding("(", ")")
                 }
-        } + d.relationships.map { r ->
-            "fk ${r.name} ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
-                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
-        }).sorted()
+            },
+            collation = true,
+            rawConstraint = null,
+            indexMethod = { it ?: config.indexMethods.default },
+            include = true,
+            where = ::sql,
+            indexOptions = ::sql,
+        )
     }
 
     /**
@@ -520,7 +499,7 @@ class SqlServerDatabaseTest {
                 assertEquals(diagram.tables.size.toString(), c.lines("SELECT COUNT(*) FROM sys.tables").single())
                 val back = SqlServerImporter.import(c)
                 assertEquals(emptyList(), back.warnings)
-                assertStored(diagram, back.diagram)
+                storedModel.assertKeeps(diagram, back.diagram)
             }
         } finally {
             server.corpusSlots.release()

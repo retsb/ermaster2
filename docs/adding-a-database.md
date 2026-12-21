@@ -116,6 +116,12 @@ The database test becomes an abstract base class with one subclass per member (`
       supported version (MySQL 8.4 LTS and 9.7): they differ (MySQL 9.7 does not check a foreign key whose supporting
       composite index holds a NULL in a later column; 8.4 does). For an in-process database load the oldest version
       from a class loader of its own (H2: `libs.h2.oldest`, see `H2DatabaseTest`).
+- [ ] Compare model and database with the shared `StoredModel` (`core/erm-import` test fixtures, #112): one line per
+      element; `assertKeeps(model, readBack)` and `assertKeeps(readBack, fromDump)`. Give it only what the new database
+      does differently: the type as the importer reads it (`typeOf`), how it writes expressions (`sql`, `check`;
+      SQL Server rewrites `BETWEEN` and `IN`), the referential actions it treats alike, and what it does not keep
+      (`false`/`null`: not compared, e.g. constraint names, collations, index options). Start with the defaults and
+      switch a detail off only when the database really loses it, with a comment why.
 - [ ] A heavy server image (Oracle: about 2.5 GB memory per container, slow DDL): run the corpus in one container
       per version with one user per model, as the administrator with `ALTER SESSION SET CURRENT_SCHEMA`, rather than a
       container per model; on the newest version only, when the oldest adds nothing the feature tests do not check.

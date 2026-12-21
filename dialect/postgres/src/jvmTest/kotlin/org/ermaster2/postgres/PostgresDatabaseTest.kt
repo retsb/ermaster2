@@ -5,6 +5,7 @@ import org.ermaster2.dbimport.PostgresImporter
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.CheckConstraint
@@ -253,10 +254,10 @@ class PostgresDatabaseTest {
                     // the DDL file import of the pg_dump script: the same model for the schema shop
                     val fromDump = DdlImporter.import(dump, Database.POSTGRESQL)
                     val shop = fromDump.diagram.tables.filter { it.schema == "shop" }.map { it.id }.toSet()
-                    assertEquals(stored(d), stored(fromDump.diagram.copy(
+                    storedModel.assertKeeps(d, fromDump.diagram.copy(
                         tables = fromDump.diagram.tables.filter { it.id in shop },
                         relationships = fromDump.diagram.relationships.filter { it.childTableId in shop && it.parentTableId in shop },
-                    )))
+                    ))
                     assertEquals(
                         listOf(
                             "2 Partition(en) (nur die partitionierte Tabelle) nicht übernommen: shop.event_2025, shop.event_2026",
@@ -356,55 +357,45 @@ class PostgresDatabaseTest {
     private fun verifyImport(db: PostgreSQLContainer, conn: Connection, diagram: Diagram) {
         val first = PostgresImporter.import(conn)
         assertEquals(emptyList(), first.warnings)
-        assertEquals(stored(diagram), stored(first.diagram))
+        storedModel.assertKeeps(diagram, first.diagram)
         // the DDL file import of what pg_dump writes gives the same model as the database import
         val fromDump = DdlImporter.import(dump(db), Database.POSTGRESQL)
         assertEquals(emptyList(), fromDump.warnings)
-        assertEquals(stored(first.diagram), stored(fromDump.diagram))
+        storedModel.assertKeeps(first.diagram, fromDump.diagram)
         reset(conn)
         conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(first.diagram)) }
         val second = PostgresImporter.import(conn)
         assertEquals(canonical(first.diagram), canonical(second.diagram))
     }
 
-    /** What PostgreSQL keeps of a model apart from expressions, one line per element, independent of ids and order. */
-    private fun stored(d: Diagram): List<String> {
-        val types = PostgresDialect.config.typeSystem
-        val tables = d.tables.associateBy { it.id }
-        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
-        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION }
-        fun flat(text: String) = text.trim()
+    private val storedModel = PostgresDialect.config.typeSystem.let { types ->
         // free-text UNIQUE constraints are read back as structured ones
         val rawUnique = Regex("""^(CONSTRAINT \S+ )?UNIQUE( NULLS NOT DISTINCT)? \(([^)]*)\)""", RegexOption.IGNORE_CASE)
-        // views without a query are skipped by the export
-        return (d.tables.filter { !it.isView || it.view!!.sql.isNotBlank() }.flatMap { t ->
-            val name = "${t.schema ?: "public"}.${t.name}"
-            listOf("relation $name view=${t.view?.materialized} -- ${flat(t.comment)}") + if (t.isView) {
-                // a view keeps its query and the comments of its columns
-                listOf("query $name ${t.view!!.sql.isNotBlank()}") +
-                    t.columns.filter { it.comment.isNotBlank() }.map { "view column $name.${it.name} -- ${flat(it.comment)}" }
-            } else
-                t.columns.map { c ->
-                    val notNull = c.notNull || c.primaryKey || c.identity != null || types.normalize(c.type).endsWith("serial")
-                    "column $name.${c.name} ${types.normalize(c.type)} nn=$notNull pk=${c.primaryKey} ${c.identity} -- ${flat(c.comment)}"
-                } +
-                    (t.columns.filter { it.unique }.map { setOf(it.name) } + t.uniqueConstraints.map { u -> u.columnIds.map(columns::getValue).toSet() } +
-                        t.rawConstraints.mapNotNull { rawUnique.find(it.trim())?.groupValues?.get(3)?.split(",")?.map { c -> c.trim() }?.toSet() })
-                        // UNIQUE on exactly the primary key is redundant and not written
-                        .filter { it != t.primaryKey.map { c -> c.name }.toSet() }
-                        .map { "unique $name ${it.sorted()}" } +
-                    // a CHECK on a column is read back as one of the table (the catalog does not tell them apart)
-                    "checks $name ${t.checkConstraints.count { it.expression.isNotBlank() } + t.columns.count { it.rawConstraint.trim().startsWith("CHECK", ignoreCase = true) }}" +
-                    t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
-                        "index $name.${i.name} unique=${i.unique} ${i.method ?: "btree"} " +
-                            i.columns.map { (it.columnId?.let(columns::getValue) ?: "(expression)") + (if (it.descending) " DESC" else "") + (it.operatorClass?.let { o -> " $o" } ?: "") } +
-                            " include=${i.includeColumnIds.map(columns::getValue)} where=${i.where != null} nnd=${i.nullsNotDistinct}" +
-                            " with=${i.options.replace(" ", "")} -- ${flat(i.comment)}"
-                    }
-        } + d.relationships.map { r ->
-            "fk ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
-                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
-        }).sorted()
+        StoredModel(
+            "PostgreSQL",
+            tableName = { "${it.schema ?: "public"}.${it.name}" },
+            type = { types.normalize(it.type) },
+            notNull = { it.notNull || it.primaryKey || it.identity != null || types.normalize(it.type).endsWith("serial") },
+            comment = { it.trim() },
+            default = null,
+            rawConstraint = null,
+            primaryKeyName = false,
+            columnChecks = StoredModel.ColumnChecks.COUNTED,
+            uniqueName = null,
+            moreUniques = { t -> t.rawConstraints.mapNotNull { rawUnique.find(it.trim())?.groupValues?.get(3)?.split(",")?.map { c -> c.trim() } } },
+            indexMethod = { it ?: "btree" },
+            indexExpression = { "(expression)" },
+            operatorClass = true,
+            include = true,
+            where = { "true" },
+            indexOptions = { it.replace(" ", "") },
+            relationshipName = false,
+            // views without a query are skipped by the export
+            keepsView = { it.view!!.sql.isNotBlank() },
+            materialized = true,
+            viewQuery = true,
+            viewColumns = StoredModel.ViewColumns.COMMENTS,
+        )
     }
 
     /** The model with ids replaced by names, sorted, for comparing two imports. */

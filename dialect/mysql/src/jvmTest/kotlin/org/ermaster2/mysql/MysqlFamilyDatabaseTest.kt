@@ -9,12 +9,14 @@ import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
+import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.junit.jupiter.api.AfterAll
@@ -208,7 +210,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             val back = MysqlImporter.import(c, expected = database)
             assertEquals(emptyList(), back.warnings)
             assertEquals(database, back.diagram.database)
-            assertEquals(stored(sample), stored(back.diagram))
+            storedModel.assertKeeps(sample, back.diagram)
             behavior(c, back.diagram)
 
             // view columns derived without a database match what the database reports (names; types where derived)
@@ -227,7 +229,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             assertEquals(database, DdlImporter.guessDatabase(dump))
             val fromDump = DdlImporter.import(dump, database)
             assertEquals(emptyList(), fromDump.warnings)
-            assertEquals(stored(back.diagram), stored(fromDump.diagram))
+            storedModel.assertKeeps(back.diagram, fromDump.diagram)
         }
     }
 
@@ -240,7 +242,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             c.run(sql)
             val back = MysqlImporter.import(c, expected = database)
             assertEquals(emptyList(), back.warnings)
-            assertEquals(stored(diagram), stored(back.diagram))
+            storedModel.assertKeeps(diagram, back.diagram)
             val fromFile = DdlImporter.import(sql, database)
             assertEquals(emptyList(), fromFile.warnings)
             assertEquals(sql, MysqlDdlGenerator.generate(fromFile.diagram, DdlOptions(dropTables = true)))
@@ -248,7 +250,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             output("japanese-dump-${image.substringAfter(':')}.sql", dump)
             val fromDump = DdlImporter.import(dump, database)
             assertEquals(emptyList(), fromDump.warnings)
-            assertEquals(stored(back.diagram), stored(fromDump.diagram))
+            storedModel.assertKeeps(back.diagram, fromDump.diagram)
         }
     }
 
@@ -376,74 +378,63 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             c.run(sql)
             val back = MysqlImporter.import(c)
             assertEquals(emptyList(), back.warnings)
-            assertEquals(stored(diagram), stored(back.diagram))
+            storedModel.assertKeeps(diagram, back.diagram)
             val fromFile = DdlImporter.import(sql, database)
             assertEquals(emptyList(), fromFile.warnings)
             assertEquals(sql, MysqlDdlGenerator.generate(fromFile.diagram))
             if (image == images.last()) {
                 val fromDump = DdlImporter.import(server.dump(db), database)
                 assertEquals(emptyList(), fromDump.warnings)
-                assertEquals(stored(back.diagram), stored(fromDump.diagram))
+                storedModel.assertKeeps(back.diagram, fromDump.diagram)
             }
         }
     }
 
     // ------------------------------------------------------------ Comparison
 
-    /** What the database keeps of a model, one line per element, independent of ids, order and spelling. */
-    protected fun stored(d: Diagram): List<String> {
-        val tables = d.tables.associateBy { it.id }
-        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
+    private val storedModel by lazy {
         val types = config.typeSystem
 
         // MariaDB writes current_timestamp(), ucase, lcase
         fun sql(text: String) = text.lowercase().replace(Regex("""[\s`]|_utf8mb4"""), "").replace("current_timestamp()", "current_timestamp")
             .replace("ucase(", "upper(").replace("lcase(", "lower(")
 
-        // a precision of 0 is the default (datetime(0) is stored as datetime)
-        fun type(t: String) = types.normalize(t).let { if (it == "decimal") "decimal(10,0)" else it.replace(Regex("^(tinyint|smallint|mediumint|int|bigint)\\(\\d+\\)"), "$1") }
-            .replace(Regex("^(datetime|timestamp|time)\\(0\\)"), "$1")
-        fun default(c: Column) = when (val d = c.default) {
-            null -> ""
-            is ColumnDefault.Literal -> "'${d.value}'"
-            // a standard expression by its name: MySQL stores (CURRENT_DATE) as curdate()
-            is ColumnDefault.Expression -> types.standardExpression(d.sql)?.let { "standard $it" } ?: sql(d.sql).removeSurrounding("(", ")").let {
-                when (it) {
-                    "false" -> "0"
-                    "true" -> "1"
-                    else -> it.toBigDecimalOrNull()?.let(BigDecimal::stripTrailingZeros)?.toPlainString() ?: it
+        // plain unique indexes: MySQL does not tell them from unique constraints
+        fun plainUnique(i: Index) = i.unique && i.method == null && i.comment.isBlank() && i.columns.all { it.columnId != null && !it.descending }
+        StoredModel(
+            config.name,
+            tableName = { it.name },
+            // a precision of 0 is the default (datetime(0) is stored as datetime)
+            type = { c ->
+                types.normalize(c.type).let { if (it == "decimal") "decimal(10,0)" else it.replace(Regex("^(tinyint|smallint|mediumint|int|bigint)\\(\\d+\\)"), "$1") }
+                    .replace(Regex("^(datetime|timestamp|time)\\(0\\)"), "$1")
+            },
+            sql = ::sql,
+            default = { d ->
+                when (d) {
+                    is ColumnDefault.Literal -> "'${d.value}'"
+                    // a standard expression by its name: MySQL stores (CURRENT_DATE) as curdate()
+                    is ColumnDefault.Expression -> types.standardExpression(d.sql)?.let { "standard $it" } ?: sql(d.sql).removeSurrounding("(", ")").let {
+                        when (it) {
+                            "false" -> "0"
+                            "true" -> "1"
+                            else -> it.toBigDecimalOrNull()?.let(BigDecimal::stripTrailingZeros)?.toPlainString() ?: it
+                        }
+                    }
                 }
-            }
-        }
-        fun columnCheck(raw: String) = Regex("""(?is)^\s*CHECK\s*\((.*)\)\s*$""").find(raw)?.groupValues?.get(1)
-
-        // InnoDB treats NO ACTION and RESTRICT alike; MariaDB reports a missing action as RESTRICT
-        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION && !(database == Database.MARIADB && it == ReferentialAction.RESTRICT) }
-        return (d.tables.flatMap { t ->
-            if (t.isView) return@flatMap listOf("view ${t.name}")
-            listOf("table ${t.name} -- ${t.comment}") +
-                t.columns.map { c ->
-                    "column ${t.name}.${c.name} ${type(c.type)} nn=${c.notNull || c.primaryKey} pk=${c.primaryKey} ${c.identity} default=${default(c)} " +
-                        "collate=${c.collation} raw=${c.rawConstraint.takeIf { columnCheck(it) == null }.orEmpty()} -- ${c.comment}"
-                } +
-                // MySQL stores a CHECK on a column as one of the table (MariaDB keeps it on the column)
-                t.columns.mapNotNull { c -> columnCheck(c.rawConstraint)?.let { "check ${t.name} null ${sql(it).removeSurrounding("(", ")")}" } } +
-                // MySQL does not tell unique constraints from unique indexes over plain columns
-                (t.columns.filter { it.unique }.map { it.uniqueName to listOf(it.name) } +
-                    t.uniqueConstraints.map { u -> u.name to u.columnIds.map(columns::getValue) } +
-                    t.indexes.filter { i -> i.unique && i.method == null && i.comment.isBlank() && i.columns.all { it.columnId != null && !it.descending } }
-                        .map { i -> i.name to i.columns.map { columns.getValue(it.columnId!!) } })
-                    .filter { it.second.isNotEmpty() }
-                    .map { (name, cols) -> "unique ${t.name} ${name.takeUnless { it != null && it.equals(cols.first(), ignoreCase = true) }} $cols" } +
-                t.checkConstraints.map { "check ${t.name} ${it.name} ${sql(it.expression).removeSurrounding("(", ")")}" } +
-                t.indexes.filterNot { i -> i.unique && i.method == null && i.comment.isBlank() && i.columns.all { it.columnId != null && !it.descending } }.map { i ->
-                    "index ${t.name}.${i.name} unique=${i.unique} method=${i.method} " +
-                        i.columns.map { (it.columnId?.let(columns::getValue) ?: sql(it.expression!!)) + if (it.descending) " DESC" else "" } + " -- ${i.comment}"
-                }
-        } + d.relationships.map { r ->
-            "fk ${r.name} ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
-                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
-        }).sorted()
+            },
+            collation = true,
+            rawConstraint = { it },
+            primaryKeyName = false,
+            // a unique key named after its first column is MySQL's own name
+            uniqueName = { name, cols -> name.takeUnless { it != null && it.equals(cols.first(), ignoreCase = true) } },
+            uniqueNullsNotDistinct = false,
+            indexAsUnique = ::plainUnique,
+            indexNullsNotDistinct = false,
+            // InnoDB treats NO ACTION and RESTRICT alike; MariaDB reports a missing action as RESTRICT
+            action = { it?.takeIf { a -> a != ReferentialAction.NO_ACTION && !(database == Database.MARIADB && a == ReferentialAction.RESTRICT) } },
+            viewComment = false,
+        )
     }
 
     /** MariaDB writes display widths: `bigint(21)` is `bigint`. */

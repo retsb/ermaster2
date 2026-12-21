@@ -5,6 +5,7 @@ import org.ermaster2.dbimport.OracleImporter
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -177,7 +178,7 @@ class OracleDatabaseTest {
             val back = server.system().use { OracleImporter.import(it, listOf("shop")) }
             assertEquals(emptyList(), back.warnings)
             assertEquals(Database.ORACLE, back.diagram.database)
-            assertStored(OracleSamples.diagram, back.diagram, indexComments = false)
+            storedModel(false).assertKeeps(OracleSamples.diagram, back.diagram)
             val own = OracleImporter.import(c)
             assertEquals(listOf(null), own.diagram.tables.map { it.schema }.distinct())
             assertEquals(back.diagram.tables.map { it.name }, own.diagram.tables.map { it.name })
@@ -280,7 +281,7 @@ class OracleDatabaseTest {
             c.script(sql, server.outDir.resolve("japanese.sql"))
             val back = OracleImporter.import(c)
             assertEquals(emptyList(), back.warnings)
-            assertStored(diagram, back.diagram, indexComments = false)
+            storedModel(false).assertKeeps(diagram, back.diagram)
             ddlImport(c, sql, server, "japanese", listOf("nihon"))
         }
     }
@@ -300,7 +301,7 @@ class OracleDatabaseTest {
         val fromDump = DdlImporter.import(dump, Database.ORACLE)
         assertEquals(emptyList(), fromDump.warnings)
         val fromDatabase = server.system().use { OracleImporter.import(it, schemas) }
-        assertStored(fromDatabase.diagram, fromDump.diagram)
+        storedModel(true).assertKeeps(fromDatabase.diagram, fromDump.diagram)
     }
 
     /** What `DBMS_METADATA.GET_DDL` writes for the tables, indexes, views and comments of [schemas], as SQL Developer exports it. */
@@ -335,50 +336,15 @@ class OracleDatabaseTest {
         }
     }
 
-    /** [actual] keeps what [expected] says; a failure lists only the lines that differ. */
-    private fun assertStored(expected: Diagram, actual: Diagram, indexComments: Boolean = true) {
-        val e = stored(expected, indexComments)
-        val a = stored(actual, indexComments)
-        assertEquals(e - a.toSet() to a - e.toSet(), emptyList<String>() to emptyList<String>(), "lines only in the model, lines only in Oracle")
-        assertEquals(e, a)
-    }
-
-    /** What Oracle keeps of a model, one line per element, independent of ids, order and spelling. */
-    private fun stored(d: Diagram, indexComments: Boolean): List<String> {
-        val tables = d.tables.associateBy { it.id }
-        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
-        fun sql(text: String) = text.lowercase().replace(Regex("""[\s"]"""), "")
-        fun default(c: Column) = when (val v = c.default) {
-            null -> ""
-            is ColumnDefault.Literal -> "'${v.value}'"
-            is ColumnDefault.Expression -> sql(v.sql)
-        }
-        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION }
-        fun columnCheck(raw: String) = Regex("""(?is)^\s*CHECK\s*\((.*)\)\s*$""").find(raw)?.groupValues?.get(1)
-        return (d.tables.flatMap { t ->
-            val name = listOfNotNull(t.schema, t.name).joinToString(".")
-            if (t.isView) return@flatMap listOf("view $name materialized=${t.view!!.materialized} -- ${t.comment}")
-            listOf("table $name pk=${t.primaryKeyName} -- ${t.comment}") +
-                t.columns.map { c ->
-                    "column $name.${c.name} ${OracleImporter.typeOf(c.type)} nn=${c.notNull || c.primaryKey} pk=${c.primaryKey} ${c.identity} " +
-                        "default=${default(c)} raw=${sql(c.rawConstraint.takeIf { columnCheck(it) == null }.orEmpty())} -- ${c.comment}"
-                } +
-                // Oracle stores a CHECK on a column as one of the table
-                t.columns.mapNotNull { c -> columnCheck(c.rawConstraint)?.let { "check $name null ${sql(it).removeSurrounding("(", ")")}" } } +
-                (t.columns.filter { it.unique }.map { Triple(it.uniqueName, listOf(it.name), "") } +
-                    t.uniqueConstraints.map { u -> Triple(u.name, u.columnIds.map(columns::getValue), "deferrable=${u.deferrable} deferred=${u.initiallyDeferred}") })
-                    .map { (n, cols, flags) -> "unique $name $n $cols $flags".trim() } +
-                t.checkConstraints.map { "check $name ${it.name} ${sql(it.expression).removeSurrounding("(", ")")}" } +
-                t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
-                    "index $name.${i.name} unique=${i.unique} method=${i.method} " +
-                        i.columns.map { (it.columnId?.let(columns::getValue) ?: sql(it.expression!!)) + if (it.descending) " DESC" else "" } +
-                        if (indexComments) " -- ${i.comment}" else ""
-                }
-        } + d.relationships.map { r ->
-            "fk ${r.name} ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
-                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
-        }).sorted()
-    }
+    private fun storedModel(indexComments: Boolean) = StoredModel(
+        "Oracle",
+        type = { OracleImporter.typeOf(it.type) },
+        uniqueNullsNotDistinct = false,
+        uniqueDeferrable = true,
+        indexNullsNotDistinct = false,
+        indexComment = indexComments,
+        materialized = true,
+    )
 
     // ------------------------------------------------------------ Names and types
 
@@ -567,7 +533,7 @@ class OracleDatabaseTest {
             // the import reads it back: the current schema without a name, the others qualified
             val back = OracleImporter.import(c, listOf(user) + schemas)
             assertEquals(emptyList(), back.warnings)
-            assertStored(diagram, back.diagram, indexComments = false)
+            storedModel(false).assertKeeps(diagram, back.diagram)
         }
     }
 
