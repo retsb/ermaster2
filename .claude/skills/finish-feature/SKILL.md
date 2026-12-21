@@ -67,10 +67,27 @@ The entry needs the PR number, which exists only after the PR. Avoid the follow-
 - PR into `develop` with `Closes #<issue>` (or `Part of #<issue>`), body in English following
   `.github/pull_request_template.md` with the checklist ticked honestly. Change PRs with
   `gh api -X PATCH repos/retsb/ermaster2/pulls/<n>`, not `gh pr edit`.
+- Right after creating the PR (and after every later push): check that it can be merged,
+  `gh api repos/retsb/ermaster2/pulls/<n> -q .mergeable_state`. `dirty` means conflicts with `develop` (other work
+  was merged meanwhile): GitHub then starts no CI at all and reports nothing. Merge `origin/develop` into the branch,
+  resolve, run the tests of what both sides touched, push.
 - After pushing: `gh run list --branch <branch>` / `gh pr checks <n>`; report the CI result or that it still runs.
 - Merging is the maintainer's step unless they ask for it.
 
-## 8. Report
+## 8. Review: findings and follow-ups
+
+At the end of every PR, collect explicitly, as a short review of the work:
+
+- **Findings:** what went wrong, surprised or took longer than it should, and why (bugs found on the way, gaps in
+  tests, tools or process).
+- **Follow-ups:** future work that came up. Each becomes a new issue (issue type, priority Normal unless the user
+  says otherwise) or goes into an existing one; nothing stays only in the conversation.
+- **Lessons for how we work:** a lasting rule goes where it is read next time: this skill, CLAUDE.md, the
+  `.claude/rules/` file of the module or `docs/decisions.md`.
+
+Write them into the PR body (section "Findings and follow-ups" of the template) with the issue links.
+
+## 9. Report
 
 Tell the user in German: what changed, which tests ran (with result), what was skipped and why, the PR link,
-and what is still open.
+the findings and follow-ups of step 8, and what is still open.
