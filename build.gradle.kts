@@ -31,9 +31,18 @@ spotless {
     format("misc") {
         target(
             "**/*.md", "**/*.yml", "**/*.yaml", "**/*.properties", "**/*.json",
-            ".gitignore", ".gitattributes", ".editorconfig", ".githooks/*",
+            ".gitignore", ".gitattributes", ".editorconfig",
         )
         targetExclude(excluded + listOf("**/node_modules/**", "kotlin-js-store/**"))
+        trimTrailingWhitespace()
+        endWithNewline()
+        leadingTabsToSpaces(4)
+    }
+    // the hooks are LF everywhere (.gitattributes); Spotless assumes one line ending for all other files, which is CRLF
+    // in a Windows checkout with core.autocrlf
+    format("hooks") {
+        target(".githooks/*")
+        lineEndings = com.diffplug.spotless.LineEnding.UNIX
         trimTrailingWhitespace()
         endWithNewline()
         leadingTabsToSpaces(4)
