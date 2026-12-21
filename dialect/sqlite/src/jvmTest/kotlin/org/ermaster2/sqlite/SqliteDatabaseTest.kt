@@ -6,6 +6,7 @@ import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
@@ -162,14 +163,14 @@ class SqliteDatabaseTest {
                     SqliteImporter.import(c) to c.rows("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL").joinToString(";\n") { it["sql"].toString() }
                 }
                 assertEquals(emptyList(), back.warnings)
-                assertEquals(stored(diagram), stored(back.diagram))
+                storedModel.assertKeeps(diagram, back.diagram)
                 // the DDL file import reads the export (same script again) and what SQLite stored (like sqlite3 .schema)
                 val fromFile = DdlImporter.import(sql, Database.SQLITE)
                 assertEquals(emptyList(), fromFile.warnings)
                 assertEquals(sql, SqliteDdlGenerator.generate(fromFile.diagram))
                 val fromSchema = DdlImporter.import(schema, Database.SQLITE)
                 assertEquals(emptyList(), fromSchema.warnings)
-                assertEquals(stored(back.diagram), stored(fromSchema.diagram))
+                storedModel.assertKeeps(back.diagram, fromSchema.diagram)
             }
         }
     }
@@ -184,38 +185,35 @@ class SqliteDatabaseTest {
             SqliteImporter.import(c) to c.rows("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL").joinToString(";\n") { it["sql"].toString() }
         }
         assertEquals(emptyList(), back.warnings)
-        assertEquals(stored(diagram), stored(back.diagram))
+        storedModel.assertKeeps(diagram, back.diagram)
         val fromFile = DdlImporter.import(sql, Database.SQLITE)
         assertEquals(emptyList(), fromFile.warnings)
         assertEquals(sql, SqliteDdlGenerator.generate(fromFile.diagram, DdlOptions(dropTables = true)))
         val fromSchema = DdlImporter.import(schema, Database.SQLITE)
         assertEquals(emptyList(), fromSchema.warnings)
-        assertEquals(stored(back.diagram), stored(fromSchema.diagram))
+        storedModel.assertKeeps(back.diagram, fromSchema.diagram)
     }
 
-    /** What SQLite keeps of a model, one line per element, independent of ids, order and what the export leaves out. */
-    private fun stored(d: Diagram): List<String> {
-        val tables = d.tables.associateBy { it.id }
-        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
-        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION }
-        return (d.tables.flatMap { t ->
-            listOf("table ${t.name} -- ${t.comment.trim().replace(Regex("""\s*\R\s*"""), " ")}") +
-                t.columns.map { c ->
-                    "column ${t.name}.${c.name} ${c.type} nn=${c.notNull} pk=${c.primaryKey} -- ${c.comment.trim().replace(Regex("""\s*\R\s*"""), " ")}"
-                } +
-                (t.columns.filter { it.unique }.map { setOf(it.name) } + t.uniqueConstraints.map { u -> u.columnIds.map(columns::getValue).toSet() })
-                    // UNIQUE on exactly the primary key is redundant: SQLite keeps no index for it
-                    .filter { it != t.primaryKey.map { c -> c.name }.toSet() }
-                    .map { "unique ${t.name} ${it.sorted()}" } +
-                t.checkConstraints.filter { it.expression.isNotBlank() }.map { "check ${t.name} ${it.name} ${it.expression.trim()}" } +
-                t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
-                    "index ${t.name}.${i.name} unique=${i.unique} " + i.columns.map { (it.columnId?.let(columns::getValue) ?: it.expression) + if (it.descending) " DESC" else "" } + " where=${i.where}"
-                }
-        } + d.relationships.map { r ->
-            "fk ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
-                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
-        }).sorted()
-    }
+    private val storedModel = StoredModel(
+        "SQLite",
+        tableName = { it.name },
+        notNull = { it.notNull },
+        check = { it.trim() },
+        comment = { it.trim().replace(Regex("""\s*\R\s*"""), " ") },
+        default = null,
+        identity = false,
+        rawConstraint = null,
+        primaryKeyName = false,
+        columnChecks = StoredModel.ColumnChecks.NOT_KEPT,
+        uniqueName = null,
+        indexMethod = null,
+        indexNullsNotDistinct = false,
+        indexExpression = { it },
+        where = { it },
+        indexComment = false,
+        relationshipName = false,
+        viewColumns = StoredModel.ViewColumns.ALL,
+    )
 
     private companion object {
         /** All keywords of SQLite (https://sqlite.org/lang_keywords.html). */
