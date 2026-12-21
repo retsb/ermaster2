@@ -56,7 +56,7 @@ object TestCorpus {
      * Gaps of "save for another database" the corpus runs into (#107), from `known-differences-conversion.tsv`:
      * `<model file><TAB><target databases, comma-separated><TAB><element><TAB><why>`, where the element is
      * `check <table>: <expression>` (a check of the table), `default <table>.<column>`, `index <table>.<index>` or
-     * `unique <table>: <column>, …` (a unique constraint or a unique column, with the foreign keys to it).
+     * `unique <table>: <column>, …` (a unique constraint or a unique column, with the foreign keys to it); `<table>` is `<schema>.<table>` where the converted table has a schema.
      */
     private val conversionGaps: List<List<String>> by lazy {
         val file = dir.resolve("known-differences-conversion.tsv")
@@ -72,20 +72,22 @@ object TestCorpus {
         for ((model, databases, element) in conversionGaps) {
             if (model != file.name || database.id !in databases.split(',').map { it.trim() }) continue
             val (kind, what) = element.split(' ', limit = 2)
-            val table = what.substringBefore(if (kind == "check" || kind == "unique") ':' else '.').trim()
+            // the table, with its schema where it has one: <schema.table>: … or <schema.table>.<name>
+            val table = if (kind == "check" || kind == "unique") what.substringBefore(':').trim() else what.substringBeforeLast('.').trim()
+            val name = (if (kind == "check" || kind == "unique") what.substringAfter(':') else what.substringAfterLast('.')).trim()
             val before = result
             var unique: Pair<String, List<String>>? = null
             result = result.copy(
                 tables = result.tables.map { t ->
-                    if (t.name != table) {
+                    if (table != t.name && table != "${t.schema}.${t.name}") {
                         t
                     } else {
                         when (kind) {
-                            "check" -> t.copy(checkConstraints = t.checkConstraints.filterNot { it.expression.trim() == what.substringAfter(':').trim() })
-                            "default" -> t.copy(columns = t.columns.map { c -> if (c.name == what.substringAfter('.')) c.copy(default = null) else c })
-                            "index" -> t.copy(indexes = t.indexes.filterNot { it.name == what.substringAfter('.') })
+                            "check" -> t.copy(checkConstraints = t.checkConstraints.filterNot { it.expression.trim() == name })
+                            "default" -> t.copy(columns = t.columns.map { c -> if (c.name == name) c.copy(default = null) else c })
+                            "index" -> t.copy(indexes = t.indexes.filterNot { it.name == name })
                             "unique" -> {
-                                val names = what.substringAfter(':').split(',').map { it.trim() }
+                                val names = name.split(',').map { it.trim() }
                                 val ids = names.map { n -> t.columns.single { it.name == n }.id }
                                 t.copy(
                                     columns = t.columns.map { c -> if (names == listOf(c.name)) c.copy(unique = false, uniqueName = null) else c },

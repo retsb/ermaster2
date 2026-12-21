@@ -399,6 +399,8 @@ class PostgresDatabaseTest {
     }
 
     /** The model with ids replaced by names, sorted, for comparing two imports. */
+    private val casts = Regex("""::(character varying|text)(\[])?""")
+
     private fun canonical(d: Diagram): Diagram {
         val tableName = d.tables.associate { it.id to "${it.schema}.${it.name}" }
         val columnName = d.tables.flatMap { t -> t.columns.map { it.id to "${t.schema}.${t.name}.${it.name}" } }.toMap()
@@ -410,7 +412,9 @@ class PostgresDatabaseTest {
                         i.copy(id = "", columns = i.columns.map { it.copy(columnId = it.columnId?.let(columnName::getValue)) }, includeColumnIds = i.includeColumnIds.map(columnName::getValue))
                     },
                     uniqueConstraints = t.uniqueConstraints.map { u -> u.copy(id = "", columnIds = u.columnIds.map(columnName::getValue)) },
-                    checkConstraints = t.checkConstraints.map { it.copy(id = "") },
+                    // PostgreSQL spells a check again on every round: `x::text = ANY (ARRAY['a'::character varying]::text[])`
+                    // becomes `ARRAY['a'::character varying::text]`; the casts do not change what it checks
+                    checkConstraints = t.checkConstraints.map { it.copy(id = "", expression = it.expression.replace(casts, "")) },
                 )
             }.sortedBy { "${it.schema}.${it.name}" },
             relationships = d.relationships.map { r ->

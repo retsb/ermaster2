@@ -1,0 +1,781 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "h2",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "place",
+        "bounds": {
+          "x": 40,
+          "y": 200
+        },
+        "schema": "venue",
+        "comment": "Concert halls, theaters and open-air grounds",
+        "columns": [
+          {
+            "id": "c2",
+            "name": "id",
+            "type": "integer",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "BY_DEFAULT"
+          },
+          {
+            "id": "c3",
+            "name": "name",
+            "type": "varchar_ignorecase(120)",
+            "notNull": true
+          },
+          {
+            "id": "c4",
+            "name": "city",
+            "type": "varchar(80)",
+            "notNull": true
+          },
+          {
+            "id": "c5",
+            "name": "country",
+            "type": "char(2)",
+            "notNull": true,
+            "defaultValue": "DE",
+            "comment": "ISO 3166 code"
+          },
+          {
+            "id": "c6",
+            "name": "seats",
+            "type": "smallint"
+          },
+          {
+            "id": "c7",
+            "name": "location",
+            "type": "geometry"
+          },
+          {
+            "id": "c8",
+            "name": "opened",
+            "type": "date"
+          }
+        ],
+        "primaryKeyName": "place_pk",
+        "indexes": [
+          {
+            "id": "i66",
+            "name": "place_city",
+            "columns": [
+              {
+                "column": "c4"
+              },
+              {
+                "column": "c3",
+                "descending": true
+              }
+            ]
+          },
+          {
+            "id": "i67",
+            "name": "place_location",
+            "method": "spatial",
+            "columns": [
+              {
+                "column": "c7"
+              }
+            ]
+          }
+        ],
+        "uniqueConstraints": [
+          {
+            "id": "u9",
+            "name": "place_name_city",
+            "columns": [
+              "c3",
+              "c4"
+            ]
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k10",
+            "name": "place_seats",
+            "expression": "seats > 0"
+          }
+        ]
+      },
+      {
+        "id": "t11",
+        "name": "hall",
+        "bounds": {
+          "x": 40,
+          "y": 520
+        },
+        "schema": "venue",
+        "columns": [
+          {
+            "id": "c12",
+            "name": "place_id",
+            "type": "integer",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c13",
+            "name": "hall_no",
+            "type": "tinyint",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c14",
+            "name": "label",
+            "type": "varchar(40)"
+          },
+          {
+            "id": "c15",
+            "name": "accessible",
+            "type": "boolean",
+            "notNull": true,
+            "defaultSql": "TRUE"
+          }
+        ]
+      },
+      {
+        "id": "t16",
+        "name": "performer",
+        "bounds": {
+          "x": 820,
+          "y": 200
+        },
+        "schema": "venue",
+        "columns": [
+          {
+            "id": "c17",
+            "name": "id",
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "ALWAYS"
+          },
+          {
+            "id": "c18",
+            "name": "name",
+            "type": "varchar(200)",
+            "notNull": true
+          },
+          {
+            "id": "c19",
+            "name": "genres",
+            "type": "varchar(30) array"
+          },
+          {
+            "id": "c20",
+            "name": "website",
+            "type": "varchar(300)"
+          },
+          {
+            "id": "c21",
+            "name": "members",
+            "type": "integer",
+            "defaultSql": "1"
+          },
+          {
+            "id": "c22",
+            "name": "group_id",
+            "type": "bigint"
+          }
+        ]
+      },
+      {
+        "id": "t23",
+        "name": "show",
+        "bounds": {
+          "x": 420,
+          "y": 200
+        },
+        "schema": "venue",
+        "comment": "One performance\nat one time in one hall",
+        "color": "#dbe9ff",
+        "columns": [
+          {
+            "id": "c24",
+            "name": "id",
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": true,
+            "defaultSql": "RANDOM_UUID()"
+          },
+          {
+            "id": "c25",
+            "name": "performer_id",
+            "type": "bigint",
+            "notNull": true
+          },
+          {
+            "id": "c26",
+            "name": "place_id",
+            "type": "integer",
+            "notNull": true
+          },
+          {
+            "id": "c27",
+            "name": "hall_no",
+            "type": "tinyint",
+            "notNull": true
+          },
+          {
+            "id": "c28",
+            "name": "starts",
+            "type": "timestamp with time zone",
+            "notNull": true
+          },
+          {
+            "id": "c29",
+            "name": "doors_open",
+            "type": "interval hour to minute",
+            "defaultSql": "INTERVAL '1:00' HOUR TO MINUTE",
+            "comment": "before the start"
+          },
+          {
+            "id": "c30",
+            "name": "length",
+            "type": "interval day to second"
+          },
+          {
+            "id": "c31",
+            "name": "status",
+            "type": "enum('planned','on_sale','sold_out','cancelled')",
+            "notNull": true,
+            "defaultValue": "planned"
+          },
+          {
+            "id": "c32",
+            "name": "program",
+            "type": "clob"
+          },
+          {
+            "id": "c33",
+            "name": "poster",
+            "type": "blob"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i68",
+            "name": "show_starts",
+            "columns": [
+              {
+                "column": "c28"
+              }
+            ],
+            "comment": "for the calendar"
+          }
+        ],
+        "uniqueConstraints": [
+          {
+            "id": "u34",
+            "name": "show_hall_time",
+            "columns": [
+              "c26",
+              "c27",
+              "c28"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t35",
+        "name": "customer",
+        "bounds": {
+          "x": 40,
+          "y": 820
+        },
+        "schema": "sales",
+        "columns": [
+          {
+            "id": "c36",
+            "name": "id",
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "BY_DEFAULT"
+          },
+          {
+            "id": "c37",
+            "name": "email",
+            "type": "varchar_ignorecase(200)",
+            "notNull": true,
+            "unique": true,
+            "uniqueName": "customer_email"
+          },
+          {
+            "id": "c38",
+            "name": "full_name",
+            "type": "varchar(120)",
+            "notNull": true
+          },
+          {
+            "id": "c39",
+            "name": "phone",
+            "type": "varchar(30)"
+          },
+          {
+            "id": "c40",
+            "name": "newsletter",
+            "type": "boolean",
+            "defaultSql": "FALSE"
+          },
+          {
+            "id": "c41",
+            "name": "preferences",
+            "type": "json"
+          },
+          {
+            "id": "c42",
+            "name": "created",
+            "type": "timestamp",
+            "notNull": true,
+            "defaultSql": "CURRENT_TIMESTAMP"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i71",
+            "name": "customer_phone",
+            "method": "hash",
+            "columns": [
+              {
+                "column": "c39"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t43",
+        "name": "order",
+        "bounds": {
+          "x": 420,
+          "y": 820
+        },
+        "schema": "sales",
+        "columns": [
+          {
+            "id": "c44",
+            "name": "id",
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "BY_DEFAULT"
+          },
+          {
+            "id": "c45",
+            "name": "customer_id",
+            "type": "bigint",
+            "notNull": true
+          },
+          {
+            "id": "c46",
+            "name": "ordered",
+            "type": "timestamp",
+            "notNull": true,
+            "defaultSql": "LOCALTIMESTAMP"
+          },
+          {
+            "id": "c47",
+            "name": "total",
+            "type": "decfloat"
+          },
+          {
+            "id": "c48",
+            "name": "voucher_code",
+            "type": "varchar(20)"
+          },
+          {
+            "id": "c49",
+            "name": "paid_with",
+            "type": "varchar(20)"
+          }
+        ],
+        "uniqueConstraints": [
+          {
+            "id": "u51",
+            "name": "order_voucher",
+            "columns": [
+              "c45",
+              "c48"
+            ],
+            "nullsNotDistinct": true
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k50",
+            "name": "order_paid_with",
+            "expression": "paid_with IN ('card', 'transfer', 'voucher')"
+          }
+        ]
+      },
+      {
+        "id": "t52",
+        "name": "ticket",
+        "bounds": {
+          "x": 820,
+          "y": 820
+        },
+        "schema": "sales",
+        "color": "#ffe3d6",
+        "columns": [
+          {
+            "id": "c53",
+            "name": "order_id",
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c54",
+            "name": "position",
+            "type": "integer",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c55",
+            "name": "show_id",
+            "type": "uuid",
+            "notNull": true
+          },
+          {
+            "id": "c56",
+            "name": "seat_row",
+            "type": "varchar(4)"
+          },
+          {
+            "id": "c57",
+            "name": "seat_no",
+            "type": "smallint"
+          },
+          {
+            "id": "c58",
+            "name": "price",
+            "type": "numeric(8,2)",
+            "notNull": true,
+            "rawConstraint": "CHECK (price >= 0)"
+          },
+          {
+            "id": "c59",
+            "name": "discount",
+            "type": "real",
+            "defaultSql": "0"
+          },
+          {
+            "id": "c60",
+            "name": "barcode",
+            "type": "binary(16)",
+            "notNull": true,
+            "comment": "printed on the ticket"
+          },
+          {
+            "id": "c61",
+            "name": "scanned",
+            "type": "timestamp(0)"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i69",
+            "name": "ticket_barcode",
+            "unique": true,
+            "method": "hash",
+            "columns": [
+              {
+                "column": "c60"
+              }
+            ]
+          },
+          {
+            "id": "i70",
+            "name": "ticket_seat",
+            "unique": true,
+            "columns": [
+              {
+                "column": "c55"
+              },
+              {
+                "column": "c56"
+              },
+              {
+                "column": "c57"
+              }
+            ],
+            "nullsNotDistinct": true
+          }
+        ]
+      },
+      {
+        "id": "t62",
+        "name": "Gutschein",
+        "bounds": {
+          "x": 40,
+          "y": 1140
+        },
+        "schema": "sales",
+        "columns": [
+          {
+            "id": "c63",
+            "name": "code",
+            "type": "varchar(20)",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c64",
+            "name": "Wert",
+            "type": "numeric(8,2)",
+            "notNull": true
+          },
+          {
+            "id": "c65",
+            "name": "valid_for",
+            "type": "interval year to month",
+            "defaultSql": "INTERVAL '2' YEAR"
+          }
+        ]
+      },
+      {
+        "id": "t72",
+        "name": "upcoming",
+        "bounds": {
+          "x": 820,
+          "y": 560
+        },
+        "schema": "venue",
+        "comment": "Shows that still sell tickets",
+        "columns": [
+          {
+            "id": "c95e0dfd71ec1",
+            "name": "id",
+            "type": "uuid"
+          },
+          {
+            "id": "cfd6bfc89856a",
+            "name": "performer",
+            "type": "varchar(200)"
+          },
+          {
+            "id": "ce2a36fd225a5",
+            "name": "place",
+            "type": "varchar_ignorecase(120)"
+          },
+          {
+            "id": "c6815824e2744",
+            "name": "city",
+            "type": "varchar(80)"
+          },
+          {
+            "id": "c2946effbc3ff",
+            "name": "starts",
+            "type": "timestamp with time zone"
+          }
+        ],
+        "view": {
+          "sql": "SELECT s.id, p.name AS performer, pl.name AS place, pl.city, s.starts\nFROM venue.show s\nJOIN venue.performer p ON p.id = s.performer_id\nJOIN venue.place pl ON pl.id = s.place_id\nWHERE s.status IN ('planned', 'on_sale')"
+        }
+      },
+      {
+        "id": "t73",
+        "name": "turnover",
+        "bounds": {
+          "x": 1200,
+          "y": 820
+        },
+        "schema": "sales",
+        "columns": [
+          {
+            "id": "c9891f3d6ff5e",
+            "name": "show_id",
+            "type": "uuid"
+          },
+          {
+            "id": "c20ca655c8d1a",
+            "name": "tickets",
+            "type": "bigint"
+          },
+          {
+            "id": "c4ae19cb7f7e7",
+            "name": "revenue",
+            "type": ""
+          }
+        ],
+        "view": {
+          "sql": "SELECT t.show_id, COUNT(*) AS tickets, SUM(t.price * (1 - t.discount)) AS revenue\nFROM sales.ticket t\nGROUP BY t.show_id"
+        }
+      }
+    ],
+    "relationships": [
+      {
+        "id": "r74",
+        "name": "hall_place",
+        "parent": "t1",
+        "child": "t11",
+        "columns": [
+          {
+            "child": "c12",
+            "parent": "c2"
+          }
+        ],
+        "onDelete": "CASCADE"
+      },
+      {
+        "id": "r75",
+        "name": "performer_group",
+        "parent": "t16",
+        "child": "t16",
+        "columns": [
+          {
+            "child": "c22",
+            "parent": "c17"
+          }
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET_NULL",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r76",
+        "name": "show_performer",
+        "parent": "t16",
+        "child": "t23",
+        "columns": [
+          {
+            "child": "c25",
+            "parent": "c17"
+          }
+        ],
+        "onDelete": "RESTRICT"
+      },
+      {
+        "id": "r77",
+        "parent": "t11",
+        "child": "t23",
+        "columns": [
+          {
+            "child": "c26",
+            "parent": "c12"
+          },
+          {
+            "child": "c27",
+            "parent": "c13"
+          }
+        ]
+      },
+      {
+        "id": "r78",
+        "name": "order_customer",
+        "parent": "t35",
+        "child": "t43",
+        "columns": [
+          {
+            "child": "c45",
+            "parent": "c36"
+          }
+        ],
+        "onDelete": "CASCADE"
+      },
+      {
+        "id": "r79",
+        "parent": "t62",
+        "child": "t43",
+        "columns": [
+          {
+            "child": "c48",
+            "parent": "c63"
+          }
+        ],
+        "onDelete": "SET_NULL",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r80",
+        "name": "ticket_order",
+        "parent": "t43",
+        "child": "t52",
+        "columns": [
+          {
+            "child": "c53",
+            "parent": "c44"
+          }
+        ],
+        "onDelete": "CASCADE",
+        "childCardinality": "ONE_OR_MANY"
+      },
+      {
+        "id": "r81",
+        "name": "ticket_show",
+        "parent": "t23",
+        "child": "t52",
+        "columns": [
+          {
+            "child": "c55",
+            "parent": "c24"
+          }
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "RESTRICT"
+      }
+    ],
+    "notes": [
+      {
+        "id": "n_about",
+        "text": "Showcase of ERMaster2's model for H2:\ntwo schemas, identity, arrays, enum, json, geometry,\nintervals, HASH, SPATIAL and NULLS NOT DISTINCT indexes.",
+        "bounds": {
+          "x": 40,
+          "y": 40,
+          "width": 420,
+          "height": 90
+        },
+        "color": "#fff5d6"
+      },
+      {
+        "id": "n_ignorecase",
+        "text": "varchar_ignorecase: H2 compares\nthese names without case.",
+        "bounds": {
+          "x": 300,
+          "y": 580
+        }
+      }
+    ],
+    "categories": [
+      {
+        "id": "g_venue",
+        "name": "Venues and shows",
+        "nodes": [
+          "t1",
+          "t11",
+          "t16",
+          "t23",
+          "t72"
+        ],
+        "color": "#eef4ff"
+      },
+      {
+        "id": "g_sales",
+        "name": "Sales",
+        "nodes": [
+          "t35",
+          "t43",
+          "t52",
+          "t62",
+          "t73"
+        ]
+      }
+    ],
+    "noteConnections": [
+      {
+        "id": "nc1",
+        "note": "n_ignorecase",
+        "target": "t1"
+      }
+    ]
+  }
+}

@@ -46,3 +46,10 @@ non-ASCII names, notes, note connections, categories, colors, cardinalities, ben
 self-referencing foreign keys with every action (also `SET DEFAULT`), a foreign key to a unique column, partial,
 expression and descending indexes, views, comments as `--`, quoted and non-ASCII names
 (`SqliteDdlImportTest`).
+
+`h2.erm2` is the embedded database of a ticket shop for concerts and theater, in two schemas with foreign keys
+between them: identity `BY DEFAULT` and `ALWAYS`, `varchar_ignorecase`, arrays, `enum`, `json`, `uuid` with
+`RANDOM_UUID()`, `geometry`, `decfloat`, `binary`, `timestamp with time zone`, interval types with interval defaults,
+named primary key, unique and check constraints, `UNIQUE NULLS NOT DISTINCT` as constraint and index, HASH and
+SPATIAL indexes, a composite and a self-referencing foreign key, views, comments on tables, columns, an index and a
+view, quoted and non-ASCII names (`H2ShowcaseTest`).
