@@ -1,8 +1,5 @@
 package org.ermaster2.app
 
-import org.ermaster2.dialect.DialectConfig
-import org.ermaster2.dialect.TypeCheck
-import org.ermaster2.model.Txt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -23,14 +20,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.DiagramEdits.moved
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
-
 
 /** Indexes, unique, check and free-text constraints and table options of a table. */
 @Composable

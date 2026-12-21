@@ -42,6 +42,7 @@ data class DialectConfig(
 ) {
     /** Column types of this database. */
     val typeSystem: TypeSystem by lazy { TypeSystem(this) }
+
     /** Quoting of names and literals. */
     val naming: Naming by lazy { Naming(this) }
 
@@ -379,6 +380,7 @@ data class DialectConfig(
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
+
         /** One lazy value per database: parsed on first use, safe when several threads ask at once (MCP server, tests). */
         private val cache: Map<Database, Lazy<DialectConfig>> = Database.entries.associateWith { database ->
             lazy {

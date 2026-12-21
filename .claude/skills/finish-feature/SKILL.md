@@ -1,6 +1,6 @@
 ---
 name: finish-feature
-description: Definition of done for ERMaster2. Use when a feature, fix or issue is about to be committed, pushed or turned into a pull request ("commit", "push", "PR", "fertig", "committen und pushen"), and before telling the user a change is finished. Walks through tests, texts, manuals, format, docs, changelog, issue and PR in the right order.
+description: Definition of done for ERMaster2. Use when a feature, fix or issue is about to be committed, pushed or turned into a pull request ("commit", "push", "PR", "fertig", "committen und pushen"), and before telling the user a change is finished. Walks through tests, texts, manuals, format, docs, changelog, issue and PR in the right order. Also use after the pull request is merged ("PR ist gemerged", "merged") for the follow-up: issue, branches, project, CI, clean-up.
 ---
 
 # Finish a change in ERMaster2
@@ -12,6 +12,8 @@ Commit and push only when the user asked for it (CLAUDE.md).
 
 - The change has tests; a new SQL feature is in the dialect's database test (runs the DDL in the real database and
   reads it back), a new model-check rule also has a Docker-free unit test (CI on Windows/macOS has no Docker).
+- Format the code: `./gradlew spotlessApply` (ktlint, rules in `.editorconfig`; what it cannot fix, e.g. mixed
+  `&&`/`||` without parentheses, fix by hand). `./gradlew build` fails otherwise, in CI too.
 - Run the targeted tests first (table "Which tests for which change" in CLAUDE.md), then `./gradlew build`.
   Report failures with their output; do not call the change done while anything is red.
 - Every diagram change in the app goes through `EditorState.edit(mergeKey)`; no PostgreSQL hard-coded outside
@@ -62,8 +64,11 @@ The entry needs the PR number, which exists only after the PR. Avoid the follow-
 ## 7. Commit, push, pull request
 
 - Branch `feature/<issue>-<short-name>` from `develop`; commit messages in English, imperative, with `(#<issue>)`.
-- Before every commit and push: no names of the test corpus anywhere (CLAUDE.local.md). A local hook checks this
-  too; never work around it.
+  Every change has an issue, also a small one: create it first (issue type, priority, project; a Task is a sub-issue).
+  The `commit-msg` hook (`.githooks/`, activated by the build) refuses messages without `#<number>`; never work
+  around it with `--no-verify`.
+- Before every commit and push: no names of the test corpus anywhere (CLAUDE.local.md). A local hook in `.git/hooks`
+  may check this too (the hooks in `.githooks/` run it first); never work around it.
 - PR into `develop` with `Closes #<issue>` (or `Part of #<issue>`), body in English following
   `.github/pull_request_template.md` with the checklist ticked honestly. Change PRs with
   `gh api -X PATCH repos/retsb/ermaster2/pulls/<n>`, not `gh pr edit`.
@@ -71,6 +76,8 @@ The entry needs the PR number, which exists only after the PR. Avoid the follow-
   `gh api repos/retsb/ermaster2/pulls/<n> -q .mergeable_state`. `dirty` means conflicts with `develop` (other work
   was merged meanwhile): GitHub then starts no CI at all and reports nothing. Merge `origin/develop` into the branch,
   resolve, run the tests of what both sides touched, push.
+- The workflow "Pull request" checks branch name, `Closes`/`Part of` and every commit message; when it fails, fix
+  the description (`gh api -X PATCH …`) or the commit messages before anything else.
 - After pushing: `gh run list --branch <branch>` / `gh pr checks <n>`; report the CI result or that it still runs.
 - Merging is the maintainer's step unless they ask for it.
 
@@ -91,3 +98,20 @@ Write them into the PR body (section "Findings and follow-ups" of the template) 
 
 Tell the user in German: what changed, which tests ran (with result), what was skipped and why, the PR link,
 the findings and follow-ups of step 8, and what is still open.
+
+## 10. After the merge
+
+When the user says the pull request is merged:
+
+- Check it: `gh pr view <n> --json state,mergedAt` is `MERGED`, and the issue closed by `Closes #…` is `CLOSED`.
+- Update locally: `git checkout develop`, `git pull --ff-only`, `git branch -d feature/<issue>-<name>`,
+  `git fetch --prune` (the remote branch is deleted on merging; delete it with `git push origin --delete …` if not).
+- Finish the issue text: the merge commit and date, the section on the progress becomes the result; what stays open
+  goes into new issues (issue type, priority Normal unless the user says otherwise, added to the project) and is
+  linked from the old one.
+- GitHub project: the item of the issue is on "Done" (GraphQL needs the `read:project` scope; if `gh` lacks it, ask
+  the user to run `! gh auth refresh -h github.com -s read:project,project`).
+- CI: `gh run list --branch develop --limit 1`; report the result, or that it still runs.
+- Clean up what this session started: probe containers (by name, never other containers), background tasks,
+  files in the scratchpad. Container images the database tests use stay; mention their size if asked.
+- Report in German: what is merged, the state of issue, project and CI, and what is still open.

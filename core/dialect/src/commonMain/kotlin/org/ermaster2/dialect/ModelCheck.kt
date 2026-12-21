@@ -63,6 +63,7 @@ object ModelCheck {
 
         fun Table.label() = name.ifBlank { "?" }.let { if (isView) Txt.common.viewNamed(name = it) else Txt.common.tableNamed(name = it) }
         val features = config.features
+
         /** Something the model holds but the database cannot do; the export leaves it out. */
         fun unsupported(id: String, what: String, feature: String, column: String? = null) =
             warning(id, Txt.modelCheck.hasNoIgnoredExport(what = what, feature = feature, database = config.name), column)
@@ -92,8 +93,7 @@ object ModelCheck {
                 // SQLite takes `[…]` as a quoted name: `bigint[]` passes there by chance, `varchar(32)[]` fails
                 if (!config.types.arrays && types.isArray(c.type)) {
                     error(t.id, Txt.modelCheck.hasNoArrayTypes(what = what, database = config.name), c.id, Field.TYPE)
-                }
-                else when (types.classify(c.type)) {
+                } else when (types.classify(c.type)) {
                     TypeCheck.Missing -> error(t.id, Txt.modelCheck.typeMissing(what = what), c.id, Field.TYPE)
                     TypeCheck.Invalid -> error(t.id, Txt.modelCheck.invalidType(what = what, type = c.type), c.id, Field.TYPE)
                     TypeCheck.Unknown -> when {
@@ -337,16 +337,22 @@ object ModelCheck {
             if (config.features.namedPrimaryKey) t.primaryKeyName?.takeIf { it.isNotBlank() }?.let {
                 add(Named(NameKind.PRIMARY_KEY, it, t, t.id, Txt.modelCheck.primaryKeyNamed(name = it, table = t.name), t.id))
             }
-            t.columns.forEach { c -> c.uniqueName?.takeIf { c.unique && it.isNotBlank() }?.let {
-                add(Named(NameKind.UNIQUE, it, t, t.id, Txt.modelCheck.uniqueConstraintNamed(name = it, table = t.name), c.id))
-            } }
-            t.uniqueConstraints.forEach { u -> u.name?.takeIf { it.isNotBlank() }?.let {
-                add(Named(NameKind.UNIQUE, it, t, t.id, Txt.modelCheck.uniqueConstraintNamed(name = it, table = t.name), u.id))
-            } }
+            t.columns.forEach { c ->
+                c.uniqueName?.takeIf { c.unique && it.isNotBlank() }?.let {
+                    add(Named(NameKind.UNIQUE, it, t, t.id, Txt.modelCheck.uniqueConstraintNamed(name = it, table = t.name), c.id))
+                }
+            }
+            t.uniqueConstraints.forEach { u ->
+                u.name?.takeIf { it.isNotBlank() }?.let {
+                    add(Named(NameKind.UNIQUE, it, t, t.id, Txt.modelCheck.uniqueConstraintNamed(name = it, table = t.name), u.id))
+                }
+            }
             t.indexes.filter { it.name.isNotBlank() }.forEach { add(Named(NameKind.INDEX, it.name, t, t.id, Txt.common.indexOfTable(name = it.name, table = t.name), it.id)) }
-            t.checkConstraints.forEach { k -> k.name?.takeIf { it.isNotBlank() }?.let {
-                add(Named(NameKind.CHECK, it, t, t.id, Txt.modelCheck.checkConstraint(name = it, table = t.name), k.id))
-            } }
+            t.checkConstraints.forEach { k ->
+                k.name?.takeIf { it.isNotBlank() }?.let {
+                    add(Named(NameKind.CHECK, it, t, t.id, Txt.modelCheck.checkConstraint(name = it, table = t.name), k.id))
+                }
+            }
         }
         for (r in d.relationships) {
             val child = d.table(r.childTableId) ?: continue

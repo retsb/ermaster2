@@ -51,6 +51,22 @@ Requirement: JDK 25; Gradle comes with the wrapper.
 - **Dependencies:** new libraries need a license compatible with Apache 2.0 and an entry in
   [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
+## Issues, branches and commits
+
+- Every change has an issue, also a small one: open it first. Branch `feature/<number>-<short-name>` from `develop`.
+- Every commit message names its issue in the subject, e.g. `Add the minimap (#8)`, so that `git blame` leads from a line to the
+  issue. The `commit-msg` hook in `.githooks/` checks this (merges, reverts, `fixup!`/`squash!` and `Release <version>`
+  are exempt); `./gradlew build` activates it (`core.hooksPath`), `./gradlew installGitHooks` does only that.
+- A check on every pull request makes sure of the same: the branch is named after an existing issue, the description
+  says `Closes #<number>` (or `Part of #<number>`), and every commit names an issue.
+
+## Code format
+
+The Kotlin code follows ktlint (IntelliJ style, rules in [.editorconfig](.editorconfig)); other text files only need
+a final newline and no trailing whitespace. `./gradlew spotlessApply` formats everything, `./gradlew build` checks it.
+IntelliJ IDEA and most editors read `.editorconfig` themselves. `git blame` skips the reformatting commits listed in
+`.git-blame-ignore-revs` (GitHub by itself, locally once `./gradlew build` has set `blame.ignoreRevsFile`).
+
 ## Pull requests
 
 - Keep a pull request focused on one topic, with tests for the change.

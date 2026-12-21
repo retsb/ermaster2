@@ -2,17 +2,84 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 plugins {
+    // the root project's build task (Kotlin/Wasm applies it to the root project as well)
+    base
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.multiplatform) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.compose) apply false
+    alias(libs.plugins.spotless)
+}
+
+// Code format (#108): ktlint for Kotlin, configured in .editorconfig; other text files only get the basics, their
+// content is not reformatted. spotlessCheck is part of `./gradlew build`; `./gradlew spotlessApply` formats.
+// Never touched: the test corpus, test inputs whose layout is the test (*.sql, .erm2), generated code, local folders.
+spotless {
+    val excluded = listOf("**/build/**", "**/.gradle/**", "**/.kotlin/**", "corpus/**", "testdata/**", "legacy/**")
+    kotlin {
+        target("**/*.kt")
+        targetExclude(excluded)
+        // as an explicit path, so that a change of the rules is an input of the task (and not served from the cache)
+        ktlint(libs.versions.ktlint.get()).setEditorConfigPath(rootProject.file(".editorconfig").path)
+    }
+    kotlinGradle {
+        target("**/*.gradle.kts")
+        targetExclude(excluded)
+        ktlint(libs.versions.ktlint.get()).setEditorConfigPath(rootProject.file(".editorconfig").path)
+    }
+    format("misc") {
+        target(
+            "**/*.md", "**/*.yml", "**/*.yaml", "**/*.properties", "**/*.json",
+            ".gitignore", ".gitattributes", ".editorconfig",
+        )
+        targetExclude(excluded + listOf("**/node_modules/**", "kotlin-js-store/**"))
+        trimTrailingWhitespace()
+        endWithNewline()
+        leadingTabsToSpaces(4)
+    }
+    // the hooks are LF everywhere (.gitattributes); Spotless assumes one line ending for all other files, which is CRLF
+    // in a Windows checkout with core.autocrlf
+    format("hooks") {
+        target(".githooks/*")
+        lineEndings = com.diffplug.spotless.LineEnding.UNIX
+        trimTrailingWhitespace()
+        endWithNewline()
+        leadingTabsToSpaces(4)
+    }
 }
 
 allprojects {
     group = "org.ermaster2"
     // version: from gradle.properties
 }
+
+// Git settings for every clone (#108): the hooks in .githooks (commit messages name their issue) and git blame
+// without the reformatting commits (.git-blame-ignore-revs). The build sets them once; nothing happens outside a git
+// checkout or in CI.
+val installGitHooks = tasks.register("installGitHooks") {
+    description = "Activates the git hooks in .githooks and the ignore list of git blame."
+    val root = rootDir
+    val inCi = System.getenv("CI") != null
+    onlyIf { !inCi && root.resolve(".git").exists() }
+    doLast {
+        fun git(vararg args: String): Pair<Int, String> {
+            val process = ProcessBuilder("git", *args).directory(root).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText().trim()
+            return process.waitFor() to output
+        }
+        fun setting(key: String, value: String) {
+            if (git("config", "--local", "--get", key).second == value) return
+            val (exit, output) = git("config", "--local", key, value)
+            if (exit == 0) logger.lifecycle("git config $key = $value") else logger.warn("Could not run git config $key $value: $output")
+        }
+        setting("core.hooksPath", ".githooks")
+        if (root.resolve(".git-blame-ignore-revs").exists()) setting("blame.ignoreRevsFile", ".git-blame-ignore-revs")
+    }
+}
+
+// `./gradlew build` runs the build task of every project, so the root project's own one activates the hooks
+tasks.named("build") { dependsOn(installGitHooks) }
 
 /** Whether a Docker daemon is likely reachable (Testcontainers' database tests are skipped otherwise). */
 val dockerAvailable: Boolean = System.getenv("DOCKER_HOST") != null ||

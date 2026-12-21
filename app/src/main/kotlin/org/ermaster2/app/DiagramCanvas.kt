@@ -1,27 +1,11 @@
 package org.ermaster2.app
 
-import org.ermaster2.model.Language
-import org.ermaster2.model.Txt
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.HorizontalScrollbar
+import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.HorizontalScrollbar
-import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,12 +13,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.v2.ScrollbarAdapter
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.skiaCanvas
@@ -48,37 +42,44 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
-import androidx.compose.ui.input.pointer.isShiftPressed
-import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import org.ermaster2.edit.CategoryEdits
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.ExistingColumnsRelationship
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Language
 import org.ermaster2.model.Point
+import org.ermaster2.model.Txt
 import org.ermaster2.render.DiagramLayout
+import org.ermaster2.render.DiagramRenderer
 import org.ermaster2.render.DiagramStyle
 import org.ermaster2.render.Handle
-import org.ermaster2.render.DiagramRenderer
+import org.ermaster2.render.Snapping
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.PaintMode
-import org.jetbrains.skia.Rect
 import org.jetbrains.skia.PathEffect
-import org.ermaster2.render.Snapping
+import org.jetbrains.skia.Rect
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val MARGIN = 20f
+
 /** Snapping distance in screen pixels. */
 private const val SNAP_DISTANCE = 6f
 
@@ -212,9 +213,9 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                         ctrl && e.key == Key.V -> { editor.paste(); true }
                         ctrl && e.key == Key.D -> { editor.duplicateSelection(); true }
                         e.key == Key.Escape -> {
-                        if (pendingSource != null) editor.message = null
-                        editor.tool = Tool.SELECT; editor.selection = emptySet(); pendingSource = null; connector = null; true
-                    }
+                            if (pendingSource != null) editor.message = null
+                            editor.tool = Tool.SELECT; editor.selection = emptySet(); pendingSource = null; connector = null; true
+                        }
                         e.key == Key.DirectionLeft -> nudge(-step, 0)
                         e.key == Key.DirectionRight -> nudge(step, 0)
                         e.key == Key.DirectionUp -> nudge(0, -step)
@@ -354,8 +355,10 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                 val source = hit(start)
                                 if (source == null) {
                                     follow(down) { }
-                                    editor.say { if (notes) Txt.diagramCanvas.connectionStartsNoteTable
-                                    else Txt.diagramCanvas.relationshipStartsParentTable }
+                                    editor.say {
+                                        if (notes) Txt.diagramCanvas.connectionStartsNoteTable
+                                        else Txt.diagramCanvas.relationshipStartsParentTable
+                                    }
                                     return@awaitEachGesture
                                 }
                                 val end = follow(down) { p -> connector = start to viewport.toModel(p) }
@@ -364,13 +367,17 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                     source -> {
                                         pendingSource = source to start
                                         connector = start to viewport.toModel(end)
-                                        editor.say { if (notes) Txt.diagramCanvas.nowClickElementConnectEsc
-                                        else Txt.diagramCanvas.nowClickChildTableEsc }
+                                        editor.say {
+                                            if (notes) Txt.diagramCanvas.nowClickElementConnectEsc
+                                            else Txt.diagramCanvas.nowClickChildTableEsc
+                                        }
                                     }
                                     null -> {
                                         connector = null
-                                        editor.say { if (notes) Txt.diagramCanvas.releaseTableNoteConnect
-                                        else Txt.diagramCanvas.releaseChildTableCreateRelationship }
+                                        editor.say {
+                                            if (notes) Txt.diagramCanvas.releaseTableNoteConnect
+                                            else Txt.diagramCanvas.releaseChildTableCreateRelationship
+                                        }
                                     }
                                     else -> connect(source, target)
                                 }
@@ -534,7 +541,6 @@ private fun startExistingColumnsRelationship(editor: EditorState, parent: String
     }
 }
 
-/** Follows the pressed pointer until release; returns the last position. */
 /** First press of any mouse button; `awaitFirstDown` on the desktop only reports the primary button. */
 private suspend fun AwaitPointerEventScope.awaitAnyButtonDown(): PointerInputChange {
     while (true) {
@@ -543,6 +549,7 @@ private suspend fun AwaitPointerEventScope.awaitAnyButtonDown(): PointerInputCha
     }
 }
 
+/** Follows the pressed pointer until release; returns the last position. */
 private suspend fun AwaitPointerEventScope.follow(down: PointerInputChange, onMove: (Offset) -> Unit): Offset {
     var last = down.position
     while (true) {

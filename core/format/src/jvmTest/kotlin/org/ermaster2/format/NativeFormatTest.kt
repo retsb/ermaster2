@@ -1,11 +1,11 @@
 package org.ermaster2.format
 
-import org.ermaster2.erm.TestCorpus
 import org.ermaster2.edit.DiagramValidator
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
-import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity

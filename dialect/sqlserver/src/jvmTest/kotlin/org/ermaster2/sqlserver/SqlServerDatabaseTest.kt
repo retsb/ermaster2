@@ -57,6 +57,7 @@ class SqlServerDatabaseTest {
 
     private val config = SqlServerDialect.config
     private val containers = CopyOnWriteArrayList<GenericContainer<*>>()
+
     /** Words each server refuses as plain names. */
     private val refused = ConcurrentHashMap<String, Set<String>>()
 
@@ -528,8 +529,10 @@ class SqlServerDatabaseTest {
 
     private companion object {
         const val PASSWORD = "Test1234!x"
+
         /** Connections that try the reserved words at the same time. */
         const val PARALLEL = 4
+
         /** Corpus models at the same time on one server. */
         const val CORPUS_PARALLEL = 4
 

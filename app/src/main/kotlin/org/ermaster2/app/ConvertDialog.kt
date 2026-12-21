@@ -108,19 +108,21 @@ internal fun ConvertPanel(
                     Column(Modifier.padding(top = 6.dp).testTag("rule-${rule.key}")) {
                         Text(if (rule.columns == 1) Txt.convertDialog.ruleOneColumn(rule = rule.label) else Txt.convertDialog.ruleColumns(rule = rule.label, count = rule.columns),
                             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { rule.options.forEachIndexed { i, option ->
-                            val choose = { choices = choices + (rule.key to i) }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable(onClick = choose).padding(end = 4.dp).testTag("rule-${rule.key}-$i"),
-                            ) {
-                                RadioButton(rule.chosen == i, onClick = choose)
-                                Text(option.type, style = MaterialTheme.typography.bodyMedium)
-                                option.note?.let {
-                                    Text(" – $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            rule.options.forEachIndexed { i, option ->
+                                val choose = { choices = choices + (rule.key to i) }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clickable(onClick = choose).padding(end = 4.dp).testTag("rule-${rule.key}-$i"),
+                                ) {
+                                    RadioButton(rule.chosen == i, onClick = choose)
+                                    Text(option.type, style = MaterialTheme.typography.bodyMedium)
+                                    option.note?.let {
+                                        Text(" – $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
-                        } }
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))

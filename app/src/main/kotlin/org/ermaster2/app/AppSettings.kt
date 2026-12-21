@@ -1,9 +1,9 @@
 package org.ermaster2.app
 
-import org.ermaster2.model.Language
+import org.ermaster2.dbimport.ServerConnection
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.model.Database
-import org.ermaster2.dbimport.ServerConnection
+import org.ermaster2.model.Language
 import java.util.Locale
 import java.util.prefs.Preferences
 

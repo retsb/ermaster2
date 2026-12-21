@@ -1,8 +1,8 @@
 package org.ermaster2.postgres
 
-import org.ermaster2.erm.TestCorpus
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dialect.DdlOptions
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.junit.jupiter.api.DynamicTest

@@ -1,6 +1,5 @@
 package org.ermaster2.format
 
-import org.ermaster2.model.Txt
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -26,6 +25,7 @@ import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
 

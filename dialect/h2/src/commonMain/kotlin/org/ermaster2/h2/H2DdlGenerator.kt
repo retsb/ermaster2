@@ -29,6 +29,7 @@ object H2DdlGenerator {
 
     private class Writer(val diagram: Diagram, val o: DdlOptions) {
         private val tables = diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name }))
+
         /** In diagram order, since a view may use another view. */
         private val views = diagram.tables.filter { it.isView }
         private val tablesById = diagram.tables.filter { !it.isView }.associateBy { it.id }

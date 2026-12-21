@@ -35,6 +35,7 @@ object MysqlDdlGenerator {
         private fun constraintPrefix(name: String?) = name?.takeIf { it.isNotBlank() }?.let { "CONSTRAINT ${q(it)} " } ?: ""
 
         private val tables = diagram.tables.filter { !it.isView }.sortedBy { it.name.lowercase() }
+
         /** In diagram order, since a view may use another view. */
         private val views = diagram.tables.filter { it.isView }
         private val tablesById = tables.associateBy { it.id }
@@ -186,8 +187,8 @@ object MysqlDdlGenerator {
             is ColumnDefault.Literal -> config.naming.literal(d.value).let { if (expressionOnly) "($it)" else it }
             is ColumnDefault.Expression -> {
                 val sql = d.sql.trim()
-                val plain = !expressionOnly && (PLAIN_DEFAULT.matches(sql) || base in setOf("timestamp", "datetime") && CURRENT_TIMESTAMP.matches(sql))
-                if (plain || sql.startsWith("(") && sql.endsWith(")") && closesAtEnd(sql)) sql else "($sql)"
+                val plain = !expressionOnly && (PLAIN_DEFAULT.matches(sql) || (base in setOf("timestamp", "datetime") && CURRENT_TIMESTAMP.matches(sql)))
+                if (plain || (sql.startsWith("(") && sql.endsWith(")") && closesAtEnd(sql))) sql else "($sql)"
             }
         }
     }

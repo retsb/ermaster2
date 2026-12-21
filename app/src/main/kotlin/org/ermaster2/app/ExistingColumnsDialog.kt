@@ -1,6 +1,5 @@
 package org.ermaster2.app
 
-import org.ermaster2.model.Txt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +31,7 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 
 /** Assigns existing child columns after dragging with the "relationship over columns" tool. */
 @Composable
@@ -107,7 +107,6 @@ internal fun ExistingColumnsPanel(
         }
     }
 }
-
 
 private fun columnText(c: Column) = "${c.name} : ${c.type}"
 

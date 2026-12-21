@@ -1,7 +1,7 @@
 package org.ermaster2.app
 
-import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot

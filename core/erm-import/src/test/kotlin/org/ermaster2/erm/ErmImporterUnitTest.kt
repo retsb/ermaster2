@@ -20,15 +20,15 @@ class ErmImporterUnitTest {
     // ------------------------------------------------------------ Building blocks for .erm XML
 
     private fun word(id: Int, name: String, type: String, length: Int? = null, decimal: Int? = null,
-                     array: Boolean = false, arrayDimension: Int? = null, logical: String = name, description: String = "") = """
+        array: Boolean = false, arrayDimension: Int? = null, logical: String = name, description: String = "") = """
         <word><id>$id</id><length>${length ?: "null"}</length><decimal>${decimal ?: "null"}</decimal>
         <array>$array</array><array_dimension>${arrayDimension ?: "null"}</array_dimension>
         <unsigned>false</unsigned><zerofill>false</zerofill><binary>false</binary><args></args><char_semantics>false</char_semantics>
         <description>$description</description><logical_name>$logical</logical_name><physical_name>$name</physical_name><type>$type</type></word>"""
 
     private fun column(id: Int, wordId: Int? = null, name: String = "", type: String = "", pk: Boolean = false,
-                       notNull: Boolean = false, default: String = "", referenced: List<Int> = emptyList(),
-                       relations: List<Int> = emptyList(), description: String = "") = """
+        notNull: Boolean = false, default: String = "", referenced: List<Int> = emptyList(),
+        relations: List<Int> = emptyList(), description: String = "") = """
         <normal_column>${wordId?.let { "<word_id>$it</word_id>" } ?: ""}<id>$id</id>
         ${referenced.joinToString("") { "<referenced_column>$it</referenced_column>" }}
         ${relations.joinToString("") { "<relation>$it</relation>" }}

@@ -84,8 +84,7 @@ object SqliteImporter {
                 val (kind, withoutRowid, strict) = kinds[e.name] ?: continue
                 when (kind) {
                     "shadow" -> continue
-                    "virtual" -> warn(Txt.sqliteImporter.virtualTableNotTakenOver(name = e.name),
-                    )
+                    "virtual" -> warn(Txt.sqliteImporter.virtualTableNotTakenOver(name = e.name),)
                     "view" -> read += ReadTable(view(e), e)
                     else -> read += table(e, strict, withoutRowid)
                 }
@@ -95,8 +94,7 @@ object SqliteImporter {
             val tables = read.map { it.table }
 
             val triggers = schema.filter { it.type == "trigger" }
-            if (triggers.isNotEmpty()) warn(Txt.sqliteImporter.triggerNotTakenOver(triggersCount = triggers.size, names = triggers.joinToString(", ") { it.name }),
-            )
+            if (triggers.isNotEmpty()) warn(Txt.sqliteImporter.triggerNotTakenOver(triggersCount = triggers.size, names = triggers.joinToString(", ") { it.name }),)
             return DbImportResult(Diagram(tables = tables, relationships = relationships, database = Database.SQLITE), warnings)
         }
 
@@ -112,8 +110,7 @@ object SqliteImporter {
                 infos.map { ColumnText() }
             }
             val pkNames = infos.filter { it.pk > 0 }.sortedBy { it.pk }.map { it.name }
-            if (pkNames != infos.filter { it.pk > 0 }.map { it.name }) warn(Txt.sqliteImporter.tablePrimaryKeyOrderedDifferently(name = e.name, columns = pkNames.joinToString(", ")),
-            )
+            if (pkNames != infos.filter { it.pk > 0 }.map { it.name }) warn(Txt.sqliteImporter.tablePrimaryKeyOrderedDifferently(name = e.name, columns = pkNames.joinToString(", ")),)
 
             val indexes = query("SELECT name, \"unique\", origin, partial FROM pragma_index_list(?) ORDER BY seq DESC", e.name) {
                 IndexInfo(it.getString(1), it.getInt(2) == 1, it.getString(3), it.getInt(4) == 1)

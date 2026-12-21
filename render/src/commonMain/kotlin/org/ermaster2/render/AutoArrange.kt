@@ -45,6 +45,7 @@ object AutoArrange {
         val position = mutableMapOf<String, Bounds>()
         val rank = mutableMapOf<String, Double>()
         var x = margin
+
         /** Stacks the tables in columns starting at [x]; a column ends at the target height. */
         fun place(ids: List<String>) {
             var y = margin

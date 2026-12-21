@@ -87,7 +87,7 @@ object TsvTables {
         if (numbered.isEmpty()) return Plan(emptyList(), false, emptyList(), emptyList())
         val rows = numbered.map { it.value }
         val recognized = rows.first().map(::field)
-        val header = recognized.count { it != null } >= 2 || rows.first().size == 1 && recognized.single() != null
+        val header = recognized.count { it != null } >= 2 || (rows.first().size == 1 && recognized.single() != null)
         val fields = if (header) recognized.mapIndexed { i, f -> f.takeIf { recognized.indexOf(f) == i } } else DEFAULT_ORDER
         val messages = mutableListOf<String>()
         val tables = LinkedHashMap<String, PlannedTable>()

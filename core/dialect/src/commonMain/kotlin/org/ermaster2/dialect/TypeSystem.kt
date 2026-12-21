@@ -7,6 +7,7 @@ sealed interface TypeCheck {
     data object Missing : TypeCheck
     data object Invalid : TypeCheck
     data object Unknown : TypeCheck
+
     /** [base] is the canonical name without modifiers and array brackets, e.g. `varchar` for `character varying(20)[]`. */
     data class Known(val base: String) : TypeCheck
 }
@@ -14,6 +15,7 @@ sealed interface TypeCheck {
 /** Column types of one database, driven by [DialectConfig.types]. */
 class TypeSystem(private val config: DialectConfig) {
     private val rules = config.types
+
     /** Built-in types and those of the known extensions. */
     private val builtIn = (rules.builtIn + config.extensions.flatMap { it.types }).map { it.lowercase() }.toSet()
     private val argumentRanges = rules.argumentRanges.entries.associate { it.key.lowercase() to it.value }
@@ -322,8 +324,10 @@ class TypeSystem(private val config: DialectConfig) {
     private companion object {
         val INTEGER_KINDS = setOf(PortableKind.INT16, PortableKind.INT32, PortableKind.INT64)
         val WHITESPACE = Regex("""\s+""")
+
         /** A precision after an expression, as in `current_timestamp(6)`. */
         val PRECISION = Regex("""\(\d+\)$""")
+
         /** The single modifier of a type, as in `datetime(6)`. */
         val PRECISION_OF = Regex("""\(\s*(\d+)\s*\)$""")
         val NUMBER = Regex("-?\\d+")

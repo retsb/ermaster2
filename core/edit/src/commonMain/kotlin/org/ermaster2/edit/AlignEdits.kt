@@ -1,7 +1,7 @@
 package org.ermaster2.edit
 
-import kotlin.math.roundToInt
 import org.ermaster2.model.Diagram
+import kotlin.math.roundToInt
 
 /**
  * Aligning, sizing and distributing tables and notes. Sizes come from the layout (a table's width usually follows its

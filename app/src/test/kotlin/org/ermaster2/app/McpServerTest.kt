@@ -1,7 +1,5 @@
 package org.ermaster2.app
 
-import org.ermaster2.mcp.ModelHost
-import org.ermaster2.mcp.McpTools
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -11,6 +9,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.ermaster2.aiops.OpResult
+import org.ermaster2.mcp.McpTools
+import org.ermaster2.mcp.ModelHost
 import org.ermaster2.model.Diagram
 import java.net.ServerSocket
 import java.net.URI

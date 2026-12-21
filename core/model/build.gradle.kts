@@ -41,7 +41,7 @@ val generateTexts by tasks.registering {
             }
         }
 
-        fun read(file: File): Map<String, Pair<String, Int>> {  // key → (text, line)
+        fun read(file: File): Map<String, Pair<String, Int>> { // key → (text, line)
             val entries = linkedMapOf<String, Pair<String, Int>>()
             file.readLines().forEachIndexed { index, line ->
                 val where = "${file.name}:${index + 1}"

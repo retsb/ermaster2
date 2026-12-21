@@ -1,6 +1,5 @@
 package org.ermaster2.h2
 
-import org.ermaster2.erm.TestCorpus
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.H2Importer
 import org.ermaster2.dialect.DdlOptions
@@ -8,6 +7,7 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -40,6 +40,7 @@ abstract class H2DatabaseTest {
 
     /** H2's JDBC driver of the version under test. */
     protected abstract val driver: Driver
+
     /** Short name of the version, for the output folder. */
     protected abstract val version: String
 
@@ -237,6 +238,7 @@ abstract class H2DatabaseTest {
             is ColumnDefault.Expression -> sql(v.sql)
         }
         fun columnCheck(raw: String) = Regex("""(?is)^\s*CHECK\s*\((.*)\)\s*$""").find(raw)?.groupValues?.get(1)
+
         // H2 treats RESTRICT like NO ACTION, and 2.3 reports a missing action as RESTRICT
         fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION && it != ReferentialAction.RESTRICT }
         return (d.tables.flatMap { t ->

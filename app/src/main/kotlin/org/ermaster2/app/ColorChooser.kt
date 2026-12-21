@@ -1,6 +1,5 @@
 package org.ermaster2.app
 
-import org.ermaster2.model.Txt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.model.Rgb
+import org.ermaster2.model.Txt
 import javax.swing.JColorChooser
 
 /** Light colors on which black text stays readable. */

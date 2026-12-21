@@ -34,10 +34,12 @@ class AutoArrangeTest {
     /** No two tables overlap (with a little air between them). */
     private fun assertNoOverlap(d: Diagram) {
         val rects = DiagramLayout.compute(d, style).tables.values.map { it.table.name to it.rect }
-        for (i in rects.indices) for (j in i + 1 until rects.size) {
-            val (a, ra) = rects[i]
-            val (b, rb) = rects[j]
-            assertTrue(!ra.intersect(rb).let { it != null && it.width > 0 && it.height > 0 }, "$a overlaps $b")
+        for (i in rects.indices) {
+            for (j in i + 1 until rects.size) {
+                val (a, ra) = rects[i]
+                val (b, rb) = rects[j]
+                assertTrue(!ra.intersect(rb).let { it != null && it.width > 0 && it.height > 0 }, "$a overlaps $b")
+            }
         }
     }
 

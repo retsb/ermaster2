@@ -88,6 +88,7 @@ internal object SqlTokens {
             line += sql.substring(i, end).count { it == '\n' }
             i = end
         }
+
         /** End of a quoted text starting at [from] with [close]; doubled [close] characters do not end it. */
         fun quoted(from: Int, close: Char, doubling: Boolean = true): Int {
             var j = from + 1
@@ -144,10 +145,12 @@ internal object SqlTokens {
                 c == '`' -> add(Token.Kind.QUOTED, quoted(i, '`'))
                 // SQL Server: [name], a ] inside doubled
                 c == '[' -> add(Token.Kind.QUOTED, quoted(i, ']'))
-                c.isDigit() || c == '.' && i + 1 < sql.length && sql[i + 1].isDigit() -> {
+                c.isDigit() || (c == '.' && i + 1 < sql.length && sql[i + 1].isDigit()) -> {
                     var j = i + 1
                     while (j < sql.length && (sql[j].isLetterOrDigit() || sql[j] == '.' ||
-                            (sql[j] == '+' || sql[j] == '-') && sql[j - 1].lowercaseChar() == 'e')) j++
+                            ((sql[j] == '+' || sql[j] == '-') && sql[j - 1].lowercaseChar() == 'e'))) {
+                        j++
+                    }
                     add(Token.Kind.NUMBER, j)
                 }
                 c.isLetter() || c == '_' -> {

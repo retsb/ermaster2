@@ -1,6 +1,5 @@
 package org.ermaster2.dialect
 
-import org.ermaster2.model.Txt
 import net.sf.jsqlparser.JSQLParserException
 import net.sf.jsqlparser.expression.CastExpression
 import net.sf.jsqlparser.expression.DoubleValue
@@ -9,8 +8,6 @@ import net.sf.jsqlparser.expression.Function
 import net.sf.jsqlparser.expression.LongValue
 import net.sf.jsqlparser.expression.StringValue
 import net.sf.jsqlparser.parser.CCJSqlParserUtil
-import net.sf.jsqlparser.schema.Column as SqlColumn
-import net.sf.jsqlparser.schema.Table as SqlTable
 import net.sf.jsqlparser.statement.select.AllColumns
 import net.sf.jsqlparser.statement.select.AllTableColumns
 import net.sf.jsqlparser.statement.select.FromItem
@@ -23,7 +20,10 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import java.util.UUID
+import net.sf.jsqlparser.schema.Column as SqlColumn
+import net.sf.jsqlparser.schema.Table as SqlTable
 
 /** Column of a view as derived from its query; [type] `null` = not derivable (e.g. a computed expression). */
 data class DerivedColumn(val name: String, val type: String?)

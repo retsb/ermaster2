@@ -1,7 +1,6 @@
 package org.ermaster2.edit
 
 import org.ermaster2.dialect.DialectConfig
-import org.ermaster2.model.Txt
 import org.ermaster2.model.Anchor
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
@@ -19,6 +18,7 @@ import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
 import kotlin.uuid.ExperimentalUuidApi

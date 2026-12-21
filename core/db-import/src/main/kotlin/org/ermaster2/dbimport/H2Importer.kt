@@ -125,7 +125,7 @@ object H2Importer {
         fun read(): DbImportResult {
             val version = query("SELECT H2VERSION()") { it.getString(1) }.single()
             val (major, minor) = version.split('.').let { (it.getOrNull(0)?.toIntOrNull() ?: 0) to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
-            require(major > 2 || major == 2 && minor >= 3) { Txt.h2Importer.h2NotSupportedVersion2(version = version) }
+            require(major > 2 || (major == 2 && minor >= 3)) { Txt.h2Importer.h2NotSupportedVersion2(version = version) }
 
             val existing = query("SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME <> 'INFORMATION_SCHEMA' ORDER BY 1") { it.getString(1) }
             read = if (schemas.isEmpty()) existing else {
@@ -145,8 +145,7 @@ object H2Importer {
             val materialized = relations.filter { it.isMaterialized }.map { it.schema to it.name }.toSet()
             val storage = relations.filter { r -> r.type == "BASE TABLE" && materialized.any { (s, n) -> s == r.schema && Regex(Regex.escape(n) + "\\$\\d+").matches(r.name) } }
             val others = relations.filter { it.type != "BASE TABLE" && it.type != "VIEW" }
-            if (others.isNotEmpty()) warn(Txt.h2Importer.tableAnotherKindNotTaken(othersCount = others.size, names = others.joinToString(", ") { "${it.qualified} (${it.type})" }),
-            )
+            if (others.isNotEmpty()) warn(Txt.h2Importer.tableAnotherKindNotTaken(othersCount = others.size, names = others.joinToString(", ") { "${it.qualified} (${it.type})" }),)
             val wanted = relations - storage.toSet() - others.toSet()
 
             val types = TypeReader()
@@ -172,8 +171,7 @@ object H2Importer {
                 ).let { Triple(it, domain, rs.getString(3)) }
             }
             val domains = columns.values.flatten().mapNotNull { it.second }.distinct()
-            if (domains.isNotEmpty()) warn(Txt.h2Importer.domainNotTakenOverColumns(domainsCount = domains.size, names = domains.joinToString(", ")),
-            )
+            if (domains.isNotEmpty()) warn(Txt.h2Importer.domainNotTakenOverColumns(domainsCount = domains.size, names = domains.joinToString(", ")),)
 
             val constraints = perTable(
                 """
@@ -217,8 +215,7 @@ object H2Importer {
                 fun column(name: String) = byName.getValue(modelName(name))
                 if (r.type == "VIEW") {
                     val sql = viewSql[key]?.let { modelSql(it.trim()) }
-                    if (sql == null) warn(Txt.h2Importer.materializedViewH2DoesNot(qualified = r.qualified),
-                    )
+                    if (sql == null) warn(Txt.h2Importer.materializedViewH2DoesNot(qualified = r.qualified),)
                     val table = Table(
                         id = id("t"), name = modelName(r.name), bounds = Bounds(0, 0), schema = schemaOf(r.schema), comment = r.comment,
                         columns = cols.map { it.copy(notNull = false, default = null, identity = null, rawConstraint = "") },
@@ -369,8 +366,7 @@ object H2Importer {
          */
         private fun reportLowerCaseNames(stored: List<String>) {
             val names = stored.filter { keptLowerCase(it.substringAfterLast('.')) }
-            if (names.isNotEmpty()) warn(Txt.h2Importer.nameCreatedLowerCaseExport(namesCount = names.size, names = names.joinToString(", ")),
-            )
+            if (names.isNotEmpty()) warn(Txt.h2Importer.nameCreatedLowerCaseExport(namesCount = names.size, names = names.joinToString(", ")),)
         }
 
         private fun reportOtherObjects() {
@@ -412,7 +408,7 @@ object H2Importer {
             "TIMESTAMP WITH TIME ZONE" -> precision("timestamp", 6) + " with time zone"
             "INTERVAL" -> {
                 val fields = t.intervalType.orEmpty().lowercase().split(" to ")
-                val leading = t.intervalPrecision?.takeIf { it != 2 }?.let { "(${it})" } ?: ""
+                val leading = t.intervalPrecision?.takeIf { it != 2 }?.let { "($it)" } ?: ""
                 val seconds = t.datetimePrecision?.takeIf { it != 6 && fields.last() == "second" }
                 if (fields.size == 1) "interval ${fields[0]}" + when {
                     fields[0] == "second" && (leading.isNotEmpty() || seconds != null) -> "(${t.intervalPrecision ?: 2}${seconds?.let { ", $it" } ?: ""})"

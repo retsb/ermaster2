@@ -32,10 +32,13 @@ class CategoryBox(val category: Category, val rect: Rect, val title: Rect = Rect
 sealed interface Handle {
     /** Right edge of a table: change the width. */
     data class TableWidth(val tableId: String) : Handle
+
     /** Bottom-right corner of a note: change the size. */
     data class NoteSize(val noteId: String) : Handle
+
     /** Existing bendpoint [index] of a relationship. */
     data class Bendpoint(val relationshipId: String, val index: Int) : Handle
+
     /** Segment midpoint: dragging creates a new bendpoint at position [index] of the bendpoint list. */
     data class NewBendpoint(val relationshipId: String, val index: Int) : Handle
 }

@@ -1,0 +1,8 @@
+#!/bin/sh
+# With core.hooksPath = .githooks git no longer looks into .git/hooks; this hook only runs the local hook of the
+# same name there (e.g. a personal check before committing or pushing), if there is one (#108).
+local_hook="$(git rev-parse --git-common-dir)/hooks/pre-push"
+if [ -x "$local_hook" ]; then
+    exec "$local_hook" "$@"
+fi
+exit 0

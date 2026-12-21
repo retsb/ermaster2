@@ -1,11 +1,11 @@
 package org.ermaster2.oracle
 
-import org.ermaster2.erm.TestCorpus
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.OracleImporter
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -60,6 +60,7 @@ class OracleDatabaseTest {
     private val config = OracleDialect.config
     private val corpus: Path = Path.of(System.getProperty("ermaster2.corpus"))
     private val containers = CopyOnWriteArrayList<GenericContainer<*>>()
+
     /** Words each server refuses as plain names. */
     private val refused = ConcurrentHashMap<String, Set<String>>()
 
@@ -68,8 +69,10 @@ class OracleDatabaseTest {
 
     private inner class Server(val container: GenericContainer<*>, val image: String) {
         private val users = AtomicInteger()
+
         /** Corpus models running on this server at the same time. */
         val corpusSlots = Semaphore(CORPUS_PARALLEL)
+
         /** One lock per schema of the corpus: a model drops and creates the users of its schemas. */
         val schemaLocks = ConcurrentHashMap<String, Any>()
         val outDir: Path = Path.of("build/test-output/sql/oracle-${image.substringAfter(':').removeSuffix("-slim")}")
@@ -538,6 +541,7 @@ class OracleDatabaseTest {
         assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
         // tables without a schema go into the user's own schema; the schemas of the model are users that must exist
         val schemas = diagram.tables.mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
+
         // locked in a fixed order, so that two models with the same schemas cannot wait for each other
         fun locked(rest: List<String>, block: () -> Unit) {
             if (rest.isEmpty()) block() else synchronized(server.schemaLocks.computeIfAbsent(rest.first().uppercase()) { Any() }) { locked(rest.drop(1), block) }
@@ -569,8 +573,10 @@ class OracleDatabaseTest {
 
     private companion object {
         const val PASSWORD = "Test1234"
+
         /** Connections that try the reserved words at the same time (Oracle Free uses at most two CPU threads). */
         const val PARALLEL = 4
+
         /** Corpus models at the same time on one server. */
         const val CORPUS_PARALLEL = 2
 

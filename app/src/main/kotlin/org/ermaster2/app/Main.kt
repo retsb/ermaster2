@@ -1,12 +1,7 @@
 package org.ermaster2.app
 
-import org.ermaster2.dialect.DialectConfig
-import org.ermaster2.mcp.STDIO_OPTION
-import org.ermaster2.mcp.StdioServer
-import org.ermaster2.model.Txt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,31 +27,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyShortcut
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import org.ermaster2.edit.AlignEdits
-import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.dbimport.DbImportResult
 import org.ermaster2.dbimport.DdlImporter
-import org.ermaster2.edit.TsvTables
 import org.ermaster2.dbimport.JdbcDriver
 import org.ermaster2.dbimport.JdbcDrivers
 import org.ermaster2.dbimport.SqliteImporter
-import org.ermaster2.erm.ErmImporter
-import org.ermaster2.render.AutoArrange
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.edit.AlignEdits
 import org.ermaster2.edit.DatabaseConversion
+import org.ermaster2.edit.DiagramValidator
+import org.ermaster2.edit.TsvTables
+import org.ermaster2.erm.ErmImporter
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.read
 import org.ermaster2.format.write
-import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.mcp.STDIO_OPTION
+import org.ermaster2.mcp.StdioServer
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
+import org.ermaster2.model.Txt
+import org.ermaster2.render.AutoArrange
 import org.ermaster2.render.ImageExport
 import org.ermaster2.render.svg
 import java.awt.Window
@@ -97,10 +97,13 @@ private fun app(args: Array<String>) = application {
     val editorRef = remember { arrayOfNulls<EditorState>(1) }
     editorRef[0] = editor
     val mcp = remember { McpService { editorRef[0]!! }.also { it.startIfEnabled() } }
+
     /** SQL file waiting for the choice of its database. */
     var sqlImport by remember { mutableStateOf<SqlFile?>(null) }
+
     /** Driver for the PostgreSQL import dialog; `null` = dialog closed. */
     var serverImport by remember { mutableStateOf<Pair<Database, java.sql.Driver>?>(null) }
+
     /** A database import waiting for its JDBC driver. */
     var driverRequest by remember { mutableStateOf<Pair<JdbcDriver, (java.sql.Driver) -> Unit>?>(null) }
 
@@ -159,6 +162,7 @@ private fun app(args: Array<String>) = application {
                 if (!window.confirmDiscard(editor)) return
                 load(next)
             }
+
             /** Asks for the JDBC driver unless this session has it already; [then] runs with it. */
             fun withDriver(driver: JdbcDriver, then: (java.sql.Driver) -> Unit) {
                 JdbcDrivers.available(driver)?.let(then) ?: run { driverRequest = driver to then }
@@ -435,10 +439,12 @@ private fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(editor.message ?: editor.tool.hint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         if (editor.importWarnings.isNotEmpty()) {
-            TextButton(onClick = onShowWarnings) { Text(
-                if (editor.imported) Txt.appMain.importNotes(importWarningsCount = editor.importWarnings.size)
-                else Txt.appMain.notesCount(importWarningsCount = editor.importWarnings.size),
-            ) }
+            TextButton(onClick = onShowWarnings) {
+                Text(
+                    if (editor.imported) Txt.appMain.importNotes(importWarningsCount = editor.importWarnings.size)
+                    else Txt.appMain.notesCount(importWarningsCount = editor.importWarnings.size),
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         Text(DialectConfig.of(editor.diagram.database).name, style = MaterialTheme.typography.bodySmall,
@@ -586,7 +592,6 @@ private fun Window.chooseOpen(editor: EditorState): Path? = FileChooser.open(
     listOf(NativeFormat.EXTENSION, "erm"),
 )
 
-
 /**
  * Exports the diagram to a file chosen by the user; the dialog is owned by the calling window
  * (main window or e.g. the SQL export window).
@@ -603,7 +608,6 @@ private fun Window.exportTo(editor: EditorState, extension: String, export: (Dia
         }
     }
 }
-
 
 /**
  * Errors of the model check: lists them and asks whether to go on anyway ([proceed], e.g. "Trotzdem speichern"),
