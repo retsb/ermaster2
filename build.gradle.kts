@@ -9,6 +9,34 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.compose) apply false
+    alias(libs.plugins.spotless)
+}
+
+// Code format (#108): ktlint for Kotlin, configured in .editorconfig; other text files only get the basics, their
+// content is not reformatted. spotlessCheck is part of `./gradlew build`; `./gradlew spotlessApply` formats.
+// Never touched: the test corpus, test inputs whose layout is the test (*.sql, .erm2), generated code, local folders.
+spotless {
+    val excluded = listOf("**/build/**", "**/.gradle/**", "**/.kotlin/**", "corpus/**", "testdata/**", "legacy/**")
+    kotlin {
+        target("**/*.kt")
+        targetExclude(excluded)
+        ktlint(libs.versions.ktlint.get())
+    }
+    kotlinGradle {
+        target("**/*.gradle.kts")
+        targetExclude(excluded)
+        ktlint(libs.versions.ktlint.get())
+    }
+    format("misc") {
+        target(
+            "**/*.md", "**/*.yml", "**/*.yaml", "**/*.properties", "**/*.json",
+            ".gitignore", ".gitattributes", ".editorconfig", ".githooks/*",
+        )
+        targetExclude(excluded + listOf("**/node_modules/**", "kotlin-js-store/**"))
+        trimTrailingWhitespace()
+        endWithNewline()
+        leadingTabsToSpaces(4)
+    }
 }
 
 allprojects {
@@ -18,7 +46,7 @@ allprojects {
 
 // The git hooks in .githooks (commit messages name their issue, #108) for every clone: the build points
 // core.hooksPath there once; nothing happens outside a git checkout or in CI.
-val installGitHooks by tasks.registering {
+val installGitHooks = tasks.register("installGitHooks") {
     description = "Activates the git hooks in .githooks (core.hooksPath)."
     val root = rootDir
     val inCi = System.getenv("CI") != null

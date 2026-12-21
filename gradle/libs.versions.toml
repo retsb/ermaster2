@@ -18,6 +18,9 @@ h2-oldest = "2.3.232"
 mcp-kotlin-sdk = "0.16.0"
 # the Ktor version the MCP SDK is built with
 ktor = "3.5.2"
+# code format: Spotless runs ktlint (rules in .editorconfig)
+spotless = "8.12.0"
+ktlint = "1.8.0"
 
 [libraries]
 compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose" }
@@ -51,3 +54,4 @@ kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref 
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose = { id = "org.jetbrains.compose", version.ref = "compose" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
