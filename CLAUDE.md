@@ -86,6 +86,12 @@ User interface rules: `docs/ux-guidelines.md`.
   The build cache is on (`gradle.properties`): unchanged tests are not run again (`FROM-CACHE`);
   force one test task with `--rerun` (e.g. `./gradlew :app:test --rerun`), everything with `--rerun-tasks`. Test inputs besides the code:
   `corpus/` and whether Docker is reachable (root `build.gradle.kts`).
+- Code format (#108): ktlint via Spotless, rules in `.editorconfig` (IntelliJ style, no line length limit, the compact
+  style kept on purpose: no rules that wrap arguments, statements or signatures). `./gradlew spotlessApply` formats,
+  `spotlessCheck` is part of `build` (and CI). Run `spotlessApply` before committing; do not wrap code by hand in the
+  style of the rules that are off. After changing `.editorconfig` run `./gradlew --stop` (the daemon keeps the rules
+  it read). Mixed `&&`/`||` need parentheses; KDoc must stand right before its declaration, and `[x.]` inside KDoc
+  breaks ktlint's parser (write `x.` in words instead). Reformatting commits go into `.git-blame-ignore-revs`.
 - App: `./gradlew :app:run --args="<path.erm or .erm2>"`; to try it without disturbing the desktop use the skill `run-app`.
 - The corpus via the system property `ermaster2.corpus` (→ `corpus/`), read through `TestCorpus` (`core/erm-import`
   test fixtures; `loadFor` saves a model for another database as the app does it).
@@ -137,7 +143,7 @@ while working, and leave Oracle to the final `build` (or run it in the backgroun
 - Everything is linked by the issue number, as a Jira key would be: branch `feature/<number>-<short-name>` from `develop`
   (**every change has an issue**, also a small one: create it first; since 2026-12-21, #108), `#<number>` in commit messages
   (the `commit-msg` hook in `.githooks/` refuses messages without one; exceptions: merges, reverts, fixup/squash and
-  `Release <version>`; `./gradlew build` activates the hooks via `core.hooksPath`, or `./gradlew installGitHooks`;
+  `Release <version>`; `./gradlew build` activates the hooks via `core.hooksPath` (and sets `blame.ignoreRevsFile`), or `./gradlew installGitHooks`;
   hooks of the same name in `.git/hooks` still run first), `Closes #<number>` in the
   pull request (or `Part of #<number>` when the issue goes on), and `(#<pr>)` after the entry in `CHANGELOG.md`.
   Pull requests go into `develop`, the default branch, so that `Closes` closes the issue on merging.

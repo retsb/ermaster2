@@ -1,0 +1,5 @@
+# Commits that only reformat code; git blame skips them (GitHub by itself, locally with blame.ignoreRevsFile, which
+# ./gradlew build sets). One commit per line, with the subject as a comment above it.
+
+# Reformat the Kotlin code with ktlint (#108)
+7cc63f453de6e32bf7f08e725af04a48e1157177af43fd892a71b8a1ab9ff554

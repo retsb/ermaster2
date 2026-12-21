@@ -20,12 +20,13 @@ spotless {
     kotlin {
         target("**/*.kt")
         targetExclude(excluded)
-        ktlint(libs.versions.ktlint.get())
+        // as an explicit path, so that a change of the rules is an input of the task (and not served from the cache)
+        ktlint(libs.versions.ktlint.get()).setEditorConfigPath(rootProject.file(".editorconfig").path)
     }
     kotlinGradle {
         target("**/*.gradle.kts")
         targetExclude(excluded)
-        ktlint(libs.versions.ktlint.get())
+        ktlint(libs.versions.ktlint.get()).setEditorConfigPath(rootProject.file(".editorconfig").path)
     }
     format("misc") {
         target(
@@ -44,10 +45,11 @@ allprojects {
     // version: from gradle.properties
 }
 
-// The git hooks in .githooks (commit messages name their issue, #108) for every clone: the build points
-// core.hooksPath there once; nothing happens outside a git checkout or in CI.
+// Git settings for every clone (#108): the hooks in .githooks (commit messages name their issue) and git blame
+// without the reformatting commits (.git-blame-ignore-revs). The build sets them once; nothing happens outside a git
+// checkout or in CI.
 val installGitHooks = tasks.register("installGitHooks") {
-    description = "Activates the git hooks in .githooks (core.hooksPath)."
+    description = "Activates the git hooks in .githooks and the ignore list of git blame."
     val root = rootDir
     val inCi = System.getenv("CI") != null
     onlyIf { !inCi && root.resolve(".git").exists() }
@@ -57,11 +59,13 @@ val installGitHooks = tasks.register("installGitHooks") {
             val output = process.inputStream.bufferedReader().readText().trim()
             return process.waitFor() to output
         }
-        if (git("config", "--local", "--get", "core.hooksPath").second != ".githooks") {
-            val (exit, output) = git("config", "--local", "core.hooksPath", ".githooks")
-            if (exit == 0) logger.lifecycle("git hooks activated: core.hooksPath = .githooks")
-            else logger.warn("Could not activate the git hooks (git config core.hooksPath .githooks): $output")
+        fun setting(key: String, value: String) {
+            if (git("config", "--local", "--get", key).second == value) return
+            val (exit, output) = git("config", "--local", key, value)
+            if (exit == 0) logger.lifecycle("git config $key = $value") else logger.warn("Could not run git config $key $value: $output")
         }
+        setting("core.hooksPath", ".githooks")
+        if (root.resolve(".git-blame-ignore-revs").exists()) setting("blame.ignoreRevsFile", ".git-blame-ignore-revs")
     }
 }
 
