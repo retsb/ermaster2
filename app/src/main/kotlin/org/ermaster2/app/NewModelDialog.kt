@@ -33,7 +33,7 @@ import org.ermaster2.model.Txt
 /** "New model": the database is chosen once, when the model is created. */
 @Composable
 fun NewModelDialog(initial: Database, onCreate: (Database) -> Unit, onClose: () -> Unit) {
-    DialogWindow(onCloseRequest = onClose, title = Txt.newModelDialog.newModel, icon = AppIcon.painter, state = rememberDialogState(width = 520.dp, height = 620.dp)) {
+    DialogWindow(onCloseRequest = onClose, title = Txt.newModelDialog.newModel, icon = AppIcon.painter, state = rememberDialogState(width = 520.dp, height = 690.dp)) {
         AppTheme {
             Surface(Modifier.fillMaxSize()) { NewModelPanel(initial, onCreate, onClose) }
         }
@@ -80,7 +80,7 @@ internal fun NewModelPanel(
 /** Import of an SQL file: for which database it is written (preselected: [guess], else [fallback]). */
 @Composable
 fun SqlImportDialog(fileName: String, guess: Database?, fallback: Database, onImport: (Database) -> Unit, onClose: () -> Unit) {
-    DialogWindow(onCloseRequest = onClose, title = Txt.newModelDialog.importSqlFile, icon = AppIcon.painter, state = rememberDialogState(width = 520.dp, height = 640.dp)) {
+    DialogWindow(onCloseRequest = onClose, title = Txt.newModelDialog.importSqlFile, icon = AppIcon.painter, state = rememberDialogState(width = 520.dp, height = 700.dp)) {
         AppTheme {
             Surface(Modifier.fillMaxSize()) { SqlImportPanel(fileName, guess, fallback, onImport, onClose) }
         }
@@ -104,4 +104,5 @@ private fun describe(db: Database): String = when (db) {
     Database.MARIADB -> Txt.newModelDialog.serverDatabaseLikeMysqlPlus
     Database.H2 -> Txt.newModelDialog.javaDatabaseEmbeddedServerSchemas
     Database.ORACLE -> Txt.newModelDialog.serverDatabase23aiSchemasUsers
+    Database.SQLSERVER -> Txt.newModelDialog.serverDatabase2019SchemasIdentity
 }

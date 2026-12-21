@@ -21,13 +21,15 @@ internal data class Token(
             Kind.QUOTED -> when (text[0]) {
                 // SQL standard Unicode escapes, as H2 writes names beyond ASCII: U&"\9867\5ba2"
                 'U', 'u' -> unicodeUnescape(text.substring(3, text.length - 1).replace("\"\"", "\""))
-                '[' -> text.substring(1, text.length - 1)
+                '[' -> text.substring(1, text.length - 1).replace("]]", "]")
                 else -> text.substring(1, text.length - 1).replace("${text[0]}${text[0]}", "${text[0]}")
             }
             Kind.STRING -> when {
                 text.startsWith("U&'", ignoreCase = true) -> unicodeUnescape(text.substring(3, text.length - 1).replace("''", "'"))
                 // PostgreSQL dollar quoting: $$…$$ or $tag$…$tag$
                 text.startsWith("$") -> text.indexOf('$', 1).let { tag -> text.substring(tag + 1, text.length - tag - 1) }
+                // national string N'…'
+                text[0] == 'N' || text[0] == 'n' -> text.substring(2, text.length - 1).replace("''", "'")
                 // PostgreSQL escape string E'…'
                 text[0] == 'E' || text[0] == 'e' -> unescape(text.substring(2, text.length - 1))
                 escapes -> unescape(text.substring(1, text.length - 1))
@@ -117,6 +119,8 @@ internal object SqlTokens {
                     add(Token.Kind.STRING, minOf(j, sql.length), escapes = true)
                 }
                 c == '\'' -> add(Token.Kind.STRING, quoted(i, '\''))
+                // national strings N'…' (SQL Server writes text beyond ASCII so; standard SQL)
+                !mysql && (c == 'N' || c == 'n') && i + 1 < sql.length && sql[i + 1] == '\'' -> add(Token.Kind.STRING, quoted(i + 1, '\''))
                 !mysql && (c == 'E' || c == 'e') && i + 1 < sql.length && sql[i + 1] == '\'' -> {
                     var j = i + 2
                     while (j < sql.length) {
@@ -138,7 +142,8 @@ internal object SqlTokens {
                 !mysql && (c == 'U' || c == 'u') && sql.startsWith("&\"", i + 1) -> add(Token.Kind.QUOTED, quoted(i + 2, '"'))
                 !mysql && (c == 'U' || c == 'u') && sql.startsWith("&'", i + 1) -> add(Token.Kind.STRING, quoted(i + 2, '\''))
                 c == '`' -> add(Token.Kind.QUOTED, quoted(i, '`'))
-                c == '[' -> add(Token.Kind.QUOTED, quoted(i, ']', doubling = false))
+                // SQL Server: [name], a ] inside doubled
+                c == '[' -> add(Token.Kind.QUOTED, quoted(i, ']'))
                 c.isDigit() || c == '.' && i + 1 < sql.length && sql[i + 1].isDigit() -> {
                     var j = i + 1
                     while (j < sql.length && (sql[j].isLetterOrDigit() || sql[j] == '.' ||

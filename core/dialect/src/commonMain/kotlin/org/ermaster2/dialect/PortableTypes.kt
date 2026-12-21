@@ -57,6 +57,8 @@ enum class TypeLoss {
     @SerialName("intervalYearToMonth") INTERVAL_YEAR_TO_MONTH,
     /** A time of day stored as a time span since midnight (Oracle has no time type). */
     @SerialName("timeAsInterval") TIME_AS_INTERVAL,
+    /** Text of a code page instead of Unicode (SQL Server `varchar` under a collation that is not UTF-8). */
+    @SerialName("codePage") CODE_PAGE,
 
     /** An integer without its wider kind: large values no longer fit (`int unsigned` → `integer`). */
     RANGE;
@@ -75,6 +77,7 @@ enum class TypeLoss {
             INTERVAL_DAY_TO_SECOND -> Txt.portableTypes.daysSecondsOnlyNoMonths
             INTERVAL_YEAR_TO_MONTH -> Txt.portableTypes.yearsMonthsOnlyNoDays
             TIME_AS_INTERVAL -> Txt.portableTypes.storedTimeSpanSinceMidnight
+            CODE_PAGE -> Txt.portableTypes.onlyCodePageCharacters
             RANGE -> Txt.portableTypes.largeValuesNoLongerFit
         }
 }

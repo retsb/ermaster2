@@ -82,6 +82,15 @@ The database test becomes an abstract base class with one subclass per member (`
       second index or key over the same columns), `foreignKeyTypesMatch` (column types of a foreign key match),
       `emptyStringIsNull` (`''` is NULL: a NOT NULL column cannot default to it) and `updateActions` (Oracle knows
       no ON UPDATE action).
+- [ ] SQL Server added `identifiers.constraintNamesAmongTables` (constraint names share the schema's names with tables
+      and views), `strings.nationalPrefix` (`N'…'` for text beyond ASCII), in `types` `wordArguments` (`varchar(max)`),
+      `defaultArguments` (`varchar` = `varchar(1)`, `decimal` = `decimal(18,0)`: what a type without arguments means,
+      for comparing types), `minimumVersions` (`json` and `vector` from 2025: a warning) and `portable.booleans` (no
+      TRUE/FALSE literal: `1`/`0`), in `features` `foreignKeyTypesIdentical` (a foreign key column needs exactly the
+      parent's type, length and collation), `uniqueNullsEqual` (a unique constraint admits one NULL) and
+      `singleCascadePaths` (no CASCADE/SET NULL on a self reference, in a cycle or on a second path to a table), and
+      `perTable` in the index method rules (one clustered index per table). `notInKeys` may name a spelled type
+      (`varchar(max)`).
 - [ ] Start from what the database stores, not from its documentation: probe every feature in a container **as a
       normal user**, not as the administrator (Oracle's SYSTEM tablespace refuses `vector` columns), and read it back
       from the catalog before writing the importer.
@@ -114,6 +123,10 @@ The database test becomes an abstract base class with one subclass per member (`
       its own, the corpus models too (`.claude/rules/database-tests.md`, "Parallel runs"); put the server's data in a
       tmpfs and turn off what makes it durable (MySQL: binary log, doublewrite, flush at commit). Measure where the
       time goes before guessing.
+- [ ] Scripts in batches (SQL Server: `GO` lines, `CREATE VIEW` must start a batch): the database test splits the
+      script the way the client does and runs each batch as one statement, reading every result so that an error in a
+      later statement of a batch is not lost. A drop section that has to remove foreign keys of other tables first can
+      build the statements from the catalog (`sys.foreign_keys`) and run them dynamically.
 - [ ] Order of the drop section: H2 refuses `DROP … IF EXISTS` in a schema that does not exist, so its export creates
       the schemas first. Run the script on an empty database too, not only twice.
 - [ ] When the test JDBC driver is not the database vendor's (MariaDB connector for MySQL), Testcontainers'
@@ -168,6 +181,13 @@ The database test becomes an abstract base class with one subclass per member (`
 - [ ] `ddlMarkers` of the **other** databases can claim the new database's dump (H2's marker for quoted upper-case
   column lines matched every line of an Oracle dump): guess every dump of every database in the tests, and narrow the
   old markers where needed.
+- [ ] SQL Server stores defaults, checks and index filters in its own spelling: in parentheses (`((1))`), names in
+      brackets (`([status]='new')`), `CURRENT_TIMESTAMP` as `(getdate())`, `IN (…)` as a chain of `OR`; names it chose
+      itself look like `PK__customer__3213E83F…`. The importer and the DDL import share the mapping back
+      (`SqlServerImporter.modelSql`/`defaultOf`). There is no dump tool in the server image: the database test runs a
+      script written in the style of SSMS ("Generate Scripts": `[brackets]`, `ON [PRIMARY]`, `WITH (PAD_INDEX = OFF …)`,
+      `ALTER TABLE … ADD DEFAULT … FOR`, `WITH CHECK ADD CONSTRAINT`, `sys.sp_addextendedproperty`) against the server
+      and compares the DDL import of it with the catalog import.
 - [ ] Catalog quirks: MySQL's `information_schema` escapes `COLUMN_DEFAULT` of expressions, `CHECK_CLAUSE`,
   `GENERATION_EXPRESSION` and index expressions a second time (`_utf8mb4\'x\'`), adds charset introducers and backticks,
   and generates names (`<table>_ibfk_N`, `<table>_chk_N`, the index for a FK) that should stay empty in the model.
@@ -178,7 +198,8 @@ The database test becomes an abstract base class with one subclass per member (`
   `driver.connect(url, properties)`, never `DriverManager` (the driver lives in a class loader of its own).
   The jar has to work alone (no runtime dependencies other than optional ones). Check the connection options against
   the server's defaults: MariaDB Connector/J 4 refuses MySQL's `caching_sha2_password` with the self-signed certificate
-  unless `sslMode=trust`. Set a connect timeout (Oracle: `oracle.net.CONNECT_TIMEOUT`), so that a wrong host fails soon.
+  unless `sslMode=trust`; mssql-jdbc encrypts by default and needs `trustServerCertificate=true` for the self-signed
+  certificate of a local or Docker server. Set a connect timeout (Oracle: `oracle.net.CONNECT_TIMEOUT`), so that a wrong host fails soon.
 - [ ] **License of the driver**: the app only downloads it on request and does not redistribute it, but check anyway
   that the user may use it freely and that it is on Maven Central. PostgreSQL (BSD-2) and sqlite-jdbc (Apache 2.0) are
   unproblematic; MySQL Connector/J is GPL with the FOSS exception (prefer the MariaDB connector, LGPL, which also speaks

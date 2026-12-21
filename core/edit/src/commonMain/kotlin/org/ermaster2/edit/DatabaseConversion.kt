@@ -13,6 +13,7 @@ import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
+import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
@@ -45,6 +46,9 @@ object DatabaseConversion {
 
     /** Key of the rule for `unsigned` integers: 0 = the next wider kind, 1 = the same size. */
     const val UNSIGNED = "unsigned"
+
+    /** Length of a text or binary column in a key where the target has no type without a length for keys (as MySQL's `varchar(255)`). */
+    private const val KEY_LENGTH = "255"
 
     /**
      * [source] for [target]. [choices]: rule key ([Rule.key]) → index of the option; missing keys take the default,
@@ -98,7 +102,7 @@ object DatabaseConversion {
             tables = tables.map { columnNamesInSql(sourceTables.getValue(it.id), it) }
             val structured = constraintNames(source.copy(database = target, tables = tables, relationships = relationships()))
             val typed = structured.copy(tables = structured.tables.map { types(structured, it) })
-            val keyed = typed.copy(tables = typed.tables.map { keys(it) })
+            val keyed = sqlServerRules(typed.copy(tables = typed.tables.map { keys(it) }))
             losses.forEach { (translation, columns) ->
                 val (raw, type, loss) = translation
                 val single = columns.singleOrNull()
@@ -339,7 +343,7 @@ object DatabaseConversion {
                     c.copy(name = name)
                 }
                 val space = when {
-                    features.indexNamesPerTable -> mutableSetOf("primary")
+                    features.indexNamesPerTable -> if (features.namedPrimaryKey) mutableSetOf() else mutableSetOf("primary")
                     features.indexNamesApartFromTables -> indexNames.getOrPut(namespace(t)) { mutableSetOf() }
                     else -> indexNames.getOrPut(namespace(t)) { relations[namespace(t)]!!.toMutableSet() }
                 }
@@ -447,12 +451,19 @@ object DatabaseConversion {
             val inKeys = if (t.isView) emptySet() else ModelCheck.keyColumns(d, t, to, features.longTypeIndexes).map { it.id }.toSet()
             val inChecks = if (t.isView) emptySet() else checkedColumns(t)
             return t.copy(columns = t.columns.map { c ->
-                // a boolean default written as a string ('FALSE') is the keyword everywhere; MySQL refuses the string
+                // a boolean default written as a string ('FALSE') or a number (1) is the keyword everywhere; MySQL
+                // refuses the string, SQL Server has no keyword but 1 and 0
                 val boolean = fromTypes.portable(c.type)?.takeIf { !it.array }?.kind == PortableKind.BOOLEAN
-                val default = (c.default as? ColumnDefault.Literal)?.value?.trim()?.lowercase()?.takeIf { boolean }?.let {
+                val text = when (val d = c.default) {
+                    is ColumnDefault.Literal -> d.value
+                    is ColumnDefault.Expression -> d.sql.trim().removeSurrounding("(", ")").removeSurrounding("(", ")")
+                    null -> null
+                }
+                val (yes, no) = to.types.portable?.booleans?.takeIf { it.size == 2 } ?: listOf("TRUE", "FALSE")
+                val default = text?.trim()?.lowercase()?.takeIf { boolean }?.let {
                     when (it) {
-                        "true", "t", "yes", "y", "on", "1" -> ColumnDefault.Expression("TRUE")
-                        "false", "f", "no", "n", "off", "0" -> ColumnDefault.Expression("FALSE")
+                        "true", "t", "yes", "y", "on", "1" -> ColumnDefault.Expression(yes)
+                        "false", "f", "no", "n", "off", "0" -> ColumnDefault.Expression(no)
                         else -> null
                     }
                 } ?: c.default.let { d ->
@@ -506,8 +517,10 @@ object DatabaseConversion {
             if (forKey || inCheck && toTypes.notInChecks(result.type)) {
                 val binary = portable.kind in setOf(PortableKind.BINARY, PortableKind.VARBINARY, PortableKind.BLOB)
                 val keyKind = if (binary) PortableKind.VARBINARY else PortableKind.VARCHAR
-                val keyType = toTypes.choices(keyKind).indices.mapNotNull { toTypes.fromPortable(PortableType(keyKind), it) }
-                    .firstOrNull { !toTypes.notInKeys(it.type) && !toTypes.notInChecks(it.type) }
+                // without a length the target may write a type that is not allowed in keys either (SQL Server: nvarchar(max)): then with 255
+                val keyType = listOf(null, listOf(KEY_LENGTH)).firstNotNullOfOrNull { args ->
+                    toTypes.choices(keyKind).indices.mapNotNull { toTypes.fromPortable(PortableType(keyKind, args), it) }.firstOrNull { !toTypes.notInKeys(it.type) && !toTypes.notInChecks(it.type) }
+                }
                 if (keyType != null) {
                     note(NoteKind.CHANGED, t.id,
                         if (forKey) Txt.databaseConversion.insteadBecauseColumnPartKey(what = what, type = keyType.type, type2 = result.type)
@@ -579,6 +592,103 @@ object DatabaseConversion {
         }
 
         fun Table.label() = if (isView) Txt.common.viewNamed(name = name) else Txt.common.tableNamed(name = name)
+
+        // ---------------------------------------------------------------- unique NULLs, cascades, foreign key types
+
+        /**
+         * What a target such as SQL Server asks of the whole model: a unique constraint over columns that may be NULL
+         * becomes a unique index without the NULL rows ([DialectConfig.Features.uniqueNullsEqual]), cascading actions
+         * that make cycles or second paths become NO ACTION ([DialectConfig.Features.singleCascadePaths]), and foreign
+         * key columns take the type of their parent column ([DialectConfig.Features.foreignKeyTypesIdentical]).
+         */
+        fun sqlServerRules(d: Diagram): Diagram {
+            var r = d
+            if (features.uniqueNullsEqual) r = r.copy(tables = r.tables.map { uniqueNulls(r, it) })
+            if (features.singleCascadePaths) {
+                val conflicts = ModelCheck.cascadeConflicts(r).groupBy({ it.first.id }, { it.second })
+                r = r.copy(relationships = r.relationships.map { rel ->
+                    val events = conflicts[rel.id] ?: return@map rel
+                    val what = Txt.databaseConversion.relationship(child = r.table(rel.childTableId)?.name, parent = r.table(rel.parentTableId)?.name)
+                    events.forEach { update ->
+                        val (on, action) = if (update) "ON UPDATE" to rel.onUpdate else "ON DELETE" to rel.onDelete
+                        note(NoteKind.CHANGED, rel.id, Txt.databaseConversion.cascadeBecomesNoAction(what = what, on = on, sql = action!!.sql, database = to.name))
+                    }
+                    rel.copy(
+                        onUpdate = if (true in events) ReferentialAction.NO_ACTION else rel.onUpdate,
+                        onDelete = if (false in events) ReferentialAction.NO_ACTION else rel.onDelete,
+                    )
+                })
+            }
+            if (features.foreignKeyTypesIdentical) r = foreignKeyTypes(r)
+            return r
+        }
+
+        fun uniqueNulls(d: Diagram, t: Table): Table {
+            if (t.isView) return t
+            val referenced = d.relationships.filter { it.parentTableId == t.id }.map { r -> r.columns.map { it.parentColumnId }.toSet() }.toSet()
+            fun nullable(ids: List<String>) = ids.mapNotNull { t.column(it) }.filter { !it.notNull && !it.primaryKey }
+            fun condition(ids: List<String>) = nullable(ids).joinToString(" AND ") { "${to.naming.quote(it.name)} IS NOT NULL" }
+            val label = t.label()
+            // the names of the constraints that become indexes are free for them
+            val staying = t.uniqueConstraints.filter { u -> u.nullsNotDistinct || nullable(u.columnIds).isEmpty() || u.columnIds.toSet() in referenced }
+            val taken = (t.indexes.map { key(it.name) } + staying.mapNotNull { it.name?.let(::key) }).toMutableSet()
+            fun indexName(name: String?, columns: List<String>): String =
+                fit(name?.takeIf { it.isNotBlank() } ?: (listOf(t.name) + columns.mapNotNull { t.column(it)?.name } + "key").joinToString("_"), taken)
+            val added = mutableListOf<Index>()
+            val columns = t.columns.map { c ->
+                if (!c.unique || c.notNull || c.primaryKey) return@map c
+                val what = Txt.databaseConversion.uniqueConstraint(label = label, name = c.uniqueName ?: c.name).trimEnd()
+                if (setOf(c.id) in referenced) {
+                    note(NoteKind.CHANGED, t.id, Txt.databaseConversion.uniqueKeptOneNull(what = what, database = to.name))
+                    return@map c
+                }
+                note(NoteKind.CHANGED, t.id, Txt.databaseConversion.uniqueBecomesFilteredIndex(what = what, database = to.name))
+                added += Index(DiagramEdits.newId("i"), indexName(c.uniqueName, listOf(c.id)), unique = true, columns = listOf(IndexColumn(c.id)), where = condition(listOf(c.id)))
+                c.copy(unique = false, uniqueName = null)
+            }
+            val uniques = t.uniqueConstraints.filter { u ->
+                if (u.nullsNotDistinct || nullable(u.columnIds).isEmpty()) return@filter true
+                val what = Txt.databaseConversion.uniqueConstraint(label = label, name = u.name ?: "").trimEnd()
+                if (u.columnIds.toSet() in referenced) {
+                    note(NoteKind.CHANGED, t.id, Txt.databaseConversion.uniqueKeptOneNull(what = what, database = to.name))
+                    return@filter true
+                }
+                note(NoteKind.CHANGED, t.id, Txt.databaseConversion.uniqueBecomesFilteredIndex(what = what, database = to.name))
+                added += Index(DiagramEdits.newId("i"), indexName(u.name, u.columnIds), unique = true, columns = u.columnIds.map { IndexColumn(it) }, where = condition(u.columnIds))
+                false
+            }
+            val indexes = t.indexes.map { i ->
+                val ids = i.columns.mapNotNull { it.columnId }
+                if (!i.unique || i.nullsNotDistinct || !i.where.isNullOrBlank() || nullable(ids).isEmpty()) return@map i
+                note(NoteKind.CHANGED, t.id, Txt.databaseConversion.whereNotNullAdded(what = Txt.databaseConversion.index(label = label, index = i.name), database = to.name))
+                i.copy(where = condition(ids))
+            }
+            return t.copy(columns = columns, uniqueConstraints = uniques, indexes = indexes + added)
+        }
+
+        /** Foreign key columns take the type and collation of their parent column, also along chains of keys. */
+        fun foreignKeyTypes(d: Diagram): Diagram {
+            var tables = d.tables.associateBy { it.id }
+            repeat(d.relationships.size + 1) {
+                var changed = false
+                for (r in d.relationships) {
+                    val parent = tables[r.parentTableId] ?: continue
+                    var child = tables[r.childTableId] ?: continue
+                    for (p in r.columns) {
+                        val pc = parent.column(p.parentColumnId) ?: continue
+                        val c = child.column(p.childColumnId) ?: continue
+                        val sameCollation = c.collation.orEmpty().trim().equals(pc.collation.orEmpty().trim(), ignoreCase = true)
+                        if (toTypes.identical(c.type, pc.type) && sameCollation) continue
+                        note(NoteKind.CHANGED, child.id, Txt.databaseConversion.typeOfParentColumn(what = Txt.common.columnNamed(table = child.name, column = c.name), type = pc.type, parentTable = parent.name, parentColumn = pc.name, database = to.name))
+                        child = child.copy(columns = child.columns.map { if (it.id == c.id) it.copy(type = pc.type, collation = pc.collation) else it })
+                        tables = tables + (child.id to child)
+                        changed = true
+                    }
+                }
+                if (!changed) return d.copy(tables = d.tables.map { tables.getValue(it.id) })
+            }
+            return d.copy(tables = d.tables.map { tables.getValue(it.id) })
+        }
     }
 
     /** Defaults every database reads the same way: numbers, strings, TRUE, FALSE, NULL. */

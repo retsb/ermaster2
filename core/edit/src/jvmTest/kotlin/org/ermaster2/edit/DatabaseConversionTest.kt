@@ -279,6 +279,24 @@ class DatabaseConversionTest {
     }
 
     @Test
+    fun `PostgreSQL to SQL Server`() {
+        val result = DatabaseConversion.convert(pg, Database.SQLSERVER)
+        val c = result.diagram.table("t1")!!
+        // text in a key cannot be nvarchar(max)
+        assertEquals("nvarchar(255)", c.c("email").type)
+        assertTrue("Spalte customer.email: nvarchar(255) statt nvarchar(max), weil die Spalte in einem Schlüssel oder Index steht" in result.messages(NoteKind.CHANGED), result.messages(NoteKind.CHANGED).toString())
+        assertEquals("nvarchar(max)", c.c("settings").type)
+        // no FALSE literal: bit takes 0
+        assertEquals("bit" to ColumnDefault.Expression("0"), c.c("active").type to c.c("active").default)
+        assertEquals(listOf("shop", "sales", "archive"), result.diagram.tables.take(3).map { it.schema }, "SQL Server has schemas")
+        assertEquals(false, result.diagram.tables.single { it.isView }.view!!.materialized)
+        // a nullable unique constraint becomes a filtered unique index
+        assertTrue(c.uniqueConstraints.none { it.name == "customer_nick" })
+        assertEquals("nickname IS NOT NULL", c.indexes.single { it.name == "customer_nick" }.where)
+        assertEquals(emptyList(), result.issues.filter { it.isError }.map { it.message })
+    }
+
+    @Test
     fun `Oracle to PostgreSQL turns numbers into integers where they fit, and drops what Oracle refuses`() {
         val t = Table(
             "t1", "item", at,

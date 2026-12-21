@@ -73,6 +73,8 @@ class ErmImporterUnitTest {
         assertEquals(Database.MYSQL, import(erm(database = "MySQL")).diagram.database)
         assertEquals(Database.H2, import(erm(database = "H2")).diagram.database)
         assertEquals(Database.ORACLE, import(erm(database = "Oracle")).diagram.database)
+        assertEquals(Database.SQLSERVER, import(erm(database = "SQLServer")).diagram.database)
+        assertEquals(Database.SQLSERVER, import(erm(database = "SQLServer 2008")).diagram.database)
         val db2 = import(erm(database = "DB2"))
         assertEquals(Database.POSTGRESQL, db2.diagram.database)
         assertEquals(listOf("Datenbank „DB2“ wird noch nicht unterstützt; das Modell wird als PostgreSQL importiert."), db2.warnings)
@@ -132,6 +134,27 @@ class ErmImporterUnitTest {
         assertEquals(listOf(Identity.BY_DEFAULT, null, null, null, null, null, null, null), item.columns.map { it.identity })
         val fk = result.diagram.t("part").columns.single()
         assertEquals("number(19)" to null, fk.type to fk.identity)
+        assertEquals(emptyList(), result.warnings)
+    }
+
+    @Test
+    fun `a SQL Server model gets SQL Server types and IDENTITY`() {
+        val result = import(erm(
+            database = "SQLServer",
+            words = word(1, "id", "bigserial") + word(2, "amount", "integer") + word(3, "note", "text") + word(4, "since", "timestamp with time zone") +
+                word(5, "flag", "boolean") + word(6, "name", "nvarchar(n)", length = 40) + word(7, "key", "uuid") + word(8, "number", "integer"),
+            tables = table(1, "item", column(10, wordId = 1, pk = true, notNull = true) + column(11, wordId = 2) + column(12, wordId = 3) +
+                column(13, wordId = 4) + column(14, wordId = 5) + column(15, wordId = 6) + column(16, wordId = 7)) +
+                table(2, "part", column(20, referenced = listOf(10), relations = listOf(100), notNull = true) +
+                    column(21, wordId = 8, pk = true, notNull = true).replace("<auto_increment>false", "<auto_increment>true"),
+                    connections = relation(100, source = 1, target = 2)),
+        ))
+        assertEquals(Database.SQLSERVER, result.diagram.database)
+        val item = result.diagram.t("item")
+        assertEquals(listOf("bigint", "int", "varchar(max)", "datetimeoffset", "bit", "nvarchar(40)", "uniqueidentifier"), item.columns.map { it.type })
+        assertEquals(listOf(Identity.AUTOINCREMENT, null, null, null, null, null, null), item.columns.map { it.identity })
+        val part = result.diagram.t("part").columns
+        assertEquals(listOf("bigint" to null, "int" to Identity.AUTOINCREMENT), part.map { it.type to it.identity })
         assertEquals(emptyList(), result.warnings)
     }
 

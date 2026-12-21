@@ -39,6 +39,8 @@ enum class JdbcDriver(
     H2("H2", "com.h2database", "h2", "2.5.252", "90b11dc413da82070ef15fc943282c1408e6ffd34fa68998335fea8603b5ff20", "org.h2.Driver", 3, "MPL-2.0 / EPL-1.0"),
     /** Oracle's thin driver (Oracle Free Use Terms and Conditions): Oracle Database 23ai and later. */
     ORACLE("Oracle", "com.oracle.database.jdbc", "ojdbc17", "23.26.4.0.0", "2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e", "oracle.jdbc.OracleDriver", 9, "Oracle Free Use Terms and Conditions"),
+    /** Microsoft's driver (MIT): SQL Server 2019 and later; its dependencies are optional, the jar works alone. */
+    SQLSERVER("SQL Server", "com.microsoft.sqlserver", "mssql-jdbc", "13.6.3.jre11", "68d62bf746aebd53379d85d98dcf52f71c1ea959341f3e649bd15eedd43964a6", "com.microsoft.sqlserver.jdbc.SQLServerDriver", 2, "MIT"),
     ;
 
     val fileName: String get() = "$artifact-$version.jar"

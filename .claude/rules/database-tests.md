@@ -32,9 +32,17 @@ macOS, so new model-check rules also need a Docker-free unit test).
   other); checks the result in the data dictionary and the reserved words and type rules of
   `oracle.json` against both versions; reads everything back with `OracleImporter` and the DDL import (the export and a
   `DBMS_METADATA.GET_DDL` dump). Scripts: `dialect/oracle/build/test-output/sql/oracle-<version>/`.
+- `dialect/sqlserver`: SQL Server 2019 and 2025 via Testcontainers (`mcr.microsoft.com/mssql/server:<version>-latest`,
+  Developer edition, driver mssql-jdbc, about 700 MB memory and 15 s start each), also the whole corpus translated to
+  SQL Server on the newest version, four models at a time; every test gets a database of its own and works as the
+  login `dev` (`db_owner` there), not as `sa`. Scripts run batch by batch (split at `GO` lines). Checks the catalog
+  (`sys.*`), the reserved words (the reserved words and keywords of every configuration as candidates) and the type,
+  name, key and cascade rules of `sqlserver.json` against both versions; reads everything back with
+  `SqlServerImporter` and the DDL import (the export and an SSMS-style script, `ssms-script.sql`).
+  Scripts: `dialect/sqlserver/build/test-output/sql/sqlserver-<version>/`.
 
-Parallel runs (JUnit 6, `junit-platform.properties` in `src/jvmTest/resources` of `dialect/mysql` and
-`dialect/oracle`): the test factory returns a container "versions" whose children run at the same time
+Parallel runs (JUnit 6, `junit-platform.properties` in `src/jvmTest/resources` of `dialect/mysql`,
+`dialect/oracle` and `dialect/sqlserver`): the test factory returns a container "versions" whose children run at the same time
 (`DynamicContainer.dynamicContainer { it.childExecutionMode(CONCURRENT) }`), followed by the checks over all versions
 (reserved words, name rules), which therefore run after them. On one server the feature tests run one after the
 other; the corpus models may run at the same time when each has a database or user of its own. Shared state of the

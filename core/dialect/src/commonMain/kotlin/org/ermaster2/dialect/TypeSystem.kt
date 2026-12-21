@@ -31,6 +31,8 @@ class TypeSystem(private val config: DialectConfig) {
     private val noArguments = rules.noArguments.map { it.lowercase() }.toSet()
     private val notInKeys = rules.notInKeys.map { it.lowercase() }.toSet()
     private val notInChecks = rules.notInChecks.map { it.lowercase() }.toSet()
+    private val wordArguments = rules.wordArguments.entries.associate { (type, words) -> type.lowercase() to words.map { it.lowercase() }.toSet() }
+    private val defaultArguments = rules.defaultArguments.entries.associate { it.key.lowercase() to it.value.replace(" ", "") }
 
     private class Suffix(val regex: Regex, val types: Set<String>, val significant: Boolean)
 
@@ -90,6 +92,8 @@ class TypeSystem(private val config: DialectConfig) {
                 return TypeCheck.Known(known)
             }
             if (known in freeArguments) return TypeCheck.Known(known)
+            // a word instead of the length, e.g. varchar(max) (SQL Server)
+            if (args?.size == 1 && args[0] in wordArguments[known].orEmpty()) return TypeCheck.Known(known)
             // a length with its unit, e.g. varchar2(10 char) (Oracle)
             val units = lengthUnits[known]
             val args = if (units != null && args?.size == 1) listOf(args[0].substringBefore(' ').takeIf { args[0].substringAfter(' ', "byte") in units } ?: args[0]) else args
@@ -157,8 +161,35 @@ class TypeSystem(private val config: DialectConfig) {
     /** The single numeric modifier of a type, e.g. 3 for `vector(3)` or `bit(3)`; `null` without one. */
     fun dimensions(type: String): Int? = parts(type)?.args?.singleOrNull()?.toIntOrNull()
 
+    /** The oldest version of the database with the type of [type] ([DialectConfig.TypeRules.minimumVersions]); `null` = every version. */
+    fun minimumVersion(type: String): String? = (classify(type) as? TypeCheck.Known)?.base?.let { base -> rules.minimumVersions.entries.firstOrNull { it.key.lowercase() == base }?.value }
+
     /** The type cannot be part of keys, unique constraints, plain indexes and foreign keys ([DialectConfig.TypeRules.notInKeys]). */
-    fun notInKeys(type: String): Boolean = (classify(type) as? TypeCheck.Known)?.base in notInKeys
+    fun notInKeys(type: String): Boolean {
+        val base = (classify(type) as? TypeCheck.Known)?.base ?: return false
+        return base in notInKeys || spelled(type, base) in notInKeys
+    }
+
+    /** [base] with the word argument of [type], e.g. `varchar(max)`; `null` without one. */
+    private fun spelled(type: String, base: String): String? =
+        parts(type)?.args?.singleOrNull()?.takeIf { it in wordArguments[base].orEmpty() }?.let { "$base($it)" }
+
+    /**
+     * The database takes [child] for a foreign key column of a [parent] column only when both are the same type
+     * ([DialectConfig.Features.foreignKeyTypesIdentical], SQL Server): the same built-in type (aliases count as their
+     * type) with the same arguments, where a missing argument counts as its default ([DialectConfig.TypeRules.defaultArguments]).
+     * Unknown types are not compared.
+     */
+    fun identical(child: String, parent: String): Boolean {
+        fun canonical(type: String): String? {
+            val base = (classify(type) as? TypeCheck.Known)?.base ?: return null
+            val args = parts(type)?.args?.joinToString(",") ?: defaultArguments[base]
+            return if (args == null) base else "$base($args)"
+        }
+        val a = canonical(child) ?: return true
+        val b = canonical(parent) ?: return true
+        return a == b
+    }
 
     /** A check constraint cannot compare the type ([DialectConfig.TypeRules.notInChecks]). */
     fun notInChecks(type: String): Boolean = (classify(type) as? TypeCheck.Known)?.base in notInChecks
@@ -175,9 +206,11 @@ class TypeSystem(private val config: DialectConfig) {
     fun portable(type: String, widen: Boolean = true): PortableType? {
         val base = (classify(type) as? TypeCheck.Known)?.base ?: return null
         val portable = rules.portable ?: return null
-        val source = portable.from[base] ?: return null
+        // a type with a word argument may have a kind of its own: varchar(max) is text (SQL Server)
+        val spelled = spelled(type, base)
+        val source = spelled?.let { portable.from[it] } ?: portable.from[base] ?: return null
         val kind = source.kind
-        val parts = parts(type)
+        val parts = parts(type)?.takeIf { spelled == null }
         val array = rules.arrays && isArray(type)
         // integer display widths such as int(11) and float precisions such as double(10, 2) mean nothing elsewhere
         val wide = hasWideningSuffix(type)
@@ -236,11 +269,22 @@ class TypeSystem(private val config: DialectConfig) {
         val without = target.arguments && type.arguments == null && target.withoutArguments != null
         val spelled = when {
             !target.arguments -> target.type
-            type.arguments != null -> withArguments(target.type, "(" + type.arguments.joinToString(",") + ")")
+            type.arguments != null -> withArguments(target.type, "(" + arguments(target.type, type.arguments).joinToString(",") + ")")
             else -> target.withoutArguments ?: target.type
         }
         val loss = target.loss ?: target.withoutArgumentsLoss?.takeIf { without } ?: type.loss
         return TargetType(if (type.array) spelled + rules.arraySuffix else spelled, loss)
+    }
+
+    /**
+     * [args] for the type [base] of this database: a length beyond the type's range becomes its word argument where it
+     * has one (`varchar(10000)` → `varchar(max)` in SQL Server); otherwise unchanged.
+     */
+    private fun arguments(base: String, args: List<String>): List<String> {
+        val key = base.lowercase()
+        val word = wordArguments[key]?.firstOrNull() ?: return args
+        val max = argumentRanges[key]?.get(1) ?: return args
+        return if (args.size == 1 && (args[0].toLongOrNull() ?: return args) > max) listOf(word) else args
     }
 
     /**
@@ -319,10 +363,15 @@ class Naming(config: DialectConfig) {
     fun qualify(schema: String?, name: String): String = if (schema.isNullOrBlank()) quote(name) else quote(schema) + "." + quote(name)
 
     private val backslashEscapes = config.strings.backslashEscapes
+    private val nationalPrefix = config.strings.nationalPrefix
 
-    /** SQL string literal; quotes doubled, and backslashes where they start escape sequences (MySQL). */
+    /**
+     * SQL string literal; quotes doubled, and backslashes where they start escape sequences (MySQL). With characters
+     * beyond ASCII it gets the national prefix where the database needs one to keep them (SQL Server `N'…'`).
+     */
     fun literal(text: String): String =
-        "'" + (if (backslashEscapes) text.replace("\\", "\\\\") else text).replace("'", "''") + "'"
+        (nationalPrefix?.takeIf { text.any { it.code >= 0x80 } } ?: "") +
+            "'" + (if (backslashEscapes) text.replace("\\", "\\\\") else text).replace("'", "''") + "'"
 }
 
 /** Lower case for ASCII letters only, as PostgreSQL folds unquoted names in UTF-8 databases. */
