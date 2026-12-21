@@ -35,7 +35,7 @@ class PostgresDdlImportTest {
         )
         val corpus = System.getProperty("ermaster2.corpus")?.let { Path.of(it) }?.takeIf { Files.isDirectory(it) } ?: return samples
         val files = TestCorpus.modelFiles()
-        return samples + files.map { it.name to TestCorpus.load(it) }
+        return samples + files.map { it.name to TestCorpus.loadFor(it, Database.POSTGRESQL) }
     }
 
     @TestFactory
@@ -67,13 +67,13 @@ class PostgresDdlImportTest {
         }
     }
 
-    /** `corpus/showcase/showcase.erm2` is what its DDL imports to, apart from what only the diagram has. */
+    /** `corpus/showcase/postgresql.erm2` is what its DDL imports to, apart from what only the diagram has. */
     @Test
     fun `the showcase model matches its DDL`() {
         val dir = TestCorpus.dir.resolve("showcase")
-        val imported = DdlImporter.import(dir.resolve("showcase.sql").readText(), Database.POSTGRESQL)
+        val imported = DdlImporter.import(dir.resolve("postgresql.sql").readText(), Database.POSTGRESQL)
         assertEquals(emptyList(), imported.warnings)
-        val model = TestCorpus.load(dir.resolve("showcase.erm2"))
+        val model = TestCorpus.load(dir.resolve("postgresql.erm2"))
         for (o in options) assertEquals(PostgresDdlGenerator.generate(imported.diagram, o), PostgresDdlGenerator.generate(model, o), "$o")
     }
 }

@@ -11,6 +11,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.extension
 import kotlin.io.path.invariantSeparatorsPathString
+import kotlin.io.path.name
 import kotlin.io.path.readText
 
 /**
@@ -34,10 +35,14 @@ object TestCorpus {
     /**
      * The model in [file] saved for [database] as the app does it, without what its report lists for checking by hand:
      * views and free-text constraints (PostgreSQL SQL; one model has a constraint over a column that does not exist)
-     * and columns of types without a counterpart there, which the conversion keeps as they are.
+     * and columns of types without a counterpart there, which the conversion keeps as they are, and the known gaps
+     * of the conversion ([conversionGaps]). A model that is already for [database] (a showcase of that database)
+     * comes as it is.
      */
     fun loadFor(file: Path, database: Database): Diagram {
-        val converted = DatabaseConversion.convert(load(file), database).diagram
+        val model = load(file)
+        if (model.database == database) return model
+        val converted = withoutGaps(DatabaseConversion.convert(model, database).diagram, file, database)
         val types = DialectConfig.of(database).typeSystem
         var d = converted.copy(tables = converted.tables.filter { !it.isView }.map { it.copy(rawConstraints = emptyList()) })
         for (t in d.tables) {
@@ -45,6 +50,60 @@ object TestCorpus {
             d = DiagramEdits.deleteColumns(d, t.id, unknown)
         }
         return d
+    }
+
+    /**
+     * Gaps of "save for another database" the corpus runs into (#107), from `known-differences-conversion.tsv`:
+     * `<model file><TAB><target databases, comma-separated><TAB><element><TAB><why>`, where the element is
+     * `check <table>: <expression>` (a check of the table), `default <table>.<column>`, `index <table>.<index>` or
+     * `unique <table>: <column>, …` (a unique constraint or a unique column, with the foreign keys to it).
+     */
+    private val conversionGaps: List<List<String>> by lazy {
+        val file = dir.resolve("known-differences-conversion.tsv")
+        if (!Files.isRegularFile(file)) return@lazy emptyList()
+        Files.readAllLines(file).filter { it.isNotBlank() && !it.startsWith("#") }.map { line ->
+            line.split('\t').also { require(it.size == 4) { "$file: expected <model><TAB><databases><TAB><element><TAB><why>: $line" } }
+        }
+    }
+
+    /** [d] without the known gaps of its conversion from [file] to [database]; an entry that matches nothing fails. */
+    private fun withoutGaps(d: Diagram, file: Path, database: Database): Diagram {
+        var result = d
+        for ((model, databases, element) in conversionGaps) {
+            if (model != file.name || database.id !in databases.split(',').map { it.trim() }) continue
+            val (kind, what) = element.split(' ', limit = 2)
+            val table = what.substringBefore(if (kind == "check" || kind == "unique") ':' else '.').trim()
+            val before = result
+            var unique: Pair<String, List<String>>? = null
+            result = result.copy(
+                tables = result.tables.map { t ->
+                    if (t.name != table) {
+                        t
+                    } else {
+                        when (kind) {
+                            "check" -> t.copy(checkConstraints = t.checkConstraints.filterNot { it.expression.trim() == what.substringAfter(':').trim() })
+                            "default" -> t.copy(columns = t.columns.map { c -> if (c.name == what.substringAfter('.')) c.copy(default = null) else c })
+                            "index" -> t.copy(indexes = t.indexes.filterNot { it.name == what.substringAfter('.') })
+                            "unique" -> {
+                                val names = what.substringAfter(':').split(',').map { it.trim() }
+                                val ids = names.map { n -> t.columns.single { it.name == n }.id }
+                                t.copy(
+                                    columns = t.columns.map { c -> if (names == listOf(c.name)) c.copy(unique = false, uniqueName = null) else c },
+                                    uniqueConstraints = t.uniqueConstraints.filterNot { it.columnIds == ids },
+                                ).also { parent -> unique = parent.id to ids }
+                            }
+                            else -> error("unknown element in known-differences-conversion.tsv: $element")
+                        }
+                    }
+                },
+            )
+            // a foreign key needs the unique key it points to
+            unique?.let { (parent, ids) ->
+                result = result.copy(relationships = result.relationships.filterNot { r -> r.parentTableId == parent && r.columns.map { it.parentColumnId } == ids })
+            }
+            check(result != before) { "known-differences-conversion.tsv: $model to ${database.id}: $element matches nothing" }
+        }
+        return result
     }
 
     private fun files(vararg extensions: String): List<Path> = Files.walk(dir).use { s ->

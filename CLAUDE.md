@@ -32,8 +32,8 @@ texts up to date while working on them (details, dated decisions, links to commi
 - The tests use the test corpus `corpus/` (checked in, #78) and nothing outside the repository: `corpus/erm/` holds
   real ERMaster models, anonymized once (every word of names, texts and SQL replaced by a made-up one; the anonymizer
   and the originals were removed afterwards); keep those files as they are. The expected differences of the reference
-  tests, `corpus/known-differences-*.tsv`, are maintained there. `corpus/showcase/` (a model with about every feature, `showcase.erm2`, and the
-  PostgreSQL DDL it matches, `showcase.sql`) is maintained by hand: extend both when the model gains a feature.
+  tests, `corpus/known-differences-*.tsv`, are maintained there. `corpus/showcase/` (per database a model with about every feature, `<database>.erm2`,
+  and the DDL it matches, `<database>.sql`; #111) is maintained by hand: extend them when the model gains a feature.
 - Commit and push only when the user asks.
 - Every pull request ends with a review: findings (what went wrong or surprised) and follow-ups collected explicitly,
   follow-ups as issues, lasting lessons into this file, a skill or `docs/decisions.md`, all listed in the PR body

@@ -9,6 +9,11 @@ Twenty real-world ERMaster models (PostgreSQL, 260 tables), with the DDL ERMaste
 the reference for `ReferenceSqlTest` and `ReferenceDdlTest`) and the differences these tests expect
 (`known-differences-*.tsv` in this folder: some reference files are older than their models; maintained here).
 
+`known-differences-conversion.tsv` is different: it lists the gaps of "save for another database" (#107) that the
+corpus runs into, per model and target database. The database tests save every model for their database
+(`TestCorpus.loadFor`) and leave exactly these elements out; a line that matches nothing fails the test. When the
+conversion learns one, remove its line, and the element runs in the database again.
+
 **Keep as they are.** The files in `erm/` stand for what the old ERMaster wrote. They were made once (2026-12-21)
 from real models by an anonymizer that is gone since: every word in names, comments, notes, SQL fragments, file
 names and the reference DDL was replaced by a made-up word of the same length and case, the same word
@@ -18,14 +23,26 @@ layout and every ERMaster setting. The model names therefore mean nothing (`dato
 one model). Before the originals were removed, a test checked that no original word was left and that every model
 had the same structure as its original. Every test runs on this folder alone, on any machine.
 
-## `showcase/`: about every feature
+## `showcase/`: about every feature, per database
 
-`showcase.erm2` uses about every feature of the model for PostgreSQL: column types (with pgvector, ranges, arrays,
+One model per database with about every feature the model has there, `<database>.erm2`, and the DDL it was imported
+from, `<database>.sql` (a test per dialect checks that both still give the same DDL). The database tests run every
+showcase, saved for their own database, so a showcase also tests the conversion from its database to every other one.
+Maintained by hand (in the app or as text): when the model gains a feature, add it to the showcases of the databases
+that have it.
+
+`postgresql.erm2` uses about every feature of the model for PostgreSQL: column types (with pgvector, ranges, arrays,
 network and geometric types), identity and serial keys, defaults, collations, column, table and free-text
 constraints (also an exclusion constraint), deferrable and `NULLS NOT DISTINCT` unique constraints, composite and
 self-referencing foreign keys with every action, foreign keys to unique columns, every index method with expressions,
 operator classes, `INCLUDE`, `WHERE` and storage options, schemas, views and materialized views, comments, quoted and
 non-ASCII names, notes, note connections, categories, colors, cardinalities, bend points and fixed anchors.
 
-`showcase.sql` is the PostgreSQL DDL it was imported from; `PostgresDdlImportTest` checks that both still give the same
-DDL. Maintained by hand (in the app or as text): when the model gains a feature, add it to both.
+`postgresql.sql` is the PostgreSQL DDL it was imported from (`PostgresDdlImportTest`).
+
+`sqlite.erm2` is the local database of a recipe and shopping-list app: `STRICT` and `WITHOUT ROWID` tables (also both),
+`AUTOINCREMENT` and plain integer keys, SQLite's type names with affinity (`VARCHAR(80)`, `DATETIME`, `BOOLEAN`) and
+`ANY`, collations (`NOCASE`, `RTRIM`), defaults as literals and expressions, column and table checks, composite and
+self-referencing foreign keys with every action (also `SET DEFAULT`), a foreign key to a unique column, partial,
+expression and descending indexes, views, comments as `--`, quoted and non-ASCII names
+(`SqliteDdlImportTest`).

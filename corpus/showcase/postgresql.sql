@@ -1,5 +1,5 @@
 -- Showcase: a small lending library that uses about every feature the model has (PostgreSQL with pgvector).
--- Reference for showcase.erm2: importing this file gives the same model, apart from the layout and what only the
+-- Reference for postgresql.erm2: importing this file gives the same model, apart from the layout and what only the
 -- diagram has (notes, categories, colors, cardinalities). Written for ERMaster2's test corpus; free to use.
 
 CREATE EXTENSION IF NOT EXISTS vector;

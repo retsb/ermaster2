@@ -222,6 +222,11 @@ abstract class H2DatabaseTest {
     private val storedModel = StoredModel(
         "H2",
         type = { config.typeSystem.normalize(it.type).let { t -> if (t == "char") "char(1)" else t } },
+        // H2 writes a number compared with a column of another type as CAST(0.0 AS DOUBLE PRECISION)
+        check = { e ->
+            e.lowercase().replace(Regex("""[\s"]"""), "").removeSurrounding("(", ")")
+                .replace(Regex("""cast\((-?[0-9.]+)as[a-z]+\)""")) { it.groupValues[1].toBigDecimal().stripTrailingZeros().toPlainString() }
+        },
         // H2 treats RESTRICT like NO ACTION, and 2.3 reports a missing action as RESTRICT
         action = { it?.takeIf { a -> a != ReferentialAction.NO_ACTION && a != ReferentialAction.RESTRICT } },
     )
