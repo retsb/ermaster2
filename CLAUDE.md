@@ -141,7 +141,7 @@ while working, and leave Oracle to the final `build` (or run it in the backgroun
   Bug (GitHub sub-issues, GraphQL `addSubIssue`; since 2026-12-21). Engineering work without a feature of its own
   (tests, coverage, workflow) goes under #114.
 - Everything is linked by the issue number, as a Jira key would be: branch `feature/<number>-<short-name>` from `develop`
-  (**every change has an issue**, also a small one: create it first; since 2026-12-21, #108), `#<number>` in commit messages
+  (**every change has an issue**, also a small one: create it first; since 2026-12-21, #108), `#<number>` in the subject of every commit message
   (the `commit-msg` hook in `.githooks/` refuses messages without one; exceptions: merges, reverts, fixup/squash and
   `Release <version>`; `./gradlew build` activates the hooks via `core.hooksPath` (and sets `blame.ignoreRevsFile`), or `./gradlew installGitHooks`;
   hooks of the same name in `.git/hooks` still run first), `Closes #<number>` in the
@@ -149,6 +149,10 @@ while working, and leave Oracle to the final `build` (or run it in the backgroun
   Pull requests go into `develop`, the default branch, so that `Closes` closes the issue on merging.
   `main` and `develop` are protected: no force push, no deletion (also for admins).
   `gh pr edit` fails on this repo (Projects classic is deprecated); change pull requests with `gh api -X PATCH repos/retsb/ermaster2/pulls/<n>`.
+- Pull request check (`.github/workflows/pull-request.yml`, #115): the branch is `<type>/<number>-<name>` after an
+  existing issue, the description has `Closes #…`/`Part of #…`, every commit passes `.githooks/commit-msg`; Dependabot
+  and `release/*` branches are exempt. Fix a refused commit message with a new commit only if history is not shared yet
+  (`git rebase` with `reword`, then push with `--force-with-lease` on the feature branch).
 - CI (`.github/workflows/build.yml`): build and tests on Linux, Windows, macOS for pull requests, pushes to `develop`/`main`
   and `v*` tags (not for pushes to feature branches; documentation-only changes are skipped; by hand via `gh workflow run build.yml --ref <branch>`);
   the Gradle build cache comes from the `develop` builds (pull requests only read it); packages and the web viewer only after merging, not in pull requests;

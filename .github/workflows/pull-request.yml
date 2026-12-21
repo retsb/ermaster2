@@ -1,0 +1,60 @@
+name: Pull request
+
+# Every change has an issue (#108, #115): the branch is named feature/<number>-<name> after an existing issue, the
+# description links it (Closes #<number> or Part of #<number>), and every commit names an issue. The commit messages
+# are checked with the same hook as locally (.githooks/commit-msg), so the rule lives in one place.
+# Exempt: Dependabot's updates and release branches.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  issue-links:
+    if: github.actor != 'dependabot[bot]' && !startsWith(github.head_ref, 'release/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Branch named after an existing issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          number=$(printf '%s' "$BRANCH" | sed -nE 's#^[a-z]+/([0-9]+)-.+$#\1#p')
+          if [ -z "$number" ]; then
+            echo "::error::Branch '$BRANCH' is not named <type>/<issue number>-<name>, e.g. feature/123-minimap."
+            exit 1
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/issues/$number" --jq 'select(.pull_request == null) | .number' | grep -qx "$number"; then
+            echo "::error::Branch '$BRANCH' names #$number, which is not an issue of this repository."
+            exit 1
+          fi
+          echo "Branch '$BRANCH' belongs to issue #$number."
+      - name: Description links the issue
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if ! printf '%s' "$BODY" | grep -qiE '(close[sd]?|fix(e[sd])?|resolve[sd]?|part of) #[0-9]+'; then
+            echo "::error::The description links no issue: add 'Closes #<number>' or 'Part of #<number>'."
+            exit 1
+          fi
+      - name: Every commit names an issue
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          failed=0
+          for commit in $(git rev-list "$BASE..$HEAD"); do
+            git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message"
+            if ! sh .githooks/commit-msg "$RUNNER_TEMP/message" 2> /dev/null; then
+              echo "::error::Commit $(git log -1 --format='%h %s' "$commit") names no issue (#<number>)."
+              failed=1
+            fi
+          done
+          exit $failed

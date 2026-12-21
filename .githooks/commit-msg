@@ -1,5 +1,5 @@
 #!/bin/sh
-# Every commit names its issue (#<number>), so that `git blame` leads from a line to the issue (#108).
+# Every commit names its issue (#<number>) in its subject, so that `git blame` leads from a line to the issue (#108).
 # Exceptions: merges, reverts, fixup!/squash!/amend! commits and release commits ("Release <version>").
 # Activated for every clone by the build (core.hooksPath = .githooks, task installGitHooks).
 
@@ -17,7 +17,8 @@ case "$subject" in
     "Merge "* | "Revert "* | "fixup! "* | "squash! "* | "amend! "* | "Release "[0-9]*) exit 0 ;;
 esac
 
-if grep -v '^#' "$1" | grep -q '#[0-9][0-9]*'; then
+# in the subject, which git log --oneline, git blame tools and GitHub show
+if printf '%s\n' "$subject" | grep -q '#[0-9][0-9]*'; then
     exit 0
 fi
 

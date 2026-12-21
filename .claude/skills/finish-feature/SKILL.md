@@ -76,6 +76,8 @@ The entry needs the PR number, which exists only after the PR. Avoid the follow-
   `gh api repos/retsb/ermaster2/pulls/<n> -q .mergeable_state`. `dirty` means conflicts with `develop` (other work
   was merged meanwhile): GitHub then starts no CI at all and reports nothing. Merge `origin/develop` into the branch,
   resolve, run the tests of what both sides touched, push.
+- The workflow "Pull request" checks branch name, `Closes`/`Part of` and every commit message; when it fails, fix
+  the description (`gh api -X PATCH …`) or the commit messages before anything else.
 - After pushing: `gh run list --branch <branch>` / `gh pr checks <n>`; report the CI result or that it still runs.
 - Merging is the maintainer's step unless they ask for it.
 
