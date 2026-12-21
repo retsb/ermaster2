@@ -35,6 +35,9 @@ texts up to date while working on them (details, dated decisions, links to commi
   tests, `corpus/known-differences-*.tsv`, are maintained there. `corpus/showcase/` (a model with about every feature, `showcase.erm2`, and the
   PostgreSQL DDL it matches, `showcase.sql`) is maintained by hand: extend both when the model gains a feature.
 - Commit and push only when the user asks.
+- Every pull request ends with a review: findings (what went wrong or surprised) and follow-ups collected explicitly,
+  follow-ups as issues, lasting lessons into this file, a skill or `docs/decisions.md`, all listed in the PR body
+  (skill `finish-feature`, step 8).
 - The old ERMaster is a reference only; no code is taken over.
 - `.erm` is only read, never written. Saving uses the native format `.erm2`.
 - When a backlog item is finished, also move the matching item in the GitHub project to "Done" (an issue closed by `Closes #…` moves there by itself).

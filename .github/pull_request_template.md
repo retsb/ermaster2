@@ -8,3 +8,7 @@
 - [ ] Tests for the change (for SQL features: in the dialect's database test)
 - [ ] User-visible texts in the text catalog (`core/model/src/commonMain/texts`, every language)
 - [ ] User-visible change: both manuals (`docs/manual.md`, `docs/manual.en.md`) and `CHANGELOG.md` updated
+
+## Findings and follow-ups
+
+<!-- Review at the end of the work: what went wrong or surprised, follow-up issues (#…), lessons for how we work. -->
