@@ -11,46 +11,46 @@ Principles:
 - What the target database does not have is **removed** and named in the report, so the new model runs there at once.
 - **SQL text** (view queries, check constraints, defaults with functions, index conditions) is not translated but taken
   over and listed under **Please check**. Exception: common defaults such as `now()`.
-- How much is lost depends mainly on the **target**: PostgreSQL can do the most, then H2 and Oracle, MySQL and MariaDB the least. Between
+- How much is lost depends mainly on the **target**: PostgreSQL can do the most, then H2, Oracle and SQL Server, MySQL and MariaDB the least. Between
   MySQL and MariaDB SQL and types stay as they are; only what the target does not have is translated (e.g. `uuid`
   from MariaDB to MySQL).
 
 ## Overview by target database
 
-| Part of the model | → PostgreSQL | → SQLite | → MySQL | → MariaDB | → H2 | → Oracle |
-|---|---|---|---|---|---|---|
-| Schemas | kept | removed | removed | removed | kept | kept (users in Oracle) |
-| Column types | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) |
-| Key generation (serial, identity, autoincrement) | identity | AUTOINCREMENT only on the single `INTEGER` primary key | AUTO_INCREMENT: one column per table, the first of a key, without default | like MySQL | identity | identity: one column per table (the primary key first), without a default |
-| Views | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query |
-| Materialized views | kept | plain view | plain view | plain view | plain view | kept |
-| Check constraints | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression |
-| Unique constraints | kept | kept, without DEFERRABLE and NULLS NOT DISTINCT | like SQLite | like SQLite | kept, without DEFERRABLE | kept, without NULLS NOT DISTINCT; one over the columns of the primary key or another unique constraint is dropped |
-| Index methods | btree, hash, gin, gist, brin, spgist, hnsw, ivfflat | only the usual one: an index with a special method (gin, hash …) is dropped | btree, fulltext, spatial; others: index dropped | like MySQL | btree, hash, spatial; others: index dropped | btree, bitmap; others: the index is dropped; an index over the columns of another index or key is dropped |
-| Indexes with WHERE | kept | kept | WHERE removed; a unique index with WHERE is dropped | like MySQL | like MySQL | like MySQL |
-| Expressions in an index, e.g. `lower(name)` | kept; check | kept; check | kept; check | removed | removed | kept; check |
-| INCLUDE, operator classes, index options | kept¹ | removed | removed | removed | removed | removed |
-| Foreign keys | kept | kept | kept, without ON DELETE/UPDATE SET DEFAULT | like MySQL | kept | kept, only ON DELETE CASCADE/SET NULL, no ON UPDATE |
-| Name of the primary key | kept | kept | dropped (always `PRIMARY`) | like MySQL | kept | kept |
-| Collations (COLLATE) | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ |
-| Table options (free text) | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ |
-| STRICT, WITHOUT ROWID | removed | kept | removed | removed | removed | removed |
-| Comments | kept | kept (as `--` in the SQL) | kept | kept | kept | kept (on indexes as `--` in the SQL) |
-| Notes, categories, layout, colors | kept | kept | kept | kept | kept | kept |
+| Part of the model | → PostgreSQL | → SQLite | → MySQL | → MariaDB | → H2 | → Oracle | → SQL Server |
+|---|---|---|---|---|---|---|---|
+| Schemas | kept | removed | removed | removed | kept | kept (users in Oracle) | kept |
+| Column types | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) |
+| Key generation (serial, identity, autoincrement) | identity | AUTOINCREMENT only on the single `INTEGER` primary key | AUTO_INCREMENT: one column per table, the first of a key, without default | like MySQL | identity | identity: one column per table (the primary key first), without a default | IDENTITY: one column per table (the primary key first), without a default |
+| Views | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query |
+| Materialized views | kept | plain view | plain view | plain view | plain view | kept | plain view |
+| Check constraints | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression | kept; check the expression |
+| Unique constraints | kept | kept, without DEFERRABLE and NULLS NOT DISTINCT | like SQLite | like SQLite | kept, without DEFERRABLE | kept, without NULLS NOT DISTINCT; one over the columns of the primary key or another unique constraint is dropped | kept, without DEFERRABLE; over columns that may be NULL a unique index with `WHERE … IS NOT NULL` (SQL Server admits one NULL in the constraint), unless a foreign key references it |
+| Index methods | btree, hash, gin, gist, brin, spgist, hnsw, ivfflat | only the usual one: an index with a special method (gin, hash …) is dropped | btree, fulltext, spatial; others: index dropped | like MySQL | btree, hash, spatial; others: index dropped | btree, bitmap; others: the index is dropped; an index over the columns of another index or key is dropped | nonclustered (default), clustered; others: index dropped |
+| Indexes with WHERE | kept | kept | WHERE removed; a unique index with WHERE is dropped | like MySQL | like MySQL | like MySQL | kept |
+| Expressions in an index, e.g. `lower(name)` | kept; check | kept; check | kept; check | removed | removed | kept; check | removed |
+| INCLUDE, operator classes, index options | kept¹ | removed | removed | removed | removed | removed | INCLUDE kept; operator classes and options removed¹ |
+| Foreign keys | kept | kept | kept, without ON DELETE/UPDATE SET DEFAULT | like MySQL | kept | kept, only ON DELETE CASCADE/SET NULL, no ON UPDATE | kept, without RESTRICT; CASCADE/SET NULL that make a cycle, a second path or point to the own table become NO ACTION; the column gets the type of the referenced column |
+| Name of the primary key | kept | kept | dropped (always `PRIMARY`) | like MySQL | kept | kept | kept |
+| Collations (COLLATE) | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ |
+| Table options (free text) | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ |
+| STRICT, WITHOUT ROWID | removed | kept | removed | removed | removed | removed | removed |
+| Comments | kept | kept (as `--` in the SQL) | kept | kept | kept | kept (on indexes as `--` in the SQL) | kept (as the extended property `MS_Description`) |
+| Notes, categories, layout, colors | kept | kept | kept | kept | kept | kept | kept |
 
 ¹ Their names and options differ per database; they are kept only between MySQL and MariaDB.
 
 ## Names
 
-| Rule | PostgreSQL | SQLite | MySQL | MariaDB | H2 | Oracle |
-|---|---|---|---|---|---|---|
-| Length | 63 bytes (PostgreSQL truncates longer ones) | no limit | 64 characters | 64 characters | 256 characters | 128 bytes (Oracle refuses longer ones) |
-| Upper/lower case | different | the same | the same (columns, indexes) | the same (columns, indexes) | different | different |
-| Index names apply | per schema | per database | per table | per table | per schema, apart from the tables | per schema, apart from the tables |
-| Foreign key names apply | per table | – | to the whole database | to the whole database² | in the schema | in the schema |
-| Check constraint names apply | per table | – | to the whole database | per table, different from the table's unique constraints and foreign keys | in the schema | in the schema |
-| The constraints of a table share their names | yes | no | no | only the check constraints (row above) | all constraints of a schema | all constraints of a schema |
-| Primary keys and unique constraints | are named like indexes: unique in the schema, tables included | – | the primary key is `PRIMARY` | like MySQL | like all constraints: unique in the schema | like all constraints, and their index has their name: unique in the schema, indexes included |
+| Rule | PostgreSQL | SQLite | MySQL | MariaDB | H2 | Oracle | SQL Server |
+|---|---|---|---|---|---|---|---|
+| Length | 63 bytes (PostgreSQL truncates longer ones) | no limit | 64 characters | 64 characters | 256 characters | 128 bytes (Oracle refuses longer ones) | 128 characters (SQL Server refuses longer ones) |
+| Upper/lower case | different | the same | the same (columns, indexes) | the same (columns, indexes) | different | different | the same |
+| Index names apply | per schema | per database | per table | per table | per schema, apart from the tables | per schema, apart from the tables | per table |
+| Foreign key names apply | per table | – | to the whole database | to the whole database² | in the schema | in the schema | in the schema |
+| Check constraint names apply | per table | – | to the whole database | per table, different from the table's unique constraints and foreign keys | in the schema | in the schema | in the schema |
+| The constraints of a table share their names | yes | no | no | only the check constraints (row above) | all constraints of a schema | all constraints of a schema | all constraints of a schema, also with tables and views |
+| Primary keys and unique constraints | are named like indexes: unique in the schema, tables included | – | the primary key is `PRIMARY` | like MySQL | like all constraints: unique in the schema | like all constraints, and their index has their name: unique in the schema, indexes included | like all constraints, and their index has their name: unique also among the indexes of the table |
 
 ² Newer MariaDB versions (tested: 13.1) allow the same name in different tables; ERMaster2 follows the stricter rule of
 older versions such as 10.11.
@@ -65,22 +65,22 @@ Types are translated through neutral kinds: `int unsigned` (MySQL) becomes the k
 `bigint` in PostgreSQL. The table shows what each kind becomes in the target; ⚠ means something is lost (the report
 names it), "or" lists the alternatives offered in the dialog.
 
-| Kind (examples) | → PostgreSQL | → SQLite | → MySQL | → MariaDB | → H2 | → Oracle |
-|---|---|---|---|---|---|---|
-| Integers (`smallint`, `int`, `bigint`, `serial`) | `smallint`, `integer`, `bigint` | `INTEGER` | `smallint`, `int`, `bigint` | like MySQL | `smallint`, `integer`, `bigint` | `number(5)`, `number(10)`, `number(19)` |
-| Decimal (`numeric(10,2)`) | `numeric` | `DECIMAL` | `decimal`; without precision `decimal(65,30)` | like MySQL | `numeric` | `number` |
-| Floating point (`real`, `double precision`) | `real`, `double precision` | `REAL` | `float`, `double` | like MySQL | `real`, `double precision` | `binary_float`, `binary_double` |
-| `boolean` | `boolean` | `BOOLEAN` | `boolean` | `boolean` | `boolean` | `boolean` |
-| `char(n)`, `varchar(n)` | `char`, `varchar` | `VARCHAR` | `char`, `varchar`; without length `longtext`, or `varchar(255)` ⚠ | like MySQL | `char`, `varchar` | `char`, `varchar2`; without length `clob`, or `varchar2(4000)` ⚠ |
-| Long text (`text`) | `text` | `TEXT` | `longtext`, or `mediumtext`, `text` | like MySQL | `clob`, or `varchar` | `clob`, or `varchar2(4000)` ⚠ |
-| Binary data (`bytea`, `blob`) | `bytea` | `BLOB` | `longblob`, or `mediumblob`, `blob` | like MySQL | `blob`, or `varbinary` | `blob`, or `raw(2000)` ⚠ |
-| `date`, `time`, `timestamp` | `date`, `time`, `timestamp` | `DATE`, `TEXT` ⚠, `DATETIME` | `date`, `time(6)`, `datetime(6)` | like MySQL | `date`, `time`, `timestamp` | `date`, `interval day(0) to second` ⚠ (or `varchar2(15)` ⚠), `timestamp` |
-| Point in time with time zone (`timestamptz`) | `timestamptz` | `DATETIME` ⚠ | `datetime(6)` ⚠, or `timestamp(6)` (up to 2038) | like MySQL | `timestamp with time zone` | `timestamp with time zone` |
-| `interval` | `interval` | `TEXT` ⚠ | `varchar(64)` ⚠ | like MySQL | `interval day to second` ⚠, or `interval year to month` ⚠ | `interval day to second` ⚠, or `interval year to month` ⚠ |
-| `uuid` | `uuid` | `TEXT` ⚠ | `char(36)` ⚠, or `binary(16)` | `uuid` | `uuid` | `raw(16)` ⚠, or `varchar2(36)` ⚠ |
-| JSON (`json`, `jsonb`) | `jsonb`, or `json` | `TEXT` ⚠ | `json` | `json` | `json` | `json` |
-| `xml` | `xml` | `TEXT` ⚠ | `longtext` ⚠ | like MySQL | `clob` ⚠ | `xmltype` |
-| Arrays (`text[]`) | kept | `TEXT` ⚠ | `json` ⚠, or `longtext` | like MySQL | kept (`text array`) | `json` ⚠ |
+| Kind (examples) | → PostgreSQL | → SQLite | → MySQL | → MariaDB | → H2 | → Oracle | → SQL Server |
+|---|---|---|---|---|---|---|---|
+| Integers (`smallint`, `int`, `bigint`, `serial`) | `smallint`, `integer`, `bigint` | `INTEGER` | `smallint`, `int`, `bigint` | like MySQL | `smallint`, `integer`, `bigint` | `number(5)`, `number(10)`, `number(19)` | `smallint`, `int`, `bigint` |
+| Decimal (`numeric(10,2)`) | `numeric` | `DECIMAL` | `decimal`; without precision `decimal(65,30)` | like MySQL | `numeric` | `number` | `decimal`; without precision `decimal(38,10)` ⚠ |
+| Floating point (`real`, `double precision`) | `real`, `double precision` | `REAL` | `float`, `double` | like MySQL | `real`, `double precision` | `binary_float`, `binary_double` | `real`, `float` |
+| `boolean` | `boolean` | `BOOLEAN` | `boolean` | `boolean` | `boolean` | `boolean` | `bit` |
+| `char(n)`, `varchar(n)` | `char`, `varchar` | `VARCHAR` | `char`, `varchar`; without length `longtext`, or `varchar(255)` ⚠ | like MySQL | `char`, `varchar` | `char`, `varchar2`; without length `clob`, or `varchar2(4000)` ⚠ | `nchar`, `nvarchar`, choice `char`, `varchar` ⚠ (only the characters of the code page); without length `nvarchar(max)` |
+| Long text (`text`) | `text` | `TEXT` | `longtext`, or `mediumtext`, `text` | like MySQL | `clob`, or `varchar` | `clob`, or `varchar2(4000)` ⚠ | `nvarchar(max)`, choice `varchar(max)` ⚠ |
+| Binary data (`bytea`, `blob`) | `bytea` | `BLOB` | `longblob`, or `mediumblob`, `blob` | like MySQL | `blob`, or `varbinary` | `blob`, or `raw(2000)` ⚠ | `varbinary(max)` |
+| `date`, `time`, `timestamp` | `date`, `time`, `timestamp` | `DATE`, `TEXT` ⚠, `DATETIME` | `date`, `time(6)`, `datetime(6)` | like MySQL | `date`, `time`, `timestamp` | `date`, `interval day(0) to second` ⚠ (or `varchar2(15)` ⚠), `timestamp` | `date`, `time`, `datetime2` |
+| Point in time with time zone (`timestamptz`) | `timestamptz` | `DATETIME` ⚠ | `datetime(6)` ⚠, or `timestamp(6)` (up to 2038) | like MySQL | `timestamp with time zone` | `timestamp with time zone` | `datetimeoffset` |
+| `interval` | `interval` | `TEXT` ⚠ | `varchar(64)` ⚠ | like MySQL | `interval day to second` ⚠, or `interval year to month` ⚠ | `interval day to second` ⚠, or `interval year to month` ⚠ | `varchar(64)` ⚠ |
+| `uuid` | `uuid` | `TEXT` ⚠ | `char(36)` ⚠, or `binary(16)` | `uuid` | `uuid` | `raw(16)` ⚠, or `varchar2(36)` ⚠ | `uniqueidentifier` |
+| JSON (`json`, `jsonb`) | `jsonb`, or `json` | `TEXT` ⚠ | `json` | `json` | `json` | `json` | `nvarchar(max)` ⚠, choice `json` (from SQL Server 2025) |
+| `xml` | `xml` | `TEXT` ⚠ | `longtext` ⚠ | like MySQL | `clob` ⚠ | `xmltype` | `xml` |
+| Arrays (`text[]`) | kept | `TEXT` ⚠ | `json` ⚠, or `longtext` | like MySQL | kept (`text array`) | `json` ⚠ | `nvarchar(max)` ⚠ (as JSON) |
 
 More rules:
 
@@ -93,13 +93,21 @@ More rules:
   and numbers without decimal places there.
 - **Keys:** where a column is part of a key, unique constraint or index and the target does not allow its type there
   (MySQL: `text`, `json`, `blob`), it becomes `varchar(255)` or `varbinary(255)`; in H2 (`clob`, `blob`) `varchar`
-  or `varbinary` without a length; in Oracle (`clob`, `blob`) `varchar2(4000)` or `raw(2000)`.
+  or `varbinary` without a length; in Oracle (`clob`, `blob`) `varchar2(4000)` or `raw(2000)`; in SQL
+  Server (`nvarchar(max)`, `varbinary(max)`) `nvarchar(255)` or `varbinary(255)`.
 - **Oracle:** integers become `number` with as many digits as every value needs; the other way, a `number` without
   decimal places and with up to 18 digits becomes the smallest fitting integer again (`number(10)` → `bigint`), larger
   ones and `number` without precision become `numeric`. Oracle's `date` holds the time of day too and becomes
   `timestamp` elsewhere. Oracle has no time of day without a date (`time`); it becomes a time span since midnight. In
   Oracle, foreign key columns need the base type of the referenced column; the check reports it if that is not so after
   the translation.
+- **SQL Server:** text becomes `nvarchar` (Unicode); the choice is `varchar`, which stores only the characters of the
+  collation's code page. Without a length and as long text it becomes `nvarchar(max)`, binary data `varbinary(max)`; a
+  length beyond the limit (`varchar` 8000, `nvarchar` 4000) becomes `(max)` too. JSON becomes text, the choice is the
+  type `json` (only from SQL Server 2025). `rowversion`, `hierarchyid`, `geography`, `geometry`, `sql_variant`,
+  `sysname` and `vector` have no counterpart elsewhere. In SQL Server a foreign key column needs exactly the type of the
+  referenced column, with length, scale and collation; the translation takes it from there and lists it under
+  **Changed**.
 - **Without a counterpart** stay own types, domains, extension types and special types such as `inet`, `money`, range
   types, `enum(…)` and geometry (H2 has `enum(…)` and `geometry`, but they are not translated). They are listed under **Please check**; if the target refuses them (MySQL has no own
   types), under **Errors in the result** too.
@@ -109,10 +117,13 @@ More rules:
 ## Defaults
 
 - Common expressions are translated: the current point in time (`now()`, `CURRENT_TIMESTAMP`), current date and time,
-  a random UUID (`gen_random_uuid()` ↔ `(uuid())` ↔ `RANDOM_UUID()` ↔ `SYS_GUID()`). SQLite cannot generate a UUID; the default is dropped there.
+  a random UUID (`gen_random_uuid()` ↔ `(uuid())` ↔ `RANDOM_UUID()` ↔ `SYS_GUID()` ↔ `NEWID()`). SQLite cannot generate a UUID; the default is dropped there.
+  SQL Server writes the current date as `CAST(GETDATE() AS date)` and the time of day as `CAST(GETDATE() AS time)`.
   Oracle has no time of day without a date: `CURRENT_TIME` is dropped there; the current date becomes `TRUNC(SYSDATE)`,
   and `SYSDATE` is the current point in time elsewhere.
   In MySQL and MariaDB the current point in time takes the column's precision (`datetime(6)` → `CURRENT_TIMESTAMP(6)`).
 - `'{}'::jsonb` becomes `'{}'`, a truth value written as text (`'FALSE'`) becomes `FALSE`.
+- SQL Server has no `TRUE` and `FALSE`: defaults of truth values become `1` and `0` there (type `bit`), and `TRUE` and
+  `FALSE` again the other way.
 - Numbers, strings, `TRUE`, `FALSE` and `NULL` stay; everything else stays too but is listed under **Please check**.
 - Oracle stores the empty string `''` as NULL; the check warns about a default `''` and reports an error with NOT NULL.

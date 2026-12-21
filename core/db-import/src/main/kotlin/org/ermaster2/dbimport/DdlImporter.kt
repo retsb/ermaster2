@@ -73,8 +73,10 @@ object DdlImporter {
      * psql meta commands (`\connect`, `\restrict` …) and the data of `COPY … FROM stdin` become empty lines. MySQL: the
      * content of executable comments `/*!50001 … */` becomes code, and `DELIMITER` lines go, their delimiter becomes `;`.
      */
-    private fun clean(sql: String, mysql: Boolean, h2: Boolean = false, oracle: Boolean = false): Pair<String, Int> {
+    private fun clean(sql: String, mysql: Boolean, h2: Boolean = false, oracle: Boolean = false, sqlServer: Boolean = false): Pair<String, Int> {
         if (mysql) return clean(mysqlCode(sql), mysql = false)
+        // sqlcmd and SSMS end a batch with a line holding only `GO`
+        if (sqlServer) return clean(sql.split("\n").joinToString("\n") { if (GO.matches(it)) ";" else it }, mysql = false)
         // SQL*Plus ends a PL/SQL block with a line holding only `/`
         if (oracle) return clean(sql.split("\n").joinToString("\n") { if (it.trim() == "/") ";" else it }, mysql = false)
         if (h2) return clean(unicodeStrings(sql), mysql = false)
@@ -121,6 +123,7 @@ object DdlImporter {
     }
 
     private val EXECUTABLE = Regex("""/\*!\d*""")
+    private val GO = Regex("""\s*GO\s*\d*\s*""", RegexOption.IGNORE_CASE)
 
     /** H2 writes strings with line breaks as `U&'…\000a…'`: they become plain strings. */
     private fun unicodeStrings(sql: String): String = UNICODE_STRING.replace(sql) { m ->
@@ -151,6 +154,8 @@ object DdlImporter {
     /** Oracle: constraint states and column options. */
     private val ORACLE_STATES = setOf("ENABLE", "DISABLE", "VALIDATE", "NOVALIDATE", "RELY", "NORELY", "VISIBLE", "INVISIBLE", "USING")
     private val ORACLE_COLUMN_KEYWORDS = COLUMN_KEYWORDS + ORACLE_STATES
+    /** SQL Server: identity, clustering of keys, column options. */
+    private val SQL_SERVER_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("IDENTITY", "ROWGUIDCOL", "SPARSE", "FILESTREAM", "MASKED", "PERSISTED", "FOREIGN", "WITH")
     private val MYSQL_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("CHARACTER", "CHARSET", "AUTO_INCREMENT", "COMMENT", "ON", "INVISIBLE", "VISIBLE",
         "KEY", "SRID", "STORAGE", "COLUMN_FORMAT", "ENGINE_ATTRIBUTE", "SECONDARY_ENGINE_ATTRIBUTE")
     private val SILENT = setOf("SET", "RESET", "SELECT", "BEGIN", "COMMIT", "END", "ROLLBACK", "START", "SAVEPOINT", "RELEASE", "PRAGMA",
@@ -209,13 +214,17 @@ object DdlImporter {
         private val mariadb = database == Database.MARIADB
         private val h2 = database == Database.H2
         private val oracle = database == Database.ORACLE
+        private val sqlServer = database == Database.SQLSERVER
+        /** SQL Server: identity columns with another start or step than (1,1). */
+        private val identitySteps = mutableListOf<String>()
         /** H2 and Oracle store unquoted names in upper case; the model keeps them as the database import reads them. */
         private val upperNames = if (h2) H2Importer.names else if (oracle) OracleImporter.names else null
         private fun modelSql(text: String) = upperNames?.modelSql(text) ?: text
         private val constraintStart = if (mysql) MYSQL_CONSTRAINT_START else CONSTRAINT_START
-        private val columnKeywords = if (mysql) MYSQL_COLUMN_KEYWORDS else if (h2) H2_COLUMN_KEYWORDS else if (oracle) ORACLE_COLUMN_KEYWORDS else COLUMN_KEYWORDS
+        private val columnKeywords = if (mysql) MYSQL_COLUMN_KEYWORDS else if (h2) H2_COLUMN_KEYWORDS else if (oracle) ORACLE_COLUMN_KEYWORDS
+            else if (sqlServer) SQL_SERVER_COLUMN_KEYWORDS else COLUMN_KEYWORDS
         init {
-            val (text, count) = clean(source, mysql, h2, oracle)
+            val (text, count) = clean(source, mysql, h2, oracle, sqlServer)
             slashScript = oracle && source.lines().any { it.trim() == "/" }
             sql = text
             copies = count
@@ -261,6 +270,8 @@ object DdlImporter {
             if (mysql) tables.values.filter { it.external == null }.forEach(::dropForeignKeyIndexes)
             if (h2) dropMaterializedStorage()
             if (oracle) tables.values.filter { it.external == null }.forEach(::dropKeyIndexes)
+            if (sqlServer) tables.values.filter { it.external == null }.forEach(::sqlServerUniques)
+            if (identitySteps.isNotEmpty()) warn(null, Txt.sqlServerImporter.identityStartStepNotTaken(columns = identitySteps.joinToString(", ")))
             tables.values.filter { it.partition }.forEach { partitions += display(it.table.schema to it.table.name) }
             tables.values.removeAll { it.partition }
             val relationships = tables.values.flatMap { foreignKeys(it) }
@@ -332,6 +343,9 @@ object DdlImporter {
                 word in SILENT -> Unit
                 // MySQL and MariaDB: DO evaluates expressions (mariadb-dump: DO SETVAL for sequences)
                 mysql && word == "DO" -> Unit
+                // SQL Server: variables, conditions (IF SCHEMA_ID(…) IS NULL EXEC(…)), messages
+                sqlServer && word in setOf("DECLARE", "IF", "PRINT") -> Unit
+                sqlServer && (word == "EXEC" || word == "EXECUTE") -> execute(s, c.also { it.k = 1 })
                 else -> other(s)
             }
         }
@@ -357,6 +371,7 @@ object DdlImporter {
 
         private fun create(s: Statement, c: Cursor) {
             c.accept("OR", "REPLACE")
+            if (sqlServer) c.accept("OR", "ALTER")
             var unlogged = false
             while (true) {
                 when {
@@ -388,6 +403,13 @@ object DdlImporter {
                     val method = if (c.accept("HASH")) "hash" else if (c.accept("SPATIAL")) "spatial" else null
                     require(c.accept("INDEX"))
                     createIndex(s, c, unique, method, nullsNotDistinct)
+                }
+                sqlServer && (c.at("UNIQUE") || c.at("CLUSTERED") || c.at("NONCLUSTERED")) -> {
+                    // SQL Server: CREATE [UNIQUE] [CLUSTERED | NONCLUSTERED] INDEX
+                    val unique = c.accept("UNIQUE")
+                    val method = if (c.accept("CLUSTERED")) "clustered" else null.also { c.accept("NONCLUSTERED") }
+                    require(c.accept("INDEX"))
+                    createIndex(s, c, unique, method)
                 }
                 c.accept("UNIQUE", "INDEX") -> createIndex(s, c, unique = true)
                 oracle && c.accept("BITMAP", "INDEX") -> createIndex(s, c, unique = false, method = "bitmap")
@@ -466,7 +488,9 @@ object DdlImporter {
             table = table.copy(columns = table.columns.map { if (it.id == column.id) change(it) else it })
         }
 
-        private fun columnList(tokens: List<Token>): List<String> = SqlTokens.splitTopLevel(tokens).map { ident(it.single()) }
+        /** Column names in parentheses; SQL Server writes keys with a direction (`[id] ASC`). */
+        private fun columnList(tokens: List<Token>): List<String> =
+            SqlTokens.splitTopLevel(tokens).map { part -> ident((if (sqlServer) part.filterNot { it.isWord("ASC") || it.isWord("DESC") } else part).single()) }
 
         /** Names PostgreSQL gives constraints itself stay unset, so that an export lets it choose them again. */
         private fun constraintName(name: String?, table: String, columns: List<String>?, suffix: String): String? =
@@ -480,7 +504,9 @@ object DdlImporter {
                     // H2: CONSTRAINT_1A (folded to lower case like every name)
                     h2 && Regex("constraint_[0-9a-f]+").matches(it) ||
                     // Oracle: SYS_C… (folded to lower case like every name)
-                    oracle && GENERATED_ORACLE.matches(it)
+                    oracle && GENERATED_ORACLE.matches(it) ||
+                    // SQL Server: PK__customer__3213E83F…
+                    sqlServer && SqlServerImporter.generatedName(it)
             }
 
         // ------------------------------------------------------------ CREATE TABLE
@@ -540,6 +566,8 @@ object DdlImporter {
             if (c.done) return
             if (mysql) return mysqlOptions(holder, c)
             if (oracle) return oracleOptions(holder, c)
+            // SQL Server: ON [PRIMARY], TEXTIMAGE_ON, WITH (DATA_COMPRESSION = …): storage, not part of the model
+            if (sqlServer) { c.k = c.t.size; return }
             if (!config.features.strictTables && !config.features.withoutRowid) {
                 holder.table = holder.table.copy(rawOptions = c.restText())
                 return
@@ -610,6 +638,7 @@ object DdlImporter {
                     c.accept("NULL") -> skipConflict(c)
                     c.accept("PRIMARY", "KEY") -> {
                         if (!c.accept("ASC")) c.accept("DESC")
+                        if (sqlServer) { clustering(c); skipIndexParameters(c) }
                         skipConflict(c)
                         if (c.accept("AUTOINCREMENT")) column = column.copy(identity = Identity.AUTOINCREMENT)
                         column = column.copy(primaryKey = true)
@@ -617,6 +646,7 @@ object DdlImporter {
                     }
                     c.accept("UNIQUE") -> {
                         if (mysql) c.accept("KEY")
+                        if (sqlServer) { clustering(c); skipIndexParameters(c) }
                         val nullsNotDistinct = c.accept("NULLS", "NOT", "DISTINCT")
                         c.accept("NULLS", "DISTINCT")
                         skipConflict(c)
@@ -636,7 +666,11 @@ object DdlImporter {
                             if (c.isSymbol("(")) c.k = SqlTokens.closing(c.t, c.k) + 1 else c.k++
                         }
                         val text = SqlTokens.text(sql, c.t.subList(start, c.k))
-                        column = column.copy(default = defaultOf(if (mysql) MysqlImporter.cleanExpression(text, null, database) else modelSql(text)))
+                        column = column.copy(default = when {
+                            sqlServer -> SqlServerImporter.defaultOf(text)
+                            mysql -> defaultOf(MysqlImporter.cleanExpression(text, null, database))
+                            else -> defaultOf(modelSql(text))
+                        })
                     }
                     c.accept("COLLATE") -> column = column.copy(collation = collation(c))
                     c.accept("REFERENCES") -> holder.fks += references(s, holder, constraint, listOf(name), c)
@@ -659,7 +693,27 @@ object DdlImporter {
                     c.isSymbol("(").not() && c.accept("AS") -> {
                         c.group()
                         if (!c.accept("STORED")) c.accept("VIRTUAL")
+                        if (sqlServer) c.accept("PERSISTED")
                         raw += SqlTokens.text(sql, c.t.subList(from, c.k))
+                    }
+                    sqlServer && c.accept("CHECK") -> {
+                        // a check constraint like those of the table, as the catalog import reads it
+                        c.accept("NOT", "FOR", "REPLICATION")
+                        val expression = SqlServerImporter.modelSql(SqlTokens.text(sql, c.group()))
+                        holder.table = holder.table.copy(checkConstraints = holder.table.checkConstraints +
+                            CheckConstraint(id("k"), constraint?.takeUnless { SqlServerImporter.generatedName(it) }, expression))
+                    }
+                    sqlServer && c.accept("IDENTITY") -> {
+                        val arguments = if (c.isSymbol("(")) SqlTokens.text(sql, c.group()).replace(Regex("\\s"), "") else "1,1"
+                        c.accept("NOT", "FOR", "REPLICATION")
+                        if (arguments != "1,1") identitySteps += listOfNotNull(holder.table.schema, table, name).joinToString(".")
+                        column = column.copy(identity = Identity.AUTOINCREMENT)
+                    }
+                    sqlServer && (c.accept("ROWGUIDCOL") || c.accept("SPARSE") || c.accept("FILESTREAM") || c.accept("PERSISTED")) -> Unit
+                    sqlServer && c.accept("MASKED") -> if (c.accept("WITH")) c.group()
+                    sqlServer && c.accept("FOREIGN", "KEY") -> {
+                        require(c.accept("REFERENCES"))
+                        holder.fks += references(s, holder, constraint, listOf(name), c)
                     }
                     c.accept("CHECK") -> {
                         val condition = c.group()
@@ -720,6 +774,7 @@ object DdlImporter {
 
         private fun type(written: String): String {
             if (h2) return H2Importer.typeOf(written)
+            if (sqlServer) return SqlServerImporter.typeOf(written)
             if (oracle) return OracleImporter.typeOf(written)
             if (!postgres) return written
             // pg_dump qualifies types: public.mood, pg_catalog."varchar"
@@ -731,6 +786,11 @@ object DdlImporter {
             var name = ident(c.next())
             while (c.acceptSymbol(".")) name = ident(c.next())
             return name
+        }
+
+        /** SQL Server: `CLUSTERED` or `NONCLUSTERED` of a key; the export chooses it again (see the catalog import). */
+        private fun clustering(c: Cursor) {
+            if (!c.accept("CLUSTERED")) c.accept("NONCLUSTERED")
         }
 
         private fun skipConflict(c: Cursor) {
@@ -793,6 +853,7 @@ object DdlImporter {
                     c.accept("MATCH") -> c.next()
                     c.accept("NOT", "VALID") -> Unit
                     h2 && c.accept("NOCHECK") -> Unit
+                    sqlServer && c.accept("NOT", "FOR", "REPLICATION") -> Unit
                     oracle && c.peek()!!.kind == Token.Kind.WORD && c.peek()!!.text.uppercase() in ORACLE_STATES -> oracleState(c)
                     c.at("NOT", "DEFERRABLE") || c.at("DEFERRABLE") || c.at("INITIALLY") -> deferrable(c)
                     else -> break
@@ -821,11 +882,14 @@ object DdlImporter {
                 mysql && (c.at("UNIQUE") || c.at("KEY") || c.at("INDEX") || c.at("FULLTEXT") || c.at("SPATIAL")) -> mysqlKey(s, holder, c, name)
                 c.accept("PRIMARY", "KEY") -> {
                     if (mysql) mysqlIndexType(c)
+                    if (sqlServer) clustering(c)
                     primaryKey += columnList(c.group())
                     if (mysql) mysqlIndexOptions(c)
+                    if (sqlServer) skipIndexParameters(c)
                     constraintName(name, table, emptyList(), "pkey")?.let { holder.table = holder.table.copy(primaryKeyName = it) }
                 }
                 c.accept("UNIQUE") -> {
+                    if (sqlServer) clustering(c)
                     val nullsNotDistinct = c.accept("NULLS", "NOT", "DISTINCT")
                     c.accept("NULLS", "DISTINCT")
                     val columns = columnList(c.group())
@@ -849,6 +913,7 @@ object DdlImporter {
                     if (mysql) expression = SqliteImporter.stripParentheses(MysqlImporter.cleanExpression(expression, null, database))
                     if (h2) expression = H2Importer.modelSql(expression).also { c.accept("NOCHECK") }
                     if (oracle) expression = modelSql(expression)
+                    if (sqlServer) expression = SqlServerImporter.modelSql(expression)
                     if (mysql && c.accept("NOT", "ENFORCED")) {
                         // written like MysqlImporter does
                         val named = name?.let { "CONSTRAINT ${config.naming.quote(it)} " }.orEmpty()
@@ -857,6 +922,14 @@ object DdlImporter {
                     }
                     holder.table = holder.table.copy(checkConstraints = holder.table.checkConstraints +
                         CheckConstraint(id("k"), constraintName(name, table, null, "check"), expression))
+                }
+                // SQL Server: ALTER TABLE t ADD CONSTRAINT [DF_t_a] DEFAULT ((0)) FOR [a]
+                sqlServer && c.accept("DEFAULT") -> {
+                    val start = c.k
+                    while (!c.done && !c.at("FOR")) if (c.isSymbol("(")) c.group() else c.k++
+                    val default = SqlServerImporter.defaultOf(SqlTokens.text(sql, c.t.subList(start, c.k)))
+                    require(c.accept("FOR"))
+                    holder.update(ident(c.next())) { it.copy(default = default) }
                 }
                 c.accept("FOREIGN", "KEY") -> {
                     // MySQL: FOREIGN KEY [index name] (…)
@@ -944,6 +1017,8 @@ object DdlImporter {
                 when {
                     c.accept("INCLUDE") || c.accept("WITH") -> c.group()
                     c.accept("USING", "INDEX", "TABLESPACE") -> c.next()
+                    // SQL Server: ON [PRIMARY] (filegroup) or ON ps (column) (partition scheme)
+                    sqlServer && c.accept("ON") -> { c.next(); if (c.isSymbol("(")) c.group() }
                     oracle && c.peek()?.let { it.kind == Token.Kind.WORD && it.text.uppercase() in ORACLE_STATES } == true -> oracleState(c)
                     else -> return
                 }
@@ -974,10 +1049,13 @@ object DdlImporter {
                 warn(s.line, Txt.ddlImporter.alterTableSkippedTableNot(table = display(name)))
                 return
             }
+            // SQL Server: ALTER TABLE t WITH CHECK ADD CONSTRAINT …; ALTER TABLE t [NO]CHECK CONSTRAINT fk (switching it on or off)
+            if (sqlServer && !c.accept("WITH", "CHECK")) c.accept("WITH", "NOCHECK")
+            if (sqlServer && (c.at("CHECK", "CONSTRAINT") || c.at("NOCHECK", "CONSTRAINT"))) return
             for (part in SqlTokens.splitTopLevel(c.rest())) {
                 val a = Cursor(sql, part)
                 when {
-                    a.accept("ADD") && a.peek()?.let { it.kind == Token.Kind.WORD && it.text.uppercase() in constraintStart } == true -> {
+                    a.accept("ADD") && a.peek()?.let { it.kind == Token.Kind.WORD && (it.text.uppercase() in constraintStart || sqlServer && it.isWord("DEFAULT")) } == true -> {
                         val primaryKey = mutableListOf<String>()
                         tableConstraint(s, holder, Cursor(sql, a.rest()), primaryKey)
                         setPrimaryKey(s, holder, primaryKey)
@@ -1094,6 +1172,13 @@ object DdlImporter {
             if (oracle) c.k = c.t.size
             while (!c.done) {
                 when {
+                    sqlServer && c.accept("WHERE") -> {
+                        val start = c.k
+                        while (!c.done && !c.at("WITH") && !c.at("ON")) if (c.isSymbol("(")) c.group() else c.k++
+                        where = SqlServerImporter.modelSql(SqlTokens.text(sql, c.t.subList(start, c.k)))
+                    }
+                    sqlServer && c.accept("WITH") -> options = SqlServerImporter.indexOptions(SqlTokens.splitTopLevel(c.group()).map { SqlTokens.text(sql, it) })
+                    sqlServer && c.accept("ON") -> { c.next(); if (c.isSymbol("(")) c.group() }
                     c.accept("INCLUDE") -> include = columnList(c.group()).map { holder.column(it)?.id ?: throw IllegalArgumentException("no column $it") }
                     c.accept("NULLS", "NOT", "DISTINCT") -> nullsNotDistinct = true
                     c.accept("NULLS", "DISTINCT") -> Unit
@@ -1228,6 +1313,8 @@ object DdlImporter {
                 c.group()
                 warn(s.line, Txt.ddlImporter.viewColumnListAfterName(view = display(name)))
             }
+            // SQL Server: WITH SCHEMABINDING, VIEW_METADATA …
+            if (sqlServer && c.accept("WITH")) while (!c.done && !c.at("AS")) c.k++
             if (c.accept("WITH")) c.group()
             require(c.accept("AS"))
             var query = c.rest()
@@ -1284,6 +1371,78 @@ object DdlImporter {
                     holder.table = holder.table.copy(indexes = holder.table.indexes.map { if (it.name == parts.last()) it.copy(comment = value) else it })
                 }
             }
+        }
+
+        // ------------------------------------------------------------ SQL Server
+
+        /**
+         * `EXEC [sys.]sp_addextendedproperty` with the property `MS_Description` is a comment of a table, view, column
+         * or index (named or positional arguments); `sp_executesql` runs dynamic SQL (the drop section of the export).
+         */
+        private fun execute(s: Statement, c: Cursor) {
+            if (c.isSymbol("(")) return other(s)
+            val procedure = qualifiedName(c).second.lowercase()
+            if (procedure == "sp_executesql") return
+            if (procedure != "sp_addextendedproperty") return other(s)
+            val order = listOf("name", "value", "level0type", "level0name", "level1type", "level1name", "level2type", "level2name")
+            val arguments = mutableMapOf<String, String?>()
+            SqlTokens.splitTopLevel(c.rest()).forEachIndexed { i, part ->
+                val named = part.size >= 3 && part[0].isSymbol("@") && part[2].isSymbol("=")
+                val value = if (named) part.drop(3) else part
+                val key = if (named) part[1].text.lowercase() else order.getOrNull(i) ?: return@forEachIndexed
+                // a variable (@schema = SCHEMA_NAME()) stands for the default schema
+                arguments[key] = value.singleOrNull()?.takeIf { it.kind == Token.Kind.STRING }?.name
+            }
+            if (arguments["name"] != "MS_Description") return
+            val text = arguments["value"].orEmpty()
+            val name = schemaOf(arguments["level0name"]) to (arguments["level1name"] ?: return)
+            val holder = table(name) ?: return warn(s.line, Txt.ddlImporter.commentTableNotFound(table = display(name)))
+            val target = arguments["level2name"]
+            when (arguments["level2type"]?.uppercase()) {
+                null -> holder.table = holder.table.copy(comment = text)
+                "COLUMN" -> {
+                    val column = target ?: return
+                    if (holder.column(column) == null) {
+                        if (!holder.table.isView) return warn(s.line, Txt.ddlImporter.commentColumnNotFound(table = display(name), column = column))
+                        holder.table = holder.table.copy(columns = holder.table.columns + Column(id("c"), column, ""))
+                    }
+                    holder.update(column) { it.copy(comment = text) }
+                }
+                "INDEX" -> {
+                    val index = holder.table.indexes.firstOrNull { it.name.equals(target, ignoreCase = true) }
+                        ?: return warn(s.line, Txt.ddlImporter.commentIndexNotFound(index = target.orEmpty()))
+                    holder.table = holder.table.copy(indexes = holder.table.indexes.map { if (it.id == index.id) it.copy(comment = text) else it })
+                }
+                else -> Unit
+            }
+        }
+
+        /**
+         * SQL Server admits one NULL in a unique constraint or unique index: over columns that may be NULL it is
+         * NULLS NOT DISTINCT, as the catalog import reads it; a unique constraint over one column that is NOT NULL is a
+         * unique column.
+         */
+        private fun sqlServerUniques(holder: Holder) {
+            val t = holder.table
+            val byId = t.columns.associateBy { it.id }
+            fun nullable(id: String) = byId[id]?.let { !it.notNull && !it.primaryKey } == true
+            val becomeConstraints = t.columns.filter { it.unique && nullable(it.id) }
+            val becomeColumns = t.uniqueConstraints.filter { u -> u.columnIds.size == 1 && !nullable(u.columnIds[0]) && byId[u.columnIds[0]]?.unique == false && !u.deferrable }
+                .distinctBy { it.columnIds[0] }
+            val columns = t.columns.map { c ->
+                val single = becomeColumns.firstOrNull { it.columnIds[0] == c.id }
+                when {
+                    c in becomeConstraints -> c.copy(unique = false, uniqueName = null)
+                    single != null -> c.copy(unique = true, uniqueName = single.name)
+                    else -> c
+                }
+            }
+            val uniques = (t.uniqueConstraints - becomeColumns.toSet()).map { it.copy(nullsNotDistinct = it.columnIds.any(::nullable)) } +
+                becomeConstraints.map { UniqueConstraint(id("u"), it.uniqueName, listOf(it.id), nullsNotDistinct = true) }
+            val indexes = t.indexes.map { i ->
+                i.copy(nullsNotDistinct = i.unique && i.where == null && i.columns.any { it.columnId?.let(::nullable) == true })
+            }
+            holder.table = t.copy(columns = columns, uniqueConstraints = uniques, indexes = indexes)
         }
 
         // ------------------------------------------------------------ Foreign keys

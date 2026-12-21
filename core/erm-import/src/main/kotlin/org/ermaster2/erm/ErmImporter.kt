@@ -135,7 +135,7 @@ private class ErmReader(private val root: Element) {
 
     // ---------------------------------------------------------------- Reading
 
-    /** `<settings><database>`: PostgreSQL, SQLite, MySQL, H2 and Oracle are taken over, other databases become PostgreSQL with a warning. */
+    /** `<settings><database>`: PostgreSQL, SQLite, MySQL, H2, Oracle and SQL Server (also "SQLServer 2008") are taken over, other databases become PostgreSQL with a warning. */
     private fun readDatabase(): Database {
         val name = root.child("settings")?.text("database")?.trim().orEmpty()
         return when (name.lowercase()) {
@@ -144,6 +144,7 @@ private class ErmReader(private val root: Element) {
             "mysql" -> Database.MYSQL
             "h2" -> Database.H2
             "oracle" -> Database.ORACLE
+            "sqlserver", "sqlserver 2008" -> Database.SQLSERVER
             else -> Database.POSTGRESQL.also {
                 warn(Txt.ermImporter.databaseNotSupportedYetModel(name = name))
             }
@@ -359,7 +360,9 @@ private class ErmReader(private val root: Element) {
             collation = e.text("collation").ifBlank { null },
             comment = comment(description(c), logicalName(c), name, Txt.ermImporter.tableColumnNamed(tableName = tableName, name = name)),
             identity = when {
-                database == Database.MYSQL && e.text("auto_increment") == "true" -> Identity.AUTOINCREMENT
+                (database == Database.MYSQL || database == Database.SQLSERVER) && e.text("auto_increment") == "true" -> Identity.AUTOINCREMENT
+                // SQL Server: IDENTITY
+                database == Database.SQLSERVER && typeWord.typeId.trim() in setOf("serial", "bigserial") -> Identity.AUTOINCREMENT
                 // ERMaster wrote serial and bigserial as H2's IDENTITY, and for Oracle as a number with a sequence: an
                 // integer with generated keys, today an identity column in both
                 (database == Database.H2 || database == Database.ORACLE) && typeWord.typeId.trim() in setOf("serial", "bigserial") -> Identity.BY_DEFAULT
@@ -514,6 +517,7 @@ internal object ErmTypes {
             Database.MYSQL -> ErmSqlType::mysql
             Database.H2 -> ErmSqlType::h2
             Database.ORACLE -> ErmSqlType::oracle
+            Database.SQLSERVER -> ErmSqlType::sqlserver
             else -> ErmSqlType::postgres
         }
         if (typeId.isBlank()) {
@@ -527,6 +531,7 @@ internal object ErmTypes {
                     Database.MYSQL -> "MySQL"
                     Database.H2 -> "H2"
                     Database.ORACLE -> "Oracle"
+                    Database.SQLSERVER -> "SQL Server"
                     else -> "PostgreSQL"
                 }
                 warn(Txt.ermImporter.typeHasNoEquivalentTaken(typeId = typeId, db = db))

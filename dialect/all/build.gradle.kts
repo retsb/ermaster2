@@ -14,6 +14,7 @@ kotlin {
             api(project(":dialect:mysql"))
             api(project(":dialect:h2"))
             api(project(":dialect:oracle"))
+            api(project(":dialect:sqlserver"))
         }
     }
 }

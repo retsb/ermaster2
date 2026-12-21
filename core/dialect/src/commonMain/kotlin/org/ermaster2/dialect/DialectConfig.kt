@@ -99,6 +99,11 @@ data class DialectConfig(
          * indexes, but apart from tables and views (Oracle).
          */
         val keyNamesAreIndexNames: Boolean = false,
+        /**
+         * Constraint names (primary key, unique, check, foreign key) share the names of the schema's tables and views
+         * (SQL Server: all of them are objects of the schema).
+         */
+        val constraintNamesAmongTables: Boolean = false,
         /** `a` and `A` are the same name, even quoted (SQLite). */
         val caseInsensitive: Boolean = false,
         /** How the database stores unquoted names: `lower` (PostgreSQL), `upper`, `null` = as written. */
@@ -110,6 +115,11 @@ data class DialectConfig(
     data class StringRules(
         /** A backslash starts an escape sequence in string literals (MySQL); it is doubled to stand for itself. */
         val backslashEscapes: Boolean = false,
+        /**
+         * Prefix of literals with characters beyond ASCII, so that the database keeps them as Unicode (SQL Server
+         * `N'…'`); `null` = none.
+         */
+        val nationalPrefix: String? = null,
     )
 
     @Serializable
@@ -137,9 +147,19 @@ data class DialectConfig(
         val freeArguments: List<String> = emptyList(),
         /** Type → words its length may carry, e.g. `varchar2(10 char)` (Oracle). */
         val lengthUnits: Map<String, List<String>> = emptyMap(),
+        /** Type → words that may stand instead of its length, e.g. `varchar(max)` (SQL Server). */
+        val wordArguments: Map<String, List<String>> = emptyMap(),
+        /**
+         * Type → the arguments it has when written without them, e.g. `decimal` → `18,0` (SQL Server); used where
+         * types have to be identical ([Features.foreignKeyTypesIdentical]).
+         */
+        val defaultArguments: Map<String, String> = emptyMap(),
+        /** Type → the oldest version of the database that has it, e.g. `json` → `2025` (SQL Server). */
+        val minimumVersions: Map<String, String> = emptyMap(),
         /**
          * Types that cannot be in keys, unique constraints, plain indexes and foreign keys (MySQL TEXT, BLOB, JSON); with
-         * [Features.longTypeIndexes] only in primary and foreign keys.
+         * [Features.longTypeIndexes] only in primary and foreign keys. A base name, or a type with its argument such as
+         * `varchar(max)` (SQL Server).
          */
         val notInKeys: List<String> = emptyList(),
         /** Types that take a default only as an expression in parentheses (MySQL TEXT, BLOB, JSON, geometry). */
@@ -165,7 +185,7 @@ data class DialectConfig(
     /** Types of this database in neutral terms ([PortableKind]), for saving a model for another database. */
     @Serializable
     data class PortableRules(
-        /** Base type (lower case, as [TypeSystem.classify] names it) → kind. */
+        /** Base type (lower case, as [TypeSystem.classify] names it), or a type with a word argument such as `varchar(max)` → kind. */
         val from: PortableSources = emptyMap(),
         /** Kind → type of this database. */
         val to: PortableTargets = emptyMap(),
@@ -179,6 +199,8 @@ data class DialectConfig(
         val expressions: Map<String, List<String>> = emptyMap(),
         /** Standard expressions that take the fractional seconds of their column: `CURRENT_TIMESTAMP(6)` for `datetime(6)` (MySQL). */
         val precisionExpressions: List<String> = emptyList(),
+        /** How a boolean default is written: the values for true and false (SQL Server `1`, `0`); empty = `TRUE`, `FALSE`. */
+        val booleans: List<String> = emptyList(),
     )
 
     /** The kind of a type of this database, and what the type has that the kind does not. */
@@ -264,6 +286,21 @@ data class DialectConfig(
         val foreignKeyTypesMatch: Boolean = false,
         /** The empty string is stored as NULL (Oracle). */
         val emptyStringIsNull: Boolean = false,
+        /**
+         * A foreign key column must have exactly the type of its parent column, with the same length, precision and
+         * collation (SQL Server); stricter than [foreignKeyTypesMatch].
+         */
+        val foreignKeyTypesIdentical: Boolean = false,
+        /**
+         * A unique constraint or index admits a single NULL: NULLs count as equal, as with NULLS NOT DISTINCT, which is
+         * therefore not written (SQL Server).
+         */
+        val uniqueNullsEqual: Boolean = false,
+        /**
+         * Foreign keys whose action changes the child (CASCADE, SET NULL, SET DEFAULT) must not form a cycle, reference
+         * their own table or reach a table on two paths, separately for ON DELETE and ON UPDATE (SQL Server).
+         */
+        val singleCascadePaths: Boolean = false,
         /** Actions for `ON DELETE`, and for `ON UPDATE` unless [updateActions] is given. */
         val referentialActions: List<ReferentialAction>,
         /** Actions for `ON UPDATE`; `null` = [referentialActions] (Oracle: none but NO ACTION, which is not written). */
@@ -300,6 +337,8 @@ data class DialectConfig(
         val example: String? = null,
         /** Column types the method indexes (base names); `null` = any. */
         val types: Map<String, TypeRule>? = null,
+        /** Most indexes of the method per table, e.g. one clustered index (SQL Server); `null` = any number. */
+        val perTable: Int? = null,
     )
 
     /** How a method indexes one column type. */

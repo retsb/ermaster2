@@ -92,6 +92,11 @@ class JdbcDriversTest {
         assertEquals("oracle.jdbc.OracleDriver", oracleDriver.javaClass.name)
         assertNotSame<Class<*>>(oracle.jdbc.OracleDriver::class.java, oracleDriver.javaClass)
         assertTrue(oracleDriver.acceptsURL(OracleImporter.url(ServerConnection(port = OracleImporter.DEFAULT_PORT, database = "FREEPDB1"))))
+
+        val sqlServer = JdbcDrivers.download(JdbcDriver.SQLSERVER, repository)
+        assertEquals("com.microsoft.sqlserver.jdbc.SQLServerDriver", sqlServer.javaClass.name)
+        assertNotSame<Class<*>>(com.microsoft.sqlserver.jdbc.SQLServerDriver::class.java, sqlServer.javaClass)
+        assertTrue(sqlServer.acceptsURL(SqlServerImporter.url(ServerConnection(port = SqlServerImporter.DEFAULT_PORT, database = "shop"))))
     }
 
     @Test

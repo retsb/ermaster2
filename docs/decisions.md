@@ -15,7 +15,7 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 - `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,
   only name + comment. A differing logical name ends up in the comment on import.
 - Databases: PostgreSQL first, then SQLite (decision 2026-12-16, moved ahead), MySQL, MariaDB, H2, Oracle (#59, 23ai and
-  newer); next SQL Server (#7). Current versions only, with modern features. Each model is bound to one database (#23).
+  newer), SQL Server (#101, 2019 and newer); more on demand (#7). Current versions only, with modern features. Each model is bound to one database (#23).
 - V1 scope: open and edit a model, export SQL and images.
 - Usability modeled on ERMaster (palette on the left, canvas), but a properties panel on the right instead of modal dialogs.
 - The user interface is German, English and Japanese (menu "Einstellungen → Sprache", default: system language, stored
@@ -120,6 +120,18 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   without a schema name; `DEFAULT ON NULL` becomes a plain default; index comments do not survive the database (Oracle
   has none; the export writes them as `--`, which only the SQL file import reads back). As with H2, a name created in
   lower case with quotes comes back as is but is exported unquoted; the import warns.
+- SQL Server: 2019 and newer (decision 2026-12-21, #101; tested with 2019 and 2025, also as Azure SQL's dialect). The
+  export quotes names with double quotes (not brackets) and assumes `QUOTED_IDENTIFIER ON`, which it sets itself;
+  scripts are split into batches with `GO` (sqlcmd, SSMS). Names are taken as case-insensitive (the default
+  collation); a database with a case-sensitive collation is not modeled. `json` and `vector` need 2025 (warning).
+  A unique constraint admits one NULL: saving for SQL Server turns unique constraints over nullable columns into
+  filtered unique indexes (`WHERE … IS NOT NULL`), except where a foreign key references them. Cascade paths are
+  checked like SQL Server does (self reference, cycles, a second path); saving turns the refused actions into NO ACTION.
+  Not checked: IDENTITY on `decimal`/`numeric` with a scale (SQL Server refuses it), `float(n)` with n ≤ 24 against
+  `real` in foreign keys. Not modeled: IDENTITY seed and step (always `(1,1)`), computed columns (raw text in the
+  model, plain columns on import), sequences, synonyms, triggers, columnstore/XML/spatial/full-text indexes,
+  partitioning and filegroups. The import cannot tell a nonclustered primary key on a heap (warning); `vector`
+  refuses a DEFAULT.
 
 Moved to issues: macOS signing and icon, test results in CI (#5), ProGuard with JDK 25 (#70), reading old `.erm2`
 files with integer anchors (#71).

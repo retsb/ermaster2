@@ -33,6 +33,7 @@ include(
     ":dialect:mysql",
     ":dialect:h2",
     ":dialect:oracle",
+    ":dialect:sqlserver",
     ":dialect:all",
     ":render",
     ":mcp",
