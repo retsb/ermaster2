@@ -122,4 +122,4 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   lower case with quotes comes back as is but is exported unquoted; the import warns.
 
 Moved to issues: macOS signing and icon, test results in CI (#5), ProGuard with JDK 25 (#70), reading old `.erm2`
-files with integer anchors (#71), stdio MCP server on Windows (#69).
+files with integer anchors (#71).
