@@ -442,6 +442,78 @@ class DatabaseUiTest {
     }
 
     @Test
+    fun `the SQL Server import asks for the database and reads all schemas by default`() = runDesktopComposeUiTest(width = 480, height = 640) {
+        var asked: Pair<ServerConnection, List<String>>? = null
+        setContent {
+            AppTheme {
+                Surface {
+                    ServerImportPanel(
+                        Database.SQLSERVER, ServerConnection(port = defaultPort(Database.SQLSERVER), user = "dev"), "",
+                        read = { c, s -> asked = c to s; error("Login failed for user 'dev'.") },
+                        onImported = { _, _, _ -> }, onCancel = {},
+                    )
+                }
+            }
+        }
+        assertEquals(1433, defaultPort(Database.SQLSERVER))
+        onNodeWithTag("db-port").assertTextContains("1433")
+        onNodeWithText("Schemas (leer: alle)").assertExists()
+        onNodeWithTag("db-database").performTextInput("shop")
+        onNodeWithTag("db-password").performTextInput("secret")
+        onNodeWithText("Importieren").assertIsEnabled().performClick()
+        waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("db-error")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(ServerConnection("localhost", 1433, "shop", "dev", "secret") to emptyList<String>(), asked)
+        manualShot("sqlserver-import") { onRoot().captureToImage().toAwtImage() }
+    }
+
+    @Test
+    fun `a SQL Server table keeps schema and IDENTITY, its indexes offer clustered, INCLUDE and WHERE`() = runDesktopComposeUiTest(width = 1400, height = 900) {
+        val table = Table(
+            "t1", "tag", Bounds(40, 40), schema = "shop",
+            columns = listOf(
+                Column("c1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.AUTOINCREMENT),
+                Column("c2", "name", "nvarchar(100)", notNull = true),
+                Column("c3", "created", "datetime2"),
+            ),
+            indexes = listOf(Index("i1", "tag_created", method = "clustered", columns = listOf(IndexColumn("c3")))),
+        )
+        val editor = EditorState(Diagram(tables = listOf(table), database = Database.SQLSERVER))
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        editor.selection = setOf("t1")
+        waitForIdle()
+        onNodeWithTag("status-database").assertTextEquals("SQL Server")
+        onNodeWithText("Schema").assertExists()
+        onNodeWithTag("strict").assertDoesNotExist()
+        editor.focusedColumnId = "c1"
+        waitForIdle()
+        manualShot("sqlserver-table") { onRoot().captureToImage().toAwtImage() }
+        onNodeWithText("IDENTITY ▾").assertExists()
+        onNodeWithText("▸ tag_created (created) – clustered").performClick()
+        waitForIdle()
+        onNodeWithText("Methode").assertExists()
+        onNodeWithText("INCLUDE (zusätzlich gespeicherte Spalten)").assertExists()
+    }
+
+    @Test
+    fun `the SQL Server export writes T-SQL in batches`() = runDesktopComposeUiTest(width = 1100, height = 700) {
+        val diagram = Diagram(
+            tables = listOf(
+                Table(
+                    "t1", "tag", Bounds(40, 40), schema = "shop",
+                    columns = listOf(Column("c1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.AUTOINCREMENT), Column("c2", "name", "nvarchar(100)")),
+                ),
+            ),
+            database = Database.SQLSERVER,
+        )
+        setContent { AppTheme { Surface { SqlExportPanel(diagram, DdlOptions(dropTables = true), {}, {}, {}) } } }
+        onNodeWithText("Schemas anlegen").assertExists()
+        onNodeWithText("serial als IDENTITY").assertDoesNotExist()
+        onNodeWithText("id bigint IDENTITY(1,1) NOT NULL", substring = true).assertExists()
+        onNodeWithText("CREATE TABLE shop.tag", substring = true).assertExists()
+        manualShot("sql-export-sqlserver") { onAllNodes(isRoot())[0].captureToImage().toAwtImage() }
+    }
+
+    @Test
     fun `a model read from a database counts as unsaved and is named after the database`() {
         val editor = importedEditor(DbImportResult(Diagram(tables = listOf(liteTable)), listOf("1 Trigger nicht übernommen: t")), "shop", "shop@localhost")
         assertTrue(editor.dirty)
@@ -488,7 +560,7 @@ class DatabaseUiTest {
     }
 
     @Test
-    fun `an SQL file is imported for the database chosen in the dialog`() = runDesktopComposeUiTest(width = 520, height = 540) {
+    fun `an SQL file is imported for the database chosen in the dialog`() = runDesktopComposeUiTest(width = 520, height = 600) {
         val file = Files.createTempDirectory("ui-sql").resolve("shop.sql")
         // Windows-1252 with umlauts, as old scripts often are
         Files.write(

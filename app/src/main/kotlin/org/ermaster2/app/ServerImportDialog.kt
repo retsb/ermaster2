@@ -44,6 +44,7 @@ import org.ermaster2.dbimport.MysqlImporter
 import org.ermaster2.dbimport.OracleImporter
 import org.ermaster2.dbimport.PostgresImporter
 import org.ermaster2.dbimport.ServerConnection
+import org.ermaster2.dbimport.SqlServerImporter
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Database
 import org.ermaster2.model.Txt
@@ -56,6 +57,7 @@ internal val SERVER_IMPORTS: Map<Database, JdbcDriver> = linkedMapOf(
     Database.MARIADB to JdbcDriver.MARIADB,
     Database.H2 to JdbcDriver.H2,
     Database.ORACLE to JdbcDriver.ORACLE,
+    Database.SQLSERVER to JdbcDriver.SQLSERVER,
 )
 
 /** Default port of the database server. */
@@ -63,6 +65,7 @@ internal fun defaultPort(database: Database): Int = when (database) {
     Database.MYSQL, Database.MARIADB -> MysqlImporter.DEFAULT_PORT
     Database.H2 -> H2Importer.DEFAULT_PORT
     Database.ORACLE -> OracleImporter.DEFAULT_PORT
+    Database.SQLSERVER -> SqlServerImporter.DEFAULT_PORT
     else -> PostgresImporter.DEFAULT_PORT
 }
 
@@ -74,6 +77,7 @@ private fun readServer(database: Database, c: ServerConnection, driver: java.sql
     // the server decides; a warning tells if it is the other one of the two
     Database.MYSQL, Database.MARIADB -> MysqlImporter.import(c, driver, expected = database)
     Database.ORACLE -> OracleImporter.import(c, driver, schemas)
+    Database.SQLSERVER -> SqlServerImporter.import(c, driver, schemas)
     Database.H2 -> if (c.host.isEmpty()) H2Importer.import(Path.of(c.database), c.user, c.password, driver, schemas) else H2Importer.import(c, driver, schemas)
     else -> PostgresImporter.import(c, driver, schemas)
 }
@@ -201,7 +205,7 @@ internal fun ServerImportPanel(
             schemas, { schemas = it }, Modifier.fillMaxWidth().testTag("db-schemas"),
             // Oracle: a schema is a user; all of them would include Oracle's own
             label = { Text(if (database == Database.ORACLE) Txt.serverImportDialog.schemasEmptyYourOwn else Txt.serverImportDialog.schemasEmptyAll) },
-            placeholder = { Text(if (database == Database.ORACLE) "shop, sales" else "public, sales") }, singleLine = true, enabled = !busy,
+            placeholder = { Text(when (database) { Database.ORACLE -> "shop, sales"; Database.SQLSERVER -> "dbo, sales"; else -> "public, sales" }) }, singleLine = true, enabled = !busy,
         )
         error?.let {
             Spacer(Modifier.height(8.dp))

@@ -12,6 +12,7 @@ sqlite-jdbc = "3.55.0.0"
 mariadb-jdbc = "4.0.0"
 h2 = "2.5.252"
 ojdbc = "23.26.4.0.0"
+mssql-jdbc = "13.6.3.jre11"
 # oldest H2 the database test runs the DDL in (loaded in a class loader of its own)
 h2-oldest = "2.3.232"
 mcp-kotlin-sdk = "0.16.0"
@@ -35,6 +36,7 @@ sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
 mariadb-jdbc = { module = "org.mariadb.jdbc:mariadb-java-client", version.ref = "mariadb-jdbc" }
 h2 = { module = "com.h2database:h2", version.ref = "h2" }
 ojdbc = { module = "com.oracle.database.jdbc:ojdbc17", version.ref = "ojdbc" }
+mssql-jdbc = { module = "com.microsoft.sqlserver:mssql-jdbc", version.ref = "mssql-jdbc" }
 h2-oldest = { module = "com.h2database:h2", version.ref = "h2-oldest" }
 jsqlparser = { module = "com.github.jsqlparser:jsqlparser", version.ref = "jsqlparser" }
 mcp-kotlin-sdk-server = { module = "io.modelcontextprotocol:kotlin-sdk-server", version.ref = "mcp-kotlin-sdk" }

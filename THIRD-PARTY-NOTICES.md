@@ -43,6 +43,9 @@ running session only. The user may load a local driver jar instead.
 | [PostgreSQL JDBC Driver](https://jdbc.postgresql.org/) | 42.7.15 | BSD-2-Clause |
 | [SQLite JDBC](https://github.com/xerial/sqlite-jdbc) (contains [SQLite](https://sqlite.org/), public domain) | 3.55.0.0 | Apache-2.0 |
 | [MariaDB Connector/J](https://mariadb.com/kb/en/about-mariadb-connector-j/) (used for MySQL and MariaDB) | 4.0.0 | LGPL-2.1-or-later |
+| [H2 Database Engine](https://h2database.com/) (the driver is the database itself) | 2.5.252 | MPL-2.0 or EPL-1.0 |
+| [Oracle JDBC driver](https://www.oracle.com/database/technologies/appdev/jdbc.html) (ojdbc17) | 23.26.4.0.0 | Oracle Free Use Terms and Conditions |
+| [Microsoft JDBC Driver for SQL Server](https://github.com/microsoft/mssql-jdbc) (mssql-jdbc) | 13.6.3.jre11 | MIT |
 
 ## Web viewer
 
@@ -57,7 +60,8 @@ running session only. The user may load a local driver jar instead.
 
 Gradle (Apache-2.0), JUnit (EPL-2.0), Testcontainers (MIT), networknt json-schema-validator (Apache-2.0), the JDBC
 drivers above as test dependencies, and the container images used by the database tests (PostgreSQL with pgvector,
-MySQL, MariaDB), which are pulled from Docker Hub by the tests and are not part of this repository.
+MySQL, MariaDB, Oracle Database Free from Docker Hub; SQL Server Developer edition from the Microsoft Container
+Registry), which are pulled by the tests and are not part of this repository.
 
 ## MIT license text
 

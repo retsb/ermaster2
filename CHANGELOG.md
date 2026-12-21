@@ -23,6 +23,14 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   the data dictionary, the user's own schema or the ones named; the SQL file import reads Oracle scripts, also what
   `DBMS_METADATA.GET_DDL` and SQL Developer write. Names Oracle stored in upper case come back in lower case. The
   driver dialog names the license of each JDBC driver (#59) (#74).
+- SQL Server (2019 and newer) as a database: new models, model check (T-SQL types with `(max)`, `json`/`vector` from
+  2025, case-insensitive names, constraint names shared with tables, index names per table, one clustered index and
+  one IDENTITY per table, foreign key columns of exactly the parent's type and collation, refused cascade paths, unique
+  constraints that admit one NULL), SQL export in `GO` batches (IDENTITY, clustered, filtered and INCLUDE indexes with
+  options, comments as extended properties, schemas created when missing), saving for and from SQL Server (filtered
+  unique indexes for nullable unique columns, NO ACTION for refused cascades), and `.erm` models made for SQL Server.
+  File → Import → SQL Server database… reads the schema from the catalog views, and the SQL file import reads SQL
+  Server scripts, also those SQL Server Management Studio generates. Tested against SQL Server 2019 and 2025 (#101) (#106).
 - MCP: the AI can export the model: `export_ddl` and `export_image` write the DDL and the diagram (PNG or SVG) to
   files, `generate_ddl` takes the options of the SQL export, and `show_diagram` gives the AI the diagram as an image to
   look at (#75) (#77).

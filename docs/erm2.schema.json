@@ -9,7 +9,7 @@
   "properties": {
     "format": { "const": "ermaster2" },
     "version": { "const": 2 },
-    "database": { "enum": ["postgresql", "sqlite", "mysql", "mariadb", "h2", "oracle"], "description": "Database the model is built for; fixed when the model is created." },
+    "database": { "enum": ["postgresql", "sqlite", "mysql", "mariadb", "h2", "oracle", "sqlserver"], "description": "Database the model is built for; fixed when the model is created." },
     "diagram": { "$ref": "#/$defs/diagram" }
   },
   "$defs": {
