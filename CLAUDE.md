@@ -131,9 +131,14 @@ while working, and leave Oracle to the final `build` (or run it in the backgroun
   ones closed as completed); new items are created as issues and added to the project (`addProjectV2ItemById`).
   **Every issue has a priority** (since 2026-12-19): set it when creating the issue; Normal unless the user says otherwise.
   **Every issue has an issue type** (Feature, Bug or Task; GraphQL `updateIssueIssueType`) instead of labels such as
-  `enhancement` or `bug`.
+  `enhancement` or `bug`. Top-level issues are Features or Bugs only; a **Task is always a sub-issue** of a Feature or
+  Bug (GitHub sub-issues, GraphQL `addSubIssue`; since 2026-12-21). Engineering work without a feature of its own
+  (tests, coverage, workflow) goes under #114.
 - Everything is linked by the issue number, as a Jira key would be: branch `feature/<number>-<short-name>` from `develop`
-  (without a number only for small changes that have no issue), `#<number>` in commit messages, `Closes #<number>` in the
+  (**every change has an issue**, also a small one: create it first; since 2026-12-21, #108), `#<number>` in commit messages
+  (the `commit-msg` hook in `.githooks/` refuses messages without one; exceptions: merges, reverts, fixup/squash and
+  `Release <version>`; `./gradlew build` activates the hooks via `core.hooksPath`, or `./gradlew installGitHooks`;
+  hooks of the same name in `.git/hooks` still run first), `Closes #<number>` in the
   pull request (or `Part of #<number>` when the issue goes on), and `(#<pr>)` after the entry in `CHANGELOG.md`.
   Pull requests go into `develop`, the default branch, so that `Closes` closes the issue on merging.
   `main` and `develop` are protected: no force push, no deletion (also for admins).

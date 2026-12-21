@@ -1,0 +1,27 @@
+#!/bin/sh
+# Every commit names its issue (#<number>), so that `git blame` leads from a line to the issue (#108).
+# Exceptions: merges, reverts, fixup!/squash!/amend! commits and release commits ("Release <version>").
+# Activated for every clone by the build (core.hooksPath = .githooks, task installGitHooks).
+
+# a hook of the same name in .git/hooks (local only, e.g. a personal check) runs first
+local_hook="$(git rev-parse --git-common-dir)/hooks/commit-msg"
+if [ -x "$local_hook" ]; then
+    "$local_hook" "$@" || exit $?
+fi
+
+# the subject: the first line that is neither empty nor a comment
+subject=$(grep -v '^#' "$1" | grep -m 1 -v '^[[:space:]]*$')
+
+case "$subject" in
+    "") exit 0 ;; # empty message: git aborts the commit itself
+    "Merge "* | "Revert "* | "fixup! "* | "squash! "* | "amend! "* | "Release "[0-9]*) exit 0 ;;
+esac
+
+if grep -v '^#' "$1" | grep -q '#[0-9][0-9]*'; then
+    exit 0
+fi
+
+echo "commit-msg: the message names no issue. Add (#<number>) to the subject, e.g." >&2
+echo "  $subject (#123)" >&2
+echo "Every change has an issue (CONTRIBUTING.md); create one first if there is none." >&2
+exit 1

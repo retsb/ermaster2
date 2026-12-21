@@ -2,6 +2,8 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 plugins {
+    // the root project's build task (Kotlin/Wasm applies it to the root project as well)
+    base
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.multiplatform) apply false
     alias(libs.plugins.kotlin.serialization) apply false
@@ -13,6 +15,30 @@ allprojects {
     group = "org.ermaster2"
     // version: from gradle.properties
 }
+
+// The git hooks in .githooks (commit messages name their issue, #108) for every clone: the build points
+// core.hooksPath there once; nothing happens outside a git checkout or in CI.
+val installGitHooks by tasks.registering {
+    description = "Activates the git hooks in .githooks (core.hooksPath)."
+    val root = rootDir
+    val inCi = System.getenv("CI") != null
+    onlyIf { !inCi && root.resolve(".git").exists() }
+    doLast {
+        fun git(vararg args: String): Pair<Int, String> {
+            val process = ProcessBuilder("git", *args).directory(root).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText().trim()
+            return process.waitFor() to output
+        }
+        if (git("config", "--local", "--get", "core.hooksPath").second != ".githooks") {
+            val (exit, output) = git("config", "--local", "core.hooksPath", ".githooks")
+            if (exit == 0) logger.lifecycle("git hooks activated: core.hooksPath = .githooks")
+            else logger.warn("Could not activate the git hooks (git config core.hooksPath .githooks): $output")
+        }
+    }
+}
+
+// `./gradlew build` runs the build task of every project, so the root project's own one activates the hooks
+tasks.named("build") { dependsOn(installGitHooks) }
 
 /** Whether a Docker daemon is likely reachable (Testcontainers' database tests are skipped otherwise). */
 val dockerAvailable: Boolean = System.getenv("DOCKER_HOST") != null ||

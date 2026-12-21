@@ -51,6 +51,13 @@ Requirement: JDK 25; Gradle comes with the wrapper.
 - **Dependencies:** new libraries need a license compatible with Apache 2.0 and an entry in
   [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
+## Issues, branches and commits
+
+- Every change has an issue, also a small one: open it first. Branch `feature/<number>-<short-name>` from `develop`.
+- Every commit message names its issue, e.g. `Add the minimap (#8)`, so that `git blame` leads from a line to the
+  issue. The `commit-msg` hook in `.githooks/` checks this (merges, reverts, `fixup!`/`squash!` and `Release <version>`
+  are exempt); `./gradlew build` activates it (`core.hooksPath`), `./gradlew installGitHooks` does only that.
+
 ## Pull requests
 
 - Keep a pull request focused on one topic, with tests for the change.
