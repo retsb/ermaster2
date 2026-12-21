@@ -1,6 +1,6 @@
 package org.ermaster2.postgres
 
-import org.ermaster2.erm.ErmImporter
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Database
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dialect.DdlOptions
@@ -32,6 +32,7 @@ import java.sql.Connection
 import java.sql.SQLException
 import kotlin.io.path.extension
 import kotlin.io.path.name
+import kotlin.io.path.nameWithoutExtension
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertFailsWith
@@ -40,24 +41,24 @@ import kotlin.test.assertTrue
 /**
  * Runs the generated DDL in real PostgreSQL servers (Docker, current major versions) and then
  * checks the catalog: tables, columns, foreign keys, indexes and comments.
- * Without Docker the test is skipped; without testdata/ only the feature tests run.
+ * Without Docker the test is skipped; without corpus/ only the feature tests run.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PostgresDatabaseTest {
 
     /** The official PostgreSQL images plus the pgvector extension. */
     private val images = listOf("pgvector/pgvector:pg18", "pgvector/pgvector:pg19")
-    private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
+    private val corpus: Path = Path.of(System.getProperty("ermaster2.corpus"))
     private val containers = mutableListOf<PostgreSQLContainer>()
     private val outDir: Path = Path.of("build/test-output/sql")
 
     /**
-     * Models with a genuine error: in the older versions issue3/issue4, a free-text constraint names the
-     * column issue_type_id, which is already called custom_type_id there (fixed in issue.erm).
+     * Models with a genuine error: in the older versions datol3/datol4, a free-text constraint names the
+     * column datol_sivu_id, which is already called differently there (fixed in datol.erm).
      */
     private val knownBroken = mapOf(
-        "issue3.erm" to "column \"issue_type_id\" named in key does not exist",
-        "issue4.erm" to "column \"issue_type_id\" named in key does not exist",
+        "datol3.erm" to "column \"datol_sivu_id\" named in key does not exist",
+        "datol4.erm" to "column \"datol_sivu_id\" named in key does not exist",
     )
 
     @AfterAll
@@ -68,9 +69,8 @@ class PostgresDatabaseTest {
         assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
         // e.g. GitHub Windows runner: Docker only with Windows containers, the PostgreSQL image needs Linux
         assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
-        // without testdata/ (e.g. in CI) only the feature test runs
-        val files = if (!Files.isDirectory(testdata)) emptyList()
-        else Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        val files = if (!Files.isDirectory(corpus)) emptyList()
+        else TestCorpus.modelFiles()
         return images.map { image ->
             val db by lazy {
                 PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres")).also { it.start(); containers += it }
@@ -317,9 +317,9 @@ class PostgresDatabaseTest {
             }
             DynamicContainer.dynamicContainer(image, listOf(features, japanese, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
                 DynamicTest.dynamicTest(file.name) {
-                    val diagram = ErmImporter.import(file).diagram
+                    val diagram = TestCorpus.load(file)
                     Files.createDirectories(outDir)
-                    Files.writeString(outDir.resolve(file.name.removeSuffix(".erm") + ".sql"), PostgresDdlGenerator.generate(diagram))
+                    Files.writeString(outDir.resolve(file.nameWithoutExtension + ".sql"), PostgresDdlGenerator.generate(diagram))
                     db.createConnection("").use { conn ->
                         knownBroken[file.name]?.let { error ->
                             reset(conn)
@@ -393,7 +393,8 @@ class PostgresDatabaseTest {
                         // UNIQUE on exactly the primary key is redundant and not written
                         .filter { it != t.primaryKey.map { c -> c.name }.toSet() }
                         .map { "unique $name ${it.sorted()}" } +
-                    "checks $name ${t.checkConstraints.count { it.expression.isNotBlank() }}" +
+                    // a CHECK on a column is read back as one of the table (the catalog does not tell them apart)
+                    "checks $name ${t.checkConstraints.count { it.expression.isNotBlank() } + t.columns.count { it.rawConstraint.trim().startsWith("CHECK", ignoreCase = true) }}" +
                     t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
                         "index $name.${i.name} unique=${i.unique} ${i.method ?: "btree"} " +
                             i.columns.map { (it.columnId?.let(columns::getValue) ?: "(expression)") + (if (it.descending) " DESC" else "") + (it.operatorClass?.let { o -> " $o" } ?: "") } +
@@ -471,8 +472,12 @@ class PostgresDatabaseTest {
         return result.stdout
     }
 
+    /** Drops every schema of the user (models may have their own besides `public`) and creates `public` again. */
     private fun reset(conn: Connection) = conn.createStatement().use {
-        it.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        it.execute(
+            "DO $$ DECLARE s text; BEGIN FOR s IN SELECT nspname FROM pg_namespace WHERE nspname $USER_SCHEMA " +
+                "LOOP EXECUTE format('DROP SCHEMA %I CASCADE', s); END LOOP; END $$; CREATE SCHEMA public;",
+        )
     }
 
     private fun verifyCatalog(conn: Connection, diagram: Diagram) {
@@ -483,36 +488,41 @@ class PostgresDatabaseTest {
         val tables = diagram.tables.filter { !it.isView }
         assertEquals(
             tables.map { it.name }.sorted(),
-            names("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1").sorted(),
+            names("SELECT table_name FROM information_schema.tables WHERE table_schema $USER_SCHEMA AND table_type = 'BASE TABLE' ORDER BY 1").sorted(),
             "tables",
         )
         assertEquals(
             tables.sumOf { it.columns.size },
-            count("SELECT count(*) FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name) WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'"),
+            count("SELECT count(*) FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name) WHERE c.table_schema $USER_SCHEMA AND t.table_type = 'BASE TABLE'"),
             "columns",
         )
         val views = diagram.tables.filter { it.isView && it.view!!.sql.isNotBlank() }
         assertEquals(
             views.map { it.name + if (it.view!!.materialized) " (m)" else "" }.sorted(),
-            names("SELECT viewname FROM pg_views WHERE schemaname = 'public' UNION ALL SELECT matviewname || ' (m)' FROM pg_matviews WHERE schemaname = 'public'").sorted(),
+            names("SELECT viewname FROM pg_views WHERE schemaname $USER_SCHEMA UNION ALL SELECT matviewname || ' (m)' FROM pg_matviews WHERE schemaname $USER_SCHEMA").sorted(),
             "views",
         )
         assertEquals(
             diagram.relationships.size,
-            count("SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public' AND c.contype = 'f'"),
+            count("SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname $USER_SCHEMA AND c.contype = 'f'"),
             "foreign keys",
         )
         assertEquals(
             diagram.tables.count { it.primaryKey.isNotEmpty() },
-            count("SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public' AND c.contype = 'p'"),
+            count("SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname $USER_SCHEMA AND c.contype = 'p'"),
             "primary keys",
         )
-        val indexes = names("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'").toSet()
+        val indexes = names("SELECT indexname FROM pg_indexes WHERE schemaname $USER_SCHEMA").toSet()
         diagram.tables.flatMap { t -> t.indexes.map { it.name } }.forEach { assertEquals(true, it in indexes, "index $it missing") }
         assertEquals(
             (tables + views).sumOf { t -> t.columns.count { it.comment.isNotBlank() } },
-            count("SELECT count(*) FROM pg_description d JOIN pg_class c ON c.oid = d.objoid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND d.objsubid > 0"),
+            count("SELECT count(*) FROM pg_description d JOIN pg_class c ON c.oid = d.objoid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname $USER_SCHEMA AND d.objsubid > 0"),
             "column comments",
         )
+    }
+
+    private companion object {
+        /** Condition on a schema name: a schema of the user, not of the system. */
+        const val USER_SCHEMA = "!~ '^(pg_|information_schema$)'"
     }
 }

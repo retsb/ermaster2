@@ -5,4 +5,6 @@ plugins {
 
 dependencies {
     api(project(":core:model"))
+    testFixturesImplementation(project(":core:format"))
+    testFixturesImplementation(project(":core:edit"))
 }

@@ -142,6 +142,8 @@ data class DialectConfig(
          * [Features.longTypeIndexes] only in primary and foreign keys.
          */
         val notInKeys: List<String> = emptyList(),
+        /** Types a check constraint cannot compare (Oracle LOBs): a column a check uses must not have them. */
+        val notInChecks: List<String> = emptyList(),
         /** Types that take a default only as an expression in parentheses (MySQL TEXT, BLOB, JSON, geometry). */
         val expressionDefaultOnly: List<String> = emptyList(),
         /** Key-generating type → base type. */
@@ -248,6 +250,11 @@ data class DialectConfig(
          * index over a prefix); primary and foreign keys do not.
          */
         val longTypeIndexes: Boolean = false,
+        /**
+         * A unique constraint over one column comes back as a unique column (MySQL, MariaDB: both are a unique index;
+         * Oracle: its import reads it so); saving for this database makes it a unique column. Deferrable ones stay.
+         */
+        val uniqueConstraintIsColumn: Boolean = false,
         /**
          * A column a foreign key changes (ON UPDATE CASCADE or SET NULL, ON DELETE SET NULL) cannot be part of a
          * CHECK constraint (MySQL, MariaDB).

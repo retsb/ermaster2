@@ -49,6 +49,7 @@
     "lengthRequired": ["varchar2", "nvarchar2", "raw"],
     "noArguments": ["binary_float", "binary_double", "clob", "nclob", "blob", "date", "boolean", "xmltype", "long", "long raw", "rowid", "bfile"],
     "notInKeys": ["clob", "nclob", "blob", "json", "vector", "xmltype", "long", "long raw", "bfile"],
+    "notInChecks": ["clob", "nclob", "blob"],
     "argumentRanges": {
       "varchar2": [1, 4000], "nvarchar2": [1, 2000], "char": [1, 2000], "nchar": [1, 1000], "raw": [1, 2000],
       "float": [1, 126], "timestamp": [0, 9], "timestamp with time zone": [0, 9], "timestamp with local time zone": [0, 9],
@@ -105,7 +106,7 @@
     "schemas": true,
     "comments": true,
     "materializedViews": true,
-    "deferrableUnique": true,
+    "deferrableUnique": true, "uniqueConstraintIsColumn": true,
     "singleKeyGeneration": true,
     "indexNamesApartFromTables": true,
     "sameColumnIndexes": false,

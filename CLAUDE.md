@@ -25,10 +25,15 @@ texts up to date while working on them (details, dated decisions, links to commi
     The same holds for its appendix `docs/conversion.md`/`docs/conversion.en.md` (what "save for another database"
     does per target database), which changes with `DatabaseConversion` and the dialect configurations.
   - Older commits (up to `06fcbc1`) have German messages; history is not rewritten for that.
-- Only newly created files go into the repository. `testdata/`, `legacy/` and the old manual
+- Only newly created files go into the repository. `legacy/` and the old manual
   (`ER Master.html`, `ER Master_files/`) are local only and are never committed.
-- Never name where the test corpus comes from (project or folder names outside this repo) in anything committed;
-  refer to it as `testdata/` only (history rewritten for this on 2026-12-18).
+- Never name where the models of the test corpus come from (project or folder names outside this repo) in anything
+  committed (history rewritten for this on 2026-12-18).
+- The tests use the test corpus `corpus/` (checked in, #78) and nothing outside the repository: `corpus/erm/` holds
+  real ERMaster models, anonymized once (every word of names, texts and SQL replaced by a made-up one; the anonymizer
+  and the originals were removed afterwards); keep those files as they are. The expected differences of the reference
+  tests, `corpus/known-differences-*.tsv`, are maintained there. `corpus/showcase/` (a model with about every feature, `showcase.erm2`, and the
+  PostgreSQL DDL it matches, `showcase.sql`) is maintained by hand: extend both when the model gains a feature.
 - Commit and push only when the user asks.
 - The old ERMaster is a reference only; no code is taken over.
 - `.erm` is only read, never written. Saving uses the native format `.erm2`.
@@ -76,9 +81,10 @@ User interface rules: `docs/ux-guidelines.md`.
 - Everything: `./gradlew build`; a single module e.g. `./gradlew :core:erm-import:test` (multiplatform modules: `:core:edit:jvmTest`).
   The build cache is on (`gradle.properties`): unchanged tests are not run again (`FROM-CACHE`);
   force one test task with `--rerun` (e.g. `./gradlew :app:test --rerun`), everything with `--rerun-tasks`. Test inputs besides the code:
-  `testdata/` and whether Docker is reachable (root `build.gradle.kts`).
+  `corpus/` and whether Docker is reachable (root `build.gradle.kts`).
 - App: `./gradlew :app:run --args="<path.erm or .erm2>"`; to try it without disturbing the desktop use the skill `run-app`.
-- Test data via the system property `ermaster2.testdata` (→ `testdata/`); without it the corpus tests are skipped.
+- The corpus via the system property `ermaster2.corpus` (→ `corpus/`), read through `TestCorpus` (`core/erm-import`
+  test fixtures; `loadFor` saves a model for another database as the app does it).
 - Each dialect module runs its DDL in the real database (details: `.claude/rules/database-tests.md`); the Testcontainers
   tests need Docker and are skipped without it.
 - Images to look at: `render/build/test-output/` (exports), `app/build/test-output/` (screenshots from UI tests).
@@ -86,7 +92,7 @@ User interface rules: `docs/ux-guidelines.md`.
 ### Which tests for which change
 
 Run the targeted tests while working, `./gradlew build` once before committing. Times measured 2026-12-19 (MySQL and
-Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker, local `testdata/`, compiled, forced with `--rerun`); modules run in parallel
+Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker, corpus, compiled, forced with `--rerun`); modules run in parallel
 (`org.gradle.parallel`), so the full build takes a little longer than the Oracle test alone.
 
 | Change in | Run | Time |

@@ -1,6 +1,6 @@
 package org.ermaster2.render
 
-import org.ermaster2.erm.ErmImporter
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
@@ -71,15 +71,15 @@ class AutoArrangeTest {
 
     @TestFactory
     fun `test models arranged anew have no overlapping tables`(): List<DynamicTest> {
-        val testdata = Path.of(System.getProperty("ermaster2.testdata"))
-        assumeTrue(Files.isDirectory(testdata), "testdata/ nicht vorhanden")
-        val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        val corpus = Path.of(System.getProperty("ermaster2.corpus"))
+        assumeTrue(Files.isDirectory(corpus), "corpus/ not available")
+        val files = TestCorpus.modelFiles()
         return files.map { file ->
             DynamicTest.dynamicTest(file.name) {
-                val imported = ErmImporter.import(file).diagram
+                val imported = TestCorpus.load(file)
                 val d = AutoArrange.arrange(imported.copy(tables = imported.tables.map { it.copy(bounds = Bounds(0, 0)) }, categories = emptyList()), style)
                 assertNoOverlap(d)
-                if (file.name == "project.erm") Files.write(outDir.resolve("auto-arrange.png"), ImageExport.png(d))
+                if (file.name == "gokazul.erm") Files.write(outDir.resolve("auto-arrange.png"), ImageExport.png(d))
             }
         }
     }

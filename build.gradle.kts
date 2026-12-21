@@ -42,12 +42,11 @@ subprojects {
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
         jvmArgs("--enable-native-access=ALL-UNNAMED") // Skia loads native libraries
-        // test data lives in the project root directory
-        systemProperty("ermaster2.testdata", rootProject.file("testdata").absolutePath)
-        // inputs for the build cache besides the code: the local test corpus (corpus tests are skipped without it)
-        // and whether Docker is there (the database tests are skipped without it), so that neither skip is reused
-        // (a file tree, since the folder is local only and missing in CI; inputs.dir would require it)
-        inputs.files(rootProject.fileTree("testdata")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("testdata")
+        // the test corpus (checked in)
+        systemProperty("ermaster2.corpus", rootProject.file("corpus").absolutePath)
+        // inputs for the build cache besides the code: the corpus and whether Docker is there (the database tests
+        // are skipped without it), so that no skip is reused
+        inputs.dir(rootProject.file("corpus")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("corpus")
         inputs.property("dockerAvailable", dockerAvailable)
         testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     }

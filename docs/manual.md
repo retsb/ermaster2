@@ -419,7 +419,8 @@ also 26ai):
   eines Schemas** teilen sich die Namen; Indexnamen gelten je Schema, getrennt von den Tabellen. Der Index eines
   Primärschlüssels oder Unique-Constraints heißt wie dieser, sein Name darf also keinem anderen Index gehören.
 - **Schemas** sind in Oracle Benutzer. Der Export setzt den Schemanamen vor die Namen (`shop.kunde`), legt die Benutzer
-  aber nicht an; das Skript nennt am Anfang die Benutzer, die es braucht.
+  aber nicht an; das Skript nennt am Anfang die Benutzer, die es braucht. Vor einem Fremdschlüssel in die Tabelle
+  eines anderen Schemas gibt es dem Schema des Fremdschlüssels das Recht dazu (`GRANT REFERENCES ON kunde TO shop`).
 - **Indizes:** Methoden btree (Standard) und bitmap (ohne UNIQUE und DESC), Elemente als Spalte oder Ausdruck (z. B.
   `lower(name)`) mit DESC. Oracle lehnt einen Index oder Unique-Constraint ab, dessen Spalten (in derselben Reihenfolge)
   schon ein anderer Index, der Primärschlüssel oder ein Unique-Constraint hat; die Prüfung meldet das als Fehler.

@@ -120,7 +120,7 @@
     "comments": true,
     "collation": true,
     "indexNamesPerTable": true,
-    "foreignKeyIndexes": true,
+    "foreignKeyIndexes": true, "uniqueConstraintIsColumn": true,
     "namedPrimaryKey": false,
     "expressionIndexes": false,
     "longTypeIndexes": true,

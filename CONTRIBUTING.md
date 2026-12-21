@@ -25,8 +25,9 @@ Requirement: JDK 25; Gradle comes with the wrapper.
 - The database tests start PostgreSQL, MySQL and MariaDB in Docker (Testcontainers); without Docker they are skipped.
   SQLite runs in-process.
 - UI tests run headless and write screenshots to `app/build/test-output/`.
-- Tests with real ERMaster models use a local `testdata/` folder that is not part of the repository; without it they
-  are skipped.
+- Tests with real models use the test corpus in `corpus/` (see its `README.md`). `corpus/erm/` holds anonymized
+  files of the old ERMaster and stays as it is; `corpus/showcase/` is maintained by hand: when the model gains a
+  feature, add it there.
 
 ## Guidelines
 

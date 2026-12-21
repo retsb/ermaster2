@@ -95,6 +95,7 @@ object DatabaseConversion {
         fun run(): Result {
             var tables = source.tables.map { structure(it) }
             tables = names(tables)
+            tables = tables.map { columnNamesInSql(sourceTables.getValue(it.id), it) }
             val structured = constraintNames(source.copy(database = target, tables = tables, relationships = relationships()))
             val typed = structured.copy(tables = structured.tables.map { types(structured, it) })
             val keyed = typed.copy(tables = typed.tables.map { keys(it) })
@@ -183,6 +184,16 @@ object DatabaseConversion {
                     v
                 },
             )
+            if (features.uniqueConstraintIsColumn) {
+                // the target cannot tell a unique constraint over one column from a unique column: it becomes one
+                val single = r.uniqueConstraints.filter { u ->
+                    u.columnIds.size == 1 && !u.deferrable && !u.nullsNotDistinct && r.columns.none { it.id == u.columnIds[0] && it.unique }
+                }.associateBy { it.columnIds[0] }
+                r = r.copy(
+                    columns = r.columns.map { c -> single[c.id]?.let { c.copy(unique = true, uniqueName = it.name) } ?: c },
+                    uniqueConstraints = r.uniqueConstraints - single.values.toSet(),
+                )
+            }
             if (!features.sameColumnIndexes) {
                 // the target refuses a unique constraint or index over the columns of another one: the weaker one goes
                 val same = ModelCheck.sameColumns(r)
@@ -342,6 +353,40 @@ object DatabaseConversion {
         }
 
         /**
+         * The SQL of a table's checks, free-text constraints and index expressions names its columns the way the
+         * target's export writes them: quoted where the target needs quotes (`"year"` becomes `year` for Oracle, whose
+         * export writes the column unquoted), plain where it does not, and by their new names where they were renamed.
+         */
+        fun columnNamesInSql(source: Table, t: Table): Table {
+            val names = t.columns.associate { it.id to it.name }
+            fun spell(text: String, quoted: Boolean): String? {
+                val column = source.columns.firstOrNull { c ->
+                    when {
+                        quoted && from.identifiers.caseInsensitive -> c.name.equals(text, ignoreCase = true)
+                        quoted -> c.name == text
+                        from.identifiers.unquotedCase == "lower" -> c.name == text.lowercase()
+                        from.identifiers.unquotedCase == "upper" -> c.name == text.uppercase()
+                        else -> c.name.equals(text, ignoreCase = true)
+                    }
+                } ?: return null
+                val name = names[column.id] ?: return null
+                val spelled = to.naming.quote(name)
+                // a plain name that stays plain keeps its spelling
+                return if (!quoted && spelled == name && name == column.name) null else spelled
+            }
+            fun sql(text: String) = if (text.isBlank()) text
+                else SqlNames.rewrite(text, from.identifiers.quote.single(), from.strings.backslashEscapes, ::spell)
+            return t.copy(
+                checkConstraints = t.checkConstraints.map { it.copy(expression = sql(it.expression)) },
+                rawConstraints = t.rawConstraints.map(::sql),
+                columns = t.columns.map { it.copy(rawConstraint = sql(it.rawConstraint)) },
+                indexes = t.indexes.map { i ->
+                    i.copy(columns = i.columns.map { c -> c.copy(expression = c.expression?.let(::sql)) }, where = i.where?.let(::sql))
+                },
+            )
+        }
+
+        /**
          * Names of constraints the target refuses or truncates are shortened; names that clash in one of the target's
          * name sets ([ModelCheck.nameKeys]: foreign keys per database in MySQL, constraints per table in PostgreSQL …)
          * get `_2`, `_3` …
@@ -399,7 +444,8 @@ object DatabaseConversion {
         // ---------------------------------------------------------------- types
 
         fun types(d: Diagram, t: Table): Table {
-            val inKeys = if (t.isView) emptySet() else ModelCheck.keyColumns(d, t, to.indexMethods.default, features.longTypeIndexes).map { it.id }.toSet()
+            val inKeys = if (t.isView) emptySet() else ModelCheck.keyColumns(d, t, to, features.longTypeIndexes).map { it.id }.toSet()
+            val inChecks = if (t.isView) emptySet() else checkedColumns(t)
             return t.copy(columns = t.columns.map { c ->
                 // a boolean default written as a string ('FALSE') is the keyword everywhere; MySQL refuses the string
                 val boolean = fromTypes.portable(c.type)?.takeIf { !it.array }?.kind == PortableKind.BOOLEAN
@@ -409,8 +455,16 @@ object DatabaseConversion {
                         "false", "f", "no", "n", "off", "0" -> ColumnDefault.Expression("FALSE")
                         else -> null
                     }
-                } ?: c.default
-                val type = type(t, c, c.id in inKeys)
+                } ?: c.default.let { d ->
+                    // an interval literal is written differently in every database ('14 days', '14 00:00:00')
+                    val interval = fromTypes.portable(c.type)?.kind == PortableKind.INTERVAL
+                    if (foreignSql && interval && d is ColumnDefault.Literal) {
+                        val what = Txt.common.columnNamed(table = t.name, column = c.name)
+                        note(NoteKind.REMOVED, t.id, Txt.databaseConversion.defaultRemovedHasNoCounterpart(what = what, sql = to.naming.literal(d.value), database = to.name))
+                        null
+                    } else d
+                }
+                val type = type(t, c, c.id in inKeys, c.id in inChecks)
                 // MySQL wants the column's fractional seconds in CURRENT_TIMESTAMP(6)
                 val sized = (default as? ColumnDefault.Expression)?.takeIf { foreignSql }?.let { d ->
                     toTypes.standardExpression(d.sql)?.let { name -> toTypes.expression(name, type) }?.let { ColumnDefault.Expression(it) }
@@ -419,7 +473,7 @@ object DatabaseConversion {
             })
         }
 
-        fun type(t: Table, c: Column, inKey: Boolean): String {
+        fun type(t: Table, c: Column, inKey: Boolean, inCheck: Boolean = false): String {
             val what = Txt.common.columnNamed(table = t.name, column = c.name)
             val raw = c.type.trim()
             if (raw.isEmpty() || raw == "?") return c.type
@@ -442,23 +496,40 @@ object DatabaseConversion {
             val choices = toTypes.choices(kind)
             val spelled = choices.indices.map { toTypes.fromPortable(portable, it)!! }
             // a column in a key takes a key type anyway where the target refuses a choice there: the rule does not apply to it
-            val choiceApplies = !inKey || spelled.none { toTypes.notInKeys(it.type) }
+            val choiceApplies = (!inKey || spelled.none { toTypes.notInKeys(it.type) }) && (!inCheck || spelled.none { toTypes.notInChecks(it.type) })
             if (!t.isView && choiceApplies && spelled.map { it.type }.distinct().size > 1) {
                 val options = choices.zip(spelled).map { (target, result) -> option(result, target.size) }
                 ruleColumns.getOrPut(kind.id) { mutableListOf() } += RuleUse(sourceLabel(raw), options)
             }
             val result = spelled[choiceOf(kind.id, choices.size)]
-            if (inKey && toTypes.notInKeys(result.type)) {
+            val forKey = inKey && toTypes.notInKeys(result.type)
+            if (forKey || inCheck && toTypes.notInChecks(result.type)) {
                 val binary = portable.kind in setOf(PortableKind.BINARY, PortableKind.VARBINARY, PortableKind.BLOB)
                 val keyKind = if (binary) PortableKind.VARBINARY else PortableKind.VARCHAR
-                val keyType = toTypes.choices(keyKind).indices.mapNotNull { toTypes.fromPortable(PortableType(keyKind), it) }.firstOrNull { !toTypes.notInKeys(it.type) }
+                val keyType = toTypes.choices(keyKind).indices.mapNotNull { toTypes.fromPortable(PortableType(keyKind), it) }
+                    .firstOrNull { !toTypes.notInKeys(it.type) && !toTypes.notInChecks(it.type) }
                 if (keyType != null) {
-                    note(NoteKind.CHANGED, t.id, Txt.databaseConversion.insteadBecauseColumnPartKey(what = what, type = keyType.type, type2 = result.type))
+                    note(NoteKind.CHANGED, t.id,
+                        if (forKey) Txt.databaseConversion.insteadBecauseColumnPartKey(what = what, type = keyType.type, type2 = result.type)
+                        else Txt.databaseConversion.insteadBecauseCheckUsesColumn(what = what, type = keyType.type, type2 = result.type))
                     return keyType.type
                 }
             }
             if (result.loss != null && !t.isView) losses.getOrPut(Triple(raw, result.type, result.loss!!)) { mutableListOf() } += t.id to "${t.name}.${c.name}"
             return result.type
+        }
+
+        /** Columns of [t] that its checks (structured, free text, on a column) name, in the target's spelling. */
+        fun checkedColumns(t: Table): Set<String> {
+            val found = HashSet<String>()
+            val texts = t.checkConstraints.map { it.expression } + t.rawConstraints.filter { it.contains("CHECK", ignoreCase = true) } +
+                t.columns.filter { it.rawConstraint.isNotBlank() }.map { it.rawConstraint }
+            for (text in texts) SqlNames.rewrite(text, to.identifiers.quote.single(), to.strings.backslashEscapes) { name, quoted ->
+                t.columns.filter { if (quoted && !to.identifiers.caseInsensitive) it.name == name else it.name.equals(name, ignoreCase = true) }
+                    .forEach { found += it.id }
+                null
+            }
+            return found
         }
 
         fun option(result: TargetType?, size: String?): Option =

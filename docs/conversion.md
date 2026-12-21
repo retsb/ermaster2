@@ -10,7 +10,10 @@ Grundsätze:
 
 - Was die Zieldatenbank nicht kennt, wird **entfernt** und im Bericht genannt, damit das neue Modell dort sofort läuft.
 - **SQL-Text** (Abfragen von Views, Check-Constraints, Defaults mit Funktionen, Bedingungen von Indizes) wird nicht
-  übersetzt, sondern übernommen und unter **Bitte prüfen** aufgeführt. Ausnahme: übliche Defaults wie `now()`.
+  übersetzt, sondern übernommen und unter **Bitte prüfen** aufgeführt. Ausnahmen: übliche Defaults wie `now()`, und
+  in Check-Constraints, Constraints aus Freitext und Index-Ausdrücken werden die Spalten der Tabelle so geschrieben,
+  wie der Export des Ziels sie schreibt (`"year"` wird für Oracle `year`, für MySQL ebenfalls `year`; umbenannte Spalten
+  mit ihrem neuen Namen).
 - Wie viel verloren geht, hängt vor allem vom **Ziel** ab: PostgreSQL kann am meisten, danach H2 und Oracle, MySQL und MariaDB am wenigsten.
   Zwischen MySQL und MariaDB bleiben SQL und Typen, wie sie sind; übersetzt wird nur, was das Ziel nicht kennt (etwa
   `uuid` von MariaDB nach MySQL).
@@ -25,7 +28,7 @@ Grundsätze:
 | Views | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen |
 | materialisierte Views | bleiben | normale View | normale View | normale View | normale View | bleiben |
 | Check-Constraints | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen | bleiben; Ausdruck prüfen |
-| Unique-Constraints | bleiben | bleiben, ohne DEFERRABLE und NULLS NOT DISTINCT | wie SQLite | wie SQLite | bleiben, ohne DEFERRABLE | bleiben, ohne NULLS NOT DISTINCT; einer über die Spalten des Primärschlüssels oder eines anderen Unique-Constraints entfällt |
+| Unique-Constraints | bleiben | bleiben, ohne DEFERRABLE und NULLS NOT DISTINCT | wie SQLite; einer über eine Spalte wird eine eindeutige Spalte (MySQL unterscheidet beides nicht) | wie MySQL | bleiben, ohne DEFERRABLE | bleiben, ohne NULLS NOT DISTINCT; einer über eine Spalte ohne DEFERRABLE wird eine eindeutige Spalte; einer über die Spalten des Primärschlüssels oder eines anderen Unique-Constraints entfällt |
 | Index-Methoden | btree, hash, gin, gist, brin, spgist, hnsw, ivfflat | nur die übliche: ein Index mit besonderer Methode (gin, hash …) entfällt | btree, fulltext, spatial; andere: Index entfällt | wie MySQL | btree, hash, spatial; andere: Index entfällt | btree, bitmap; andere: Index entfällt; ein Index über die Spalten eines anderen Index oder Schlüssels entfällt |
 | Indizes mit WHERE | bleiben | bleiben | WHERE entfällt; ein Unique-Index mit WHERE entfällt ganz | wie MySQL | wie MySQL | wie MySQL |
 | Ausdrücke im Index, z. B. `lower(name)` | bleiben; prüfen | bleiben; prüfen | bleiben; prüfen | entfernt | entfernt | bleiben; prüfen |
@@ -91,8 +94,9 @@ Weitere Regeln:
 - **Genauigkeit:** Ohne Angabe speichert PostgreSQL Mikrosekunden und beliebig viele Stellen; nach MySQL und MariaDB
   wird daraus `datetime(6)`, `time(6)` und `decimal(65,30)`, weil `datetime` und `decimal` dort ohne Angabe nur ganze
   Sekunden und Zahlen ohne Nachkommastellen halten.
-- **Schlüssel:** Steht eine Spalte in einem Schlüssel, Unique-Constraint oder Index und erlaubt das Ziel den Typ dort
-  nicht (MySQL: `text`, `json`, `blob`), wird sie `varchar(255)` bzw. `varbinary(255)`; in H2 (`clob`, `blob`) `varchar`
+- **Schlüssel:** Steht eine Spalte in einem Schlüssel, Unique-Constraint oder Index (B-Tree, in H2 auch Hash, in Oracle
+  auch Bitmap) und erlaubt das Ziel den Typ dort
+  nicht (MySQL: `text`, `json`, `blob`) oder vergleicht ein Check-Constraint sie in Oracle (`clob`), wird sie `varchar(255)` bzw. `varbinary(255)`; in H2 (`clob`, `blob`) `varchar`
   bzw. `varbinary` ohne Länge; in Oracle (`clob`, `blob`) `varchar2(4000)` bzw. `raw(2000)`.
 - **Oracle:** Ganzzahlen werden `number` mit so vielen Stellen, dass jeder Wert passt; umgekehrt wird ein `number` ohne
   Nachkommastellen mit bis zu 18 Stellen wieder die kleinste passende Ganzzahl (`number(10)` → `bigint`), größere und
@@ -114,6 +118,8 @@ Weitere Regeln:
   ist anderswo der aktuelle Zeitpunkt.
   In MySQL und MariaDB bekommt der aktuelle Zeitpunkt die Genauigkeit der Spalte (`datetime(6)` → `CURRENT_TIMESTAMP(6)`).
 - `'{}'::jsonb` wird `'{}'`, ein als Text geschriebener Wahrheitswert (`'FALSE'`) wird `FALSE`.
+- Der Default einer Intervall-Spalte (`'14 days'`) entfällt beim Wechsel der Datenbankfamilie: Jede Datenbank schreibt
+  Intervalle anders.
 - Zahlen, Texte, `TRUE`, `FALSE` und `NULL` bleiben; alles andere bleibt ebenfalls, steht aber unter **Bitte prüfen**.
 - Oracle speichert den leeren Text `''` als NULL; die Prüfung warnt bei einem Default `''` und meldet einen Fehler bei
   NOT NULL.

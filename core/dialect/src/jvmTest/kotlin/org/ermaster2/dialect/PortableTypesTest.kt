@@ -156,4 +156,13 @@ class PortableTypesTest {
         assertEquals(TargetType("REAL"), translate("double", mysql, sqlite))
         assertEquals(TargetType("bigint"), translate("INTEGER", sqlite, mysql))
     }
+
+    @Test
+    fun `the precision of a timestamp with time zone goes before the time zone`() {
+        val type = PortableType(PortableKind.TIMESTAMPTZ, listOf("0"))
+        for (db in listOf(Database.POSTGRESQL, Database.H2, Database.ORACLE)) {
+            val spelled = assertNotNull(config(db).typeSystem.fromPortable(type)).type
+            assertTrue(spelled.matches(Regex("""(timestamp|timestamptz)\(0\)( with time zone)?""")), "${db.id}: $spelled")
+        }
+    }
 }

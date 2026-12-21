@@ -50,10 +50,22 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 
 ### Test corpus and references
 
-- Some reference SQL files in `testdata/` are older than their models; the expected differences are listed in the
-  local files `testdata/known-differences-*.tsv` (they name parts of the corpus) and skipped by the reference tests.
-- `issue3.erm` and `issue4.erm` (old versions) contain a broken free-text constraint (`issue_type_id`).
-  The database test expects exactly this error.
+- Test corpus (decision 2026-12-21, #78): the tests use `corpus/`, which is checked in, so that CI runs them too.
+  `corpus/erm/` holds real ERMaster models, anonymized once: every word (run of letters) in names, comments, notes,
+  SQL fragments, file names and the reference DDL was replaced by a made-up word of the same length and case, the
+  same word always alike, so that names in views, checks and the reference DDL still match; SQL vocabulary, types,
+  the dialects' critical keywords and single letters stayed, and so did types, keys, layout and every ERMaster
+  setting. The replacements came from a counter, not from the words. A test checked that no original word was left
+  and that every model kept the structure of its original; then the anonymizer and the local originals were removed
+  (user decision 2026-12-21), so that the repository alone is enough on any machine. The files stay as they are. `corpus/showcase/` is a hand-made model with about every feature of the model, checked
+  against the PostgreSQL DDL it was imported from; it replaces public sample schemas (Chinook, Pagila), which cover
+  less.
+- Some reference SQL files of the corpus are older than their models; the expected differences are listed in
+  `corpus/known-differences-*.tsv` and skipped by the reference tests.
+- The corpus tests for other databases leave out what saving for that database lists for checking by hand: views and
+  free-text constraints (PostgreSQL SQL) and columns of types without a counterpart there (`TestCorpus.loadFor`).
+- `corpus/erm/datol3.erm` and `datol4.erm` (old versions of `datol.erm`) contain a broken free-text constraint
+  (`datol_sivu_id`). The database test expects exactly this error.
 
 ### Desktop and packages
 
@@ -112,7 +124,9 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   case with quotes (`"customer"`) comes back as is but is exported unquoted, i.e. upper case; the import warns.
   Sequences, domains, triggers, synonyms and constants are not modeled.
 - Oracle: 23ai and newer only (decision 2026-12-18; tested with Oracle Database Free 23.4 and 23.26.4). A schema is a
-  user, so the export qualifies names but does not create schemas. Databases with `MAX_STRING_SIZE = EXTENDED` are not
+  user, so the export qualifies names but does not create schemas; a foreign key into another schema gets a
+  `GRANT REFERENCES` before it (2026-12-21, #78; for one from the default schema into a named one, the user running
+  the script needs that right already, since the script cannot name that user). Databases with `MAX_STRING_SIZE = EXTENDED` are not
   modeled (`varchar2` up to 4000, no COLLATE). No ON UPDATE and no ON DELETE SET DEFAULT/RESTRICT; one identity column
   per table. `time` becomes `interval day(0) to second` when saving for Oracle, `uuid` becomes `raw(16)`, and
   `SYS_GUID()` stands for a random UUID (`uuid()` works only from 23.26). Partitioning, tablespaces, storage clauses,

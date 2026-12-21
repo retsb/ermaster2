@@ -1,13 +1,12 @@
 package org.ermaster2.sqlite
 
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
-import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.dbimport.SqliteImporter
 import org.ermaster2.dbimport.DdlImporter
-import org.ermaster2.erm.ErmImporter
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.ReferentialAction
@@ -22,6 +21,7 @@ import java.sql.DriverManager
 import java.sql.SQLException
 import kotlin.io.path.extension
 import kotlin.io.path.name
+import kotlin.io.path.nameWithoutExtension
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -145,19 +145,17 @@ class SqliteDatabaseTest {
 
     @TestFactory
     fun `all test models run in SQLite and are read back by the SQLite import`(): List<DynamicTest> {
-        val testdata = Path.of(System.getProperty("ermaster2.testdata"))
-        assumeTrue(Files.isDirectory(testdata), "testdata/ nicht vorhanden")
-        val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        val corpus = Path.of(System.getProperty("ermaster2.corpus"))
+        assumeTrue(Files.isDirectory(corpus), "corpus/ not available")
+        val files = TestCorpus.modelFiles()
         return files.map { file ->
             DynamicTest.dynamicTest(file.name) {
-                // the corpus is PostgreSQL: saved for SQLite as the app does it; free-text constraints left are listed for
-                // checking (the corpus has one over a column that does not exist) and stay out
-                val converted = DatabaseConversion.convert(ErmImporter.import(file).diagram, Database.SQLITE).diagram
-                val diagram = converted.copy(tables = converted.tables.map { it.copy(rawConstraints = emptyList()) })
+                // the corpus is PostgreSQL: saved for SQLite as the app does it, without what the report lists for checking
+                val diagram = TestCorpus.loadFor(file, Database.SQLITE)
                 val errors = ModelCheck.check(diagram).filter { it.isError }
                 val sql = SqliteDdlGenerator.generate(diagram)
                 Files.createDirectories(outDir)
-                Files.writeString(outDir.resolve(file.name.removeSuffix(".erm") + ".sql"), sql)
+                Files.writeString(outDir.resolve(file.nameWithoutExtension + ".sql"), sql)
                 assertEquals(emptyList(), errors.map { it.message })
                 val (back, schema) = db { c ->
                     c.script(sql)
