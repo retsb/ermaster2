@@ -147,7 +147,8 @@ while working, and leave Oracle to the final `build` (or run it in the backgroun
   hooks of the same name in `.git/hooks` still run first), `Closes #<number>` in the
   pull request (or `Part of #<number>` when the issue goes on), and `(#<pr>)` after the entry in `CHANGELOG.md`.
   Pull requests go into `develop`, the default branch, so that `Closes` closes the issue on merging.
-  `main` and `develop` are protected: no force push, no deletion (also for admins).
+  `main` and `develop` are protected: no force push, no deletion (also for admins); `develop` also requires the check
+  `issue-links` (workflow "Pull request", since 2026-12-21), so changes reach it only through pull requests.
   `gh pr edit` fails on this repo (Projects classic is deprecated); change pull requests with `gh api -X PATCH repos/retsb/ermaster2/pulls/<n>`.
 - Pull request check (`.github/workflows/pull-request.yml`, #115): the branch is `<type>/<number>-<name>` after an
   existing issue, the description has `Closes #…`/`Part of #…`, every commit passes `.githooks/commit-msg`; Dependabot
