@@ -23,6 +23,7 @@
       "VARIADIC", "VERBOSE", "WHEN", "WHERE", "WINDOW", "WITH"
     ]
   },
+  "sql": { "castOperator": true, "anyArray": true, "arrayLiterals": true, "charLength": ["char_length", "length", "character_length"], "regexOperator": "~", "regexMatch": "{0} ~ {1}", "droppedDefaults": ["^nextval\\s*\\("] },
   "types": {
     "builtIn": [
       "bigint", "integer", "smallint", "text", "varchar", "boolean", "numeric", "date", "timestamp", "timestamptz",
@@ -54,8 +55,11 @@
       ["text", "varchar", "char"]
     ],
     "portable": {
-      "from": {"smallint": "int16", "integer": "int32", "bigint": "int64", "smallserial": "int16", "serial": "int32", "bigserial": "int64", "numeric": "decimal", "real": "float32", "double precision": "float64", "boolean": "boolean", "char": "char", "varchar": "varchar", "text": "text", "bytea": "blob", "date": "date", "time": "time", "timetz": {"kind": "time", "loss": "timeZone"}, "timestamp": "timestamp", "timestamptz": "timestamptz", "interval": "interval", "uuid": "uuid", "json": "json", "jsonb": "json", "xml": "xml"},
+      "from": {"money": {"kind": "decimal", "arguments": ["19", "2"]}, "inet": "inet", "cidr": {"kind": "varchar", "arguments": ["43"], "loss": "text"}, "macaddr": {"kind": "varchar", "arguments": ["17"], "loss": "text"}, "macaddr8": {"kind": "varchar", "arguments": ["23"], "loss": "text"}, "tsvector": {"kind": "text", "loss": "text"}, "tsquery": {"kind": "text", "loss": "text"}, "bit": {"kind": "varchar", "arguments": ["1"], "loss": "text"}, "varbit": {"kind": "varchar", "loss": "text"}, "point": {"kind": "text", "loss": "text"}, "line": {"kind": "text", "loss": "text"}, "lseg": {"kind": "text", "loss": "text"}, "box": {"kind": "text", "loss": "text"}, "path": {"kind": "text", "loss": "text"}, "polygon": {"kind": "text", "loss": "text"}, "circle": {"kind": "text", "loss": "text"}, "int4range": {"kind": "text", "loss": "text"}, "int8range": {"kind": "text", "loss": "text"}, "numrange": {"kind": "text", "loss": "text"}, "daterange": {"kind": "text", "loss": "text"}, "tsrange": {"kind": "text", "loss": "text"}, "tstzrange": {"kind": "text", "loss": "text"}, "int4multirange": {"kind": "text", "loss": "text"}, "int8multirange": {"kind": "text", "loss": "text"}, "nummultirange": {"kind": "text", "loss": "text"}, "datemultirange": {"kind": "text", "loss": "text"}, "tsmultirange": {"kind": "text", "loss": "text"}, "tstzmultirange": {"kind": "text", "loss": "text"}, "vector": "vector", "smallint": "int16", "integer": "int32", "bigint": "int64", "smallserial": "int16", "serial": "int32", "bigserial": "int64", "numeric": "decimal", "real": "float32", "double precision": "float64", "boolean": "boolean", "char": "char", "varchar": "varchar", "text": "text", "bytea": "blob", "date": "date", "time": "time", "timetz": {"kind": "time", "loss": "timeZone"}, "timestamp": "timestamp", "timestamptz": "timestamptz", "interval": "interval", "uuid": "uuid", "json": "json", "jsonb": "json", "xml": "xml"},
       "to": {
+        "inet": "inet",
+        "geometry": {"type": "text", "arguments": false, "loss": "text"},
+        "vector": "vector",
         "int16": "smallint",
         "int32": "integer",
         "int64": "bigint",
@@ -83,9 +87,12 @@
         "currentTimestamp": ["CURRENT_TIMESTAMP", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()"],
         "currentDate": ["CURRENT_DATE", "curdate()", "current_date()"],
         "currentTime": ["CURRENT_TIME", "curtime()", "current_time()"],
-        "randomUuid": ["gen_random_uuid()", "uuid()", "uuidv4()"]
+        "randomUuid": ["gen_random_uuid()", "uuid()", "uuidv4()"],
+        "epochSeconds": ["extract(epoch from CURRENT_TIMESTAMP)::bigint", "(extract(epoch from CURRENT_TIMESTAMP)::bigint)", "(EXTRACT(epoch FROM CURRENT_TIMESTAMP))::bigint", "extract(epoch from now())::bigint"],
+        "randomUuidBytes": ["uuid_send(gen_random_uuid())"],
+        "currentTimestampTz": ["CURRENT_TIMESTAMP"]
       },
-      "withoutEquivalent": ["money", "inet", "cidr", "macaddr", "macaddr8", "tsvector", "tsquery", "bit", "varbit", "point", "line", "lseg", "box", "path", "polygon", "circle", "int4range", "int8range", "numrange", "daterange", "tsrange", "tstzrange", "int4multirange", "int8multirange", "nummultirange", "datemultirange", "tsmultirange", "tstzmultirange", "oid", "regclass", "pg_lsn", "pg_snapshot", "jsonpath"]
+      "withoutEquivalent": ["oid", "regclass", "pg_lsn", "pg_snapshot", "jsonpath"]
     }
   },
   "extensions": [

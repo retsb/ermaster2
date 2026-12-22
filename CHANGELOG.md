@@ -42,6 +42,25 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 ### Changed
 - The test corpus is part of the repository (`corpus/`), so CI runs the corpus tests on every system: anonymized
   real-world ERMaster models with their reference DDL, and a showcase model with about every feature (#78) (#110).
+- File → Save for another database… translates much more:
+  - Types: `money`, `inet`/`inet4`/`inet6`, `cidr`, `macaddr`, `bit`/`varbit`, `tsvector`, range and geometric types
+    (PostgreSQL), `year`, `bit`, `enum` (with a check of its values) and `set` (MySQL, MariaDB), geometry between MySQL,
+    MariaDB, H2 and SQL Server, and `vector` between PostgreSQL (pgvector), MariaDB, Oracle and SQL Server; the check of
+    the result names the version a type needs (`vector` from MariaDB 11.7).
+  - Defaults: intervals written as text (`'14 days'`, `'P1Y2M'`) become interval literals for Oracle and H2, array values
+    (`'{a,b}'`) become JSON where arrays do, the current time in seconds since 1970, SQL Server's `SYSDATETIMEOFFSET()`,
+    a random UUID for a binary column (Oracle's `raw(16)` with `SYS_GUID()`), `FALSE`/`TRUE` of an integer column and
+    MySQL bit values; sequence defaults (`nextval`) and interval literals where the column becomes text are dropped.
+  - SQL in checks, index expressions and conditions: PostgreSQL casts to text, `= ANY (ARRAY[…])`, regular expressions
+    (`~`), `||` and the length function take the target's spelling (checks with regular expressions are dropped for
+    SQLite and SQL Server); truth values (`IN (0, 1)` ↔ `IN (FALSE, TRUE)`) and, for Oracle, date literals too.
+  - Keys and indexes: a unique hash index becomes a B-tree one for PostgreSQL; a column an index expression uses or,
+    within the MySQL family, a key uses gets a type the target can index; `timestamp with time zone` in an Oracle key
+    becomes `with local time zone`; intervals of years and months stay so; a nullable unique column a foreign key refers
+    to becomes NULLS NOT DISTINCT for SQL Server, and SET DEFAULT without a default becomes NO ACTION there. Dropped with
+    a note: SPATIAL indexes over nullable columns for MySQL and MariaDB, and MariaDB's system versioning for MySQL.
+  - The model check now reports SPATIAL indexes over nullable columns, `timestamp with time zone` in Oracle keys and
+    SQL Server's SET DEFAULT without a default (#107) (#125).
 
 ### Fixed
 - Saving for another database: column names in check constraints, free-text constraints and index expressions are

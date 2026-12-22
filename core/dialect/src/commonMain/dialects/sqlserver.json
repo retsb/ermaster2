@@ -30,6 +30,7 @@
     ]
   },
   "strings": { "nationalPrefix": "N" },
+  "sql": { "charLength": ["len"], "concat": "CONCAT" },
   "types": {
     "builtIn": [
       "int", "bigint", "nvarchar", "varchar", "datetime2", "date", "decimal", "bit", "smallint", "tinyint", "nchar", "char",
@@ -67,8 +68,9 @@
     "identityTypes": ["tinyint", "smallint", "int", "bigint", "decimal", "numeric"],
     "portable": {
       "from": {
+        "geometry": "geometry", "vector": "vector",
         "tinyint": "int16", "smallint": "int16", "int": "int32", "bigint": "int64", "decimal": "decimal", "numeric": "decimal",
-        "money": "decimal", "smallmoney": "decimal", "real": "float32", "float": "float64", "bit": "boolean",
+        "money": {"kind": "decimal", "arguments": ["19", "4"]}, "smallmoney": {"kind": "decimal", "arguments": ["10", "4"]}, "real": "float32", "float": "float64", "bit": "boolean",
         "char": "char", "nchar": "char", "varchar": "varchar", "nvarchar": "varchar", "varchar(max)": "text",
         "nvarchar(max)": "text", "text": "text", "ntext": "text", "binary": "binary", "varbinary": "varbinary",
         "varbinary(max)": "blob", "image": "blob", "date": "date", "time": "time", "datetime2": "timestamp",
@@ -76,6 +78,9 @@
         "json": "json", "xml": "xml"
       },
       "to": {
+        "inet": {"type": "varchar(43)", "arguments": false, "loss": "text"},
+        "geometry": {"type": "geometry", "arguments": false},
+        "vector": {"type": "vector", "withoutArguments": "nvarchar(max)", "withoutArgumentsLoss": "text"},
         "int16": "smallint",
         "int32": "int",
         "int64": "bigint",
@@ -103,10 +108,13 @@
         "currentTimestamp": ["CURRENT_TIMESTAMP", "getdate()", "sysdatetime()", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()", "systimestamp", "sysdate"],
         "currentDate": ["CAST(GETDATE() AS date)", "CONVERT([date],getdate())", "CURRENT_DATE", "curdate()", "current_date()", "TRUNC(SYSDATE)", "trunc(current_date)"],
         "currentTime": ["CAST(GETDATE() AS time)", "CONVERT([time],getdate())", "CURRENT_TIME", "curtime()", "current_time()"],
-        "randomUuid": ["NEWID()", "gen_random_uuid()", "uuid()", "uuidv4()", "random_uuid()", "SYS_GUID()"]
+        "randomUuid": ["NEWID()", "gen_random_uuid()", "uuid()", "uuidv4()", "random_uuid()", "SYS_GUID()"],
+        "epochSeconds": ["DATEDIFF_BIG(SECOND, '19700101', SYSUTCDATETIME())", "(datediff_big(second,'19700101',sysutcdatetime()))"],
+        "randomUuidBytes": ["NEWID()"],
+        "currentTimestampTz": ["SYSDATETIMEOFFSET()"]
       },
       "booleans": ["1", "0"],
-      "withoutEquivalent": ["rowversion", "hierarchyid", "geography", "geometry", "sql_variant", "sysname", "vector"]
+      "withoutEquivalent": ["rowversion", "hierarchyid", "geography", "sql_variant", "sysname"]
     }
   },
   "keyGeneration": ["AUTOINCREMENT"],
@@ -125,6 +133,7 @@
     "expressionIndexes": false,
     "foreignKeyTypesIdentical": true,
     "singleCascadePaths": true,
+    "setDefaultNeedsDefault": true,
     "referentialActions": ["NO_ACTION", "CASCADE", "SET_NULL", "SET_DEFAULT"]
   },
   "indexMethods": {

@@ -622,12 +622,217 @@ class DatabaseConversionTest {
     }
 
     @Test
-    fun `an interval literal as default is removed for another database`() {
-        val pg = Diagram(tables = listOf(Table("l", "loan", at, columns = listOf(
-            Column("d", "due", "interval", default = ColumnDefault.Literal("14 days")),
+    fun `an interval value as default becomes the target's literal`() {
+        fun converted(value: String, target: Database, type: String = "interval") = DatabaseConversion.convert(
+            Diagram(tables = listOf(Table("l", "loan", at, columns = listOf(Column("d", "due", type, default = ColumnDefault.Literal(value)))))),
+            target,
+        ).let { it.diagram.table("l")!!.columns.single() to it }
+        assertEquals(ColumnDefault.Expression("INTERVAL '14 00:00:00' DAY TO SECOND"), converted("14 days", Database.ORACLE).first.default)
+        assertEquals(ColumnDefault.Expression("INTERVAL '1 02:30:00' DAY TO SECOND"), converted("1 day 02:30:00", Database.H2).first.default)
+        assertEquals(ColumnDefault.Expression("INTERVAL '0 03:15:00' DAY TO SECOND"), converted("3 hours 15 mins", Database.ORACLE).first.default)
+        assertEquals(ColumnDefault.Expression("INTERVAL '14 00:00:00' DAY TO SECOND"), converted("P2W", Database.ORACLE).first.default)
+        assertEquals(ColumnDefault.Expression("INTERVAL '1-2' YEAR TO MONTH"), converted("1 year 2 mons", Database.ORACLE, "interval year to month").first.default)
+        assertEquals(ColumnDefault.Expression("INTERVAL '1-2' YEAR TO MONTH"), converted("P1Y2M", Database.H2, "interval year to month").first.default)
+        assertEquals(ColumnDefault.Literal("14 days"), converted("14 days", Database.MYSQL).first.default, "the column becomes text, the value stays")
+        val (months, result) = converted("1 mon", Database.ORACLE)
+        assertEquals(null, months.default, "months do not fit a day-to-second interval")
+        assertTrue("Spalte loan.due: Default '1 mon' entfernt (Oracle kennt es nicht)" in result.messages(NoteKind.REMOVED), result.notes.toString())
+        assertEquals(null, converted("200 days", Database.ORACLE).first.default, "more days than interval day to second holds")
+    }
+
+    @Test
+    fun `FALSE as the default of an integer column becomes 0`() {
+        val sqlite = Diagram(tables = listOf(Table("s", "item", at, columns = listOf(
+            Column("d", "done", "INTEGER", notNull = true, default = ColumnDefault.Expression("FALSE")),
+        ))), database = Database.SQLITE)
+        val result = DatabaseConversion.convert(sqlite, Database.POSTGRESQL)
+        assertEquals(ColumnDefault.Expression("0"), result.diagram.table("s")!!.columns.single().default)
+        assertTrue("Spalte item.done: Default FALSE → 0" in result.messages(NoteKind.CHANGED), result.notes.toString())
+    }
+
+    @Test
+    fun `boolean values in checks and index conditions take the target's spelling`() {
+        val sqlite = Diagram(tables = listOf(Table(
+            "u", "cook", at,
+            columns = listOf(Column("a", "is_admin", "BOOLEAN", notNull = true), Column("n", "name", "TEXT")),
+            checkConstraints = listOf(CheckConstraint("k", null, "is_admin IN (0, 1)")),
+            indexes = listOf(Index("i", "cook_admins", columns = listOf(IndexColumn("n")), where = "is_admin = 1")),
+        )), database = Database.SQLITE)
+        val pg = DatabaseConversion.convert(sqlite, Database.POSTGRESQL)
+        val table = pg.diagram.table("u")!!
+        assertEquals("is_admin IN (FALSE, TRUE)", table.checkConstraints.single().expression)
+        assertEquals("is_admin = TRUE", table.indexes.single().where)
+        assertTrue("Tabelle cook: is_admin IN (0, 1) → is_admin IN (FALSE, TRUE)" in pg.messages(NoteKind.CHANGED), pg.notes.toString())
+        val sqlServer = DatabaseConversion.convert(pg.diagram, Database.SQLSERVER).diagram.table("u")!!
+        assertEquals("is_admin IN (0, 1)", sqlServer.checkConstraints.single().expression)
+        assertEquals("is_admin = 1", sqlServer.indexes.single().where)
+    }
+
+    @Test
+    fun `defaults of epoch seconds and of the time with its offset are translated`() {
+        val sqlite = Diagram(tables = listOf(Table("r", "recipe", at, columns = listOf(
+            Column("c", "created", "INTEGER", notNull = true, default = ColumnDefault.Expression("(strftime('%s', 'now'))")),
+        ))), database = Database.SQLITE)
+        assertEquals("extract(epoch from CURRENT_TIMESTAMP)::bigint", (DatabaseConversion.convert(sqlite, Database.POSTGRESQL).diagram.table("r")!!.columns.single().default as ColumnDefault.Expression).sql)
+        assertEquals("(unix_timestamp())", (DatabaseConversion.convert(sqlite, Database.MYSQL).diagram.table("r")!!.columns.single().default as ColumnDefault.Expression).sql)
+        val sqlServer = Diagram(tables = listOf(Table("a", "appointment", at, columns = listOf(
+            Column("b", "booked", "datetimeoffset(3)", notNull = true, default = ColumnDefault.Expression("SYSDATETIMEOFFSET()")),
+        ))), database = Database.SQLSERVER)
+        assertEquals("CURRENT_TIMESTAMP", (DatabaseConversion.convert(sqlServer, Database.POSTGRESQL).diagram.table("a")!!.columns.single().default as ColumnDefault.Expression).sql)
+        assertEquals("CURRENT_TIMESTAMP", (DatabaseConversion.convert(sqlServer, Database.ORACLE).diagram.table("a")!!.columns.single().default as ColumnDefault.Expression).sql)
+    }
+
+    @Test
+    fun `an interval default goes where the interval becomes text, and years to months stay so`() {
+        val h2 = Diagram(tables = listOf(Table("v", "voucher", at, columns = listOf(
+            Column("d", "valid_for", "interval year", default = ColumnDefault.Expression("INTERVAL '2' YEAR")),
+        ))), database = Database.H2)
+        val mysql = DatabaseConversion.convert(h2, Database.MYSQL)
+        assertEquals(null, mysql.diagram.table("v")!!.columns.single().default)
+        assertTrue("Spalte voucher.valid_for: Default INTERVAL '2' YEAR entfernt (MySQL kennt es nicht)" in mysql.messages(NoteKind.REMOVED), mysql.notes.toString())
+        val oracle = DatabaseConversion.convert(h2, Database.ORACLE).diagram.table("v")!!.columns.single()
+        assertEquals("interval year to month", oracle.type)
+        assertEquals(ColumnDefault.Expression("INTERVAL '2' YEAR"), oracle.default)
+    }
+
+    @Test
+    fun `index methods follow the target's rules for unique and NOT NULL`() {
+        val h2 = Diagram(tables = listOf(Table(
+            "p", "place", at,
+            columns = listOf(Column("b", "barcode", "varchar(20)", notNull = true), Column("l", "location", "geometry")),
+            indexes = listOf(
+                Index("i1", "place_barcode", unique = true, method = "hash", columns = listOf(IndexColumn("b"))),
+                Index("i2", "place_location", method = "spatial", columns = listOf(IndexColumn("l"))),
+            ),
+        )), database = Database.H2)
+        val pg = DatabaseConversion.convert(h2, Database.POSTGRESQL)
+        assertEquals(null, pg.diagram.table("p")!!.indexes.first().method)
+        assertTrue("Tabelle place: Index place_barcode: hash → btree (PostgreSQL baut mit hash keine Unique-Indexe)" in pg.messages(NoteKind.CHANGED), pg.notes.toString())
+        val mysql = DatabaseConversion.convert(h2, Database.MYSQL)
+        assertTrue(mysql.diagram.table("p")!!.indexes.none { it.name == "place_location" })
+        assertTrue("Tabelle place: Index place_location entfernt: spatial braucht in MySQL Spalten mit NOT NULL (location)" in mysql.messages(NoteKind.REMOVED), mysql.notes.toString())
+    }
+
+    @Test
+    fun `a text column an index expression uses becomes varchar where expressions over LOBs fail`() {
+        val sqlite = Diagram(tables = listOf(Table(
+            "g", "ingredient", at,
+            columns = listOf(Column("n", "name", "TEXT", notNull = true)),
+            indexes = listOf(Index("i", "ingredient_lower_name", columns = listOf(IndexColumn(null, expression = "lower(name)")))),
+        )), database = Database.SQLITE)
+        val result = DatabaseConversion.convert(sqlite, Database.ORACLE)
+        assertEquals("varchar2(4000)", result.diagram.table("g")!!.columns.single().type)
+        assertTrue("Spalte ingredient.name: varchar2(4000) statt clob, weil ein Index-Ausdruck die Spalte verwendet" in result.messages(NoteKind.CHANGED), result.notes.toString())
+    }
+
+    @Test
+    fun `within the MySQL family a unique text column and system versioning follow MySQL`() {
+        val mariadb = Diagram(tables = listOf(Table(
+            "d", "device", at, rawOptions = "WITH SYSTEM VERSIONING",
+            columns = listOf(Column("n", "notes", "text", unique = true)),
+        )), database = Database.MARIADB)
+        val result = DatabaseConversion.convert(mariadb, Database.MYSQL)
+        val table = result.diagram.table("d")!!
+        assertEquals("varchar(255)", table.columns.single().type)
+        assertEquals("", table.rawOptions)
+        assertTrue("Tabelle device: Tabellenoptionen „WITH SYSTEM VERSIONING“ entfernt" in result.messages(NoteKind.REMOVED), result.notes.toString())
+    }
+
+    @Test
+    fun `a random UUID for a binary column is written as its bytes`() {
+        val oracle = Diagram(tables = listOf(Table("r", "rider", at, columns = listOf(
+            Column("i", "id", "raw(16)", notNull = true, primaryKey = true, default = ColumnDefault.Expression("SYS_GUID()")),
+        ))), database = Database.ORACLE)
+        val pg = DatabaseConversion.convert(oracle, Database.POSTGRESQL).diagram.table("r")!!.columns.single()
+        assertEquals("bytea", pg.type)
+        assertEquals(ColumnDefault.Expression("uuid_send(gen_random_uuid())"), pg.default)
+        assertEquals(null, DatabaseConversion.convert(oracle, Database.MARIADB).diagram.table("r")!!.columns.single().default, "MariaDB has no UUID as bytes")
+    }
+
+    @Test
+    fun `Oracle gets typed date literals and no time zone in a unique key`() {
+        val sqlServer = Diagram(tables = listOf(Table(
+            "p", "patient", at,
+            columns = listOf(Column("b", "born", "date", notNull = true), Column("s", "starts", "datetimeoffset(3)", notNull = true)),
+            checkConstraints = listOf(CheckConstraint("k", null, "born >= '1900-01-01'")),
+            uniqueConstraints = listOf(UniqueConstraint("u", null, listOf("b", "s"))),
+        )), database = Database.SQLSERVER)
+        val result = DatabaseConversion.convert(sqlServer, Database.ORACLE)
+        val table = result.diagram.table("p")!!
+        assertEquals("born >= DATE '1900-01-01'", table.checkConstraints.single().expression)
+        assertEquals("timestamp(3) with local time zone", table.columns[1].type)
+        assertTrue("Spalte patient.starts: timestamp(3) with local time zone statt timestamp(3) with time zone, weil die Spalte in einem Schlüssel oder Index steht" in result.messages(NoteKind.CHANGED), result.notes.toString())
+        assertEquals("born >= '1900-01-01'", DatabaseConversion.convert(sqlServer, Database.POSTGRESQL).diagram.table("p")!!.checkConstraints.single().expression)
+    }
+
+    @Test
+    fun `a nullable unique column a foreign key refers to admits one NULL in SQL Server`() {
+        val sqlite = Diagram(
+            tables = listOf(
+                Table("g", "ingredient", at, columns = listOf(Column("i", "id", "INTEGER", primaryKey = true), Column("b", "barcode", "TEXT", unique = true))),
+                Table("s", "stock", at, columns = listOf(Column("x", "barcode", "TEXT"))),
+            ),
+            relationships = listOf(Relationship("r", null, "g", "s", listOf(ColumnPair("x", "b")))),
+            database = Database.SQLITE,
+        )
+        val table = DatabaseConversion.convert(sqlite, Database.SQLSERVER).diagram.table("g")!!
+        assertEquals(false, table.column("b")!!.unique)
+        assertEquals(listOf(listOf("b") to true), table.uniqueConstraints.map { it.columnIds to it.nullsNotDistinct })
+    }
+
+    @Test
+    fun `common PostgreSQL SQL in checks and indexes takes the target's spelling`() {
+        val pg = Diagram(tables = listOf(Table(
+            "m", "member", at,
+            columns = listOf(Column("s", "status", "varchar(10)"), Column("n", "name", "text"), Column("c", "code", "text")),
+            checkConstraints = listOf(
+                CheckConstraint("k1", null, "((status)::text = ANY ((ARRAY['active'::character varying, 'left'::character varying])::text[]))"),
+                CheckConstraint("k2", null, "code ~ '^[A-Z]{3}$'"),
+                CheckConstraint("k3", null, "length(name) > 1"),
+            ),
+            indexes = listOf(Index("i", "member_label", columns = listOf(IndexColumn(null, expression = "(name || '-' || code)")))),
+        )))
+        fun converted(target: Database) = DatabaseConversion.convert(pg, target).diagram.table("m")!!
+        val mysql = converted(Database.MYSQL)
+        assertEquals(listOf("((status) IN ('active', 'left'))", "REGEXP_LIKE(code, '^[A-Z]{3}$')", "char_length(name) > 1"), mysql.checkConstraints.map { it.expression })
+        assertEquals("code REGEXP '^[A-Z]{3}$'", converted(Database.MARIADB).checkConstraints[1].expression)
+        assertEquals("(CONCAT(name, '-', code))", mysql.indexes.single().columns.single().expression)
+        val oracle = converted(Database.ORACLE)
+        assertEquals(listOf("((status) IN ('active', 'left'))", "REGEXP_LIKE(code, '^[A-Z]{3}$')", "length(name) > 1"), oracle.checkConstraints.map { it.expression })
+        assertEquals("(name || '-' || code)", oracle.indexes.single().columns.single().expression)
+        assertEquals(listOf("((status) IN ('active', 'left'))", "len(name) > 1"), converted(Database.SQLSERVER).checkConstraints.map { it.expression }, "SQL Server has no regular expressions")
+        val sqlite = DatabaseConversion.convert(pg, Database.SQLITE)
+        assertEquals(2, sqlite.diagram.table("m")!!.checkConstraints.size)
+        assertTrue("Tabelle member: code ~ '^[A-Z]{3}$' entfernt (SQLite hat keine regulären Ausdrücke)" in sqlite.messages(NoteKind.REMOVED), sqlite.notes.toString())
+    }
+
+    @Test
+    fun `a sequence default is removed and an array value becomes JSON`() {
+        val pg = Diagram(tables = listOf(Table("o", "orders", at, columns = listOf(
+            Column("n", "no", "bigint", default = ColumnDefault.Expression("nextval('order_no_seq'::regclass)")),
+            Column("t", "tags", "text[]", default = ColumnDefault.Expression("'{}'::text[]")),
+            Column("s", "sizes", "integer[]", default = ColumnDefault.Literal("{1,2,NULL}")),
+            Column("l", "labels", "text[]", default = ColumnDefault.Literal("{a,\"b, c\"}")),
         ))))
-        val result = DatabaseConversion.convert(pg, Database.ORACLE)
-        assertEquals(null, result.diagram.table("l")!!.columns.single().default)
-        assertTrue("Spalte loan.due: Default '14 days' entfernt (Oracle kennt es nicht)" in result.messages(NoteKind.REMOVED), result.notes.toString())
+        val result = DatabaseConversion.convert(pg, Database.MYSQL)
+        val columns = result.diagram.table("o")!!.columns
+        assertEquals(listOf(null, ColumnDefault.Literal("[]"), ColumnDefault.Literal("[1,2,null]"), ColumnDefault.Literal("[\"a\",\"b, c\"]")), columns.map { it.default })
+        assertTrue("Spalte orders.no: Default nextval('order_no_seq'::regclass) entfernt (MySQL kennt es nicht)" in result.messages(NoteKind.REMOVED), result.notes.toString())
+        assertEquals(ColumnDefault.Literal("{1,2,NULL}"), DatabaseConversion.convert(pg, Database.H2).diagram.table("o")!!.columns[2].default, "H2 has arrays")
+    }
+
+    @Test
+    fun `an enum becomes varchar with a check of its values`() {
+        val mysql = Diagram(tables = listOf(Table("s", "shirt", at, columns = listOf(
+            Column("z", "size", "enum('small','medium','large')", notNull = true),
+            Column("c", "colors", "set('red','green')"),
+            Column("y", "made", "year"),
+        ))), database = Database.MYSQL)
+        val result = DatabaseConversion.convert(mysql, Database.POSTGRESQL)
+        val table = result.diagram.table("s")!!
+        assertEquals(listOf("varchar(6)", "varchar(9)", "smallint"), table.columns.map { it.type })
+        assertEquals(listOf("size IN ('small', 'medium', 'large')"), table.checkConstraints.map { it.expression })
+        assertTrue("Spalte shirt.size: Check-Constraint size IN ('small', 'medium', 'large') ergänzt" in result.messages(NoteKind.CHANGED), result.notes.toString())
+        assertEquals(mysql.tables.single().columns.first().type, DatabaseConversion.convert(mysql, Database.MARIADB).diagram.table("s")!!.columns.first().type, "within the family the enum stays")
     }
 }

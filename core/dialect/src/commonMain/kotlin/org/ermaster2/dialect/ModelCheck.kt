@@ -153,6 +153,10 @@ object ModelCheck {
                     else if (!features.expressionIndexes) error(t.id, Txt.modelCheck.columnTypeCannotPartKeysUseLength(table = t.name, column = c.name, type = type, database = config.name), c.id, Field.TYPE)
                     else error(t.id, Txt.modelCheck.columnTypeCannotPartKeys(table = t.name, column = c.name, type = type, database = config.name), c.id, Field.TYPE)
                 }
+                uniqueKeyColumns(d, t).forEach { c ->
+                    val instead = types.inUniqueKey(c.type) ?: return@forEach
+                    error(t.id, Txt.modelCheck.columnTypeCannotPartUniqueKeys(table = t.name, column = c.name, type = c.type.trim(), database = config.name, instead = instead), c.id, Field.TYPE)
+                }
                 if (t.strict && !features.strictTables) unsupported(t.id, t.label(), "STRICT")
                 if (t.withoutRowid && !features.withoutRowid) unsupported(t.id, t.label(), "WITHOUT ROWID")
                 if (t.withoutRowid && features.withoutRowid && t.primaryKey.isEmpty()) {
@@ -256,6 +260,10 @@ object ModelCheck {
                 }
             }
         }
+        if (features.setDefaultNeedsDefault) setDefaultsWithoutDefault(d).forEach { (r, update, column) ->
+            val what = Txt.modelCheck.relationship(childName = d.table(r.childTableId)!!.name, parentName = d.table(r.parentTableId)!!.name)
+            error(r.id, Txt.modelCheck.setDefaultNeedsDefault(what = what, event = if (update) "UPDATE" else "DELETE", column = column.name, database = config.name))
+        }
         if (features.singleCascadePaths) cascadeConflicts(d).forEach { (r, update) ->
             val parent = d.table(r.parentTableId)!!
             val child = d.table(r.childTableId)!!
@@ -266,6 +274,17 @@ object ModelCheck {
             else error(r.id, Txt.modelCheck.cascadeCycleOrSecondPath(what = what, event = event, action = action, database = config.name))
         }
         return issues
+    }
+
+    /**
+     * Foreign keys with ON UPDATE (`true`) or ON DELETE (`false`) SET DEFAULT and the first NOT NULL column of theirs
+     * without a default: [DialectConfig.Features.setDefaultNeedsDefault] (SQL Server) refuses them.
+     */
+    fun setDefaultsWithoutDefault(d: Diagram): List<Triple<Relationship, Boolean, Column>> = d.relationships.flatMap { r ->
+        val child = d.table(r.childTableId) ?: return@flatMap emptyList()
+        val missing = r.columns.mapNotNull { child.column(it.childColumnId) }.firstOrNull { (it.notNull || it.primaryKey) && it.default == null }
+            ?: return@flatMap emptyList()
+        listOfNotNull(Triple(r, true, missing).takeIf { r.onUpdate == ReferentialAction.SET_DEFAULT }, Triple(r, false, missing).takeIf { r.onDelete == ReferentialAction.SET_DEFAULT })
     }
 
     /** Actions that change the child row; [DialectConfig.Features.singleCascadePaths] limits them. */
@@ -451,6 +470,9 @@ object ModelCheck {
         if (elements.size > 1 && !rules.multiColumn) problem(Txt.modelCheck.methodCanIndexOnlyOne(method = method))
         if (i.includeColumnIds.isNotEmpty() && !rules.include) problem(Txt.modelCheck.methodCannotIncludeColumns(method = method))
         if (elements.any { it.descending } && !rules.order) problem(Txt.modelCheck.methodHasNoDesc(method = method))
+        if (rules.notNull) elements.mapNotNull { ic -> ic.columnId?.let { t.column(it) } }.filter { !it.notNull && !it.primaryKey }.forEach {
+            problem(Txt.modelCheck.methodNeedsNotNull(method = method, column = it.name))
+        }
         if (options) rules.options?.let { known ->
             for (option in i.options.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
                 val name = option.substringBefore('=').trim().lowercase()
@@ -562,6 +584,20 @@ object ModelCheck {
                 t.indexes.filter { i -> i.method.isNullOrBlank() || plainMethods.any { it.equals(i.method?.trim(), ignoreCase = true) } }
                     .forEach { i -> i.columns.mapNotNullTo(this) { it.columnId } }
             }
+            d.relationships.forEach { r ->
+                if (r.childTableId == t.id) r.columns.forEach { add(it.childColumnId) }
+                if (r.parentTableId == t.id) r.columns.forEach { add(it.parentColumnId) }
+            }
+        }
+        return t.columns.filter { it.id in ids }
+    }
+
+    /** Columns of [t] in a primary key, a unique column, constraint or index, or on either side of a foreign key. */
+    fun uniqueKeyColumns(d: Diagram, t: Table): List<Column> {
+        val ids = buildSet {
+            t.columns.filter { it.primaryKey || it.unique }.forEach { add(it.id) }
+            t.uniqueConstraints.forEach { addAll(it.columnIds) }
+            t.indexes.filter { it.unique }.forEach { i -> i.columns.mapNotNullTo(this) { it.columnId } }
             d.relationships.forEach { r ->
                 if (r.childTableId == t.id) r.columns.forEach { add(it.childColumnId) }
                 if (r.parentTableId == t.id) r.columns.forEach { add(it.parentColumnId) }

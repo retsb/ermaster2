@@ -77,6 +77,18 @@ enum class PortableKind(val id: String) {
     @SerialName("xml")
     XML("xml"),
 
+    /** An IP address, IPv4 or IPv6 (PostgreSQL `inet`, MariaDB `inet6`). */
+    @SerialName("inet")
+    INET("inet"),
+
+    /** A geometry of the OGC model (MySQL `geometry`, `point` …, H2 and SQL Server `geometry`); subtype and SRID are not kept. */
+    @SerialName("geometry")
+    GEOMETRY("geometry"),
+
+    /** A vector of numbers with its dimensions (pgvector, Oracle, MariaDB, SQL Server `vector(3)`); the element format is not kept. */
+    @SerialName("vector")
+    VECTOR("vector"),
+
     /** Only as a target: an array type, for databases without arrays. */
     @SerialName("array")
     ARRAY("array"),
@@ -125,6 +137,14 @@ enum class TypeLoss {
     @SerialName("codePage")
     CODE_PAGE,
 
+    /** Bits stored as a number (MySQL `bit(n)`). */
+    @SerialName("bitsAsNumber")
+    BITS_AS_NUMBER,
+
+    /** Only the listed values were allowed: a check constraint takes that over (`enum`). */
+    @SerialName("values")
+    VALUES,
+
     /** An integer without its wider kind: large values no longer fit (`int unsigned` → `integer`). */
     RANGE;
 
@@ -143,6 +163,8 @@ enum class TypeLoss {
             INTERVAL_YEAR_TO_MONTH -> Txt.portableTypes.yearsMonthsOnlyNoDays
             TIME_AS_INTERVAL -> Txt.portableTypes.storedTimeSpanSinceMidnight
             CODE_PAGE -> Txt.portableTypes.onlyCodePageCharacters
+            BITS_AS_NUMBER -> Txt.portableTypes.bitsStoredAsNumber
+            VALUES -> Txt.portableTypes.valuesBecomeCheck
             RANGE -> Txt.portableTypes.largeValuesNoLongerFit
         }
 }

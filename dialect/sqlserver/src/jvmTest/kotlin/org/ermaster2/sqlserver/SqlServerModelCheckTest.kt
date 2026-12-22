@@ -177,4 +177,21 @@ class SqlServerModelCheckTest {
         val back = DatabaseConversion.convert(mssql.copy(tables = mssql.tables.map { t -> t.copy(columns = t.columns.map { c -> if (c.name == "a") c.copy(default = ColumnDefault.Expression("((1))")) else c }) }), Database.POSTGRESQL).diagram
         assertEquals(listOf("boolean TRUE", "boolean FALSE"), back.tables.single().columns.drop(1).map { "${it.type} ${(it.default as ColumnDefault.Expression).sql}" })
     }
+
+    @Test
+    fun `SET DEFAULT needs a default on the NOT NULL columns of the key`() {
+        val venue = table("v", "venue", Column("v1", "id", "int", primaryKey = true))
+        fun show(default: ColumnDefault?) = table("s", "show", Column("s1", "id", "int", primaryKey = true), Column("s2", "venue_id", "int", notNull = true, default = default))
+        val key = fk("r", "v", "s", "s2", "v1", onDelete = ReferentialAction.SET_DEFAULT)
+        val d = Diagram(tables = listOf(venue, show(null)), relationships = listOf(key), database = Database.SQLSERVER)
+        assertTrue(
+            "Beziehung show → venue: ON DELETE SET DEFAULT braucht in SQL Server einen Default für die Spalte venue_id (NOT NULL); Default angeben oder NO ACTION verwenden" in messages(d),
+            messages(d).toString(),
+        )
+        assertTrue(messages(d.copy(tables = listOf(venue, show(ColumnDefault.Expression("0"))))).none { "SET DEFAULT" in it })
+        val h2 = d.copy(database = Database.H2)
+        val converted = DatabaseConversion.convert(h2, Database.SQLSERVER)
+        assertEquals(ReferentialAction.NO_ACTION, converted.diagram.relationships.single().onDelete)
+        assertTrue(converted.issues.none { "SET DEFAULT" in it.message }, converted.issues.toString())
+    }
 }

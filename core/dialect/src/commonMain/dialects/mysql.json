@@ -42,6 +42,7 @@
     ]
   },
   "strings": { "backslashEscapes": true },
+  "sql": { "charLength": ["char_length", "character_length"], "regexMatch": "REGEXP_LIKE({0}, {1})", "concat": "CONCAT" },
   "types": {
     "builtIn": [
       "int", "bigint", "varchar", "text", "datetime", "timestamp", "date", "decimal", "boolean", "tinyint", "smallint",
@@ -85,8 +86,11 @@
     ],
     "portable": {
       "widerWith": ["unsigned"],
-      "from": {"tinyint": "int16", "smallint": "int16", "mediumint": "int32", "int": "int32", "bigint": "int64", "decimal": "decimal", "float": "float32", "double": "float64", "boolean": "boolean", "char": "char", "varchar": "varchar", "text": "text", "tinytext": "text", "mediumtext": "text", "longtext": "text", "binary": "binary", "varbinary": "varbinary", "blob": "blob", "tinyblob": "blob", "mediumblob": "blob", "longblob": "blob", "date": "date", "time": "time", "datetime": "timestamp", "timestamp": "timestamptz", "json": "json"},
+      "from": {"year": "int16", "bit": {"kind": "int64", "loss": "bitsAsNumber"}, "enum": {"kind": "varchar", "values": "longest", "loss": "values"}, "set": {"kind": "varchar", "values": "all", "loss": "text"}, "geometry": "geometry", "point": "geometry", "linestring": "geometry", "polygon": "geometry", "multipoint": "geometry", "multilinestring": "geometry", "multipolygon": "geometry", "geometrycollection": "geometry", "tinyint": "int16", "smallint": "int16", "mediumint": "int32", "int": "int32", "bigint": "int64", "decimal": "decimal", "float": "float32", "double": "float64", "boolean": "boolean", "char": "char", "varchar": "varchar", "text": "text", "tinytext": "text", "mediumtext": "text", "longtext": "text", "binary": "binary", "varbinary": "varbinary", "blob": "blob", "tinyblob": "blob", "mediumblob": "blob", "longblob": "blob", "date": "date", "time": "time", "datetime": "timestamp", "timestamp": "timestamptz", "json": "json"},
       "to": {
+        "inet": {"type": "varchar(43)", "arguments": false, "loss": "text"},
+        "geometry": {"type": "geometry", "arguments": false},
+        "vector": {"type": "json", "arguments": false, "loss": "text"},
         "int16": "smallint",
         "int32": "int",
         "int64": "bigint",
@@ -114,10 +118,13 @@
         "currentTimestamp": ["CURRENT_TIMESTAMP", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()"],
         "currentDate": ["(CURRENT_DATE)", "CURRENT_DATE", "curdate()", "current_date()"],
         "currentTime": ["(CURRENT_TIME)", "CURRENT_TIME", "curtime()", "current_time()"],
-        "randomUuid": ["(uuid())", "uuid()", "gen_random_uuid()", "uuidv4()"]
+        "randomUuid": ["(uuid())", "uuid()", "gen_random_uuid()", "uuidv4()"],
+        "epochSeconds": ["(unix_timestamp())", "unix_timestamp()"],
+        "randomUuidBytes": ["(uuid_to_bin(uuid()))", "uuid_to_bin(uuid())"],
+        "currentTimestampTz": ["CURRENT_TIMESTAMP"]
       },
-      "precisionExpressions": ["currentTimestamp"],
-      "withoutEquivalent": ["year", "bit", "enum", "set", "geometry", "point", "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geometrycollection"]
+      "precisionExpressions": ["currentTimestamp", "currentTimestampTz"],
+      "withoutEquivalent": []
     }
   },
   "keyGeneration": ["AUTOINCREMENT"],
@@ -135,7 +142,8 @@
   "indexMethods": {
     "default": "btree",
     "all": ["btree", "fulltext", "spatial"],
-    "foreignKey": { "btree": "any" }
+    "foreignKey": { "btree": "any" },
+    "rules": { "spatial": { "unique": false, "multiColumn": false, "order": false, "notNull": true } }
   },
   "newTable": {
     "primaryKey": { "name": "id", "type": "bigint", "keyGeneration": "AUTOINCREMENT" }

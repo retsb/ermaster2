@@ -23,6 +23,8 @@
       "VARCHAR", "VARCHAR2", "VIEW", "WHENEVER", "WHERE", "WITH"
     ]
   },
+  "strings": { "typedDateLiterals": true },
+  "sql": { "charLength": ["length"], "regexMatch": "REGEXP_LIKE({0}, {1})" },
   "types": {
     "builtIn": [
       "number", "varchar2", "date", "timestamp", "boolean", "clob", "blob", "char", "nvarchar2", "nchar", "nclob", "raw",
@@ -50,6 +52,7 @@
     "noArguments": ["binary_float", "binary_double", "clob", "nclob", "blob", "date", "boolean", "xmltype", "long", "long raw", "rowid", "bfile"],
     "notInKeys": ["clob", "nclob", "blob", "json", "vector", "xmltype", "long", "long raw", "bfile"],
     "notInChecks": ["clob", "nclob", "blob"],
+    "notInUniqueKeys": { "timestamp with time zone": "timestamp with local time zone" },
     "argumentRanges": {
       "varchar2": [1, 4000], "nvarchar2": [1, 2000], "char": [1, 2000], "nchar": [1, 1000], "raw": [1, 2000],
       "float": [1, 126], "timestamp": [0, 9], "timestamp with time zone": [0, 9], "timestamp with local time zone": [0, 9],
@@ -59,6 +62,7 @@
     "portable": {
       "decimalIntegers": true,
       "from": {
+        "vector": "vector",
         "number": "decimal", "float": "float64", "binary_float": "float32", "binary_double": "float64", "boolean": "boolean",
         "char": "char", "nchar": "char", "varchar2": "varchar", "nvarchar2": "varchar", "clob": "text", "nclob": "text", "long": "text",
         "raw": "varbinary", "blob": "blob", "long raw": "blob",
@@ -67,6 +71,9 @@
         "json": "json", "xmltype": "xml"
       },
       "to": {
+        "inet": {"type": "varchar2(43)", "arguments": false, "loss": "text"},
+        "geometry": {"type": "clob", "arguments": false, "loss": "text"},
+        "vector": "vector",
         "int16": {"type": "number(5)", "arguments": false},
         "int32": {"type": "number(10)", "arguments": false},
         "int64": {"type": "number(19)", "arguments": false},
@@ -96,9 +103,12 @@
       "expressions": {
         "currentTimestamp": ["CURRENT_TIMESTAMP", "systimestamp", "sysdate", "CURRENT_DATE", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()"],
         "currentDate": ["TRUNC(SYSDATE)", "trunc(current_date)", "curdate()", "current_date()"],
-        "randomUuid": ["SYS_GUID()", "gen_random_uuid()", "uuid()", "uuidv4()", "random_uuid()"]
+        "randomUuid": ["SYS_GUID()", "gen_random_uuid()", "uuid()", "uuidv4()", "random_uuid()"],
+        "epochSeconds": ["ROUND((CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS DATE) - DATE '1970-01-01') * 86400)"],
+        "randomUuidBytes": ["SYS_GUID()"],
+        "currentTimestampTz": ["CURRENT_TIMESTAMP"]
       },
-      "withoutEquivalent": ["vector", "rowid", "urowid", "bfile"]
+      "withoutEquivalent": ["rowid", "urowid", "bfile"]
     }
   },
   "keyGeneration": ["BY_DEFAULT", "ALWAYS"],

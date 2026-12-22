@@ -36,12 +36,28 @@
         "reserved": { "description": "Reserved words (upper case); such names are quoted.", "$ref": "#/$defs/words" }
       }
     },
+    "sql": {
+      "description": "Common SQL in checks, index expressions and defaults spelled the database's way; saving for another database rewrites it. Recognized in the source: castOperator, anyArray, regexOperator, droppedDefaults; written for the target: charLength (first), regexMatch, concat.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "castOperator": { "description": "x::text casts (PostgreSQL): casts to text types are removed elsewhere.", "type": "boolean" },
+        "anyArray": { "description": "x = ANY (ARRAY[…]) means x IN (…) (PostgreSQL).", "type": "boolean" },
+        "charLength": { "description": "Functions for the length in characters; the first is written (MySQL char_length, SQL Server len).", "$ref": "#/$defs/words" },
+        "regexOperator": { "description": "The operator of a regular expression match (PostgreSQL ~).", "type": "string" },
+        "regexMatch": { "description": "How a match of {0} against the pattern {1} is written, e.g. REGEXP_LIKE({0}, {1}); missing = none.", "type": "string" },
+        "concat": { "description": "The function that joins texts where || means something else (MySQL CONCAT); missing = ||.", "type": "string" },
+        "arrayLiterals": { "description": "Array values are written as text in braces, '{a,b}' (PostgreSQL); where the target has no arrays they become JSON arrays.", "type": "boolean" },
+        "droppedDefaults": { "description": "Regular expressions of defaults that mean nothing elsewhere and are removed (PostgreSQL nextval).", "$ref": "#/$defs/words" }
+      }
+    },
     "strings": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "backslashEscapes": { "description": "A backslash in a string literal starts an escape sequence and is doubled to stand for itself (MySQL).", "type": "boolean" },
-        "nationalPrefix": { "description": "Prefix of literals with characters beyond ASCII, so that the database keeps them as Unicode (SQL Server: N'…').", "type": "string" }
+        "nationalPrefix": { "description": "Prefix of literals with characters beyond ASCII, so that the database keeps them as Unicode (SQL Server: N'…').", "type": "string" },
+        "typedDateLiterals": { "description": "A date or timestamp compared with a string needs a typed literal, DATE '1900-01-01' (Oracle reads the string by the session's date format otherwise).", "type": "boolean" }
       }
     },
     "types": {
@@ -73,6 +89,10 @@
         "stringArguments": { "description": "Types whose modifier is a list of string values, e.g. enum('a', 'b') (MySQL).", "$ref": "#/$defs/words" },
         "freeArguments": { "description": "Types whose modifier holds words that are not checked, e.g. geometry(point, 4326) (H2).", "$ref": "#/$defs/words" },
         "lengthUnits": { "description": "Type → words its length may carry, e.g. varchar2(10 char) (Oracle).", "type": "object", "additionalProperties": { "$ref": "#/$defs/words" } },
+        "notInUniqueKeys": {
+          "description": "Types that cannot be part of a primary key or a unique constraint or index, and so of a foreign key → the type saving for the database uses there instead (Oracle: timestamp with time zone → timestamp with local time zone).",
+          "type": "object", "additionalProperties": { "type": "string" }
+        },
         "notInChecks": { "description": "Types a check constraint cannot compare (Oracle LOBs); saving for the database gives a column a check uses another type.", "$ref": "#/$defs/words" },
         "wordArguments": { "description": "Type → words that may stand instead of its length, e.g. varchar(max) (SQL Server).", "type": "object", "additionalProperties": { "$ref": "#/$defs/words" } },
         "defaultArguments": { "description": "Type → the arguments it has when written without them, e.g. decimal → 18,0 (SQL Server); used where types have to be identical.", "$ref": "#/$defs/names" },
@@ -105,7 +125,11 @@
                   { "$ref": "#/$defs/portableKind" },
                   {
                     "type": "object", "additionalProperties": false, "required": ["kind"],
-                    "properties": { "kind": { "$ref": "#/$defs/portableKind" }, "loss": { "$ref": "#/$defs/typeLoss" } }
+                    "properties": {
+                      "kind": { "$ref": "#/$defs/portableKind" }, "loss": { "$ref": "#/$defs/typeLoss" },
+                      "arguments": { "description": "The modifier the kind gets where the type has none: money → decimal (19, 2).", "$ref": "#/$defs/words" },
+                      "values": { "description": "The type lists its values (enum, set): longest = varchar as long as the longest value, plus a check of the values for enum; all = as long as all values with commas.", "enum": ["longest", "all"] }
+                    }
                   }
                 ]
               }
@@ -139,7 +163,7 @@
             },
             "precisionExpressions": {
               "description": "Standard expressions that take the fractional seconds of their column, e.g. CURRENT_TIMESTAMP(6) for datetime(6) (MySQL).",
-              "type": "array", "items": { "enum": ["currentTimestamp", "currentDate", "currentTime", "randomUuid"] }
+              "type": "array", "items": { "enum": ["currentTimestamp", "currentDate", "currentTime", "randomUuid", "randomUuidBytes", "epochSeconds", "currentTimestampTz"] }
             },
             "booleans": { "description": "How a boolean default is written: the values for true and false (SQL Server: 1, 0). Missing = TRUE, FALSE.", "$ref": "#/$defs/words", "minItems": 2, "maxItems": 2 }
           }
@@ -198,6 +222,7 @@
         "emptyStringIsNull": { "description": "The empty string is stored as NULL (Oracle).", "type": "boolean" },
         "foreignKeyTypesIdentical": { "description": "A foreign key column must have exactly the type of its parent column, with the same length, precision and collation (SQL Server).", "type": "boolean" },
         "uniqueNullsEqual": { "description": "A unique constraint or index admits a single NULL, as with NULLS NOT DISTINCT, which is therefore not written (SQL Server).", "type": "boolean" },
+        "setDefaultNeedsDefault": { "description": "ON DELETE/UPDATE SET DEFAULT needs a default on every NOT NULL column of the foreign key (SQL Server).", "type": "boolean" },
         "singleCascadePaths": { "description": "Foreign keys whose action changes the child (CASCADE, SET NULL, SET DEFAULT) must not form a cycle, reference their own table or reach a table on two paths, separately for ON DELETE and ON UPDATE (SQL Server).", "type": "boolean" },
         "referentialActions": {
           "description": "Actions for ON DELETE, and for ON UPDATE unless updateActions is given.",
@@ -232,6 +257,7 @@
               "multiColumn": { "description": "More than one element.", "type": "boolean" },
               "include": { "description": "INCLUDE columns.", "type": "boolean" },
               "order": { "description": "DESC on an element.", "type": "boolean" },
+              "notNull": { "description": "The indexed columns must be NOT NULL (MySQL SPATIAL); default false.", "type": "boolean" },
               "options": {
                 "description": "Storage parameters (WITH) the method knows → range of a numeric value, null = any value. Missing = not checked.",
                 "type": "object", "additionalProperties": { "oneOf": [{ "$ref": "#/$defs/range" }, { "type": "null" }] }
@@ -303,15 +329,16 @@
       }
     },
     "keywords": { "description": "Words highlighted in the DDL preview (upper case).", "$ref": "#/$defs/words" },
-    "ddlMarkers": { "description": "Regular expressions (case ignored unless the expression switches it on again, e.g. `(?-i)`) typical of DDL for this database; importing an SQL file preselects the database with the most matches.", "$ref": "#/$defs/words" }
+    "ddlMarkers": { "description": "Regular expressions (case ignored unless the expression switches it on again, e.g. `(?-i)`) typical of DDL for this database; importing an SQL file preselects the database with the most matches.", "$ref": "#/$defs/words" },
+    "ownTableOptions": { "description": "Regular expressions (case ignored) of table options only this database of its family knows (MariaDB WITH SYSTEM VERSIONING); saving for another database of the family removes them.", "$ref": "#/$defs/words" }
   },
   "$defs": {
     "words": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "names": { "type": "object", "additionalProperties": { "type": "string" } },
     "range": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
     "typeLoss": {
-      "description": "What a translation loses: timeZone, text (stored as text), jsonValidation, arrayAsJson, arrayAsText, utcUntil2038, binaryUuid, length (a type without length gets one), intervalDayToSecond, intervalYearToMonth (H2 intervals hold only one of the two), timeAsInterval (Oracle: a time of day as a time span), codePage (SQL Server varchar: only the characters of the collation's code page).",
-      "enum": ["timeZone", "text", "jsonValidation", "arrayAsJson", "arrayAsText", "utcUntil2038", "binaryUuid", "length", "intervalDayToSecond", "intervalYearToMonth", "timeAsInterval", "codePage"]
+      "description": "What a translation loses: timeZone, text (stored as text), jsonValidation, arrayAsJson, arrayAsText, utcUntil2038, binaryUuid, length (a type without length gets one), intervalDayToSecond, intervalYearToMonth (H2 intervals hold only one of the two), timeAsInterval (Oracle: a time of day as a time span), codePage (SQL Server varchar: only the characters of the collation's code page), bitsAsNumber (MySQL bit(n) as a number), values (enum: the allowed values become a check constraint).",
+      "enum": ["timeZone", "text", "jsonValidation", "arrayAsJson", "arrayAsText", "utcUntil2038", "binaryUuid", "length", "intervalDayToSecond", "intervalYearToMonth", "timeAsInterval", "codePage", "bitsAsNumber", "values"]
     },
     "portableTarget": {
       "type": "object", "required": ["type"],
@@ -326,7 +353,7 @@
     },
     "portableKind": {
       "enum": ["int16", "int32", "int64", "decimal", "float32", "float64", "boolean", "char", "varchar", "text", "binary", "varbinary",
-        "blob", "date", "time", "timestamp", "timestamptz", "interval", "uuid", "json", "xml", "array"]
+        "blob", "date", "time", "timestamp", "timestamptz", "interval", "uuid", "json", "xml", "inet", "geometry", "vector", "array"]
     }
   }
 }

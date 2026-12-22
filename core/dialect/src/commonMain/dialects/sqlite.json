@@ -16,6 +16,7 @@
       "VALUES", "WHEN", "WHERE"
     ]
   },
+  "sql": { "charLength": ["length"] },
   "types": {
     "builtIn": ["INTEGER", "TEXT", "REAL", "BLOB", "NUMERIC", "ANY", "INT", "BOOLEAN", "DATE", "DATETIME", "VARCHAR", "DECIMAL"],
     "arrays": false,
@@ -37,6 +38,9 @@
     "portable": {
       "from": {"integer": "int64", "int": "int64", "numeric": "decimal", "decimal": "decimal", "real": "float64", "boolean": "boolean", "text": "text", "varchar": "varchar", "blob": "blob", "date": "date", "datetime": "timestamp"},
       "to": {
+        "inet": {"type": "TEXT", "arguments": false, "loss": "text"},
+        "geometry": {"type": "TEXT", "arguments": false, "loss": "text"},
+        "vector": {"type": "TEXT", "arguments": false, "loss": "text"},
         "int16": "INTEGER",
         "int32": "INTEGER",
         "int64": "INTEGER",
@@ -63,7 +67,9 @@
       "expressions": {
         "currentTimestamp": ["CURRENT_TIMESTAMP", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()"],
         "currentDate": ["CURRENT_DATE", "curdate()", "current_date()"],
-        "currentTime": ["CURRENT_TIME", "curtime()", "current_time()"]
+        "currentTime": ["CURRENT_TIME", "curtime()", "current_time()"],
+        "epochSeconds": ["(strftime('%s', 'now'))", "strftime('%s','now')", "(unixepoch())", "unixepoch()"],
+        "currentTimestampTz": ["CURRENT_TIMESTAMP"]
       },
       "withoutEquivalent": ["ANY"]
     }

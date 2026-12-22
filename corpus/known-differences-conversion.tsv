@@ -2,26 +2,3 @@
 # <model file><TAB><target databases><TAB><element><TAB><why>; element: check <table>: <expression> | default <table>.<column>
 #   | index <table>.<index> | options <table>. | unique <table>: <column>, ... (with the foreign keys to it)
 # Remove a line when the conversion learns it (the test then runs the element in the database).
-sqlite.erm2	postgresql,h2	check cook: is_admin IN (0, 1)	BOOLEAN becomes a real boolean, the check still compares it with 0 and 1
-sqlite.erm2	postgresql,mysql,mariadb,h2,oracle,sqlserver	default recipe.created	the SQLite function strftime() in a default is not translated
-sqlite.erm2	postgresql,sqlserver	default shopping_list.done	FALSE in a default of an integer column is not turned into 0
-sqlite.erm2	mysql,oracle	index ingredient.ingredient_lower_name	TEXT becomes a LOB type there (MySQL text, Oracle clob), which an expression index cannot use; varchar would do
-sqlite.erm2	sqlserver	unique ingredient: barcode	UNIQUE allows one NULL only in SQL Server; a nullable unique column needs a filtered unique index
-h2.erm2	sqlite	default Gutschein.valid_for	an interval column becomes text, but its default stays INTERVAL '2' YEAR
-h2.erm2	sqlite	default show.doors_open	an interval column becomes text, but its default stays INTERVAL '1:00' HOUR TO MINUTE
-h2.erm2	mysql,mariadb	default Gutschein.valid_for	an interval column becomes varchar, but its default stays INTERVAL '2' YEAR
-h2.erm2	mysql,mariadb	default show.doors_open	an interval column becomes varchar, but its default stays INTERVAL '1:00' HOUR TO MINUTE
-h2.erm2	sqlserver	default sales.Gutschein.valid_for	an interval column becomes varchar, but its default stays INTERVAL '2' YEAR
-h2.erm2	sqlserver	default venue.show.doors_open	an interval column becomes varchar, but its default stays INTERVAL '1:00' HOUR TO MINUTE
-h2.erm2	postgresql	index sales.ticket.ticket_barcode	a UNIQUE HASH index stays HASH; PostgreSQL's hash indexes cannot be unique (B-tree would do)
-h2.erm2	mysql,mariadb	index place.place_location	a SPATIAL index over a nullable column: MySQL and MariaDB need NOT NULL (H2 does not)
-h2.erm2	oracle	default sales.Gutschein.valid_for	interval year to month becomes interval day to second (the type is wrong; the default shows it)
-h2.erm2	oracle	unique venue.show: place_id, hall_no, starts	Oracle refuses timestamp with time zone in a unique key (ORA-02329); the conversion keeps the key
-mariadb.erm2	mysql	unique device: notes	MariaDB takes UNIQUE over TEXT (a hash), MySQL refuses it; the conversion keeps it
-mariadb.erm2	mysql	options rule.	WITH SYSTEM VERSIONING stays in the table options; MySQL has no system-versioned tables
-sqlserver.erm2	postgresql,h2,mysql,mariadb,oracle	default appointment.booked	the SQL Server function SYSDATETIMEOFFSET() in a default is not translated (CURRENT_TIMESTAMP would do)
-sqlserver.erm2	postgresql	index appointment.appointment_day	bit becomes boolean, but the index condition still compares it with 0 (WHERE cancelled = 0)
-oracle.erm2	sqlite,mysql,mariadb,sqlserver	default subscription.runtime	an interval column becomes text, but its default stays INTERVAL '1' YEAR
-oracle.erm2	sqlite,mysql,mariadb,sqlserver	default subscription.free_minutes	an interval column becomes text, but its default stays INTERVAL '30' MINUTE
-oracle.erm2	postgresql	default rider.id	raw(16) becomes bytea, but SYS_GUID() becomes gen_random_uuid(), a uuid
-sqlserver.erm2	oracle	check patient: born >= '1900-01-01'	a date compared with a string literal: Oracle needs DATE '1900-01-01' (ORA-01861)

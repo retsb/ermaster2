@@ -176,6 +176,32 @@ class TypeSystem(private val config: DialectConfig) {
         return base in notInKeys || spelled(type, base) in notInKeys
     }
 
+    /** The values a type such as `enum('a', 'b')` lists, unquoted; `null` for a type without them. */
+    fun values(type: String): List<String>? {
+        val base = (classify(type) as? TypeCheck.Known)?.base ?: return null
+        if (base !in stringArguments) return null
+        val inner = type.substringAfter('(', "").substringBeforeLast(')', "")
+        return QUOTED.findAll(inner).map { it.groupValues[1].replace("''", "'") }.toList().ifEmpty { null }
+    }
+
+    /** The values of [type] become a check constraint when it is saved for another database (`enum`, not `set`). */
+    fun valuesAsCheck(type: String): List<String>? {
+        val base = (classify(type) as? TypeCheck.Known)?.base ?: return null
+        return values(type)?.takeIf { rules.portable?.from?.get(base)?.values == "longest" }
+    }
+
+    /**
+     * The type that replaces [type] in a primary or unique key ([DialectConfig.TypeRules.notInUniqueKeys]), with the
+     * arguments of [type]: `timestamp(6) with local time zone` for `timestamp(6) with time zone` (Oracle); `null` if
+     * [type] may be in one.
+     */
+    fun inUniqueKey(type: String): String? {
+        val base = (classify(type) as? TypeCheck.Known)?.base ?: return null
+        val replacement = rules.notInUniqueKeys.entries.firstOrNull { it.key.lowercase() == base }?.value ?: return null
+        val args = parts(type)?.argumentText
+        return if (args == null) replacement else withArguments(replacement, "($args)")
+    }
+
     /** [base] with the word argument of [type], e.g. `varchar(max)`; `null` without one. */
     private fun spelled(type: String, base: String): String? =
         parts(type)?.args?.singleOrNull()?.takeIf { it in wordArguments[base].orEmpty() }?.let { "$base($it)" }
@@ -223,8 +249,18 @@ class TypeSystem(private val config: DialectConfig) {
         val wider = wide && widen
         val loss = source.loss ?: TypeLoss.RANGE.takeIf { wide && !widen }
         // a length without its unit (varchar2(10 char) → 10); the fields of an interval (day(3) to second(2)) mean nothing elsewhere
-        val args = if (parts == null || parts.modifiers > 1) null
+        val written = if (parts == null || parts.modifiers > 1) null
         else parts.args?.map { a -> if (lengthUnits[base]?.contains(a.substringAfter(' ', "")) == true) a.substringBefore(' ') else a }
+        val args = when {
+            source.values != null -> values(type)?.let { v ->
+                val length = if (source.values == "all") v.sumOf { it.length } + v.size - 1 else v.maxOf { it.length }
+                listOf(maxOf(length, 1).toString())
+            }
+            // the subtype and SRID of a geometry (geometry(point, 4326)) and the element format of a vector (vector(3, float32)) stay behind
+            kind == PortableKind.GEOMETRY -> null
+            kind == PortableKind.VECTOR -> written?.firstOrNull()?.takeIf { a -> a.all { it.isDigit() } }?.let { listOf(it) }
+            else -> written ?: source.arguments
+        }
         return when (kind) {
             PortableKind.INT16 -> PortableType(if (wider) PortableKind.INT32 else kind, null, array, loss)
             PortableKind.INT32 -> PortableType(if (wider) PortableKind.INT64 else kind, null, array, loss)
@@ -326,6 +362,7 @@ class TypeSystem(private val config: DialectConfig) {
     fun allowedInStrictTable(type: String): Boolean = type.trim().lowercase() in strictTypes
 
     private companion object {
+        val QUOTED = Regex("""'((?:[^']|'')*)'""")
         val INTEGER_KINDS = setOf(PortableKind.INT16, PortableKind.INT32, PortableKind.INT64)
         val WHITESPACE = Regex("""\s+""")
 

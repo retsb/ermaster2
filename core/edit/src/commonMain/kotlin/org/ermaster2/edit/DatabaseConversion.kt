@@ -7,6 +7,7 @@ import org.ermaster2.dialect.PortableType
 import org.ermaster2.dialect.TargetType
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.TypeLoss
+import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -69,6 +70,7 @@ object DatabaseConversion {
         /** SQL text of the source is written for another family and should be looked at. */
         val foreignSql = (from.family ?: from.id) != (to.family ?: to.id)
         val notes = mutableListOf<Note>()
+        val sqlRewrite = SqlRewrite(from, to)
         val sourceTables = source.tables.associateBy { it.id }
 
         /** Columns that keys are made of or refer to, and generated ones: an unsigned type there stays an integer. */
@@ -104,7 +106,7 @@ object DatabaseConversion {
             tables = names(tables)
             tables = tables.map { columnNamesInSql(sourceTables.getValue(it.id), it) }
             val structured = constraintNames(source.copy(database = target, tables = tables, relationships = relationships()))
-            val typed = structured.copy(tables = structured.tables.map { types(structured, it) })
+            val typed = structured.copy(tables = structured.tables.map { dateLiterals(booleanValues(valueChecks(sqlSpelling(types(structured, it))))) })
             val keyed = sqlServerRules(typed.copy(tables = typed.tables.map { keys(it) }))
             losses.forEach { (translation, columns) ->
                 val (raw, type, loss) = translation
@@ -162,6 +164,13 @@ object DatabaseConversion {
             if (foreignSql && t.rawOptions.isNotBlank()) {
                 note(NoteKind.REMOVED, t.id, Txt.databaseConversion.tableOptionsRemoved(label = label, text = t.rawOptions.trim()))
                 r = r.copy(rawOptions = "")
+            } else if (t.rawOptions.isNotBlank()) {
+                // options only the source knows of its family (MariaDB's system versioning for MySQL)
+                val own = from.ownTableOptions.flatMap { Regex(it, RegexOption.IGNORE_CASE).findAll(t.rawOptions).map { m -> m.value }.toList() }
+                if (own.isNotEmpty()) {
+                    note(NoteKind.REMOVED, t.id, Txt.databaseConversion.tableOptionsRemoved(label = label, text = own.joinToString(" ")))
+                    r = r.copy(rawOptions = own.fold(t.rawOptions) { o, text -> o.replace(text, "") }.replace(Regex("""\s{2,}"""), " ").trim())
+                }
             }
             // free-text unique constraints the model can hold become structured, so that the target's rules apply
             val (uniques, rawConstraints) = t.rawConstraints.partition { uniqueConstraint(t, it) != null }
@@ -246,6 +255,10 @@ object DatabaseConversion {
         fun default(t: Table, what: String, d: ColumnDefault): ColumnDefault? {
             if (d !is ColumnDefault.Expression || !foreignSql) return d
             val sql = d.sql.trim()
+            if (sqlRewrite.dropped(sql)) {
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.defaultRemovedHasNoCounterpart(what = what, sql = sql, database = to.name))
+                return null
+            }
             fromTypes.standardExpression(sql)?.let { name ->
                 val spelled = toTypes.expression(name)
                 if (spelled == null) {
@@ -275,6 +288,18 @@ object DatabaseConversion {
                 return null
             }
             var r = i.copy(method = method)
+            val rules = to.indexMethods.rulesOf(method)
+            if (i.unique && rules != null && !rules.unique) {
+                // a unique HASH index (H2) is a unique B-tree one in PostgreSQL, whose hash indexes cannot be unique
+                val default = to.indexMethods.default ?: ""
+                note(NoteKind.CHANGED, t.id, Txt.databaseConversion.methodBecomesDefault(what = what, method = method ?: "", default = default, database = to.name))
+                r = r.copy(method = null)
+            }
+            val nullable = i.columns.mapNotNull { ic -> ic.columnId?.let { t.column(it) } }.filter { !it.notNull && !it.primaryKey }
+            if (to.indexMethods.rulesOf(r.method)?.notNull == true && nullable.isNotEmpty()) {
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.removedNeedsNotNull(what = what, method = r.method ?: "", columns = nullable.joinToString { it.name }, database = to.name))
+                return null
+            }
             if (i.columns.any { !it.operatorClass.isNullOrBlank() } && (foreignSql || !features.operatorClasses)) {
                 note(NoteKind.REMOVED, t.id, Txt.databaseConversion.operatorClassesRemoved(what = what))
                 r = r.copy(columns = r.columns.map { it.copy(operatorClass = null) })
@@ -453,10 +478,14 @@ object DatabaseConversion {
         fun types(d: Diagram, t: Table): Table {
             val inKeys = if (t.isView) emptySet() else ModelCheck.keyColumns(d, t, to, features.longTypeIndexes).map { it.id }.toSet()
             val inChecks = if (t.isView) emptySet() else checkedColumns(t)
+            val inExpressions = if (t.isView) emptySet() else expressionColumns(t)
+            val inUniqueKeys = if (t.isView) emptySet() else ModelCheck.uniqueKeyColumns(d, t).map { it.id }.toSet()
             return t.copy(columns = t.columns.map { c ->
                 // a boolean default written as a string ('FALSE') or a number (1) is the keyword everywhere; MySQL
                 // refuses the string, SQL Server has no keyword but 1 and 0
                 val boolean = fromTypes.portable(c.type)?.takeIf { !it.array }?.kind == PortableKind.BOOLEAN
+                // FALSE and TRUE as the default of an integer column (SQLite has no boolean type) are 0 and 1 elsewhere
+                val integer = foreignSql && fromTypes.portable(c.type)?.takeIf { !it.array }?.kind in INTEGERS
                 val text = when (val d = c.default) {
                     is ColumnDefault.Literal -> d.value
                     is ColumnDefault.Expression -> d.sql.trim().removeSurrounding("(", ")").removeSurrounding("(", ")")
@@ -469,16 +498,62 @@ object DatabaseConversion {
                         "false", "f", "no", "n", "off", "0" -> ColumnDefault.Expression(no)
                         else -> null
                     }
-                } ?: c.default.let { d ->
-                    // an interval literal is written differently in every database ('14 days', '14 00:00:00')
-                    val interval = fromTypes.portable(c.type)?.kind == PortableKind.INTERVAL
-                    if (foreignSql && interval && d is ColumnDefault.Literal) {
-                        val what = Txt.common.columnNamed(table = t.name, column = c.name)
-                        note(NoteKind.REMOVED, t.id, Txt.databaseConversion.defaultRemovedHasNoCounterpart(what = what, sql = to.naming.literal(d.value), database = to.name))
-                        null
-                    } else d
+                } ?: text?.trim()?.lowercase()?.takeIf { integer }?.let {
+                    val number = when (it) {
+                        "true" -> "1"
+                        "false" -> "0"
+                        else -> return@let null
+                    }
+                    note(NoteKind.CHANGED, t.id, Txt.databaseConversion.default(what = Txt.common.columnNamed(table = t.name, column = c.name), sql = text.trim(), replacement = number))
+                    ColumnDefault.Expression(number)
+                } ?: c.default
+                val type = type(t, c, c.id in inKeys, c.id in inChecks, c.id in inExpressions).let { type ->
+                    // Oracle refuses timestamp with time zone in a unique key: with local time zone keeps the point in time
+                    val instead = toTypes.inUniqueKey(type)?.takeIf { c.id in inUniqueKeys } ?: return@let type
+                    note(NoteKind.CHANGED, t.id, Txt.databaseConversion.insteadBecauseColumnPartKey(what = Txt.common.columnNamed(table = t.name, column = c.name), type = instead, type2 = type))
+                    instead
                 }
-                val type = type(t, c, c.id in inKeys, c.id in inChecks)
+                val sourceType = fromTypes.portable(c.type)
+                // a bit value (b'0101') of bits stored as a number becomes that number
+                if (foreignSql && sourceType?.loss == TypeLoss.BITS_AS_NUMBER && default is ColumnDefault.Expression) {
+                    BITS.matchEntire(default.sql.trim())?.let { m ->
+                        val number = m.groupValues[1].ifEmpty { "0" }.toULong(2).toString()
+                        note(NoteKind.CHANGED, t.id, Txt.databaseConversion.default(what = Txt.common.columnNamed(table = t.name, column = c.name), sql = default.sql.trim(), replacement = number))
+                        return@map c.copy(type = type, default = ColumnDefault.Expression(number))
+                    }
+                }
+                // an array value in braces ('{a,b}') becomes a JSON array where the array becomes JSON or text
+                if (foreignSql && from.sql.arrayLiterals && !to.types.arrays && sourceType?.array == true && default != null) {
+                    val text = when (default) {
+                        is ColumnDefault.Literal -> default.value
+                        is ColumnDefault.Expression -> STRING.matchEntire(default.sql.trim())?.groupValues?.get(1)?.replace("''", "'")
+                    }
+                    val json = text?.let { jsonArray(it, sourceType.kind in NUMBERS) }
+                    val what = Txt.common.columnNamed(table = t.name, column = c.name)
+                    if (json == null) {
+                        val sql = (default as? ColumnDefault.Expression)?.sql ?: to.naming.literal((default as ColumnDefault.Literal).value)
+                        note(NoteKind.REMOVED, t.id, Txt.databaseConversion.defaultRemovedHasNoCounterpart(what = what, sql = sql, database = to.name))
+                        return@map c.copy(type = type, default = null)
+                    }
+                    note(NoteKind.CHANGED, t.id, Txt.databaseConversion.default(what = what, sql = to.naming.literal(text), replacement = to.naming.literal(json)))
+                    return@map c.copy(type = type, default = ColumnDefault.Literal(json))
+                }
+                if (foreignSql && default != null && fromTypes.portable(c.type)?.kind == PortableKind.INTERVAL) {
+                    return@map c.copy(type = type, default = intervalDefault(t, c, default, type))
+                }
+                // a random UUID for a binary column (Oracle's raw(16) with SYS_GUID()) is written as its bytes
+                val binary = toTypes.portable(type)?.kind in BINARIES
+                if (foreignSql && binary && (default as? ColumnDefault.Expression)?.let { toTypes.standardExpression(it.sql) } == "randomUuid") {
+                    val what = Txt.common.columnNamed(table = t.name, column = c.name)
+                    val sql = (default as ColumnDefault.Expression).sql
+                    val bytes = toTypes.expression("randomUuidBytes")
+                    if (bytes == null) {
+                        note(NoteKind.REMOVED, t.id, Txt.databaseConversion.defaultRemovedHasNoCounterpart(what = what, sql = sql, database = to.name))
+                        return@map c.copy(type = type, default = null)
+                    }
+                    if (bytes != sql) note(NoteKind.CHANGED, t.id, Txt.databaseConversion.default(what = what, sql = sql, replacement = bytes))
+                    return@map c.copy(type = type, default = ColumnDefault.Expression(bytes))
+                }
                 // MySQL wants the column's fractional seconds in CURRENT_TIMESTAMP(6)
                 val sized = (default as? ColumnDefault.Expression)?.takeIf { foreignSql }?.let { d ->
                     toTypes.standardExpression(d.sql)?.let { name -> toTypes.expression(name, type) }?.let { ColumnDefault.Expression(it) }
@@ -487,12 +562,185 @@ object DatabaseConversion {
             })
         }
 
-        fun type(t: Table, c: Column, inKey: Boolean, inCheck: Boolean = false): String {
+        /**
+         * The default [d] of the interval column [c] for its new [type]. An interval value as text (PostgreSQL
+         * `'14 days'`, ISO `'P14D'`) becomes the target's literal (`INTERVAL '14 00:00:00' DAY TO SECOND`) where the
+         * target has intervals, and stays text where the column becomes text; an interval literal such as
+         * `INTERVAL '2' YEAR` stays where the target has intervals. Anything else is removed with a note.
+         */
+        fun intervalDefault(t: Table, c: Column, d: ColumnDefault, type: String): ColumnDefault? {
+            val what = Txt.common.columnNamed(table = t.name, column = c.name)
+            val sql = when (d) {
+                is ColumnDefault.Literal -> to.naming.literal(d.value)
+                is ColumnDefault.Expression -> d.sql.trim()
+            }
+            val text = when (d) {
+                is ColumnDefault.Literal -> d.value
+                is ColumnDefault.Expression -> STRING.matchEntire(d.sql.trim())?.groupValues?.get(1)?.replace("''", "'")
+            }
+            val interval = toTypes.portable(type)?.kind == PortableKind.INTERVAL
+            if (!interval && text != null) return ColumnDefault.Literal(text)
+            if (interval && text == null) return d
+            val literal = text?.let { IntervalLiterals.parse(it) }?.let { IntervalLiterals.literal(it, type) }
+            if (literal == null) {
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.defaultRemovedHasNoCounterpart(what = what, sql = sql, database = to.name))
+                return null
+            }
+            note(NoteKind.CHANGED, t.id, Txt.databaseConversion.default(what = what, sql = sql, replacement = literal))
+            return ColumnDefault.Expression(literal)
+        }
+
+        /** Common SQL in the checks, index expressions, conditions and defaults of [t] in the target's spelling ([SqlRewrite]). */
+        fun sqlSpelling(t: Table): Table {
+            if (!foreignSql || t.isView) return t
+            val label = t.label()
+            fun rewrite(text: String, what: String): String {
+                val r = sqlRewrite.rewrite(text)
+                if (r != text) note(NoteKind.CHANGED, t.id, Txt.databaseConversion.sqlRewritten(what = what, sql = text.trim(), replacement = r.trim()))
+                return r
+            }
+
+            // what the target cannot write (a regular expression in SQLite or SQL Server) goes, with a note
+            fun kept(text: String, what: String): Boolean {
+                if (!sqlRewrite.unsupported(text)) return true
+                note(NoteKind.REMOVED, t.id, Txt.databaseConversion.removedNoRegularExpressions(what = what, sql = text.trim(), database = to.name))
+                return false
+            }
+            return t.copy(
+                checkConstraints = t.checkConstraints.map { it.copy(expression = rewrite(it.expression, label)) }.filter { kept(it.expression, label) },
+                rawConstraints = t.rawConstraints.map { rewrite(it, label) }.filter { kept(it, label) },
+                columns = t.columns.map { c ->
+                    val what = Txt.common.columnNamed(table = t.name, column = c.name)
+                    val default = (c.default as? ColumnDefault.Expression)?.let { ColumnDefault.Expression(rewrite(it.sql, what)) }?.takeIf { kept(it.sql, what) }
+                        ?: c.default?.takeIf { it !is ColumnDefault.Expression }
+                    c.copy(rawConstraint = rewrite(c.rawConstraint, what).takeIf { kept(it, what) } ?: "", default = default)
+                },
+                indexes = t.indexes.mapNotNull { i ->
+                    val what = Txt.databaseConversion.index(label = label, index = i.name)
+                    val r = i.copy(columns = i.columns.map { ic -> ic.copy(expression = ic.expression?.let { rewrite(it, what) }) }, where = i.where?.let { rewrite(it, what) })
+                    r.takeIf { (r.columns.mapNotNull { it.expression } + listOfNotNull(r.where)).all { kept(it, what) } }
+                },
+            )
+        }
+
+        /** An array in braces (`{a,"b c",NULL}`) as a JSON array; numbers stay numbers; `null` if [text] is none. */
+        fun jsonArray(text: String, numbers: Boolean): String? {
+            val t = text.trim()
+            if (!t.startsWith("{") || !t.endsWith("}")) return null
+            val inner = t.substring(1, t.length - 1)
+            if (inner.isBlank()) return "[]"
+            val items = mutableListOf<String?>()
+            var i = 0
+            while (i <= inner.length) {
+                val item = StringBuilder()
+                var quoted = false
+                if (i < inner.length && inner[i] == '"') {
+                    quoted = true
+                    i++
+                    while (i < inner.length && inner[i] != '"') {
+                        if (inner[i] == '\\' && i + 1 < inner.length) i++
+                        item.append(inner[i++])
+                    }
+                    i++
+                }
+                while (i < inner.length && inner[i] != ',') {
+                    if (inner[i] == '{' || inner[i] == '"') return null
+                    item.append(inner[i++])
+                }
+                i++
+                val value = if (quoted) item.toString() else item.toString().trim()
+                items += if (!quoted && value.equals("NULL", ignoreCase = true)) null else value
+            }
+            return items.joinToString(",", "[", "]") { v ->
+                when {
+                    v == null -> "null"
+                    numbers && v.toDoubleOrNull() != null -> v
+                    else -> "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+                }
+            }
+        }
+
+        /** A type that lists its values (`enum('a', 'b')`) becomes varchar: a check constraint keeps the values. */
+        fun valueChecks(t: Table): Table {
+            if (!foreignSql || t.isView) return t
+            val source = sourceTables[t.id] ?: return t
+            val added = t.columns.mapNotNull { c ->
+                val values = source.column(c.id)?.let { fromTypes.valuesAsCheck(it.type) } ?: return@mapNotNull null
+                if (toTypes.values(c.type) != null) return@mapNotNull null
+                val sql = "${to.naming.quote(c.name)} IN (${values.joinToString(", ") { to.naming.literal(it) }})"
+                note(NoteKind.CHANGED, t.id, Txt.databaseConversion.checkAdded(what = Txt.common.columnNamed(table = t.name, column = c.name), sql = sql))
+                CheckConstraint(DiagramEdits.newId("k"), null, sql)
+            }
+            return if (added.isEmpty()) t else t.copy(checkConstraints = t.checkConstraints + added)
+        }
+
+        /**
+         * Boolean values in the checks and index conditions of [t] are written as the target writes them: a source
+         * without a boolean type compares with 0 and 1 (SQLite, SQL Server's bit), a target with one needs TRUE and
+         * FALSE (PostgreSQL refuses `boolean = integer`), and SQL Server needs 1 and 0.
+         */
+        fun booleanValues(t: Table): Table {
+            if (!foreignSql || t.isView) return t
+            val source = sourceTables[t.id] ?: return t
+            val columns = t.columns.filter { c -> source.column(c.id)?.let { fromTypes.portable(it.type) }?.takeIf { !it.array }?.kind == PortableKind.BOOLEAN }
+            if (columns.isEmpty()) return t
+            val (yes, no) = to.types.portable?.booleans?.takeIf { it.size == 2 } ?: listOf("TRUE", "FALSE")
+            fun value(v: String) = when (v.lowercase()) {
+                "1", "true" -> yes
+                else -> no
+            }
+            val names = columns.flatMap { listOf(it.name, to.naming.quote(it.name)) }.distinct().joinToString("|") { Regex.escape(it) }
+            val compared = Regex("""(?i)(?<![\w$."`\]])($names)(\s*(?:=|<>|!=)\s*)(0|1|true|false)(?![\w$.])""")
+            val listed = Regex("""(?i)(?<![\w$."`\]])($names)(\s+(?:NOT\s+)?IN\s*\()(\s*(?:0|1|true|false)\s*(?:,\s*(?:0|1|true|false)\s*)*)\)""")
+            fun rewrite(text: String, what: String): String {
+                val r = listed.replace(compared.replace(text) { m -> m.groupValues[1] + m.groupValues[2] + value(m.groupValues[3]) }) { m ->
+                    m.groupValues[1] + m.groupValues[2] + m.groupValues[3].split(",").joinToString(", ") { value(it.trim()) } + ")"
+                }
+                if (r != text) note(NoteKind.CHANGED, t.id, Txt.databaseConversion.sqlRewritten(what = what, sql = text.trim(), replacement = r.trim()))
+                return r
+            }
+            val label = t.label()
+            return t.copy(
+                checkConstraints = t.checkConstraints.map { it.copy(expression = rewrite(it.expression, label)) },
+                columns = t.columns.map { c -> if (c.rawConstraint.isBlank()) c else c.copy(rawConstraint = rewrite(c.rawConstraint, Txt.common.columnNamed(table = t.name, column = c.name))) },
+                indexes = t.indexes.map { i -> i.where?.takeIf { it.isNotBlank() }?.let { i.copy(where = rewrite(it, Txt.databaseConversion.index(label = label, index = i.name))) } ?: i },
+            )
+        }
+
+        /**
+         * A date or timestamp compared with a string in the checks and index conditions of [t] gets a typed literal
+         * where the target asks for one ([DialectConfig.StringRules.typedDateLiterals]): `born >= DATE '1900-01-01'`.
+         */
+        fun dateLiterals(t: Table): Table {
+            if (!foreignSql || t.isView || !to.strings.typedDateLiterals) return t
+            val kinds = setOf(PortableKind.DATE, PortableKind.TIMESTAMP, PortableKind.TIMESTAMPTZ)
+            val columns = t.columns.filter { c -> toTypes.portable(c.type)?.takeIf { !it.array }?.kind in kinds }
+            if (columns.isEmpty()) return t
+            fun rewrite(text: String, what: String): String {
+                var r = text
+                for (c in columns) {
+                    val names = listOf(c.name, to.naming.quote(c.name)).distinct().joinToString("|") { Regex.escape(it) }
+                    val compared = Regex("""(?i)(?<![\w$."])($names)(\s*(?:=|<>|!=|<=|>=|<|>)\s*)('\d{4}-\d{2}-\d{2}(?:[ T][0-9:.]+)?')""")
+                    // the literal tells which: a date alone is a DATE, with a time a TIMESTAMP
+                    r = compared.replace(r) { m -> m.groupValues[1] + m.groupValues[2] + (if (m.groupValues[3].length > 12) "TIMESTAMP " else "DATE ") + m.groupValues[3] }
+                }
+                if (r != text) note(NoteKind.CHANGED, t.id, Txt.databaseConversion.sqlRewritten(what = what, sql = text.trim(), replacement = r.trim()))
+                return r
+            }
+            val label = t.label()
+            return t.copy(
+                checkConstraints = t.checkConstraints.map { it.copy(expression = rewrite(it.expression, label)) },
+                columns = t.columns.map { c -> if (c.rawConstraint.isBlank()) c else c.copy(rawConstraint = rewrite(c.rawConstraint, Txt.common.columnNamed(table = t.name, column = c.name))) },
+                indexes = t.indexes.map { i -> i.where?.takeIf { it.isNotBlank() }?.let { i.copy(where = rewrite(it, Txt.databaseConversion.index(label = label, index = i.name))) } ?: i },
+            )
+        }
+
+        fun type(t: Table, c: Column, inKey: Boolean, inCheck: Boolean = false, inExpression: Boolean = false): String {
             val what = Txt.common.columnNamed(table = t.name, column = c.name)
             val raw = c.type.trim()
             if (raw.isEmpty() || raw == "?") return c.type
-            // within a family (MySQL, MariaDB) a type the target knows stays as it is
-            if (!foreignSql && toTypes.classify(raw) is TypeCheck.Known) return c.type
+            // within a family (MySQL, MariaDB) a type the target knows stays as it is, unless the target refuses it in a key
+            if (!foreignSql && toTypes.classify(raw) is TypeCheck.Known && !((inKey || inExpression) && toTypes.notInKeys(raw))) return c.type
             val wide = fromTypes.hasWideningSuffix(raw)
             // an unsigned key stays an integer (bigint unsigned → bigint, not numeric), so that key generation and foreign keys keep working
             val keepsInteger = c.id in keyColumns && fromTypes.portable(raw, true)?.kind == PortableKind.DECIMAL
@@ -515,9 +763,12 @@ object DatabaseConversion {
                 val options = choices.zip(spelled).map { (target, result) -> option(result, target.size) }
                 ruleColumns.getOrPut(kind.id) { mutableListOf() } += RuleUse(sourceLabel(raw), options)
             }
-            val result = spelled[choiceOf(kind.id, choices.size)]
+            // an interval of years and months stays one where the target tells them apart (Oracle, H2)
+            val yearMonth = kind == PortableKind.INTERVAL && YEAR_MONTH.containsMatchIn(raw)
+            val result = spelled.firstOrNull { yearMonth && it.type.lowercase().startsWith("interval year to month") } ?: spelled[choiceOf(kind.id, choices.size)]
             val forKey = inKey && toTypes.notInKeys(result.type)
-            if (forKey || (inCheck && toTypes.notInChecks(result.type))) {
+            val forExpression = !forKey && inExpression && toTypes.notInKeys(result.type)
+            if (forKey || forExpression || (inCheck && toTypes.notInChecks(result.type))) {
                 val binary = portable.kind in setOf(PortableKind.BINARY, PortableKind.VARBINARY, PortableKind.BLOB)
                 val keyKind = if (binary) PortableKind.VARBINARY else PortableKind.VARCHAR
                 // without a length the target may write a type that is not allowed in keys either (SQL Server: nvarchar(max)): then with 255
@@ -526,8 +777,11 @@ object DatabaseConversion {
                 }
                 if (keyType != null) {
                     note(NoteKind.CHANGED, t.id,
-                        if (forKey) Txt.databaseConversion.insteadBecauseColumnPartKey(what = what, type = keyType.type, type2 = result.type)
-                        else Txt.databaseConversion.insteadBecauseCheckUsesColumn(what = what, type = keyType.type, type2 = result.type))
+                        when {
+                            forKey -> Txt.databaseConversion.insteadBecauseColumnPartKey(what = what, type = keyType.type, type2 = result.type)
+                            forExpression -> Txt.databaseConversion.insteadBecauseIndexExpressionUsesColumn(what = what, type = keyType.type, type2 = result.type)
+                            else -> Txt.databaseConversion.insteadBecauseCheckUsesColumn(what = what, type = keyType.type, type2 = result.type)
+                        })
                     return keyType.type
                 }
             }
@@ -541,6 +795,20 @@ object DatabaseConversion {
             val texts = t.checkConstraints.map { it.expression } + t.rawConstraints.filter { it.contains("CHECK", ignoreCase = true) } +
                 t.columns.filter { it.rawConstraint.isNotBlank() }.map { it.rawConstraint }
             for (text in texts) {
+                SqlNames.rewrite(text, to.identifiers.quote.single(), to.strings.backslashEscapes) { name, quoted ->
+                    t.columns.filter { if (quoted && !to.identifiers.caseInsensitive) it.name == name else it.name.equals(name, ignoreCase = true) }
+                        .forEach { found += it.id }
+                    null
+                }
+            }
+            return found
+        }
+
+        /** Columns of [t] the expressions of its indexes name, in the target's spelling: an expression over a LOB fails (MySQL, Oracle). */
+        fun expressionColumns(t: Table): Set<String> {
+            val found = HashSet<String>()
+            if (!features.expressionIndexes) return found
+            for (text in t.indexes.flatMap { i -> i.columns.mapNotNull { it.expression?.takeIf { e -> e.isNotBlank() } } }) {
                 SqlNames.rewrite(text, to.identifiers.quote.single(), to.strings.backslashEscapes) { name, quoted ->
                     t.columns.filter { if (quoted && !to.identifiers.caseInsensitive) it.name == name else it.name.equals(name, ignoreCase = true) }
                         .forEach { found += it.id }
@@ -609,6 +877,20 @@ object DatabaseConversion {
         fun sqlServerRules(d: Diagram): Diagram {
             var r = d
             if (features.uniqueNullsEqual) r = r.copy(tables = r.tables.map { uniqueNulls(r, it) })
+            if (features.setDefaultNeedsDefault) {
+                val refused = ModelCheck.setDefaultsWithoutDefault(r).groupBy({ it.first.id }, { it.second to it.third })
+                r = r.copy(relationships = r.relationships.map { rel ->
+                    val events = refused[rel.id] ?: return@map rel
+                    val what = Txt.databaseConversion.relationship(child = r.table(rel.childTableId)?.name, parent = r.table(rel.parentTableId)?.name)
+                    events.forEach { (update, column) ->
+                        note(NoteKind.CHANGED, rel.id, Txt.databaseConversion.setDefaultBecomesNoAction(what = what, on = if (update) "ON UPDATE" else "ON DELETE", column = column.name, database = to.name))
+                    }
+                    rel.copy(
+                        onUpdate = if (events.any { it.first }) ReferentialAction.NO_ACTION else rel.onUpdate,
+                        onDelete = if (events.any { !it.first }) ReferentialAction.NO_ACTION else rel.onDelete,
+                    )
+                })
+            }
             if (features.singleCascadePaths) {
                 val conflicts = ModelCheck.cascadeConflicts(r).groupBy({ it.first.id }, { it.second })
                 r = r.copy(relationships = r.relationships.map { rel ->
@@ -640,12 +922,15 @@ object DatabaseConversion {
             fun indexName(name: String?, columns: List<String>): String =
                 fit(name?.takeIf { it.isNotBlank() } ?: (listOf(t.name) + columns.mapNotNull { t.column(it)?.name } + "key").joinToString("_"), taken)
             val added = mutableListOf<Index>()
+            // a constraint a foreign key refers to stays one and admits one NULL: NULLS NOT DISTINCT, as the database reads it
+            val kept = mutableListOf<UniqueConstraint>()
             val columns = t.columns.map { c ->
                 if (!c.unique || c.notNull || c.primaryKey) return@map c
                 val what = Txt.databaseConversion.uniqueConstraint(label = label, name = c.uniqueName ?: c.name).trimEnd()
                 if (setOf(c.id) in referenced) {
                     note(NoteKind.CHANGED, t.id, Txt.databaseConversion.uniqueKeptOneNull(what = what, database = to.name))
-                    return@map c
+                    kept += UniqueConstraint(DiagramEdits.newId("u"), c.uniqueName, listOf(c.id), nullsNotDistinct = true)
+                    return@map c.copy(unique = false, uniqueName = null)
                 }
                 note(NoteKind.CHANGED, t.id, Txt.databaseConversion.uniqueBecomesFilteredIndex(what = what, database = to.name))
                 added += Index(DiagramEdits.newId("i"), indexName(c.uniqueName, listOf(c.id)), unique = true, columns = listOf(IndexColumn(c.id)), where = condition(listOf(c.id)))
@@ -656,7 +941,8 @@ object DatabaseConversion {
                 val what = Txt.databaseConversion.uniqueConstraint(label = label, name = u.name ?: "").trimEnd()
                 if (u.columnIds.toSet() in referenced) {
                     note(NoteKind.CHANGED, t.id, Txt.databaseConversion.uniqueKeptOneNull(what = what, database = to.name))
-                    return@filter true
+                    kept += u.copy(nullsNotDistinct = true)
+                    return@filter false
                 }
                 note(NoteKind.CHANGED, t.id, Txt.databaseConversion.uniqueBecomesFilteredIndex(what = what, database = to.name))
                 added += Index(DiagramEdits.newId("i"), indexName(u.name, u.columnIds), unique = true, columns = u.columnIds.map { IndexColumn(it) }, where = condition(u.columnIds))
@@ -668,7 +954,7 @@ object DatabaseConversion {
                 note(NoteKind.CHANGED, t.id, Txt.databaseConversion.whereNotNullAdded(what = Txt.databaseConversion.index(label = label, index = i.name), database = to.name))
                 i.copy(where = condition(ids))
             }
-            return t.copy(columns = columns, uniqueConstraints = uniques, indexes = indexes + added)
+            return t.copy(columns = columns, uniqueConstraints = uniques + kept, indexes = indexes + added)
         }
 
         /** Foreign key columns take the type and collation of their parent column, also along chains of keys. */
@@ -695,6 +981,21 @@ object DatabaseConversion {
             return d.copy(tables = d.tables.map { tables.getValue(it.id) })
         }
     }
+
+    /** A string literal; group 1 is its text with doubled quotes. */
+    private val STRING = Regex("""'((?:[^']|'')*)'""")
+
+    /** An interval type of years and months only: `interval year`, `interval year to month`, `interval month`. */
+    private val YEAR_MONTH = Regex("""(?i)^interval\s+(year|month)(\s*\(\s*\d+\s*\))?(\s+to\s+month)?\s*$""")
+
+    /** A bit value, `b'0101'` (MySQL). */
+    private val BITS = Regex("""(?i)\(?b'([01]*)'\)?""")
+
+    private val NUMBERS = setOf(PortableKind.INT16, PortableKind.INT32, PortableKind.INT64, PortableKind.DECIMAL, PortableKind.FLOAT32, PortableKind.FLOAT64)
+
+    private val BINARIES = setOf(PortableKind.BINARY, PortableKind.VARBINARY, PortableKind.BLOB)
+
+    private val INTEGERS = setOf(PortableKind.INT16, PortableKind.INT32, PortableKind.INT64)
 
     /** Defaults every database reads the same way: numbers, strings, TRUE, FALSE, NULL. */
     private val PLAIN_DEFAULT = Regex("""(?i)[+-]?\d+(\.\d+)?|'([^']|'')*'|true|false|null""")

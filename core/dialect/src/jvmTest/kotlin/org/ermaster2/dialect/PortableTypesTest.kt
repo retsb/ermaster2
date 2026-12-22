@@ -15,7 +15,7 @@ class PortableTypesTest {
     private val sampleArguments = mapOf(
         PortableKind.CHAR to listOf("20"), PortableKind.VARCHAR to listOf("20"), PortableKind.BINARY to listOf("16"),
         PortableKind.VARBINARY to listOf("16"), PortableKind.DECIMAL to listOf("10", "2"), PortableKind.TIME to listOf("3"),
-        PortableKind.TIMESTAMP to listOf("3"), PortableKind.TIMESTAMPTZ to listOf("3"),
+        PortableKind.TIMESTAMP to listOf("3"), PortableKind.TIMESTAMPTZ to listOf("3"), PortableKind.VECTOR to listOf("3"),
     )
 
     @Test
@@ -23,18 +23,25 @@ class PortableTypesTest {
         val types = config(db).typeSystem
         val rules = assertNotNull(config(db).types.portable, "${db.id}: types.portable")
         // a type defined by a pattern only (H2 interval, which needs a field) counts as built in
+        // types of extensions (pgvector) may have a kind too
         val builtIn = (config(db).types.builtIn + config(db).types.patterns.keys).map { it.lowercase() }.distinct()
+        val extensionTypes = config(db).extensions.flatMap { e -> e.types.map { it.lowercase() } }.toSet()
         // a type with a word argument (SQL Server varchar(max)) may have a kind of its own, besides its base type
         val (spelled, bases) = rules.from.keys.partition { '(' in it }
         spelled.forEach { assertEquals(TypeCheck.Known(it.substringBefore('(')), types.classify(it), "${db.id}: $it") }
-        val listed = bases + rules.withoutEquivalent.map { it.lowercase() }
+        val listed = bases.filter { it !in extensionTypes || it in builtIn } + rules.withoutEquivalent.map { it.lowercase() }
         assertEquals(builtIn.sorted(), listed.sorted(), "${db.id}: every built-in type exactly once in from or withoutEquivalent")
         assertEquals(listed.size, listed.toSet().size, "${db.id}: no type twice")
         // the keys are the names the type system gives
         bases.forEach {
             // a pattern-only type is checked in a spelling the pattern allows (H2: interval day to second)
             val ownPattern = config(db).types.patterns[it]?.let { p -> Regex(p).matches(it) } == true
-            val spelled = if (it in config(db).types.builtIn.map(String::lowercase) || ownPattern) it else "$it day to second"
+            val spelled = when {
+                it in extensionTypes -> "$it(3)" // pgvector's vector needs its dimensions
+                it in config(db).types.stringArguments.map(String::lowercase) -> "$it('a')" // enum('a')
+                it in config(db).types.builtIn.map(String::lowercase) || ownPattern -> it
+                else -> "$it day to second"
+            }
             assertEquals(TypeCheck.Known(it), types.classify(spelled), "${db.id}: $it")
         }
     }
@@ -118,7 +125,18 @@ class PortableTypesTest {
         assertEquals(TargetType("TEXT", TypeLoss.JSON_VALIDATION), translate("jsonb", pg, sqlite))
         assertEquals(TargetType("INTEGER"), translate("bigserial", pg, sqlite))
         assertEquals(TargetType("double"), translate("double precision", pg, mysql))
-        assertNull(translate("inet", pg, mysql), "no counterpart: kept and reported")
+        assertNull(translate("pg_lsn", pg, mysql), "no counterpart: kept and reported")
+        assertEquals(TargetType("varchar(43)", TypeLoss.TEXT), translate("inet", pg, mysql))
+        assertEquals(TargetType("inet"), translate("inet6", Database.MARIADB, pg))
+        assertEquals(TargetType("numeric(19,2)"), translate("money", pg, Database.H2))
+        assertEquals(TargetType("numeric(19,4)"), translate("money", Database.SQLSERVER, pg))
+        assertEquals(TargetType("varchar(17)", TypeLoss.TEXT), translate("macaddr", pg, mysql))
+        assertEquals(TargetType("smallint"), translate("year", mysql, pg))
+        assertEquals(TargetType("varchar(6)", TypeLoss.VALUES), translate("enum('small','medium','large')", mysql, pg))
+        assertEquals(TargetType("varchar(8)", TypeLoss.TEXT), translate("set('a','b','it''s')", mysql, pg))
+        assertEquals(TargetType("geometry"), translate("point", mysql, Database.H2))
+        assertEquals(TargetType("vector(3)"), translate("vector(3, float32)", Database.ORACLE, pg))
+        assertEquals(TargetType("vector(3)"), translate("vector(3)", pg, Database.MARIADB))
         assertNull(translate("geometry", pg, mysql), "own and extension types have no kind")
         // to PostgreSQL
         assertEquals(TargetType("timestamp"), translate("datetime", mysql, pg))
@@ -153,7 +171,9 @@ class PortableTypesTest {
         assertEquals(TargetType("varchar(30)"), translate("varchar_ignorecase(30)", h2, pg))
         assertEquals(TargetType("smallint"), translate("tinyint", h2, pg))
         assertEquals(TargetType("json", TypeLoss.ARRAY_AS_JSON), translate("integer array", h2, mysql))
-        assertNull(translate("geometry", h2, pg), "no kind: kept and reported")
+        assertNull(translate("java_object", h2, pg), "no kind: kept and reported")
+        assertEquals(TargetType("text", TypeLoss.TEXT), translate("geometry", h2, pg), "PostgreSQL has no geometry without PostGIS")
+        assertEquals(TargetType("geometry"), translate("geometry(point, 4326)", h2, mysql))
         // within the MySQL family and from SQLite
         assertEquals(TargetType("char(36)", TypeLoss.TEXT), translate("uuid", mariadb, mysql))
         assertEquals(TargetType("REAL"), translate("double", mysql, sqlite))
