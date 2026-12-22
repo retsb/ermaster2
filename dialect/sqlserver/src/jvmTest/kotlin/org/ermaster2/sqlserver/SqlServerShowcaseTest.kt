@@ -1,9 +1,9 @@
 package org.ermaster2.sqlserver
 
 import org.ermaster2.dbimport.DdlImporter
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -1,6 +1,5 @@
 package org.ermaster2.sqlite
 
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.CheckConstraint
@@ -8,6 +7,7 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index

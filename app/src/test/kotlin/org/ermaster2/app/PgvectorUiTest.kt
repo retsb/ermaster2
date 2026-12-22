@@ -17,9 +17,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
@@ -95,7 +95,7 @@ class PgvectorUiTest {
             method = "hnsw", columns = listOf(IndexColumn("c3", operatorClass = "vector_cosine_ops")), options = "m = 16, ef_construction = 64",
         )))))
         var options by mutableStateOf(DdlOptions())
-        setContent { AppTheme { Surface { SqlExportPanel(diagram, options, { options = it }, {}, {}, emptyList()) } } }
+        setContent { AppTheme { Surface { SqlExportPanel(diagram.copy(exportOptions = options), { options = it }, {}, {}, emptyList()) } } }
         onNodeWithText("Erweiterungen anlegen (pgvector)").assertExists()
         onNodeWithText("CREATE EXTENSION IF NOT EXISTS vector").assertExists()
         manualShot("sql-export-pgvector") { onRoot().captureToImage().toAwtImage() }

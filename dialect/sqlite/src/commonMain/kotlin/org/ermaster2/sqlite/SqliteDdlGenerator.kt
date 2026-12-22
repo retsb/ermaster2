@@ -1,10 +1,10 @@
 package org.ermaster2.sqlite
 
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -26,7 +26,7 @@ object SqliteDdlGenerator {
     private val config = DialectConfig.of(Database.SQLITE)
     private val naming = config.naming
 
-    fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram, options).write()
+    fun generate(diagram: Diagram, options: DdlOptions = diagram.exportOptions): String = Writer(diagram, options).write()
 
     private class Writer(val diagram: Diagram, val o: DdlOptions) {
         private val tables = diagram.tables.filter { !it.isView }.sortedBy { it.name.lowercase() }

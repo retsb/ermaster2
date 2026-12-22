@@ -20,6 +20,8 @@ data class Diagram(
      * runs in, which the model does not know.
      */
     val defaultSchema: String? = null,
+    /** Options of the SQL export; the defaults if the model was never exported with others. */
+    val exportOptions: DdlOptions = DdlOptions(),
 ) {
     // looked up for every relationship in many places: a search through the list each time is slow in large models
     private val tablesById: Map<String, Table> by lazy(LazyThreadSafetyMode.PUBLICATION) { tables.asReversed().associateBy { it.id } }

@@ -3,6 +3,7 @@ package org.ermaster2.dialect
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.ReferentialAction
@@ -449,7 +450,22 @@ data class DialectConfig(
         val options: Set<String>,
         /** Option → short SQL hint in the export dialog. */
         val hints: Map<String, String> = emptyMap(),
-    )
+    ) {
+        /** [o] with the defaults for what the database does not offer. */
+        fun offered(o: DdlOptions): DdlOptions {
+            val default = DdlOptions()
+            fun pick(key: String, value: (DdlOptions) -> Boolean) = value(if (key in options) o else default)
+            return DdlOptions(
+                dropTables = pick("dropTables") { it.dropTables },
+                extensions = pick("extensions") { it.extensions },
+                createSchemas = pick("createSchemas") { it.createSchemas },
+                foreignKeys = pick("foreignKeys") { it.foreignKeys },
+                indexes = pick("indexes") { it.indexes },
+                comments = pick("comments") { it.comments },
+                serialAsIdentity = pick("serialAsIdentity") { it.serialAsIdentity },
+            )
+        }
+    }
 
     /** SQL examples for placeholders; [tableOptions] `null` = free-text table options are unusual (field hidden when empty). */
     @Serializable

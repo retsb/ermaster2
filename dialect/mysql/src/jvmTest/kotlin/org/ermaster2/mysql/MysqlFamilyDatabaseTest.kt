@@ -2,7 +2,6 @@ package org.ermaster2.mysql
 
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.MysqlImporter
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
@@ -15,6 +14,7 @@ import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index

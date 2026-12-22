@@ -36,9 +36,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialects.Dialects
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Texts
 import org.ermaster2.model.Txt
@@ -48,29 +48,38 @@ import java.awt.datatransfer.StringSelection
 /** "Export SQL" window with options and live preview. */
 @Composable
 fun SqlExportDialog(
-    diagram: Diagram,
-    issues: List<ModelCheck.Issue>,
-    onShowIssue: (ModelCheck.Issue) -> Unit,
-    unsaved: Boolean,
+    editor: EditorState,
     onSaveModel: () -> Unit,
-    options: DdlOptions,
-    onOptionsChange: (DdlOptions) -> Unit,
     onSave: (sql: String, owner: java.awt.Window) -> Unit,
     onClose: () -> Unit,
 ) {
-    DialogWindow(onCloseRequest = onClose, title = Dialects.of(diagram.database).config.name.let { Txt.sqlExportDialog.exportSql(database = it) }, icon = AppIcon.painter, state = rememberDialogState(width = 1100.dp, height = 760.dp)) {
+    val database = Dialects.of(editor.diagram.database).config.name
+    DialogWindow(onCloseRequest = onClose, title = Txt.sqlExportDialog.exportSql(database = database), icon = AppIcon.painter, state = rememberDialogState(width = 1100.dp, height = 760.dp)) {
         AppTheme {
             Surface(Modifier.fillMaxSize()) {
-                SqlExportPanel(diagram, options, onOptionsChange, { sql -> onSave(sql, window) }, onClose, issues, onShowIssue, unsaved, onSaveModel)
+                SqlExportPanel(editor, onSaveModel, { sql -> onSave(sql, window) }, onClose)
             }
         }
     }
 }
 
+/**
+ * The export window's content for the open model: a changed option is a change of the model, but only other unsaved
+ * changes hold up the export.
+ */
+@Composable
+internal fun SqlExportPanel(editor: EditorState, onSaveModel: () -> Unit, onSave: (String) -> Unit, onClose: () -> Unit) = SqlExportPanel(
+    editor.diagram,
+    onOptionsChange = { options -> editor.edit { it.copy(exportOptions = options) } },
+    onSave, onClose, editor.issues,
+    onShowIssue = { editor.showIssue(it); onClose() },
+    unsaved = editor.unsavedContent, onSaveModel,
+)
+
 @Composable
 internal fun SqlExportPanel(
     diagram: Diagram,
-    options: DdlOptions,
+    /** The options are part of the model: the caller changes [Diagram.exportOptions]. */
     onOptionsChange: (DdlOptions) -> Unit,
     onSave: (String) -> Unit,
     onClose: () -> Unit,
@@ -83,8 +92,9 @@ internal fun SqlExportPanel(
     // errors were confirmed when the export was started (or when saving); unsaved changes block: the export must match the saved model
     val blocked = unsaved
     val dialect = Dialects.of(diagram.database)
+    val options = diagram.exportOptions
     // the language is a key: the SQL headings are translated
-    val sql = remember(diagram, options, Texts.language) { dialect.generate(diagram, options) }
+    val sql = remember(diagram, Texts.language) { dialect.generate(diagram) }
     // expand tabs only for display; saving and copying keep them
     val colors = extraColors
     val highlighted = remember(sql, colors) { SqlHighlighter.highlight(sql.replace("\t", "    "), dialect.config.keywords, colors) }

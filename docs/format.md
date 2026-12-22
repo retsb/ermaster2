@@ -28,6 +28,10 @@ types, names and features the app offers and checks, and which SQL it exports.
 `schema` of their own; the SQL export qualifies them with it. Without it they are written unqualified and go into the
 current schema of the connection. Versions before 1.2.0 ignore it.
 
+`diagram.exportOptions` (optional) holds the options of the SQL export: `dropTables` and `serialAsIdentity` (default
+`false`), `extensions`, `createSchemas`, `foreignKeys`, `indexes` and `comments` (default `true`). Only options that
+differ from the default are written. Versions before 1.2.0 ignore it.
+
 | Element | Required | Notes |
 |---|---|---|
 | table | `id`, `name` | `columns`, `indexes`, `uniqueConstraints`, `checkConstraints`, `comment`, `schema` (not in SQLite, MySQL and MariaDB), `color` (`#rrggbb`), `bounds`; SQLite: `strict`, `withoutRowid`. With `view` it is a view. |

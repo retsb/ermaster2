@@ -7,6 +7,7 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -255,5 +256,25 @@ class NativeFormatTest {
         assertEquals(d, NativeFormat.read(text))
         assertTrue("defaultSchema" !in NativeFormat.write(sample))
         assertEquals(null, NativeFormat.read(NativeFormat.write(sample)).defaultSchema)
+    }
+
+    @Test
+    fun `the export options are kept, only those that differ from the default are written`() {
+        assertTrue("exportOptions" !in NativeFormat.write(sample))
+        val d = sample.copy(exportOptions = DdlOptions(dropTables = true, comments = false))
+        val text = NativeFormat.write(d)
+        assertEquals(emptyList(), schemaErrors(text))
+        assertEquals(d, NativeFormat.read(text))
+        assertTrue("\"dropTables\": true" in text && "\"comments\": false" in text && "foreignKeys" !in text, text)
+        // every option on its own, so that none is mixed up with another
+        val all = listOf(
+            DdlOptions(dropTables = true), DdlOptions(extensions = false), DdlOptions(createSchemas = false), DdlOptions(foreignKeys = false),
+            DdlOptions(indexes = false), DdlOptions(comments = false), DdlOptions(serialAsIdentity = true),
+        )
+        all.forEach { o ->
+            val written = NativeFormat.write(sample.copy(exportOptions = o))
+            assertEquals(emptyList(), schemaErrors(written))
+            assertEquals(o, NativeFormat.read(written).exportOptions)
+        }
     }
 }
