@@ -71,7 +71,7 @@ class PostgresDatabaseTest {
         // e.g. GitHub Windows runner: Docker only with Windows containers, the PostgreSQL image needs Linux
         assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
         val files = if (!Files.isDirectory(corpus)) emptyList()
-        else TestCorpus.modelFiles()
+        else TestCorpus.filesFor(Database.POSTGRESQL)
         return images.map { image ->
             val db by lazy {
                 PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres")).also { it.start(); containers += it }
@@ -319,10 +319,10 @@ class PostgresDatabaseTest {
                 }
             }
             DynamicContainer.dynamicContainer(image, listOf(features, japanese, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
-                DynamicTest.dynamicTest(file.name) {
+                DynamicTest.dynamicTest(TestCorpus.label(file)) {
                     val diagram = TestCorpus.loadFor(file, Database.POSTGRESQL)
                     Files.createDirectories(outDir)
-                    Files.writeString(outDir.resolve(file.nameWithoutExtension + ".sql"), PostgresDdlGenerator.generate(diagram))
+                    Files.writeString(outDir.resolve(TestCorpus.label(file).substringBeforeLast('.') + ".sql"), PostgresDdlGenerator.generate(diagram))
                     db.createConnection("").use { conn ->
                         knownBroken[file.name]?.let { error ->
                             reset(conn)

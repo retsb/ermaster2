@@ -170,7 +170,8 @@ Wasm); their tests run on the JVM. JVM only: file access, SVG export and derivin
 
 Tests with real models use the test corpus in `corpus/`: ERMaster models with the DDL ERMaster generated for them
 (`corpus/erm/`, anonymized real-world models: every name and text replaced, structure and settings kept) and a
-showcase model that uses about every feature (`corpus/showcase/`).
+showcase model that uses about every feature (`corpus/showcase/`), and DDL scripts of other projects (`corpus/public/`,
+with their licenses).
 
 ## License
 

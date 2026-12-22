@@ -199,6 +199,8 @@ data class DialectConfig(
          * `varchar(max)` (SQL Server).
          */
         val notInKeys: List<String> = emptyList(),
+        /** Types whose column is NOT NULL unless the script says `NULL` (SQL Server `sysname`). */
+        val notNullByDefault: List<String> = emptyList(),
         /**
          * Types that cannot be part of a primary key or a unique constraint or index, and so of a foreign key → the type
          * saving for the database uses there instead (Oracle: `timestamp with time zone` → `timestamp with local time zone`).

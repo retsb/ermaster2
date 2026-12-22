@@ -129,7 +129,7 @@ matching JDBC driver:
   up after 10 seconds without an answer. PostgreSQL 12 or later is supported.
 - **Taken over** are tables, views and materialized views with comments; columns with type (in the usual short form,
   e.g. `varchar(32)` instead of `character varying(32)`), NOT NULL, default, identity, `serial`/`bigserial` (columns
-  with their own sequence), generated columns and collation; primary keys, unique, check and exclusion constraints (the
+  with their own sequence, also one that is only named as `serial` names it), generated columns and collation; primary keys, unique, check and exclusion constraints (the
   latter as free text); foreign keys with ON DELETE/ON UPDATE; indexes with method, expressions, operator classes, DESC,
   INCLUDE, WHERE, NULLS NOT DISTINCT, options (`WITH`) and comment, also hnsw and ivfflat indexes of
   [pgvector](#vectors-pgvector); `WITH (…)` and `PARTITION BY` as table options. Tables outside `public` keep their
@@ -316,16 +316,17 @@ or a hand-written script. The file is only read.
   blocks ended by a `/` line; the `--` lines right before `CREATE INDEX` are the index's comment, as the export writes
   it. For SQL Server also batches ended by a `GO` line, strings `N'…'`, `IDENTITY(…)`, `CLUSTERED`/`NONCLUSTERED`,
   `ALTER TABLE … WITH CHECK ADD …`, `ALTER TABLE … ADD DEFAULT … FOR column` and comments through
-  `sp_addextendedproperty` with `MS_Description`; storage clauses (`WITH (PAD_INDEX = OFF …)` with the default values,
+  `sp_addextendedproperty` with `MS_Description`; statements may follow each other without a `;` there; storage clauses (`WITH (PAD_INDEX = OFF …)` with the default values,
   `ON [PRIMARY]`, `TEXTIMAGE_ON`), `[NO]CHECK CONSTRAINT`, `SET …`, `DECLARE` and `IF …` are passed over silently.
   Defaults, checks and conditions come as in the database import. `DROP TABLE` and
   `DROP VIEW` remove objects created before (mysqldump first creates views as placeholders).
-  An `integer`/`bigint` column whose default is its own sequence becomes `serial`/`bigserial`.
+  An `integer`/`bigint` column whose default is its own sequence (`OWNED BY`, or named as `serial` names it:
+  `table_column_seq`) becomes `serial`/`bigserial`. A table with `INHERITS (…)` gets the columns of its parent tables.
 - **Not taken over** (listed in the import notes, with line number): triggers, functions, own types, standalone
   sequences, partitions, data (`INSERT`, `COPY`), `COLLATE` and `NULLS FIRST`/`NULLS LAST` on index columns where they
   differ from the usual (for SQLite, `name COLLATE NOCASE` stays as an expression), unknown statements and parts that ERMaster2 does not understand. The
   other statements are read anyway. Statements without effect on the diagram (`SET`, `GRANT`, `DROP`, `OWNER TO` …) and
-  psql commands such as `\connect` are skipped silently.
+  commands of the command-line tools (psql: `\connect`, SQL*Plus: `prompt`, `rem`, sqlcmd: `:setvar`) are skipped silently.
 - The file may be UTF-8 or Windows-1252.
 
 #### Arranging automatically

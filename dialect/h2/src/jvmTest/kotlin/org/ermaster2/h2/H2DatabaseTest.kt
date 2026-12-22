@@ -304,20 +304,20 @@ abstract class H2DatabaseTest {
     fun `all test models saved for H2 run in H2`(): List<DynamicTest> {
         val corpus = Path.of(System.getProperty("ermaster2.corpus"))
         assumeTrue(Files.isDirectory(corpus), "corpus/ not available")
-        val files = TestCorpus.modelFiles()
+        val files = TestCorpus.filesFor(Database.H2)
         return files.map { file ->
-            DynamicTest.dynamicTest(file.name) {
+            DynamicTest.dynamicTest(TestCorpus.label(file)) {
                 // the corpus is PostgreSQL: saved for H2 as the app does it, without what the report lists for checking
                 val diagram = TestCorpus.loadFor(file, Database.H2)
                 assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
                 val sql = H2DdlGenerator.generate(diagram, DdlOptions(dropTables = true))
                 db { c ->
-                    c.script(sql, file.nameWithoutExtension)
-                    c.script(sql, file.nameWithoutExtension)
+                    c.script(sql, TestCorpus.label(file).substringBeforeLast('.'))
+                    c.script(sql, TestCorpus.label(file).substringBeforeLast('.'))
                     val back = H2Importer.import(c)
                     assertEquals(emptyList(), back.warnings)
                     storedModel.assertKeeps(diagram, back.diagram)
-                    ddlImport(c, sql, back.diagram, file.nameWithoutExtension)
+                    ddlImport(c, sql, back.diagram, TestCorpus.label(file).substringBeforeLast('.'))
                 }
             }
         }

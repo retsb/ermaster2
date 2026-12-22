@@ -63,6 +63,14 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
     SQL Server's SET DEFAULT without a default (#107) (#125).
 
 ### Fixed
+- SQL file import, tried on scripts of other projects: long scripts no longer take seconds; SQL Server scripts without `;`
+  between the statements, `ADD CONSTRAINT a …, CONSTRAINT b …`, `ALTER COLUMN` with a type, and procedures up to the next
+  `GO`; Oracle scripts with SQL*Plus commands (`prompt`, `rem`, `set`), `ADD (…)`, and constants or `CASE` in indexes;
+  PostgreSQL tables with `INHERITS` get the inherited columns, and a sequence named as `serial` names it makes the column
+  `serial` (also in the database import); MySQL routines with `END IF`, and dumps that repeat the table's collation at
+  every column; a better guess of the database (#111) (#131).
+- SQL Server export: a `sysname` or `rowversion` column that may be NULL says so; SQL Server makes it NOT NULL otherwise
+  (#111) (#131).
 - Import: a collation (`COLLATE`) or place of the NULLs (`NULLS FIRST`/`NULLS LAST`) of an index column that differs from
   the usual one no longer gets lost silently; the import notes name the index (PostgreSQL, H2, SQL files). For SQLite
   scripts, `name COLLATE NOCASE` stays as an index expression (#118) (#129).

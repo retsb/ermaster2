@@ -129,7 +129,7 @@ class OracleDatabaseTest {
         assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
         assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
         val files = if (!Files.isDirectory(corpus)) emptyList()
-        else TestCorpus.modelFiles()
+        else TestCorpus.filesFor(Database.ORACLE)
         val perVersion: List<DynamicNode> = images.map { image ->
             val server by lazy {
                 val container = GenericContainer(image)
@@ -151,7 +151,7 @@ class OracleDatabaseTest {
                         DynamicTest.dynamicTest("keys and foreign keys") { keys(server) },
                         DynamicContainer.dynamicContainer { group ->
                             group.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
-                                .children(files.takeIf { image == images.last() }.orEmpty().map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, file) } })
+                                .children(files.takeIf { image == images.last() }.orEmpty().map { file -> DynamicTest.dynamicTest(TestCorpus.label(file)) { corpusModel(server, file) } })
                         },
                     ),
                 )
@@ -339,7 +339,11 @@ class OracleDatabaseTest {
 
     private fun storedModel(indexComments: Boolean) = StoredModel(
         "Oracle",
-        type = { OracleImporter.typeOf(it.type) },
+        // the names of other databases Oracle understands: varchar, int, smallint, decimal(4,2)
+        type = {
+            OracleImporter.typeOf(it.type).replace(Regex("^varchar\\b"), "varchar2").replace(Regex("^(int|smallint|decimal|numeric)$"), "integer")
+                .replace(Regex("^(decimal|numeric)\\("), "number(")
+        },
         uniqueNullsNotDistinct = false,
         uniqueDeferrable = true,
         indexNullsNotDistinct = false,
@@ -524,8 +528,8 @@ class OracleDatabaseTest {
         server.system().use { c ->
             val user = server.user()
             c.run("ALTER SESSION SET CURRENT_SCHEMA = $user")
-            c.script(sql, server.outDir.resolve(file.nameWithoutExtension + ".sql"))
-            c.script(sql, server.outDir.resolve(file.nameWithoutExtension + ".sql"))
+            c.script(sql, server.outDir.resolve(TestCorpus.label(file).substringBeforeLast('.') + ".sql"))
+            c.script(sql, server.outDir.resolve(TestCorpus.label(file).substringBeforeLast('.') + ".sql"))
             // a materialized view keeps its rows in a table of the same name
             val tables = diagram.tables.count { !it.isView || it.view!!.materialized }
             assertEquals(

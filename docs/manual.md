@@ -127,7 +127,7 @@ es nach dem passenden JDBC-Treiber:
   10 Sekunden ohne Antwort gibt ERMaster2 auf. Unterstützt wird PostgreSQL ab Version 12.
 - **Übernommen** werden Tabellen, Views und materialisierte Views mit Kommentaren; Spalten mit Typ (in der üblichen
   Kurzform, z. B. `varchar(32)` statt `character varying(32)`), NOT NULL, Default, Identity, `serial`/`bigserial`
-  (Spalten mit eigener Sequenz), generierten Spalten und Collation; Primärschlüssel, Unique-, Check- und
+  (Spalten mit eigener Sequenz, auch einer, die nur so benannt ist, wie `serial` sie benennt), generierten Spalten und Collation; Primärschlüssel, Unique-, Check- und
   Exclusion-Constraints (letztere als Freitext); Fremdschlüssel mit ON DELETE/ON UPDATE; Indizes mit Methode, Ausdrücken,
   Operator-Klassen, DESC, INCLUDE, WHERE, NULLS NOT DISTINCT, Optionen (`WITH`) und Kommentar, auch hnsw- und
   ivfflat-Indizes von [pgvector](#vektoren-pgvector); `WITH (…)` und `PARTITION BY` als Tabellenoptionen. Tabellen außerhalb von `public` behalten ihr Schema.
@@ -319,16 +319,18 @@ Management Studio („Skripts generieren“) oder ein von Hand geschriebenes Skr
   die mit einer Zeile `/` enden; die `--`-Zeilen direkt vor `CREATE INDEX` sind der Kommentar des Index, so wie der
   Export ihn schreibt. Bei SQL Server auch Stapel, die mit einer Zeile `GO` enden, Texte `N'…'`, `IDENTITY(…)`,
   `CLUSTERED`/`NONCLUSTERED`, `ALTER TABLE … WITH CHECK ADD …`, `ALTER TABLE … ADD DEFAULT … FOR spalte` und Kommentare
-  über `sp_addextendedproperty` mit `MS_Description`; Speicherangaben (`WITH (PAD_INDEX = OFF …)` mit den
+  über `sp_addextendedproperty` mit `MS_Description`; Anweisungen dürfen dort ohne `;` aufeinander folgen; Speicherangaben (`WITH (PAD_INDEX = OFF …)` mit den
   Standardwerten, `ON [PRIMARY]`, `TEXTIMAGE_ON`), `[NO]CHECK CONSTRAINT`, `SET …`, `DECLARE` und `IF …` werden still
   übergangen. Defaults, Checks und Bedingungen kommen wie beim Datenbankimport an. `DROP TABLE` und `DROP VIEW` entfernen
   vorher angelegte Objekte wieder (mysqldump legt Views zuerst als Platzhalter an).
-  Eine `integer`/`bigint`-Spalte mit dem Default ihrer eigenen Sequenz wird zu `serial`/`bigserial`.
+  Eine `integer`/`bigint`-Spalte mit dem Default ihrer eigenen Sequenz (`OWNED BY`, oder so benannt, wie `serial` sie
+  benennt: `tabelle_spalte_seq`) wird zu `serial`/`bigserial`. Eine Tabelle mit `INHERITS (…)` bekommt die Spalten ihrer
+  Elterntabellen.
 - **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Trigger, Funktionen, eigene Typen,
   eigenständige Sequenzen, Partitionen, Daten (`INSERT`, `COPY`), `COLLATE` und `NULLS FIRST`/`NULLS LAST` an
   Indexspalten, wenn sie vom Üblichen abweichen (bei SQLite bleibt `name COLLATE NOCASE` als Ausdruck erhalten), unbekannte Anweisungen und Bestandteile, die
   ERMaster2 nicht versteht. Die übrigen Anweisungen werden trotzdem gelesen. Anweisungen ohne Einfluss auf das Diagramm
-  (`SET`, `GRANT`, `DROP`, `OWNER TO` …) und psql-Befehle wie `\connect` werden still übergangen.
+  (`SET`, `GRANT`, `DROP`, `OWNER TO` …) und Befehle der Kommandozeilenprogramme (psql: `\connect`, SQL*Plus: `prompt`, `rem`, sqlcmd: `:setvar`) werden still übergangen.
 - Die Datei darf UTF-8 oder Windows-1252 sein.
 
 #### Automatisch anordnen

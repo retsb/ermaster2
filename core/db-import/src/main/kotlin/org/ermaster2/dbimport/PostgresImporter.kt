@@ -159,7 +159,8 @@ object PostgresImporter {
                     default = null
                 }
                 // serial: integer with a default from a sequence that belongs to the column
-                rs.getBoolean(10) && default?.startsWith("nextval(") == true && type in SERIAL -> {
+                // or one named as `serial` names it
+                default?.startsWith("nextval(") == true && type in SERIAL && (rs.getBoolean(10) || namedAsSerial(r, rs.getString(2), default)) -> {
                     type = SERIAL.getValue(type)
                     default = null
                 }
@@ -176,6 +177,17 @@ object PostgresImporter {
                     else -> null
                 },
             )
+        }
+
+        /** Sequences without an owner that became part of a `serial` column (`schema.name`). */
+        private val adoptedSequences = mutableSetOf<String>()
+
+        private fun namedAsSerial(r: Relation, column: String, default: String): Boolean {
+            val sequence = NEXTVAL.matchEntire(default)?.groupValues?.get(1)?.replace("\"", "") ?: return false
+            val name = serialSequence(r.name, column)
+            if (sequence != name && sequence != "${r.schema}.$name") return false
+            adoptedSequences += "${r.schema}.$name"
+            return true
         }
 
         private fun table(r: Relation): ReadRelation {
@@ -364,7 +376,7 @@ object PostgresImporter {
                       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.classid = 'pg_class'::regclass AND d.deptype IN ('a', 'i'))
                     ORDER BY 1
                     """.trimIndent(),
-                ), Txt.common.standaloneSequence,
+                ) - adoptedSequences, Txt.common.standaloneSequence,
             )
         }
 
@@ -390,6 +402,10 @@ object PostgresImporter {
         return Regex("${stem}_$suffix\\d*").matches(name)
     }
 
+    /** Name PostgreSQL gives the sequence of a `serial` column. */
+    internal fun serialSequence(table: String, column: String) = "${table}_${column}_seq"
+
+    private val NEXTVAL = Regex("""nextval\('([^']+)'::regclass\)""")
     private val SERIAL = mapOf("smallint" to "smallserial", "integer" to "serial", "bigint" to "bigserial")
 
     /** The usual short spelling of what `format_type` writes out, e.g. `character varying(32)` → `varchar(32)`. */
