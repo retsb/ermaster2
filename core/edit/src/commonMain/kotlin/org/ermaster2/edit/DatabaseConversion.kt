@@ -702,6 +702,7 @@ object DatabaseConversion {
             val label = t.label()
             return t.copy(
                 checkConstraints = t.checkConstraints.map { it.copy(expression = rewrite(it.expression, label)) },
+                rawConstraints = t.rawConstraints.map { rewrite(it, label) },
                 columns = t.columns.map { c -> if (c.rawConstraint.isBlank()) c else c.copy(rawConstraint = rewrite(c.rawConstraint, Txt.common.columnNamed(table = t.name, column = c.name))) },
                 indexes = t.indexes.map { i -> i.where?.takeIf { it.isNotBlank() }?.let { i.copy(where = rewrite(it, Txt.databaseConversion.index(label = label, index = i.name))) } ?: i },
             )
@@ -730,6 +731,7 @@ object DatabaseConversion {
             val label = t.label()
             return t.copy(
                 checkConstraints = t.checkConstraints.map { it.copy(expression = rewrite(it.expression, label)) },
+                rawConstraints = t.rawConstraints.map { rewrite(it, label) },
                 columns = t.columns.map { c -> if (c.rawConstraint.isBlank()) c else c.copy(rawConstraint = rewrite(c.rawConstraint, Txt.common.columnNamed(table = t.name, column = c.name))) },
                 indexes = t.indexes.map { i -> i.where?.takeIf { it.isNotBlank() }?.let { i.copy(where = rewrite(it, Txt.databaseConversion.index(label = label, index = i.name))) } ?: i },
             )

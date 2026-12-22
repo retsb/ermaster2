@@ -835,4 +835,27 @@ class DatabaseConversionTest {
         assertTrue("Spalte shirt.size: Check-Constraint size IN ('small', 'medium', 'large') ergänzt" in result.messages(NoteKind.CHANGED), result.notes.toString())
         assertEquals(mysql.tables.single().columns.first().type, DatabaseConversion.convert(mysql, Database.MARIADB).diagram.table("s")!!.columns.first().type, "within the family the enum stays")
     }
+
+    @Test
+    fun `a regular expression is rewritten only where its left side is a whole operand`() {
+        fun oracle(check: String) = DatabaseConversion.convert(
+            Diagram(tables = listOf(Table("m", "member", at, columns = listOf(Column("c", "code", "text")), checkConstraints = listOf(CheckConstraint("k", null, check))))),
+            Database.ORACLE,
+        ).diagram.table("m")!!.checkConstraints.single().expression
+        assertEquals("(REGEXP_LIKE(code, '^a'))", oracle("(code ~ '^a')"))
+        assertEquals("REGEXP_LIKE(lower(code), '^a')", oracle("lower(code) ~ '^a'"))
+        assertEquals("REGEXP_LIKE((code), '^a')", oracle("(code) ~ '^a'"))
+        assertEquals("NOT (REGEXP_LIKE(code, '^a'))", oracle("code !~ '^a'"))
+    }
+
+    @Test
+    fun `free-text table constraints get the target's truth values and date literals`() {
+        val sqlite = Diagram(tables = listOf(Table(
+            "u", "cook", at,
+            columns = listOf(Column("a", "is_admin", "BOOLEAN", notNull = true), Column("b", "born", "DATE")),
+            rawConstraints = listOf("CHECK (is_admin IN (0, 1))", "CHECK (born >= '1900-01-01')"),
+        )), database = Database.SQLITE)
+        assertEquals(listOf("CHECK (is_admin IN (FALSE, TRUE))", "CHECK (born >= '1900-01-01')"), DatabaseConversion.convert(sqlite, Database.POSTGRESQL).diagram.table("u")!!.rawConstraints)
+        assertEquals(listOf("CHECK (is_admin IN (FALSE, TRUE))", "CHECK (born >= DATE '1900-01-01')"), DatabaseConversion.convert(sqlite, Database.ORACLE).diagram.table("u")!!.rawConstraints)
+    }
 }

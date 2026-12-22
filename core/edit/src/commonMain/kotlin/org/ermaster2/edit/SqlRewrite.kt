@@ -41,7 +41,7 @@ internal class SqlRewrite(private val from: DialectConfig, private val to: Diale
     }
 
     /** A regular expression match in the source's spelling, `code ~ '^[A-Z]+$'`. */
-    private val regex = from.sql.regexOperator?.let { Regex("""(\(?\s*[\w$."`\[\]]+\s*\)?)\s*(!)?${Regex.escape(it)}(?![*~])\s*('(?:[^']|'')*')""") }
+    private val regex = from.sql.regexOperator?.let { Regex("""(?<![\w$.)\]"`])($OPERAND)\s*(!)?${Regex.escape(it)}(?![*~])\s*('(?:[^']|'')*')""") }
 
     /** [text] (rewritten) still matches a regular expression, which the target has no way to write: it has to go. */
     fun unsupported(text: String): Boolean = to.sql.regexMatch == null && regex != null && from.sql.regexMatch != null &&
@@ -85,6 +85,10 @@ internal class SqlRewrite(private val from: DialectConfig, private val to: Diale
         /** `= ANY (ARRAY[…])`, also with the extra parentheses PostgreSQL writes around the array. */
         val ANY_ARRAY = Regex("""(?i)\s*=\s*ANY\s*\(\s*\(?\s*ARRAY\s*\[$LIST]\s*\)?\s*\)""")
         val ALL_ARRAY = Regex("""(?i)\s*<>\s*ALL\s*\(\s*\(?\s*ARRAY\s*\[$LIST]\s*\)?\s*\)""")
+
+        /** A name (plain or quoted), the same in one pair of parentheses, or a function call without nested parentheses. */
+        private const val NAME = """(?:[\w$.]+|"[^"]+"|`[^`]+`|\[[^\]]+])"""
+        private const val OPERAND = """(?:$NAME\s*\([^()]*\)|\(\s*$NAME\s*\)|$NAME)"""
 
         private const val ATOM = """(?:'(?:[^']|'')*'|[\w$."`\[\]]+(?:\s*\([^()]*\))?|\([^()]*\))"""
         val CONCAT_CHAIN = Regex("""$ATOM(?:\s*\|\|\s*$ATOM)+""")
