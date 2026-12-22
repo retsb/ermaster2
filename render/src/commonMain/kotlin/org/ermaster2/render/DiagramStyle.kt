@@ -2,8 +2,6 @@ package org.ermaster2.render
 
 import org.jetbrains.skia.Color
 import org.jetbrains.skia.Font
-import org.jetbrains.skia.FontMgr
-import org.jetbrains.skia.FontStyle
 import org.jetbrains.skia.Typeface
 
 /**
@@ -12,8 +10,7 @@ import org.jetbrains.skia.Typeface
  * existing layouts from .erm files stay free of overlaps.
  */
 class DiagramStyle(
-    fontFamily: String = "sans-serif",
-    /** Typefaces to use instead of looking up [fontFamily] (the browser has no system fonts). */
+    /** Typefaces to use instead of the bundled ones ([bundledTypeface]); the web viewer has to load them first. */
     typeface: Typeface? = null,
     boldTypeface: Typeface? = null,
     /**
@@ -46,11 +43,11 @@ class DiagramStyle(
     val colors: Colors = Colors(),
 ) {
     val font: TextFont = TextFont(
-        Font(typeface ?: FontMgr.default.matchFamilyStyle(fontFamily, FontStyle.NORMAL), fontSize),
+        Font(typeface ?: bundledTypeface(bold = false), fontSize),
         fallbackTypefaces, systemFallback, fallbackLanguages,
     )
     val headerFont: TextFont = TextFont(
-        Font(boldTypeface ?: FontMgr.default.matchFamilyStyle(fontFamily, FontStyle.BOLD), fontSize),
+        Font(boldTypeface ?: bundledTypeface(bold = true), fontSize),
         fallbackTypefaces, systemFallback, fallbackLanguages,
     )
 

@@ -33,7 +33,8 @@ Contents:
 - **Properties (right):** shows and edits the selected element. There are no modal dialogs; changes take effect at once
   and can be undone with **Ctrl+Z**. With nothing selected, the panel shows an overview of the diagram and the most
   important usage hints.
-- **Fonts:** characters the diagram font lacks, such as Japanese names and comments, are drawn with a matching font
+- **Fonts:** ERMaster2 ships its font (Noto Sans), so diagrams look the same on every system. An SVG file does not contain
+  the font: where it is missing, another one without serifs appears. Characters it lacks, such as Japanese names and comments, are drawn with a matching font
   of the system, also in the PNG and SVG export. If the system has none, boxes appear; on Linux e.g. the package
   `fonts-noto-cjk` helps.
 - **Status bar (bottom):** hint for the active tool or message about the last action; on the right the database of the
@@ -539,7 +540,9 @@ without a schema of their own. It is in the overview (nothing selected).
 - **Import from an SQL file:** `SET search_path` (PostgreSQL), `SET SCHEMA` (H2, PostgreSQL) and
   `ALTER SESSION SET CURRENT_SCHEMA` (Oracle) determine the default schema. If the script names the schema of every table,
   the same holds as for the import from a database. Otherwise it stays empty.
-- **Copying into another model:** tables without a schema of their own belong to the default schema of that model.
+- **Copying into another model:** tables keep their schema, also one from the default schema: it is then on the table if
+  the other model has another default schema. If they had none, the default schema of that model holds. Between different
+  databases, this also applies to `public` and `dbo` as the default schema.
 - **SQL text stays as it is:** names without a schema in the queries of views, check constraints and defaults do not get
   one. For a view that works whatever the connection, name the schema in the query (`FROM sales.customer`).
 
@@ -799,6 +802,7 @@ probable mistake.
 | name longer than 63 bytes (PostgreSQL truncates it), constraints too | |
 | MySQL and MariaDB: a foreign key has the name of an index of its table; without a fitting index the database creates one with the foreign key's name, which is then a duplicate | foreign key and index `by_customer` |
 | a table without a schema has the name of one in the usual schema, and the diagram has no [default schema](#default-schema): in the current schema of the connection they may be the same | `customer` next to `public.customer` |
+| H2: a foreign key from a table with a schema to one without, and the diagram has no [default schema](#default-schema): H2 looks for the table in `public` | `sales.invoice` → `customer` |
 | element is skipped on export | index without columns, view without query, empty check constraint |
 | foreign key column does not match the type of the referenced column | `text` → `bigint` |
 | the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB or H2, ON UPDATE with Oracle |

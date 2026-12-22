@@ -98,7 +98,7 @@ The database test becomes an abstract base class with one subclass per member (`
       for comparing types), `minimumVersions` (`json` and `vector` from 2025: a warning) and `portable.booleans` (no
       TRUE/FALSE literal: `1`/`0`), in `features` `foreignKeyTypesIdentical` (a foreign key column needs exactly the
       parent's type, length and collation), `uniqueNullsEqual` (a unique constraint admits one NULL) and
-      `singleCascadePaths` (no CASCADE/SET NULL on a self reference, in a cycle or on a second path to a table), and
+      `singleCascadePaths` (no CASCADE/SET NULL on a self reference, in a cycle or on a second path to a table), for H2 `parentInChildSchema` (a parent without a schema is looked for in the child's), and
       `perTable` in the index method rules (one clustered index per table). `notInKeys` may name a spelled type
       (`varchar(max)`).
 - [ ] Start from what the database stores, not from its documentation: probe every feature in a container **as a

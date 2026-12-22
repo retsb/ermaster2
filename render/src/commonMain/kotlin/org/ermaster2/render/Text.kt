@@ -16,6 +16,9 @@ import kotlin.concurrent.Volatile
 /** Advance width of [text] in [font] (one typeface, no fallback). */
 internal expect fun Font.textWidth(text: String): Float
 
+/** The font shipped with the app (Noto Sans); `null` in the browser, where the web viewer loads it itself. */
+internal expect fun bundledTypeface(bold: Boolean): Typeface?
+
 /** Draws [text] with its baseline at ([x], [y]) (one typeface, no fallback). */
 internal expect fun Canvas.text(text: String, x: Float, y: Float, font: Font, paint: Paint)
 

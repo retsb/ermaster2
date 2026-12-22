@@ -85,6 +85,15 @@ tasks.named("build") { dependsOn(installGitHooks) }
 val dockerAvailable: Boolean = System.getenv("DOCKER_HOST") != null ||
     listOf("/var/run/docker.sock", "${System.getProperty("user.home")}/.docker/run/docker.sock", "\\\\.\\pipe\\docker_engine").any { File(it).exists() }
 
+/**
+ * The database tests with containers run one module after another: together (up to ten databases, four of them heavy)
+ * they need more memory than Docker has on a normal machine, and a server then fails to start (#89).
+ */
+abstract class DatabaseContainers : BuildService<BuildServiceParameters.None>
+
+val databaseContainers = gradle.sharedServices.registerIfAbsent("databaseContainers", DatabaseContainers::class) { maxParallelUsages = 1 }
+val containerModules = setOf(":dialect:postgres", ":dialect:mysql", ":dialect:oracle", ":dialect:sqlserver")
+
 // Common settings for all Kotlin modules: JVM modules and the JVM part of multiplatform modules
 subprojects {
     val libs = rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs")
@@ -108,6 +117,7 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        if (project.path in containerModules) usesService(databaseContainers)
         jvmArgs("--enable-native-access=ALL-UNNAMED") // Skia loads native libraries
         // the test corpus (checked in)
         systemProperty("ermaster2.corpus", rootProject.file("corpus").absolutePath)

@@ -75,4 +75,16 @@ class H2ModelCheckTest {
             messages(twice, b, c),
         )
     }
+
+    @Test
+    fun `a parent without a schema is looked for in public`() {
+        val customer = table("customer", null, Column("c1", "id", "bigint", primaryKey = true))
+        val invoice = table("invoice", "sales", Column("i1", "customer_id", "bigint"))
+        val d = Diagram(listOf(customer, invoice), listOf(Relationship("r1", null, customer.id, invoice.id, listOf(ColumnPair("i1", "c1")))), database = Database.H2)
+        fun found(d: Diagram) = ModelCheck.check(d).filter { "hat kein Schema" in it.message }.map { it.elementId to it.isError }
+        assertEquals(listOf("r1" to false), found(d))
+        assertEquals(emptyList(), found(d.copy(defaultSchema = "shop")))
+        assertEquals(emptyList(), found(d.copy(tables = listOf(customer, invoice.copy(schema = null)))))
+        assertEquals(emptyList(), found(d.copy(database = Database.POSTGRESQL)), "PostgreSQL follows the search path")
+    }
 }

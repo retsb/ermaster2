@@ -87,6 +87,11 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 
 ### Diagram and editing
 
+- One font everywhere (2026-12-22, #89): Noto Sans Regular and Bold are shipped and used for the diagram, every export, the
+  web viewer and the app's user interface (`BundledFonts`), never a font of the system by family name: widths differed
+  between systems, and Windows has no `sans-serif`, so Skia drew there without metrics (text too high, headers not bold).
+  Only Regular and Bold: medium weights of the user interface show as Regular. An SVG names the font with `sans-serif` as
+  the substitute, it does not contain it. Still the system's: characters Noto Sans lacks, the monospaced font of SQL texts, native dialogs.
 - The font is slightly wider than in ERMaster, so some tables become wider than stored.
 - Characters the diagram font lacks (e.g. Japanese) are drawn with a fallback font run by run (`TextFont`, 2026-12-19): on the
   desktop any system font that has them (without one they show as boxes), in the web viewer the bundled Noto Sans JP,
@@ -110,7 +115,7 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   imported view may need the same `search_path` when its export runs.
 - H2 looks for an unqualified parent in the child's schema. Without a default schema of the diagram, a foreign key from a
   table with a schema to one without therefore references `public`, which fails when the script runs in another current
-  schema; a default schema avoids it (#89).
+  schema; the model check warns, a default schema avoids it (#89).
 - Index columns have no collation and no `NULLS FIRST/LAST` of their own in the model; the imports from PostgreSQL, H2
   and SQL files report where one is lost (2026-12-22, #118). SQLite keeps `name COLLATE NOCASE` as an index expression.
   Fields for them were considered and not planned, since nobody has asked for them (#128).

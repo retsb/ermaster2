@@ -71,6 +71,12 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
     SQL Server's SET DEFAULT without a default (#107) (#125).
 
 ### Fixed
+- One font on every system: the app ships Noto Sans and uses it for the diagram, the image export and its user interface.
+  On Windows, the text in tables sat too high and table names were not bold; table widths no longer depend on the system
+  (#89) (#139).
+- Pasting tables into another model keeps their schema, also one from the default schema (#89) (#139).
+- Model check for H2: a warning when a foreign key leads from a table with a schema to one without, which H2 looks for in
+  `public` (#89) (#139).
 - Large models: creating all missing foreign key indexes took seconds with 500 tables and much longer with more; every
   change was slow in models with more than 200 views; the model check, deleting many tables, the SQLite export and
   drawing a part of a large diagram are faster; the overview lists the first 100 hints of each kind (#111) (#135).

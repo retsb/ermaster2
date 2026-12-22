@@ -2,6 +2,7 @@ package org.ermaster2.edit
 
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
@@ -33,6 +34,26 @@ class ClipboardEditsTest {
         val both = ClipboardEdits.extract(base, setOf("t1", "t2"))
         assertEquals(1, both.relationships.size)
         assertTrue(both.notes.isEmpty())
+    }
+
+    @Test
+    fun `pasted tables stay in their schema`() {
+        val source = Diagram(tables = listOf(project, task.copy(schema = "hr")), defaultSchema = "sales")
+        fun schemas(from: Diagram, to: Diagram) = ClipboardEdits.paste(to, ClipboardEdits.extract(from, setOf("t1", "t2")), 0, 0).first.tables.map { it.schema }
+        assertEquals(listOf(null, "hr"), schemas(source, Diagram(defaultSchema = "sales")))
+        assertEquals(listOf("sales", null), schemas(source, Diagram(defaultSchema = "hr")))
+        assertEquals(listOf("sales", "hr"), schemas(source, Diagram()))
+        // nothing says where the table was: it goes into the default schema
+        assertEquals(listOf(null, "hr"), schemas(source.copy(defaultSchema = null), Diagram(defaultSchema = "shop")))
+        // the usual schema of another database is not a particular one
+        assertEquals(listOf(null, "hr"), schemas(source.copy(defaultSchema = "public"), Diagram(database = Database.SQLSERVER, defaultSchema = "dbo")))
+        val explicit = source.copy(tables = listOf(project.copy(schema = "public"), task))
+        assertEquals(listOf(null, "sales"), schemas(explicit, Diagram(database = Database.SQLSERVER, defaultSchema = "dbo")))
+        assertEquals(listOf("dbo", null), schemas(explicit, Diagram(database = Database.SQLSERVER, defaultSchema = "sales")))
+        assertEquals(listOf(null, "hr"), schemas(source, Diagram(database = Database.SQLITE)))
+        // duplicating within a model changes nothing
+        val twice = ClipboardEdits.paste(source, ClipboardEdits.extract(source, setOf("t1", "t2")), 30, 30).first
+        assertEquals(listOf(null, "hr", null, "hr"), twice.tables.map { it.schema })
     }
 
     @Test

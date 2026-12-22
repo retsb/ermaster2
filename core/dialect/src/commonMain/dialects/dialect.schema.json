@@ -224,6 +224,7 @@
         "foreignKeyTypesIdentical": { "description": "A foreign key column must have exactly the type of its parent column, with the same length, precision and collation (SQL Server).", "type": "boolean" },
         "uniqueNullsEqual": { "description": "A unique constraint or index admits a single NULL, as with NULLS NOT DISTINCT, which is therefore not written (SQL Server).", "type": "boolean" },
         "setDefaultNeedsDefault": { "description": "ON DELETE/UPDATE SET DEFAULT needs a default on every NOT NULL column of the foreign key (SQL Server).", "type": "boolean" },
+        "parentInChildSchema": { "description": "The parent of a foreign key named without a schema is looked for in the child's schema, not in the current one (H2).", "type": "boolean" },
         "singleCascadePaths": { "description": "Foreign keys whose action changes the child (CASCADE, SET NULL, SET DEFAULT) must not form a cycle, reference their own table or reach a table on two paths, separately for ON DELETE and ON UPDATE (SQL Server).", "type": "boolean" },
         "referentialActions": {
           "description": "Actions for ON DELETE, and for ON UPDATE unless updateActions is given.",

@@ -106,6 +106,7 @@
     "foreignKeyIndexes": true,
     "indexNamesApartFromTables": true,
     "expressionIndexes": false,
+    "parentInChildSchema": true,
     "referentialActions": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL", "SET_DEFAULT"]
   },
   "indexMethods": {

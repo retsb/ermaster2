@@ -336,15 +336,13 @@ class EditorUiTest {
         assertEquals(setOf("t1", "t2"), editor.selection)
     }
 
-    /** Screenshot for viewing: build/test-output/editor.png (selected table, expanded column). */
     @Test
-    fun `screenshot with properties panel`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+    fun `a click on a column expands it in the properties panel`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = editor()
         setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         onNodeWithTag("diagram").performMouseInput { click(screen(20, 40)) }
         waitForIdle()
         assertEquals("c1", editor.focusedColumnId)
-        manualShot("editor") { onRoot().captureToImage().toAwtImage() }
     }
 
     @Test

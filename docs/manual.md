@@ -33,7 +33,8 @@ Inhalt:
 - **Eigenschaften (rechts):** zeigt und bearbeitet das ausgewählte Element. Es gibt keine modalen Dialoge;
   Änderungen wirken sofort und lassen sich mit **Strg+Z** zurücknehmen. Ist nichts ausgewählt, zeigt das Panel
   eine Übersicht des Diagramms und die wichtigsten Bedienhinweise.
-- **Schriften:** Zeichen, die der Diagrammschrift fehlen, z. B. japanische Namen und Kommentare, zeichnet das
+- **Schriften:** ERMaster2 bringt seine Schrift mit (Noto Sans), Diagramme sehen daher auf jedem System gleich aus. Eine
+  SVG-Datei enthält die Schrift nicht: Fehlt sie beim Betrachten, erscheint eine andere serifenlose. Zeichen, die ihr fehlen, z. B. japanische Namen und Kommentare, zeichnet das
   Diagramm mit einer passenden Schrift des Systems, auch im PNG- und SVG-Export. Hat das System keine, erscheinen
   Kästchen; unter Linux hilft dann z. B. das Paket `fonts-noto-cjk`.
 - **Statusleiste (unten):** Hinweis zum aktiven Werkzeug oder Meldung zur letzten Aktion; rechts die Datenbank des Modells.
@@ -551,7 +552,9 @@ Views, die kein eigenes Schema haben. Es steht in der Übersicht (nichts ausgew�
 - **Import aus einer SQL-Datei:** `SET search_path` (PostgreSQL), `SET SCHEMA` (H2, PostgreSQL) und
   `ALTER SESSION SET CURRENT_SCHEMA` (Oracle) bestimmen das Standardschema. Nennt das Skript bei jeder Tabelle das Schema,
   gilt dasselbe wie beim Import aus einer Datenbank. Sonst bleibt es leer.
-- **Kopieren in ein anderes Modell:** Tabellen ohne eigenes Schema gehören dort zum Standardschema dieses Modells.
+- **Kopieren in ein anderes Modell:** Tabellen behalten ihr Schema, auch das aus dem Standardschema: Es steht danach an
+  der Tabelle, wenn das andere Modell ein anderes Standardschema hat. Hatten sie keines, gilt dort dessen Standardschema.
+  Zwischen verschiedenen Datenbanken gilt das auch für `public` und `dbo` als Standardschema.
 - **SQL-Text bleibt, wie er ist:** Namen ohne Schema in Abfragen von Views, Check-Constraints und Defaults bekommen
   keines. Damit eine View unabhängig von der Verbindung funktioniert, das Schema in der Abfrage angeben
   (`FROM sales.kunde`).
@@ -820,6 +823,7 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | Name länger als 63 Byte (PostgreSQL kürzt ihn), auch bei Constraints | |
 | MySQL und MariaDB: Fremdschlüssel heißt wie ein Index seiner Tabelle; ohne passenden Index legt die Datenbank einen mit seinem Namen an, der dann doppelt ist | Fremdschlüssel und Index `by_customer` |
 | Tabelle ohne Schema heißt wie eine im üblichen Schema, und das Diagramm hat kein [Standardschema](#standardschema): im aktuellen Schema der Verbindung kann es dieselbe sein | `kunde` neben `public.kunde` |
+| H2: Fremdschlüssel aus einer Tabelle mit Schema auf eine ohne, und das Diagramm hat kein [Standardschema](#standardschema): H2 sucht die Tabelle in `public` | `sales.rechnung` → `kunde` |
 | Element wird beim Export übersprungen | Index ohne Spalten, View ohne Abfrage, leerer Check-Constraint |
 | Fremdschlüsselspalte passt im Typ nicht zur referenzierten Spalte | `text` → `bigint` |
 | Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin`, Index-Optionen oder DEFERRABLE in einem SQLite-Modell, Index über `lower(email)` bei MariaDB oder H2, ON UPDATE bei Oracle |

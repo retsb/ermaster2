@@ -109,7 +109,8 @@ User interface rules: `docs/ux-guidelines.md`.
 
 Run the targeted tests while working, `./gradlew build` once before committing. Times measured 2026-12-19 (MySQL and
 Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker, corpus, compiled, forced with `--rerun`); modules run in parallel
-(`org.gradle.parallel`), so the full build takes a little longer than the Oracle test alone.
+(`org.gradle.parallel`), but the four dialects with containers one after another (memory; `databaseContainers` in the root
+`build.gradle.kts`), so the full build takes about as long as these four together.
 
 | Change in | Run | Time |
 |---|---|---|

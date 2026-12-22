@@ -379,6 +379,8 @@ data class DialectConfig(
          * their own table or reach a table on two paths, separately for ON DELETE and ON UPDATE (SQL Server).
          */
         val singleCascadePaths: Boolean = false,
+        /** The parent of a foreign key named without a schema is looked for in the child's schema, not in the current one (H2). */
+        val parentInChildSchema: Boolean = false,
 
         /** ON DELETE/UPDATE SET DEFAULT needs a default on every NOT NULL column of the foreign key (SQL Server). */
         val setDefaultNeedsDefault: Boolean = false,

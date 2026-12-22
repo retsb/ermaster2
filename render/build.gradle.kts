@@ -18,3 +18,12 @@ kotlin {
         }
     }
 }
+
+// The font of the web viewer is also the one of the desktop app and of every export, so that a diagram has the same
+// widths everywhere: packed from there into the jar (BundledFonts), with its license.
+tasks.named<ProcessResources>("jvmProcessResources") {
+    from(rootProject.file("web/src/wasmJsMain/composeResources/files")) {
+        include("NotoSans-*")
+        into("org/ermaster2/render/fonts")
+    }
+}

@@ -8,6 +8,7 @@ import java.nio.file.Path
 import kotlin.io.path.nameWithoutExtension
 import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ImageExportTest {
@@ -32,6 +33,7 @@ class ImageExportTest {
         val svg = ImageExport.svg(diagram).decodeToString()
         assertTrue(svg.startsWith("<?xml"))
         assertContains(svg, "deki_bebusonas")
+        assertEquals(setOf("Noto Sans, sans-serif"), Regex("font-family=\"([^\"]*)\"").findAll(svg).map { it.groupValues[1] }.toSet())
         Files.writeString(outDir.resolve("ferav.svg"), svg)
     }
 

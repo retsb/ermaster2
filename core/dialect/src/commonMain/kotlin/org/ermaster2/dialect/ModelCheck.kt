@@ -275,6 +275,13 @@ object ModelCheck {
             val what = Txt.modelCheck.relationship(childName = d.table(r.childTableId)!!.name, parentName = d.table(r.parentTableId)!!.name)
             error(r.id, Txt.modelCheck.setDefaultNeedsDefault(what = what, event = if (update) "UPDATE" else "DELETE", column = column.name, database = config.name))
         }
+        if (features.parentInChildSchema) for (r in d.relationships) {
+            val parent = d.table(r.parentTableId) ?: continue
+            val child = d.table(r.childTableId) ?: continue
+            val usual = config.identifiers.defaultSchema ?: continue
+            if (r.columns.isEmpty() || !d.schemaOf(parent).isNullOrBlank() || d.schemaOf(child).isNullOrBlank()) continue
+            warning(r.id, Txt.modelCheck.parentWithoutSchema(what = Txt.modelCheck.relationship(childName = child.name, parentName = parent.name), parent = parent.name, schema = usual, database = config.name))
+        }
         if (features.singleCascadePaths) cascadeConflicts(d).forEach { (r, update) ->
             val parent = d.table(r.parentTableId)!!
             val child = d.table(r.childTableId)!!
