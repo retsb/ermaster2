@@ -8,6 +8,7 @@ import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
+import org.ermaster2.erm.withFoldedNames
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -503,7 +504,7 @@ class OracleDatabaseTest {
     // ------------------------------------------------------------ Test corpus
 
     /**
-     * A PostgreSQL model of the corpus saved for Oracle as the app does it, without what the report lists for checking
+     * A model of the corpus saved for Oracle as the app does it, without what the report lists for checking
      * (`TestCorpus.loadFor`).
      */
     private fun corpusModel(server: Server, file: Path) {
@@ -547,7 +548,7 @@ class OracleDatabaseTest {
             // the import reads it back: the current schema without a name, the others qualified
             val back = OracleImporter.import(c, listOf(user) + schemas)
             assertEquals(emptyList(), back.warnings)
-            storedModel(false).assertKeeps(diagram, back.diagram)
+            storedModel(false).assertKeeps(diagram.withFoldedNames(), back.diagram)
         }
     }
 

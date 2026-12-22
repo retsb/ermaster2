@@ -1,6 +1,7 @@
-# DDL scripts of other projects
+# DDL scripts and ERMaster models of other projects
 
-Scripts of other authors, `<database>/<name>.sql`, as tests for the SQL file import (#111). They are not part of the
+Scripts of other authors, `<database>/<name>.sql`, as tests for the SQL file import, and ERMaster models, `erm/<name>.erm`,
+as tests for the `.erm` import (#111). They are not part of the
 program. The copyright stays with their authors; each is used under the license of its project, and the headers in the
 files are kept.
 
@@ -23,3 +24,20 @@ what the import does not understand is the point of these files.
 `expected.txt` says what the import reads from each script: the numbers, the database it takes the script for, and the
 import notes. When the import learns something, `PublicScriptsTest` fails and writes the new text to
 `core/db-import/build/test-output/public-scripts.txt`; check the difference and copy it over.
+
+## `erm/`: ERMaster models
+
+| Project | Files | Database | Repository and commit | License | Text |
+|---|---|---|---|---|---|
+| JeeSite 1.x | jeesite-oracle-sys, jeesite-oracle-cms (`db/{sys,cms}/`) | Oracle | [thinkgem/jeesite](https://github.com/thinkgem/jeesite) `33aebf0a32c5` | Apache-2.0 | `../../LICENSE` |
+| JeeSite 1.x | jeesite-mysql-sys, jeesite-mysql-cms (`db/{sys,cms}/`) | MySQL | the same, `85dcef8a70c1` | Apache-2.0 | `../../LICENSE` |
+| DBFlute example | maihamadb (`modeling/`) | MySQL | [dbflute-example/dbflute-example-with-non-rdb](https://github.com/dbflute-example/dbflute-example-with-non-rdb) `74d06254185b` | Apache-2.0 | `../../LICENSE`, notice: `licenses/dbflute-NOTICE.txt` |
+| Metadata Management System | metadata-ms (`mdms/persistence_sqlite.erm`) | SQLite | [stratosphere/metadata-ms](https://github.com/stratosphere/metadata-ms) `d994c98c6112` | Apache-2.0 | `../../LICENSE`, notice: `licenses/metadata-ms-NOTICE.txt` |
+| Reactive SchoolApp | schoolapp (`SchoolER.erm`) | H2 | [mloayzagahona/reactive-schoolapp](https://github.com/mloayzagahona/reactive-schoolapp) `318f35c0202c` | MIT | `licenses/reactive-schoolapp.txt` |
+
+The `.sql` beside a model is what ERMaster itself exported from it (for JeeSite without foreign keys, for schoolapp
+`SchoolER.sql`). `PublicErmTest` compares both and checks the numbers of tables, columns, relationships and indexes
+and the import notes.
+
+**Changes to the originals:** the files are renamed; line ends as above, without blank lines at the end; the password of the local test database in the
+JeeSite models is empty. No model for SQL Server with a usable license was found.

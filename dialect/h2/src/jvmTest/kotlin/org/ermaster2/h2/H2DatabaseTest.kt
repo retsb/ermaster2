@@ -10,6 +10,7 @@ import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
+import org.ermaster2.erm.withFoldedNames
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -315,7 +316,7 @@ abstract class H2DatabaseTest {
         val files = TestCorpus.filesFor(Database.H2)
         return files.map { file ->
             DynamicTest.dynamicTest(TestCorpus.label(file)) {
-                // the corpus is PostgreSQL: saved for H2 as the app does it, without what the report lists for checking
+                // most models are for PostgreSQL: saved for H2 as the app does it, without what the report lists for checking
                 val diagram = TestCorpus.loadFor(file, Database.H2)
                 assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
                 val sql = H2DdlGenerator.generate(diagram, DdlOptions(dropTables = true))
@@ -324,8 +325,13 @@ abstract class H2DatabaseTest {
                     c.script(sql, TestCorpus.label(file).substringBeforeLast('.'))
                     val back = H2Importer.import(c)
                     assertEquals(emptyList(), back.warnings)
-                    storedModel.assertKeeps(diagram, back.diagram)
-                    ddlImport(c, sql, back.diagram, TestCorpus.label(file).substringBeforeLast('.'))
+                    val folded = diagram.withFoldedNames()
+                    storedModel.assertKeeps(folded, back.diagram)
+                    // the script that ran, with its names in capitals
+                    val fromScript = DdlImporter.import(sql, Database.H2)
+                    assertEquals(emptyList(), fromScript.warnings)
+                    storedModel.assertKeeps(folded, fromScript.diagram)
+                    ddlImport(c, H2DdlGenerator.generate(folded, DdlOptions(dropTables = true)), back.diagram, TestCorpus.label(file).substringBeforeLast('.'))
                 }
             }
         }

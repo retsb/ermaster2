@@ -368,7 +368,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     // ------------------------------------------------------------ Test corpus
 
     /**
-     * A PostgreSQL model of the corpus saved for the database as the app does it, without what the report lists for
+     * A model of the corpus saved for the database as the app does it, without what the report lists for
      * checking (`TestCorpus.loadFor`).
      */
     private fun corpusModel(server: Server, image: String, file: Path) {
@@ -442,6 +442,8 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             uniqueName = { name, cols -> name.takeUnless { it != null && it.equals(cols.first(), ignoreCase = true) } },
             uniqueNullsNotDistinct = false,
             indexAsUnique = ::plainUnique,
+            // BTREE is the default, which the import leaves unset
+            indexMethod = { it?.takeUnless { m -> m == "btree" } },
             indexNullsNotDistinct = false,
             // InnoDB treats NO ACTION and RESTRICT alike; MariaDB reports a missing action as RESTRICT
             action = { it?.takeIf { a -> a != ReferentialAction.NO_ACTION && !(database == Database.MARIADB && a == ReferentialAction.RESTRICT) } },

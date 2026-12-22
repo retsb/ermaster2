@@ -22,7 +22,7 @@ class ErmImporterTest {
 
     private fun ermFiles(): List<Path> =
         if (!Files.isDirectory(corpus)) emptyList()
-        else Files.walk(corpus).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        else Files.walk(corpus.resolve("erm")).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
 
     @Test
     fun `test corpus is complete`() {

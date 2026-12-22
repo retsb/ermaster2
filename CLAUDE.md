@@ -34,7 +34,7 @@ texts up to date while working on them (details, dated decisions, links to commi
   and the originals were removed afterwards); keep those files as they are. The expected differences of the reference
   tests, `corpus/known-differences-*.tsv`, are maintained there. `corpus/showcase/` (per database a model with about every feature, `<database>.erm2`,
   and the DDL it matches, `<database>.sql`; #111) is maintained by hand: extend them when the model gains a feature.
-  `corpus/public/` holds DDL scripts of other projects (their licenses beside them), kept as published; `expected.txt` there says what the SQL file import reads from each.
+  `corpus/public/` holds DDL scripts of other projects (their licenses beside them), kept as published; `expected.txt` there says what the SQL file import reads from each; `corpus/public/erm/` ERMaster models of other projects (`PublicErmTest`).
 - Before starting on an issue, analyze it first (2026-12-22): issues are often old, incomplete or half thought through.
   Check its claims against the code of today, look for what is missing or done already, decide what is worth doing.
   Improve the issue text, propose larger changes of its scope to the user, and only then begin to work.

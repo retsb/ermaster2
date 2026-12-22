@@ -71,6 +71,12 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - Deleting several elements at once no longer leaves foreign key columns behind that only the deleted relationships
   used (#111) (#135).
 - Model check for SQLite: two indexes with the same name in capitals are reported (#111) (#135).
+- Opening a file of ERFlute, a fork of ERMaster with a format of its own, says so instead of showing an empty model
+  (#111) (#137).
+- Import of `.erm` models: `NO ACTION` of a relationship stays unset as in the other imports, and so does `RESTRICT` in
+  models for Oracle and SQL Server, which do not have it; the model check no longer warns about it (#111) (#137).
+- Import of `.erm` models for SQLite: integer types become `integer` instead of `int`, `bigint` …, so SQLite generates the
+  values of a primary key again, and a key with autoincrement keeps it (#111) (#137).
 - SQL file import, tried on scripts of other projects: long scripts no longer take seconds; SQL Server scripts without `;`
   between the statements, `ADD CONSTRAINT a …, CONSTRAINT b …`, `ALTER COLUMN` with a type, and procedures up to the next
   `GO`; Oracle scripts with SQL*Plus commands (`prompt`, `rem`, `set`), `ADD (…)`, and constants or `CASE` in indexes;

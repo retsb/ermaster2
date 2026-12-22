@@ -82,6 +82,8 @@ Inhalt:
 - **`.erm` wird nur gelesen.** Nach dem Import fragt **Speichern** nach einer neuen `.erm2`-Datei; die `.erm` bleibt unverändert.
 - Was der Import nicht übernehmen kann (Sequenzen, Trigger, eingefügte Bilder, Beziehungen mit Views …) oder umdeuten musste
   (z. B. abweichende logische Namen, die in den Kommentar wandern), steht unter **Import-Hinweise** rechts in der Statusleiste.
+- Dateien von **ERFlute**, einem Ableger von ERMaster mit gleicher Endung, aber eigenem Format, lehnt ERMaster2 mit einer
+  Meldung ab.
 - Vor dem Schließen oder Öffnen einer anderen Datei fragt ERMaster2 nach ungespeicherten Änderungen.
 - **Fehler im Modell** (siehe [Prüfung der Eingaben](#prüfung-der-eingaben)): Speichern zeigt die Fehler und fragt
   nach: **Trotzdem speichern**, **Zum ersten Fehler** (zeigt die Stelle, speichert nicht) oder **Abbrechen**. Warnungen
@@ -369,7 +371,10 @@ Export erzeugt. Die Statusleiste zeigt sie rechts unten an, die Übersicht (nich
   `boolean`, `uuid` wird `raw(16)`; `serial`/`bigserial` werden zu `number(10)`/`number(19)` mit Identity `BY DEFAULT`.
   Bei SQL-Server-Modellen kommen die Typen aus einer eigenen Zuordnung zu den Typen von SQL Server (z. B. `text` →
   `varchar(max)`, `timestamp` → `datetime2`, `boolean` → `bit`, `uuid` → `uniqueidentifier`); `serial`/`bigserial`
-  und Spalten mit Autoincrement bekommen `IDENTITY`.
+  und Spalten mit Autoincrement bekommen `IDENTITY`. Bei SQLite-Modellen werden alle Typen
+  für ganze Zahlen zu `integer`, denn nur bei einem Primärschlüssel mit diesem Typ vergibt SQLite die Werte selbst; ein
+  Primärschlüssel mit Autoincrement behält es. `RESTRICT` bei Beziehungen entfällt bei Oracle und SQL Server, die es nicht kennen; ohne
+  Angabe lehnen sie das Löschen ebenso ab.
 
 Unterschiede bei **SQLite**:
 

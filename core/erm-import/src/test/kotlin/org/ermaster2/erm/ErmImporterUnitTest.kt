@@ -11,6 +11,7 @@ import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -65,6 +66,47 @@ class ErmImporterUnitTest {
     private fun Diagram.t(name: String): Table = tables.single { it.name == name }
 
     // ------------------------------------------------------------ Tests
+
+    @Test
+    fun `a SQLite model keeps its generated keys`() {
+        fun import(vararg c: String) = ErmImporter.import(
+            erm(word(1, "id", "integer") + word(2, "part", "bigint"), table(1, "t", c.joinToString("")), database = "SQLite").byteInputStream(),
+        )
+        fun columns(vararg c: String) = import(*c).diagram.tables.single().columns
+        fun marked(c: String) = c.replace("<auto_increment>false", "<auto_increment>true")
+        val key = marked(column(1, wordId = 1, pk = true))
+        assertEquals("integer" to Identity.AUTOINCREMENT, columns(key).single().let { it.type to it.identity })
+        // not marked, but SQLite generates the values of an "integer" key (not of an "int" key)
+        assertEquals("integer" to null, columns(column(1, wordId = 1, pk = true)).single().let { it.type to it.identity })
+        // SQLite cannot generate a part of a key
+        assertEquals(listOf(null, null), columns(key, column(2, wordId = 2, pk = true)).map { it.identity })
+        assertTrue(import(key, column(2, wordId = 2, pk = true)).warnings.any { "Autoincrement" in it })
+        assertEquals(emptyList(), import(key).warnings)
+        assertEquals("integer", columns(key, column(2, wordId = 2)).last().type)
+    }
+
+    @Test
+    fun `NO ACTION stays unset, RESTRICT too where the database does not have it`() {
+        fun actions(database: String, onDelete: String): Pair<ReferentialAction?, ReferentialAction?> {
+            val words = word(1, "id", "integer") + word(2, "parent_id", "integer")
+            val parent = table(1, "parent", column(1, wordId = 1, pk = true))
+            val child = table(2, "child", column(2, wordId = 2, referenced = listOf(1), relations = listOf(9)), relation(9, 1, 2, onDelete))
+            val r = ErmImporter.import(erm(words, parent + child, database = database).byteInputStream()).diagram.relationships.single()
+            return r.onDelete to r.onUpdate
+        }
+        assertEquals(null, actions("PostgreSQL", "NO ACTION").first)
+        assertEquals(ReferentialAction.RESTRICT, actions("MySQL", "RESTRICT").first)
+        assertEquals(null to null, actions("Oracle", "RESTRICT"))
+        assertEquals(null to null, actions("SQLServer", "RESTRICT"))
+        assertEquals(ReferentialAction.CASCADE, actions("Oracle", "CASCADE").first)
+    }
+
+    @Test
+    fun `a file of ERFlute is refused instead of read as an empty model`() {
+        val erflute = "<diagram><presenter>ERFlute</presenter><diagram_settings><database>MySQL</database></diagram_settings><diagram_walkers/></diagram>"
+        val refused = assertFailsWith<IllegalArgumentException> { ErmImporter.import(erflute.byteInputStream()) }
+        assertTrue("ERFlute" in refused.message!!)
+    }
 
     @Test
     fun `the database of the ERMaster file is taken over, unsupported ones become PostgreSQL with a warning`() {

@@ -84,6 +84,8 @@ Contents:
 - What the import cannot take over (sequences, triggers, inserted images, relationships with views …) or had to
   reinterpret (e.g. differing logical names, which move into the comment) is listed under **import notes** on the right
   of the status bar.
+- ERMaster2 refuses files of **ERFlute**, a fork of ERMaster with the same file ending but a format of its own, with a
+  message.
 - Before closing or opening another file, ERMaster2 asks about unsaved changes.
 - **Errors in the model** (see [Input checks](#input-checks)): saving shows the errors and asks: **Save anyway**,
   **Go to first error** (shows the place, does not save) or **Cancel**. Warnings do not ask; after saving, the status
@@ -364,7 +366,10 @@ The status bar shows it at the bottom right, the overview (nothing selected) und
   `clob`), with the types Oracle has itself from 23ai on: `boolean` stays `boolean`, `uuid` becomes `raw(16)`;
   `serial`/`bigserial` become `number(10)`/`number(19)` with identity `BY DEFAULT`. For SQL Server models, the types
   come from a mapping of their own to the types of SQL Server (e.g. `text` → `varchar(max)`, `timestamp` → `datetime2`,
-  `boolean` → `bit`, `uuid` → `uniqueidentifier`); `serial`/`bigserial` and columns with autoincrement get `IDENTITY`.
+  `boolean` → `bit`, `uuid` → `uniqueidentifier`); `serial`/`bigserial` and columns with autoincrement get `IDENTITY`. For
+  SQLite models, all integer types become `integer`, because SQLite generates the values only for a primary key of this
+  type; a primary key with autoincrement keeps it. `RESTRICT` of relationships is
+  dropped for Oracle and SQL Server, which do not have it; without an action they refuse the deletion as well.
 
 Differences with **SQLite**:
 
