@@ -7,3 +7,13 @@ sqlite.erm2	postgresql,mysql,mariadb,h2,oracle,sqlserver	default recipe.created	
 sqlite.erm2	postgresql,sqlserver	default shopping_list.done	FALSE in a default of an integer column is not turned into 0
 sqlite.erm2	mysql,oracle	index ingredient.ingredient_lower_name	TEXT becomes a LOB type there (MySQL text, Oracle clob), which an expression index cannot use; varchar would do
 sqlite.erm2	sqlserver	unique ingredient: barcode	UNIQUE allows one NULL only in SQL Server; a nullable unique column needs a filtered unique index
+h2.erm2	sqlite	default Gutschein.valid_for	an interval column becomes text, but its default stays INTERVAL '2' YEAR
+h2.erm2	sqlite	default show.doors_open	an interval column becomes text, but its default stays INTERVAL '1:00' HOUR TO MINUTE
+h2.erm2	mysql,mariadb	default Gutschein.valid_for	an interval column becomes varchar, but its default stays INTERVAL '2' YEAR
+h2.erm2	mysql,mariadb	default show.doors_open	an interval column becomes varchar, but its default stays INTERVAL '1:00' HOUR TO MINUTE
+h2.erm2	sqlserver	default sales.Gutschein.valid_for	an interval column becomes varchar, but its default stays INTERVAL '2' YEAR
+h2.erm2	sqlserver	default venue.show.doors_open	an interval column becomes varchar, but its default stays INTERVAL '1:00' HOUR TO MINUTE
+h2.erm2	postgresql	index sales.ticket.ticket_barcode	a UNIQUE HASH index stays HASH; PostgreSQL's hash indexes cannot be unique (B-tree would do)
+h2.erm2	mysql,mariadb	index place.place_location	a SPATIAL index over a nullable column: MySQL and MariaDB need NOT NULL (H2 does not)
+h2.erm2	oracle	default sales.Gutschein.valid_for	interval year to month becomes interval day to second (the type is wrong; the default shows it)
+h2.erm2	oracle	unique venue.show: place_id, hall_no, starts	Oracle refuses timestamp with time zone in a unique key (ORA-02329); the conversion keeps the key
