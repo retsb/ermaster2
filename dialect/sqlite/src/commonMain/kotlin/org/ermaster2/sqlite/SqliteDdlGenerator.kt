@@ -34,6 +34,7 @@ object SqliteDdlGenerator {
         /** In diagram order, since a view may use another view. */
         private val views = diagram.tables.filter { it.isView }
         private val tablesById = tables.associateBy { it.id }
+        private val foreignKeys = diagram.relationships.groupBy { it.childTableId }
         private val out = StringBuilder()
 
         fun write(): String {
@@ -107,7 +108,7 @@ object SqliteDdlGenerator {
             }
             items += t.rawConstraints.map { it.trim() }.filter { it.isNotEmpty() }.map { it to "" }
             if (o.foreignKeys) {
-                diagram.relationships.filter { it.childTableId == t.id }.sortedBy { it.name.orEmpty() }
+                foreignKeys[t.id].orEmpty().sortedBy { it.name.orEmpty() }
                     .mapNotNull { foreignKey(it) }.forEach { items += it to "" }
             }
 

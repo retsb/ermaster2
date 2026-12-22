@@ -66,6 +66,16 @@ class ForeignKeyIndexesTest {
     }
 
     @Test
+    fun `adding all keeps index names unique in the whole diagram`() {
+        val taken = customer.copy(indexes = listOf(Index("x", "Order_customer_id_idx", columns = listOf(IndexColumn(customer.columns.first().id)))))
+        val d = diagram(order)
+        val result = ForeignKeyIndexes.addAll(d.copy(tables = d.tables.map { if (it.id == customer.id) taken else it }))
+        val names = result.tables.flatMap { t -> t.indexes.map { it.name.lowercase() } }
+        assertEquals(names.distinct(), names)
+        assertEquals(emptyList(), ForeignKeyIndexes.missing(result))
+    }
+
+    @Test
     fun `adding all creates one index per column set`() {
         val twin = fk.copy(id = "r2", name = "second_fk_over_the_same_column")
         val d = ForeignKeyIndexes.addAll(diagram(order).copy(relationships = listOf(fk, twin)))

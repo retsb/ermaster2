@@ -61,6 +61,16 @@ class ConvenienceUiTest {
     )
 
     @Test
+    fun `the overview shows the first 100 hints of a large model`() = runDesktopComposeUiTest(width = 1200, height = 800) {
+        val columns = listOf(Column("p", "id", "integer", primaryKey = true)) + (1..150).map { Column("c$it", "ref_$it", "integer") }
+        val keys = (1..150).map { Relationship("r$it", null, "t", "t", listOf(ColumnPair("c$it", "p"))) }
+        val editor = EditorState(Diagram(listOf(Table("t", "node", Bounds(0, 0), columns = columns)), keys))
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        onNodeWithText("Hinweise (150)").assertExists()
+        onNodeWithText("… und 50 weitere Hinweise").assertExists()
+    }
+
+    @Test
     fun `type completion offers used and built-in types`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = editor()
         setContent { AppTheme { Surface { MainLayout(editor) {} } } }

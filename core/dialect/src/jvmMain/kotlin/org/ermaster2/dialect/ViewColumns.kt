@@ -57,7 +57,9 @@ object ViewColumns {
      * that a comment survives when typing in the query drops a column for a moment.
      */
     fun refresh(d: Diagram, before: Diagram? = null): Diagram {
-        if (d.tables.none { it.isView }) return d
+        val views = d.tables.count { it.isView }
+        if (views == 0) return d
+        synchronized(cache) { maxCached = maxOf(maxCached, views * 2) }
         var changed = false
         val tables = d.tables.map { t ->
             if (!t.isView || t.view!!.sql.isBlank()) return@map t
@@ -85,7 +87,7 @@ object ViewColumns {
     // ------------------------------------------------------------ Analysis
 
     private fun analyze(d: Diagram, sql: String, visiting: Set<String>): ViewAnalysis {
-        if (sql.isBlank()) return ViewAnalysis.Failed("Keine Abfrage.")
+        if (sql.isBlank()) return ViewAnalysis.Failed(Txt.viewColumns.noQuery)
         val select = parse(sql) ?: return ViewAnalysis.Failed(Txt.viewColumns.queryCannotAnalyzedSyntax)
         val hints = mutableListOf<String>()
         return try {
@@ -268,8 +270,12 @@ object ViewColumns {
 
     // ------------------------------------------------------------ Parsing (cached: refresh runs after every edit)
 
+    // every edit analyzes all views of the model: with a smaller cache each edit would parse them all again
+    private const val MIN_CACHED = 200
+    private var maxCached = MIN_CACHED
+
     private val cache = object : LinkedHashMap<String, Select?>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Select?>) = size > 200
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Select?>) = size > maxCached
     }
 
     private fun parse(sql: String): Select? = synchronized(cache) {

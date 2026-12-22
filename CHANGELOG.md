@@ -63,6 +63,14 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
     SQL Server's SET DEFAULT without a default (#107) (#125).
 
 ### Fixed
+- Large models: creating all missing foreign key indexes took seconds with 500 tables and much longer with more; every
+  change was slow in models with more than 200 views; the model check, deleting many tables, the SQLite export and
+  drawing a part of a large diagram are faster; the overview lists the first 100 hints of each kind (#111) (#135).
+- Creating missing foreign key indexes from the context menu makes one index for foreign keys over the same columns
+  instead of two identical ones (#111) (#135).
+- Deleting several elements at once no longer leaves foreign key columns behind that only the deleted relationships
+  used (#111) (#135).
+- Model check for SQLite: two indexes with the same name in capitals are reported (#111) (#135).
 - SQL file import, tried on scripts of other projects: long scripts no longer take seconds; SQL Server scripts without `;`
   between the statements, `ADD CONSTRAINT a …, CONSTRAINT b …`, `ALTER COLUMN` with a type, and procedures up to the next
   `GO`; Oracle scripts with SQL*Plus commands (`prompt`, `rem`, `set`), `ADD (…)`, and constants or `CASE` in indexes;

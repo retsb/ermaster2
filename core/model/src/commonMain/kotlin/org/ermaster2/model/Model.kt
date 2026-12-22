@@ -16,7 +16,11 @@ data class Diagram(
     /** Database the model is built for; fixed when the model is created. */
     val database: Database = Database.POSTGRESQL,
 ) {
-    fun table(id: String): Table? = tables.firstOrNull { it.id == id }
+    // looked up for every relationship in many places: a search through the list each time is slow in large models
+    private val tablesById: Map<String, Table> by lazy(LazyThreadSafetyMode.PUBLICATION) { tables.asReversed().associateBy { it.id } }
+
+    /** Table with this ID (the first one if there are several). */
+    fun table(id: String): Table? = tablesById[id]
 }
 
 /** Databases a model can be built for; [id] is the name in `.erm2` and of the dialect configuration file. */

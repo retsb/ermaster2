@@ -797,7 +797,8 @@ Views prüft ERMaster2 nur auf Namen; ihre Spalten werden aus der Abfrage ermitt
 Wo die Funde erscheinen:
 
 - im Panel der betroffenen Tabelle oder Beziehung; das Eingabefeld mit dem Fehler hat einen roten Rahmen,
-- in der Übersicht (nichts ausgewählt) unter **Hinweise**, zusammen mit den [Fremdschlüsseln ohne Index](#hinweis-fremdschlüssel-ohne-index);
+- in der Übersicht (nichts ausgewählt) unter **Hinweise**, zusammen mit den [Fremdschlüsseln ohne Index](#hinweis-fremdschlüssel-ohne-index)
+  (je Art die ersten 100, Fehler zuerst);
   ein Klick zeigt die Stelle und klappt die Spalte auf,
 - in der Nachfrage beim Speichern und Exportieren und im Fenster des SQL-Exports.
 
@@ -918,7 +919,7 @@ weist darauf hin:
 
 - im Panel der Kindtabelle und der Beziehung, z. B. „orders(customer_id) → customer: kein Index auf den
   Fremdschlüsselspalten“,
-- in der Übersicht (nichts ausgewählt) unter **Hinweise** mit allen betroffenen Fremdschlüsseln; ein Klick auf einen
+- in der Übersicht (nichts ausgewählt) unter **Hinweise** mit den betroffenen Fremdschlüsseln (höchstens 100); ein Klick auf einen
   Hinweis zeigt die Tabelle.
 
 **Index anlegen** legt einen B-Tree-Index `<tabelle>_<spalten>_idx` über die Fremdschlüsselspalten an und klappt ihn im
