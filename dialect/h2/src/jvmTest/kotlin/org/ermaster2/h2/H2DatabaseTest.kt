@@ -7,6 +7,7 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
@@ -118,6 +119,22 @@ abstract class H2DatabaseTest {
         assertEquals(emptyList(), back.warnings)
         storedModel.assertKeeps(diagram, back.diagram)
         ddlImport(c, sql, back.diagram, "japanese")
+    }
+
+    @Test
+    fun `everything lands in the default schema of the diagram, whatever the connection works in`() = db { c ->
+        val model = DefaultSchemaModel(Database.H2, "bigint", "varchar(200)")
+        val sql = H2DdlGenerator.generate(model.diagram, DdlOptions(dropTables = true))
+        c.script(sql, "default-schema")
+        val back = H2Importer.import(c)
+        assertEquals(emptyList(), back.warnings)
+        model.check(back.diagram)
+        storedModel.assertKeeps(model.diagram, back.diagram)
+        ddlImport(c, sql, back.diagram, "default-schema")
+        model.check(DdlImporter.import(sql, Database.H2).diagram)
+        // a connection that works in archive: its current schema is the default
+        c.createStatement().use { it.execute("SET SCHEMA archive") }
+        assertEquals("archive", H2Importer.import(c).diagram.defaultSchema)
     }
 
     private fun sample(c: Connection, sql: String) {

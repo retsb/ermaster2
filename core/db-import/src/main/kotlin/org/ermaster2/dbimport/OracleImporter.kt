@@ -25,8 +25,8 @@ import java.util.Properties
 
 /**
  * Reads the schema of an Oracle database (23ai or later) from the data dictionary (`ALL_*` views) into a model for
- * Oracle. A schema is a user: without a choice the current schema of the session is read, and its tables get no
- * schema in the model; tables of other schemas are qualified with the user's name.
+ * Oracle. A schema is a user: without a choice the current schema of the session is read, which becomes
+ * the default schema of the model; tables of other schemas are qualified with the user's name.
  *
  * Taken over: tables, views and materialized views with columns (types in the spelling of the configuration, defaults,
  * identity, virtual columns as free text, comments), primary keys, unique and check constraints (deferrable ones too),
@@ -93,7 +93,7 @@ object OracleImporter {
                 st.executeQuery().use { rs -> buildList { while (rs.next()) add(row(rs)) } }
             }
 
-        /** Schemas (users) read, as Oracle stores them; [current] gets no schema in the model. */
+        /** Schemas (users) read, as Oracle stores them; [current] becomes the model's default schema if its tables are read. */
         private lateinit var read: List<String>
         private lateinit var current: String
 
@@ -237,7 +237,7 @@ object OracleImporter {
                 fun column(stored: String) = byStored.getValue(stored)
                 if (r.kind != Kind.TABLE) {
                     val table = Table(
-                        id = id("t"), name = modelName(r.name), bounds = Bounds(0, 0), schema = schemaOf(r.owner), comment = comments[key].orEmpty(),
+                        id = id("t"), name = modelName(r.name), bounds = Bounds(0, 0), schema = modelName(r.owner), comment = comments[key].orEmpty(),
                         columns = cols.map { it.first.copy(notNull = false, default = null, identity = null, rawConstraint = "") },
                         view = ViewDefinition(modelSql(r.query.orEmpty().trim()), materialized = r.kind == Kind.MATERIALIZED),
                     )
@@ -286,7 +286,7 @@ object OracleImporter {
                     )
                 }
                 val table = Table(
-                    id = id("t"), name = modelName(r.name), bounds = Bounds(0, 0), schema = schemaOf(r.owner), comment = comments[key].orEmpty(),
+                    id = id("t"), name = modelName(r.name), bounds = Bounds(0, 0), schema = modelName(r.owner), comment = comments[key].orEmpty(),
                     columns = tableColumns, primaryKeyName = primaryKeyName, indexes = tableIndexes, uniqueConstraints = uniques, checkConstraints = tableChecks,
                 )
                 ReadTable(r, table, foreignKeys, uniqueSets, byStored)
@@ -296,10 +296,10 @@ object OracleImporter {
             reportLowerCaseNames(relations.map { it.name } + columns.filterKeys { k -> relations.any { it.owner to it.name == k } }
                 .flatMap { (k, cs) -> cs.map { "${k.second}.${it.second}" } })
             reportOtherObjects()
-            return DbImportResult(Diagram(tables = readTables.map { it.table }, relationships = relationships, database = Database.ORACLE), warnings)
+            return DbImportResult(Diagram(tables = readTables.map { it.table }, relationships = relationships, database = Database.ORACLE).withDefaultSchemaOfTables(modelName(current)), warnings)
         }
 
-        /** The current schema of the session stays unset. */
+        /** Messages name the current schema of the session only where it matters. */
         private fun schemaOf(owner: String) = if (owner == current) null else modelName(owner)
 
         /**

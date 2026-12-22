@@ -24,6 +24,10 @@ structure is in the JSON Schema [`erm2.schema.json`](erm2.schema.json); this pag
 Every model is built for one database, named in `database` (required): `postgresql`, `sqlite`, `mysql`, `mariadb`, `h2`, `oracle` or `sqlserver`. It decides which column
 types, names and features the app offers and checks, and which SQL it exports.
 
+`diagram.defaultSchema` (optional; PostgreSQL, H2, Oracle, SQL Server) is the schema of all tables and views without a
+`schema` of their own; the SQL export qualifies them with it. Without it they are written unqualified and go into the
+current schema of the connection. Versions before 1.2.0 ignore it.
+
 | Element | Required | Notes |
 |---|---|---|
 | table | `id`, `name` | `columns`, `indexes`, `uniqueConstraints`, `checkConstraints`, `comment`, `schema` (not in SQLite, MySQL and MariaDB), `color` (`#rrggbb`), `bounds`; SQLite: `strict`, `withoutRowid`. With `view` it is a view. |
@@ -45,7 +49,7 @@ types, names and features the app offers and checks, and which SQL it exports.
   `c_order_id`).
 - **Positions are optional.** A table or note without `bounds` is placed automatically below the existing content.
   `width`/`height` are usually omitted (automatic size).
-- **Names**: table names are unique per schema, column names unique per table (case-insensitive, as PostgreSQL
+- **Names**: table names are unique per schema (`schema`, else `defaultSchema`), column names unique per table (case-insensitive, as PostgreSQL
   folds unquoted names).
 - A primary key over several columns: set `primaryKey` on each of them.
 - Unknown properties are ignored when reading, but the schema rejects them, which helps to find typos.

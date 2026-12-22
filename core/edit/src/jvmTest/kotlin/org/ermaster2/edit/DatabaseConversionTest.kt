@@ -858,4 +858,26 @@ class DatabaseConversionTest {
         assertEquals(listOf("CHECK (is_admin IN (FALSE, TRUE))", "CHECK (born >= '1900-01-01')"), DatabaseConversion.convert(sqlite, Database.POSTGRESQL).diagram.table("u")!!.rawConstraints)
         assertEquals(listOf("CHECK (is_admin IN (FALSE, TRUE))", "CHECK (born >= DATE '1900-01-01')"), DatabaseConversion.convert(sqlite, Database.ORACLE).diagram.table("u")!!.rawConstraints)
     }
+
+    @Test
+    fun `the default schema is carried over, the usual one gets the target's name`() {
+        fun table(id: String, schema: String?) = Table(id, id, at, schema = schema, columns = listOf(Column("$id-1", "id", "integer")))
+        fun convert(default: String?, target: Database, vararg schemas: String?) =
+            DatabaseConversion.convert(Diagram(tables = schemas.mapIndexed { i, s -> table("t$i", s) }, defaultSchema = default), target)
+        fun schemas(r: DatabaseConversion.Result) = r.diagram.defaultSchema to r.diagram.tables.map { it.schema }
+
+        assertEquals("sales" to listOf(null, "archive"), schemas(convert("sales", Database.H2, null, "archive")))
+        val server = convert("public", Database.SQLSERVER, null, "archive")
+        assertEquals("dbo" to listOf(null, "archive"), schemas(server))
+        assertEquals(listOf("Standardschema public wird zu dbo"), server.messages(NoteKind.CHANGED).filter { "schema" in it })
+        assertEquals("sales" to listOf(null, "dbo"), schemas(convert("sales", Database.SQLSERVER, null, "public")))
+        // Oracle has no schema of a fixed name: the user's own
+        assertEquals(null to listOf(null, "archive"), schemas(convert("public", Database.ORACLE, null, "archive")))
+        assertEquals(null to listOf("sales", null), schemas(convert(null, Database.ORACLE, "sales", "public")))
+        assertEquals("sales" to listOf(null, "public"), schemas(convert("sales", Database.ORACLE, null, "public")))
+        val lite = convert("sales", Database.SQLITE, null)
+        assertEquals(null to listOf(null), schemas(lite))
+        assertEquals(listOf("Standardschema sales entfernt"), lite.messages(NoteKind.REMOVED))
+        assertEquals(null to listOf(null), schemas(convert(null, Database.H2, null)))
+    }
 }

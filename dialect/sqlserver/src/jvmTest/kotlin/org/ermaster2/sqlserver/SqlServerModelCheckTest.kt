@@ -194,4 +194,17 @@ class SqlServerModelCheckTest {
         assertEquals(ReferentialAction.NO_ACTION, converted.diagram.relationships.single().onDelete)
         assertTrue(converted.issues.none { "SET DEFAULT" in it.message }, converted.issues.toString())
     }
+
+    @Test
+    fun `cascades are checked in the order of the export, also with a default schema`() {
+        fun table(id: String, schema: String? = null) = Table(id, id, Bounds(0, 0), schema = schema, columns = listOf(Column("$id-1", "id", "int", notNull = true, primaryKey = true), Column("$id-2", "a", "int"), Column("$id-3", "b", "int")))
+        fun fk(id: String, parent: String, child: String, column: Int) = Relationship(id, id, parentTableId = parent, childTableId = child, columns = listOf(ColumnPair("$child-$column", "$parent-1")), onDelete = ReferentialAction.CASCADE)
+        // root -> customer -> z and root -> z: the script adds the keys of archive.z before those of sales.customer
+        val d = Diagram(
+            tables = listOf(table("root"), table("customer"), table("z", "archive")),
+            relationships = listOf(fk("r1", "root", "customer", 2), fk("r2", "customer", "z", 2), fk("r3", "root", "z", 3)),
+            database = Database.SQLSERVER, defaultSchema = "sales",
+        )
+        assertEquals(listOf("r1"), ModelCheck.cascadeConflicts(d).map { it.first.id })
+    }
 }

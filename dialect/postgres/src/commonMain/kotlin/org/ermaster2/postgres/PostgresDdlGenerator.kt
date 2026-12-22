@@ -21,7 +21,7 @@ import org.ermaster2.model.Txt
  */
 object PostgresDdlGenerator {
 
-    fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram, options).write()
+    fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram.withSchemasResolved(), options).write()
 
     private val config = DialectConfig.of(Database.POSTGRESQL)
 
@@ -59,7 +59,7 @@ object PostgresDdlGenerator {
             if (o.extensions && extensions.isNotEmpty()) section(Txt.postgresDdlGenerator.extensions) {
                 extensions.forEach { line("CREATE EXTENSION IF NOT EXISTS ${quoteIdentifier(it.name)};") }
             }
-            val schemas = (tables + views).mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
+            val schemas = config.schemasToCreate(tables + views)
             if (o.createSchemas && schemas.isNotEmpty()) section(Txt.common.schemasSection) {
                 schemas.forEach { line("CREATE SCHEMA IF NOT EXISTS ${quoteIdentifier(it)};") }
             }

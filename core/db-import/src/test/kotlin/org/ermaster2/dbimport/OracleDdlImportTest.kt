@@ -90,7 +90,8 @@ class OracleDdlImportTest {
         val result = DdlImporter.import(sql, Database.ORACLE)
         assertEquals(emptyList(), result.warnings)
         val (customer, purchase, view, totals) = result.diagram.tables
-        assertEquals(listOf("shop.customer", "shop.purchase", "shop.active_customer", "shop.customer_total"), result.diagram.tables.map { "${it.schema}.${it.name}" })
+        assertEquals(listOf("shop.customer", "shop.purchase", "shop.active_customer", "shop.customer_total"), result.diagram.tables.map { "${result.diagram.schemaOf(it)}.${it.name}" })
+        assertEquals("shop", result.diagram.defaultSchema, "the schema of all tables")
         assertEquals(
             listOf("id number(19)", "email varchar2(200 char)", "created timestamp", "Order integer", "uid raw(16)", "twice number", "order_no number(10)"),
             customer.columns.map { "${it.name} ${it.type}" },

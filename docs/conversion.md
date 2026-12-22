@@ -30,7 +30,8 @@ Grundsätze:
 
 | Teil des Modells | → PostgreSQL | → SQLite | → MySQL | → MariaDB | → H2 | → Oracle | → SQL Server |
 |---|---|---|---|---|---|---|---|
-| Schemas | bleiben | entfernt | entfernt | entfernt | bleiben | bleiben (in Oracle Benutzer) | bleiben |
+| Schemas | bleiben; `dbo` wird `public` | entfernt | entfernt | entfernt | bleiben; `dbo` wird `public` | bleiben (in Oracle Benutzer); `public` und `dbo` entfallen, wenn das Modell dort kein Standardschema hat | bleiben; `public` wird `dbo` |
+| Standardschema des Diagramms | bleibt; `dbo` wird `public` | entfernt | entfernt | entfernt | bleibt; `dbo` wird `public` | bleibt; `public` und `dbo` werden leer (eigenes Schema des Benutzers) | bleibt; `public` wird `dbo` |
 | Spaltentypen | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) |
 | Schlüsselerzeugung (serial, Identity, Autoincrement) | Identity | AUTOINCREMENT nur beim einzigen `INTEGER`-Primärschlüssel | AUTO_INCREMENT: eine Spalte je Tabelle, die erste eines Schlüssels, ohne Default | wie MySQL | Identity | Identity: eine Spalte je Tabelle (der Primärschlüssel zuerst), ohne Default | IDENTITY: eine Spalte je Tabelle (der Primärschlüssel zuerst), ohne Default |
 | Views | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen |

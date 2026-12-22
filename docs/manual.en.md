@@ -134,8 +134,8 @@ matching JDBC driver:
   with their own sequence, also one that is only named as `serial` names it), generated columns and collation; primary keys, unique, check and exclusion constraints (the
   latter as free text); foreign keys with ON DELETE/ON UPDATE; indexes with method, expressions, operator classes, DESC,
   INCLUDE, WHERE, NULLS NOT DISTINCT, options (`WITH`) and comment, also hnsw and ivfflat indexes of
-  [pgvector](#vectors-pgvector); `WITH (…)` and `PARTITION BY` as table options. Tables outside `public` keep their
-  schema.
+  [pgvector](#vectors-pgvector); `WITH (…)` and `PARTITION BY` as table options. The current schema of the
+  connection (usually `public`) becomes the [default schema](#default-schema).
 - **Constraint names** that PostgreSQL generated itself (`orders_pkey`, `orders_customer_id_fkey` …) stay empty in the
   model; on export PostgreSQL generates them the same way again. Names chosen by hand are taken over.
 - **Not taken over** (listed in the import notes): triggers, functions, own types (columns keep the type name, e.g.
@@ -215,7 +215,8 @@ file is only read, never changed; data (rows) are not taken over.
 - **File:** choose the database file (`….mv.db`). H2 opens it read-only and leaves it unchanged, also while an
   application has it open; a missing file is not created. The usual user is `sa`.
 - **Server:** host, port (default 9092) and the database as the H2 server names it (e.g. `~/app` or a name).
-- **Schemas:** empty reads all schemas but `INFORMATION_SCHEMA`; the schema `PUBLIC` appears in the model without a name.
+- **Schemas:** empty reads all schemas but `INFORMATION_SCHEMA`;
+  the current schema of the connection (usually `PUBLIC`) becomes the [default schema](#default-schema).
 - **Taken over** are tables and views with columns (types in the usual spelling, e.g. `varchar(20) array`,
   `enum('a','b')`, `geometry(point,4326)`, `interval day to second`; defaults, identity, computed columns and
   `ON UPDATE` as free text, comments), primary keys, unique and check constraints (NULLS NOT DISTINCT too), foreign keys
@@ -241,8 +242,8 @@ Database from 23ai on (tested with Oracle Database Free 23.4 and 23.26.4); ERMas
 
 - **Host, port** (default 1521), **service name** (the database, e.g. `FREEPDB1` with Oracle Database Free), user and
   password. ERMaster2 reads only the `ALL_…` views of the data dictionary, that is what the user may see.
-- **Schemas:** in Oracle a schema is a user. Empty reads the user's own schema; its tables appear in the model without a
-  schema name. Other schemas (e.g. `shop, sales`) keep their name; the own schema stays without one then too.
+- **Schemas:** in Oracle a schema is a user. Empty reads the user's own schema; it becomes the
+  [default schema](#default-schema) of the model. Other schemas can be given (e.g. `shop, sales`).
 - **Taken over** are tables, views and materialized views with columns (types in the usual spelling, e.g. `number(10)`,
   `integer`, `varchar2(200 char)`, `timestamp(3) with time zone`, `vector(3, float32)`; defaults, identity, virtual
   columns as free text, comments), primary keys, unique constraints (DEFERRABLE too), check constraints, foreign keys
@@ -267,8 +268,8 @@ is SQL Server from 2019 on (tested with SQL Server 2019 and 2025); ERMaster2 loa
 - **Host, port** (default 1433), **database**, user and password (a SQL Server login). The connection is encrypted; the
   server's certificate is not checked, as local and Docker servers with self-signed certificates need it. ERMaster2
   reads only the catalog views `sys.…`, that is what the user may see.
-- **Schemas:** empty reads every schema with tables or views. The tables in the user's default schema (usually `dbo`)
-  appear in the model without a schema name, the others with it.
+- **Schemas:** empty reads every schema with tables or views. The user's default schema (usually `dbo`)
+  becomes the [default schema](#default-schema) of the model.
 - **Taken over** are tables and views with columns (types in the usual spelling, e.g. `nvarchar(200)`, `varchar(max)`,
   `decimal(10,2)`, `datetime2`, `datetimeoffset(3)`; defaults, IDENTITY, collations that differ from the database's,
   comments from the extended property `MS_Description`), primary keys, unique constraints, check constraints, foreign
@@ -466,6 +467,7 @@ that is 26ai):
 - **Schemas** are users in Oracle. The export puts the schema name before the names (`shop.customer`) but does not
   create the users; the script names the users it needs at its start. Before a foreign key into a table of another
   schema it gives the foreign key's schema the right to do so (`GRANT REFERENCES ON customer TO shop`).
+  See also [Default schema](#default-schema).
 - **Indexes:** methods btree (default) and bitmap (without UNIQUE and DESC), elements as a column or an expression (e.g.
   `lower(name)`) with DESC. Oracle refuses an index or unique constraint whose columns (in the same order) another index,
   the primary key or a unique constraint already has; the check reports that as an error. **Not available**: partial
@@ -496,7 +498,7 @@ Differences with **SQL Server** (supported from SQL Server 2019 on, tested with 
   refuses longer ones. **All constraints of a schema** share their names, also with the tables and views. Index names
   apply per table; the index of a primary key or unique constraint has its name, so that name must not belong to another
   index of the table. The export puts names in double quotes where needed (`"Order"`).
-- **Schemas:** the export creates missing schemas (`IF SCHEMA_ID(N'shop') IS NULL EXEC(N'CREATE SCHEMA shop')`).
+- **Schemas:** the export creates missing schemas (`IF SCHEMA_ID(N'shop') IS NULL EXEC(N'CREATE SCHEMA shop')`), except `dbo`.
 - **Indexes:** methods nonclustered (default) and clustered (at most one per table; the primary key then becomes
   `NONCLUSTERED`), UNIQUE, DESC, INCLUDE, WHERE and options (`fillfactor`, `pad_index`, `ignore_dup_key`,
   `allow_row_locks`, `allow_page_locks`, `data_compression`, `statistics_norecompute`, `optimize_for_sequential_key`).
@@ -512,6 +514,34 @@ Differences with **SQL Server** (supported from SQL Server 2019 on, tested with 
 - **Comments** are stored by SQL Server as the extended property `MS_Description` (Management Studio shows them so too);
   tables, views, columns and indexes have them. **Collation** works per column.
 - There are no **materialized views** and no **DEFERRABLE**.
+
+### Default schema
+
+PostgreSQL, H2, Oracle and SQL Server have schemas. The **default schema** of the diagram holds for all tables and views
+without a schema of their own. It is in the overview (nothing selected).
+
+![Default schema in the overview](images/default-schema-en.png)
+
+| Schema of the table | Default schema | In the export |
+|---|---|---|
+| `sales` | any | `sales.customer` |
+| empty | `sales` | `sales.customer` |
+| empty | empty | `customer`: the table goes into the current schema of the connection that runs the script |
+
+- A change of the default schema holds at once for **all tables without a schema of their own**.
+- In the diagram, the table header shows the schema (`archive.customer`) if it differs from the default schema.
+- **Several tables at once:** if several tables are selected (all with **Ctrl+A**), the field **Schema** in the panel
+  changes them together; **Into the default schema** removes their own schema. The overview lists the schemas tables have
+  of their own: **Select** selects the tables of a schema, **All into the default schema** removes all schemas of their own.
+- **Import from a database:** the schema the tables come from becomes the default schema, also `public` and `dbo`. With
+  several schemas it is the current schema of the connection if tables of it were read, otherwise the one with the most
+  tables. To export the model into another schema, just change or empty this field.
+- **Import from an SQL file:** `SET search_path` (PostgreSQL), `SET SCHEMA` (H2, PostgreSQL) and
+  `ALTER SESSION SET CURRENT_SCHEMA` (Oracle) determine the default schema. If the script names the schema of every table,
+  the same holds as for the import from a database. Otherwise it stays empty.
+- **Copying into another model:** tables without a schema of their own belong to the default schema of that model.
+- **SQL text stays as it is:** names without a schema in the queries of views, check constraints and defaults do not get
+  one. For a view that works whatever the connection, name the schema in the query (`FROM sales.customer`).
 
 ### Save for another database
 
@@ -596,6 +626,7 @@ The AI's tools:
 | `export_ddl`, `export_image` | write the DDL or the diagram as PNG (scale, default 2 as in the app) or SVG to a file, like **File → Export**. Default is `<name>.sql` or `<name>.png` next to the model's file; relative paths start in its folder. Only `.sql`/`.ddl` or `.png`/`.svg`; the AI replaces an existing file only explicitly |
 | `show_diagram` | the diagram as an image for the AI itself, e.g. to look at the layout after `auto_arrange` (large diagrams scaled down to at most 2000 pixels) |
 | `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
+| `set_default_schema` | set or empty the [default schema](#default-schema) of the model |
 | `add_columns`, `update_column`, `drop_columns` | add, change and delete columns |
 | `add_relationship`, `drop_relationship` | create foreign keys (with new or existing columns) and delete them |
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | create and delete indexes, add missing indexes on foreign key columns |
@@ -767,6 +798,7 @@ probable mistake.
 | name needs quotes in SQL (upper case, special characters, reserved word); Japanese names and lower-case umlauts need none (`顧客`, `größe`), in H2 and Oracle only `ß` and upper-case umlauts do | `Mail Address`, `order`, `ステータス・区分` |
 | name longer than 63 bytes (PostgreSQL truncates it), constraints too | |
 | MySQL and MariaDB: a foreign key has the name of an index of its table; without a fitting index the database creates one with the foreign key's name, which is then a duplicate | foreign key and index `by_customer` |
+| a table without a schema has the name of one in the usual schema, and the diagram has no [default schema](#default-schema): in the current schema of the connection they may be the same | `customer` next to `public.customer` |
 | element is skipped on export | index without columns, view without query, empty check constraint |
 | foreign key column does not match the type of the referenced column | `text` → `bigint` |
 | the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB or H2, ON UPDATE with Oracle |
@@ -794,7 +826,8 @@ The tool **Table** creates a table `table1`, `table2` … with a primary key `id
 
 In the panel of a table:
 
-- **Name, Schema, Comment, Color.** An empty schema means `public`. SQLite has no schema, but the check boxes
+- **Name, Schema, Comment, Color.** An empty schema means the [default schema](#default-schema) of the
+  diagram, which the field names in gray. SQLite has no schema, but the check boxes
   **STRICT** and **WITHOUT ROWID** (see [Database](#database)).
 - **Categories:** a check box for each category the table belongs to (only visible if there are categories).
 - **Columns:** per row **PK**, **Name**, **Type** (as written in the database, e.g. `varchar(128)`, `bigint[]`,
@@ -882,7 +915,7 @@ e.g. from a data catalog. One row describes one column.
 - **Table name:** an empty table cell means "the same table as in the row above". Rows before the first table name go
   into the table in the field **Table for rows without a table name**; if exactly one table is selected when the dialog
   opens, it is there already. This way, columns can also be added to an existing table. `schema.table` is allowed for
-  PostgreSQL.
+  databases with schemas; without a schema, the [default schema](#default-schema) holds.
 - **Values:** length and scale are appended to the type (`varchar` + `200` → `varchar(200)`). Yes/no fields understand
   `x`, `ja`, `yes`, `1`, `✓`, `○` and empty, `nein`, `no`, `0`, `×`. A default in `'…'` or as a word becomes a value; numbers,
   function calls, `true`/`false` and `CURRENT_…` become an expression. Logical name and comment together make the
@@ -1076,7 +1109,7 @@ database.
 |---|---|
 | Drop tables first | `DROP VIEW` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` before creating |
 | Create extensions | `CREATE EXTENSION IF NOT EXISTS vector` at the beginning; only offered if the model uses [pgvector](#vectors-pgvector) |
-| Create schemas | `CREATE SCHEMA IF NOT EXISTS` for all schemas used |
+| Create schemas | `CREATE SCHEMA IF NOT EXISTS` for all schemas used except `public` |
 | Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` |
 | Indexes | `CREATE INDEX` |
 | Comments | `COMMENT ON` for tables, views, columns and indexes |
@@ -1137,7 +1170,7 @@ indexes on expressions are missing (MariaDB has none).
 | Option (H2) | Effect |
 |---|---|
 | Drop tables first | `DROP VIEW` / `DROP TABLE IF EXISTS … CASCADE` before creating |
-| Create schemas | `CREATE SCHEMA IF NOT EXISTS` for all schemas used, at the very beginning |
+| Create schemas | `CREATE SCHEMA IF NOT EXISTS` for all schemas used except `PUBLIC`, at the very beginning |
 | Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` (H2 creates an index for it itself) |
 | Indexes | `CREATE INDEX`, `CREATE HASH INDEX`, `CREATE SPATIAL INDEX`, `CREATE UNIQUE NULLS NOT DISTINCT INDEX` |
 | Comments | `COMMENT ON` for tables, views, columns and indexes |
@@ -1169,7 +1202,7 @@ indexes on expressions are missing (MariaDB has none).
 | Option (SQL Server) | Effect |
 |---|---|
 | Drop tables first | first removes the foreign keys pointing to the tables (through `sys.foreign_keys`), then `DROP VIEW IF EXISTS` and `DROP TABLE IF EXISTS` |
-| Create schemas | `IF SCHEMA_ID(N'…') IS NULL EXEC(N'CREATE SCHEMA …')` |
+| Create schemas | `IF SCHEMA_ID(N'…') IS NULL EXEC(N'CREATE SCHEMA …')`, except for `dbo` |
 | Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` |
 | Indexes | `CREATE [UNIQUE] [CLUSTERED] INDEX … INCLUDE (…) WHERE … WITH (…)` |
 | Comments | `sp_addextendedproperty` with `MS_Description` for tables, views, columns and indexes |

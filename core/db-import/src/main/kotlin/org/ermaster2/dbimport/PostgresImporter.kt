@@ -129,7 +129,7 @@ object PostgresImporter {
             val byOid = read.associateBy { it.relation.oid }
             val relationships = read.filter { !it.table.isView }.flatMap { foreignKeys(it, byOid) }
             reportOtherObjects()
-            return DbImportResult(Diagram(tables = read.map { it.table }, relationships = relationships, database = Database.POSTGRESQL), warnings)
+            return DbImportResult(Diagram(tables = read.map { it.table }, relationships = relationships, database = Database.POSTGRESQL).withDefaultSchemaOfTables(searchPath.firstOrNull()), warnings)
         }
 
         // ------------------------------------------------------------ Tables
@@ -182,11 +182,14 @@ object PostgresImporter {
         /** Sequences without an owner that became part of a `serial` column (`schema.name`). */
         private val adoptedSequences = mutableSetOf<String>()
 
+        /** Schemas PostgreSQL finds without a qualifier; the first one is the current schema. */
+        private val searchPath: List<String> by lazy { query("SELECT unnest(current_schemas(false))") { it.getString(1) } }
+
         private fun namedAsSerial(r: Relation, column: String, default: String): Boolean {
             val sequence = NEXTVAL.matchEntire(default)?.groupValues?.get(1)?.replace("\"", "") ?: return false
             val name = serialSequence(r.name, column)
             // without a schema it is the one of the search path
-            if (sequence != "${r.schema}.$name" && !(sequence == name && r.schema == "public")) return false
+            if (sequence != "${r.schema}.$name" && !(sequence == name && r.schema in searchPath)) return false
             adoptedSequences += "${r.schema}.$name"
             return true
         }
@@ -244,7 +247,7 @@ object PostgresImporter {
                 }
             }
             val table = Table(
-                id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = r.schema.takeUnless { it == "public" },
+                id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = r.schema,
                 comment = r.comment, columns = columns, primaryKeyName = primaryKeyName,
                 indexes = indexes(r, byNumber), uniqueConstraints = uniqueConstraints, checkConstraints = checks,
                 rawConstraints = raw,
@@ -318,7 +321,7 @@ object PostgresImporter {
         private fun view(r: Relation): Table {
             val sql = query("SELECT pg_get_viewdef(?::oid, true)", r.oid) { it.getString(1) }.single().trim().removeSuffix(";").trimEnd()
             return Table(
-                id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = r.schema.takeUnless { it == "public" }, comment = r.comment,
+                id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = r.schema, comment = r.comment,
                 columns = columns(r).map { it.second.copy(notNull = false, default = null) },
                 view = ViewDefinition(sql, materialized = r.kind == "m"),
             )

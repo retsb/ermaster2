@@ -15,12 +15,42 @@ data class Diagram(
     val noteConnections: List<NoteConnection> = emptyList(),
     /** Database the model is built for; fixed when the model is created. */
     val database: Database = Database.POSTGRESQL,
+    /**
+     * Schema of the tables and views without one of their own; `null` = the current schema of the connection a script
+     * runs in, which the model does not know.
+     */
+    val defaultSchema: String? = null,
 ) {
     // looked up for every relationship in many places: a search through the list each time is slow in large models
     private val tablesById: Map<String, Table> by lazy(LazyThreadSafetyMode.PUBLICATION) { tables.asReversed().associateBy { it.id } }
 
     /** Table with this ID (the first one if there are several). */
     fun table(id: String): Table? = tablesById[id]
+
+    /** Schema [t] is in: its own or [defaultSchema]; `null` = the current schema of the connection. */
+    fun schemaOf(t: Table): String? = t.schema?.ifBlank { null } ?: defaultSchema?.ifBlank { null }
+
+    /** Every table with the schema it is in ([schemaOf]), for code that writes or compares qualified names. */
+    fun withSchemasResolved(): Diagram =
+        if (defaultSchema.isNullOrBlank()) this else copy(tables = tables.map { if (it.schema.isNullOrBlank()) it.copy(schema = defaultSchema) else it })
+
+    /**
+     * An imported diagram whose tables all name their schema: [current] (the connection's current schema) becomes
+     * [defaultSchema] if there are tables in it, otherwise the schema most tables are in; those tables lose their own.
+     * Unchanged if a table has no schema: the default would move it.
+     */
+    fun withDefaultSchemaOfTables(current: String?): Diagram {
+        if (tables.isEmpty() || tables.any { it.schema.isNullOrBlank() }) return this
+        val counts = tables.groupingBy { it.schema!! }.eachCount()
+        val default = current?.takeIf { it in counts } ?: counts.maxBy { it.value }.key
+        return copy(defaultSchema = default, tables = tables.map { if (it.schema == default) it.copy(schema = null) else it })
+    }
+
+    /** `schema.name` if [t] has a schema of its own that differs from [defaultSchema], otherwise the name. */
+    fun displayName(t: Table): String = t.schema?.takeIf { it.isNotBlank() && it != defaultSchema }?.let { "$it.${t.name}" } ?: t.name
+
+    /** The schemas of the tables and [defaultSchema], sorted. */
+    val schemasInUse: List<String> get() = (tables.map { it.schema } + defaultSchema).filterNotNull().filter { it.isNotBlank() }.distinct().sorted()
 }
 
 /** Databases a model can be built for; [id] is the name in `.erm2` and of the dialect configuration file. */

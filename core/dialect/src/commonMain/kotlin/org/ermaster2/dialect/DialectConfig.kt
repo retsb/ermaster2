@@ -6,6 +6,7 @@ import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.Table
 
 /**
  * What ERMaster2 knows about one database, read from its configuration file `src/commonMain/dialects/<id>.json`
@@ -54,6 +55,22 @@ data class DialectConfig(
     val naming: Naming by lazy { Naming(this) }
 
     /**
+     * Which of [named], tables of [d] with the same name, `schema.name` or (with [schema] `null`) `name` means: the ones
+     * in that schema or, unqualified, in the default one. Only if there are none, a looser reading: a table whose schema
+     * is not known is found under the usual one ([IdentifierRules.defaultSchema]), and an unqualified name in any schema.
+     */
+    fun inSchema(d: Diagram, named: List<Table>, schema: String?, ignoreCase: Boolean = identifiers.caseInsensitive): List<Table> {
+        if (!features.schemas) return named
+        val wanted = schema ?: d.defaultSchema?.ifBlank { null }
+        named.filter { d.schemaOf(it).equals(wanted, ignoreCase) }.ifEmpty { null }?.let { return it }
+        return if (schema == null) named else named.filter { d.schemaOf(it) == null && schema.equals(identifiers.defaultSchema, ignoreCase) }
+    }
+
+    /** Schemas a script for [tables] (with their schemas resolved) creates: all but the one every database has. */
+    fun schemasToCreate(tables: List<Table>): List<String> = tables.mapNotNull { it.schema?.ifBlank { null } }.distinct()
+        .filterNot { it.equals(identifiers.defaultSchema, ignoreCase = identifiers.caseInsensitive) }
+
+    /**
      * Extensions [diagram] uses, in configuration order: a table column has one of their types (also as an array),
      * or an index one of their methods. View columns do not count, they are not part of the DDL.
      */
@@ -86,7 +103,7 @@ data class DialectConfig(
         /** Regular expression for names that need no quotes. */
         val plain: String,
         val quote: String,
-        /** Schema of tables without one; `null` = no schemas. */
+        /** Schema every database has and connections usually work in (`public`, `dbo`); `null` = none of a fixed name. */
         val defaultSchema: String? = null,
         /** Names of the database's own tables start with it (SQLite `sqlite_sequence` …); imports skip them. */
         val internalPrefix: String? = null,

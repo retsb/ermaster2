@@ -289,7 +289,6 @@
           "x": 40,
           "y": 820
         },
-        "schema": "sales",
         "columns": [
           {
             "id": "c36",
@@ -357,7 +356,6 @@
           "x": 420,
           "y": 820
         },
-        "schema": "sales",
         "columns": [
           {
             "id": "c44",
@@ -422,7 +420,6 @@
           "x": 820,
           "y": 820
         },
-        "schema": "sales",
         "color": "#ffe3d6",
         "columns": [
           {
@@ -519,7 +516,6 @@
           "x": 40,
           "y": 1140
         },
-        "schema": "sales",
         "columns": [
           {
             "id": "c63",
@@ -589,7 +585,6 @@
           "x": 1200,
           "y": 820
         },
-        "schema": "sales",
         "columns": [
           {
             "id": "c9891f3d6ff5e",
@@ -776,6 +771,7 @@
         "note": "n_ignorecase",
         "target": "t1"
       }
-    ]
+    ],
+    "defaultSchema": "sales"
   }
 }

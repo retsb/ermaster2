@@ -19,6 +19,7 @@ class H2ShowcaseTest {
         assertEquals(emptyList(), imported.warnings)
         val model = TestCorpus.load(dir.resolve("h2.erm2"))
         assertEquals(Database.H2, model.database)
+        assertEquals("sales" to "sales", imported.diagram.defaultSchema to model.defaultSchema)
         for (o in listOf(DdlOptions(), DdlOptions(dropTables = true), DdlOptions(comments = false))) {
             assertEquals(H2DdlGenerator.generate(imported.diagram, o), H2DdlGenerator.generate(model, o), "$o")
         }

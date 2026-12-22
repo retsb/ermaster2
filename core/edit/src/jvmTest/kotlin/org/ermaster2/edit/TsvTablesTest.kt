@@ -123,4 +123,24 @@ class TsvTablesTest {
         assertEquals(listOf("customer_name", "varchar(100)", false, false), listOf(name.name, name.type, name.notNull, name.primaryKey))
         assertTrue("顧客名" in name.comment.orEmpty() && "敬称なし" in name.comment.orEmpty(), name.comment)
     }
+
+    @Test
+    fun `the schema column is read against the default schema of the diagram`() {
+        fun planned(d: Diagram, name: String) = TsvTables.plan("Tabelle\tSpalte\n$name\tx", d).tables.single().let { Triple(it.existingId, it.schema, it.name) }
+        val sales = diagram.copy(defaultSchema = "sales")
+        assertEquals(Triple("t1", null, "customer"), planned(sales, "customer"))
+        assertEquals(Triple("t1", null, "customer"), planned(sales, "sales.customer"))
+        assertEquals(Triple(null, "public", "customer"), planned(sales, "public.customer"))
+        assertEquals(Triple(null, null, "invoice"), planned(sales, "sales.invoice"))
+        // upper and lower case count as the same schema in SQL Server: one new table, not two
+        val mixed = TsvTables.plan("Tabelle\tSpalte\ninvoice\ta\nSales.invoice\tb", sales.copy(database = Database.SQLSERVER))
+        assertEquals(listOf(null to listOf("a", "b")), mixed.tables.map { t -> t.schema to t.columns.map { it.name } })
+        // both exist: each spelling finds its own table
+        val both = diagram.copy(tables = diagram.tables + customer.copy(id = "t9", schema = "public"))
+        assertEquals("t1", planned(both, "customer").first)
+        assertEquals("t9", planned(both, "public.customer").first)
+        // without a default, the usual schema finds the table that names none; a new table keeps what is written
+        assertEquals("t1", planned(diagram, "public.customer").first)
+        assertEquals(Triple(null, "public", "invoice"), planned(diagram, "public.invoice"))
+    }
 }

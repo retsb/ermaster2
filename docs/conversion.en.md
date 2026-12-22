@@ -29,7 +29,8 @@ Principles:
 
 | Part of the model | → PostgreSQL | → SQLite | → MySQL | → MariaDB | → H2 | → Oracle | → SQL Server |
 |---|---|---|---|---|---|---|---|
-| Schemas | kept | removed | removed | removed | kept | kept (users in Oracle) | kept |
+| Schemas | kept; `dbo` becomes `public` | removed | removed | removed | kept; `dbo` becomes `public` | kept (users in Oracle); `public` and `dbo` are dropped if the model has no default schema there | kept; `public` becomes `dbo` |
+| Default schema of the diagram | kept; `dbo` becomes `public` | removed | removed | removed | kept; `dbo` becomes `public` | kept; `public` and `dbo` become empty (the user's own schema) | kept; `public` becomes `dbo` |
 | Column types | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) |
 | Key generation (serial, identity, autoincrement) | identity | AUTOINCREMENT only on the single `INTEGER` primary key | AUTO_INCREMENT: one column per table, the first of a key, without default | like MySQL | identity | identity: one column per table (the primary key first), without a default | IDENTITY: one column per table (the primary key first), without a default |
 | Views | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query |

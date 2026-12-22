@@ -38,8 +38,16 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   follows the browser's language. Translated with the help of an AI, a review by a native speaker is welcome (#79) (#86).
 - The user interface texts live in one catalog file per language (`core/model/src/commonMain/texts`); the build
   fails when a language lacks a text (#79) (#85).
+- Default schema of the diagram for PostgreSQL, H2, Oracle and SQL Server: tables and views without a schema of their own
+  are in it, and the SQL export qualifies them with it. An import enters the schema the tables come from; the SQL file
+  import reads `SET search_path`, `SET SCHEMA` and `CURRENT_SCHEMA`. The properties panel changes the schema of several or
+  all tables at once, the table header shows a schema that differs from the default, and the AI has `set_default_schema`
+  (#89) (#139).
 
 ### Changed
+- A table without a schema no longer counts as one in `public` (`dbo`): without a default schema, `customer` next to
+  `public.customer` is a warning instead of an error, and the export no longer writes `CREATE SCHEMA` for `public` and
+  `dbo` (#89) (#139).
 - The test corpus is part of the repository (`corpus/`), so CI runs the corpus tests on every system: anonymized
   real-world ERMaster models with their reference DDL, and a showcase model with about every feature (#78) (#110).
 - File → Save for another database… translates much more:

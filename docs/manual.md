@@ -132,7 +132,7 @@ es nach dem passenden JDBC-Treiber:
   (Spalten mit eigener Sequenz, auch einer, die nur so benannt ist, wie `serial` sie benennt), generierten Spalten und Collation; Primärschlüssel, Unique-, Check- und
   Exclusion-Constraints (letztere als Freitext); Fremdschlüssel mit ON DELETE/ON UPDATE; Indizes mit Methode, Ausdrücken,
   Operator-Klassen, DESC, INCLUDE, WHERE, NULLS NOT DISTINCT, Optionen (`WITH`) und Kommentar, auch hnsw- und
-  ivfflat-Indizes von [pgvector](#vektoren-pgvector); `WITH (…)` und `PARTITION BY` als Tabellenoptionen. Tabellen außerhalb von `public` behalten ihr Schema.
+  ivfflat-Indizes von [pgvector](#vektoren-pgvector); `WITH (…)` und `PARTITION BY` als Tabellenoptionen. Das aktuelle Schema der Verbindung (meist `public`) wird zum [Standardschema](#standardschema).
 - **Constraint-Namen**, die PostgreSQL selbst vergeben hat (`orders_pkey`, `orders_customer_id_fkey` …), bleiben im
   Modell leer; beim Export vergibt PostgreSQL sie dann wieder genauso. Selbst gewählte Namen werden übernommen.
 - **Nicht übernommen** (steht in den Import-Hinweisen): Trigger, Funktionen, eigene Typen (Spalten behalten den
@@ -213,7 +213,8 @@ H2 ab Version 2.3 (getestet mit 2.3 und 2.5). Bei H2 ist der Treiber die Datenba
 - **Datei:** die Datenbankdatei (`….mv.db`) auswählen. H2 öffnet sie schreibgeschützt und verändert sie nicht, auch nicht,
   wenn eine Anwendung sie gerade geöffnet hat; eine fehlende Datei wird nicht angelegt. Der übliche Benutzer ist `sa`.
 - **Server:** Host, Port (Standard 9092) und die Datenbank, wie der H2-Server sie nennt (z. B. `~/app` oder ein Name).
-- **Schemas:** leer liest alle Schemas außer `INFORMATION_SCHEMA`; das Schema `PUBLIC` erscheint im Modell ohne Namen.
+- **Schemas:** leer liest alle Schemas außer `INFORMATION_SCHEMA`;
+  das aktuelle Schema der Verbindung (meist `PUBLIC`) wird zum [Standardschema](#standardschema).
 - **Übernommen** werden Tabellen und Views mit Spalten (Typen in der üblichen Schreibweise, z. B. `varchar(20) array`,
   `enum('a','b')`, `geometry(point,4326)`, `interval day to second`; Defaults, Identity, berechnete Spalten und
   `ON UPDATE` als Freitext, Kommentare), Primärschlüssel, Unique- und Check-Constraints (auch NULLS NOT DISTINCT),
@@ -240,9 +241,8 @@ Treiber ojdbc17.
 
 - **Host, Port** (Standard 1521), **Dienstname** (die Datenbank, bei Oracle Database Free z. B. `FREEPDB1`), Benutzer und
   Passwort. ERMaster2 liest nur die Views `ALL_…` des Data Dictionary, also das, was der Benutzer sehen darf.
-- **Schemas:** In Oracle ist ein Schema ein Benutzer. Leer liest das eigene Schema des Benutzers; seine Tabellen
-  erscheinen im Modell ohne Schemanamen. Andere Schemas (z. B. `shop, sales`) behalten ihren Namen, das eigene Schema
-  bleibt auch dann ohne Namen.
+- **Schemas:** In Oracle ist ein Schema ein Benutzer. Leer liest das eigene Schema des Benutzers; es wird
+  zum [Standardschema](#standardschema) des Modells. Andere Schemas lassen sich angeben (z. B. `shop, sales`).
 - **Übernommen** werden Tabellen, Views und materialisierte Views mit Spalten (Typen in der üblichen Schreibweise, z. B.
   `number(10)`, `integer`, `varchar2(200 char)`, `timestamp(3) with time zone`, `vector(3, float32)`; Defaults, Identity,
   virtuelle Spalten als Freitext, Kommentare), Primärschlüssel, Unique-Constraints (auch DEFERRABLE), Check-Constraints,
@@ -269,8 +269,8 @@ mssql-jdbc.
 - **Host, Port** (Standard 1433), **Datenbank**, Benutzer und Passwort (SQL-Server-Anmeldung). Die Verbindung ist
   verschlüsselt; das Zertifikat des Servers wird nicht geprüft, so wie es lokale und Docker-Server mit selbst
   ausgestellten Zertifikaten brauchen. ERMaster2 liest nur die Katalogsichten `sys.…`, also das, was der Benutzer sehen darf.
-- **Schemas:** Leer liest alle Schemas mit Tabellen oder Views. Die Tabellen im Standardschema des Benutzers (meist
-  `dbo`) erscheinen im Modell ohne Schemanamen, die übrigen mit.
+- **Schemas:** Leer liest alle Schemas mit Tabellen oder Views. Das Standardschema des Benutzers (meist
+  `dbo`) wird zum [Standardschema](#standardschema) des Modells.
 - **Übernommen** werden Tabellen und Views mit Spalten (Typen in der üblichen Schreibweise, z. B. `nvarchar(200)`,
   `varchar(max)`, `decimal(10,2)`, `datetime2`, `datetimeoffset(3)`; Defaults, IDENTITY, Collations, die von der der
   Datenbank abweichen, Kommentare aus der erweiterten Eigenschaft `MS_Description`), Primärschlüssel,
@@ -475,6 +475,7 @@ also 26ai):
 - **Schemas** sind in Oracle Benutzer. Der Export setzt den Schemanamen vor die Namen (`shop.kunde`), legt die Benutzer
   aber nicht an; das Skript nennt am Anfang die Benutzer, die es braucht. Vor einem Fremdschlüssel in die Tabelle
   eines anderen Schemas gibt es dem Schema des Fremdschlüssels das Recht dazu (`GRANT REFERENCES ON kunde TO shop`).
+  Siehe auch [Standardschema](#standardschema).
 - **Indizes:** Methoden btree (Standard) und bitmap (ohne UNIQUE und DESC), Elemente als Spalte oder Ausdruck (z. B.
   `lower(name)`) mit DESC. Oracle lehnt einen Index oder Unique-Constraint ab, dessen Spalten (in derselben Reihenfolge)
   schon ein anderer Index, der Primärschlüssel oder ein Unique-Constraint hat; die Prüfung meldet das als Fehler.
@@ -508,7 +509,7 @@ Unterschiede bei **SQL Server** (unterstützt ab SQL Server 2019, getestet mit 2
   Views. Indexnamen gelten je Tabelle; der Index eines Primärschlüssels oder Unique-Constraints heißt wie dieser, sein
   Name darf also keinem anderen Index der Tabelle gehören. Der Export setzt Namen bei Bedarf in doppelte
   Anführungszeichen (`"Order"`).
-- **Schemas:** Der Export legt fehlende Schemas an (`IF SCHEMA_ID(N'shop') IS NULL EXEC(N'CREATE SCHEMA shop')`).
+- **Schemas:** Der Export legt fehlende Schemas an (`IF SCHEMA_ID(N'shop') IS NULL EXEC(N'CREATE SCHEMA shop')`), außer `dbo`.
 - **Indizes:** Methoden nonclustered (Standard) und clustered (höchstens einer je Tabelle; der Primärschlüssel wird
   dann `NONCLUSTERED`), UNIQUE, DESC, INCLUDE, WHERE und Optionen (`fillfactor`, `pad_index`, `ignore_dup_key`,
   `allow_row_locks`, `allow_page_locks`, `data_compression`, `statistics_norecompute`,
@@ -524,6 +525,36 @@ Unterschiede bei **SQL Server** (unterstützt ab SQL Server 2019, getestet mit 2
 - **Kommentare** speichert SQL Server als erweiterte Eigenschaft `MS_Description` (so zeigt sie auch das Management
   Studio); es gibt sie an Tabellen, Views, Spalten und Indizes. **Collation** geht je Spalte.
 - **Materialisierte Views** und **DEFERRABLE** gibt es nicht.
+
+### Standardschema
+
+PostgreSQL, H2, Oracle und SQL Server kennen Schemas. Das **Standardschema** des Diagramms gilt für alle Tabellen und
+Views, die kein eigenes Schema haben. Es steht in der Übersicht (nichts ausgewählt).
+
+![Standardschema in der Übersicht](images/default-schema.png)
+
+| Schema der Tabelle | Standardschema | Im Export |
+|---|---|---|
+| `sales` | beliebig | `sales.kunde` |
+| leer | `sales` | `sales.kunde` |
+| leer | leer | `kunde`: die Tabelle landet im aktuellen Schema der Verbindung, in der das Skript läuft |
+
+- Eine Änderung des Standardschemas gilt sofort für **alle Tabellen ohne eigenes Schema**.
+- Im Diagramm steht das Schema im Tabellenkopf (`archive.kunde`), wenn es vom Standardschema abweicht.
+- **Mehrere Tabellen auf einmal:** Sind mehrere Tabellen ausgewählt (alle mit **Strg+A**), ändert das Feld **Schema** im
+  Panel sie gemeinsam; **Ins Standardschema** entfernt ihr eigenes Schema. Die Übersicht nennt die eigenen Schemas
+  der Tabellen: **Auswählen** wählt die Tabellen eines Schemas aus, **Alle ins Standardschema** entfernt
+  alle eigenen Schemas.
+- **Import aus einer Datenbank:** Das Schema, aus dem die Tabellen stammen, wird zum Standardschema, auch `public` und
+  `dbo`. Bei mehreren ist es das aktuelle Schema der Verbindung, wenn daraus Tabellen gelesen wurden, sonst das mit den
+  meisten Tabellen. Wer das Modell in ein anderes Schema exportieren will, ändert oder leert nur dieses Feld.
+- **Import aus einer SQL-Datei:** `SET search_path` (PostgreSQL), `SET SCHEMA` (H2, PostgreSQL) und
+  `ALTER SESSION SET CURRENT_SCHEMA` (Oracle) bestimmen das Standardschema. Nennt das Skript bei jeder Tabelle das Schema,
+  gilt dasselbe wie beim Import aus einer Datenbank. Sonst bleibt es leer.
+- **Kopieren in ein anderes Modell:** Tabellen ohne eigenes Schema gehören dort zum Standardschema dieses Modells.
+- **SQL-Text bleibt, wie er ist:** Namen ohne Schema in Abfragen von Views, Check-Constraints und Defaults bekommen
+  keines. Damit eine View unabhängig von der Verbindung funktioniert, das Schema in der Abfrage angeben
+  (`FROM sales.kunde`).
 
 ### Für andere Datenbank speichern
 
@@ -614,6 +645,7 @@ Die Werkzeuge der KI:
 | `export_ddl`, `export_image` | DDL bzw. das Diagramm als PNG (Skalierung, Standard 2 wie in der App) oder SVG in eine Datei schreiben, wie **Datei → Exportieren**. Standard ist `<Name>.sql` bzw. `<Name>.png` neben der Modelldatei; relative Pfade gelten ab ihrem Ordner. Nur `.sql`/`.ddl` bzw. `.png`/`.svg`, eine vorhandene Datei ersetzt die KI nur ausdrücklich |
 | `show_diagram` | das Diagramm als Bild für die KI selbst, z. B. um nach `auto_arrange` das Layout anzusehen (große Diagramme verkleinert auf höchstens 2000 Pixel) |
 | `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
+| `set_default_schema` | das [Standardschema](#standardschema) des Modells setzen oder leeren |
 | `add_columns`, `update_column`, `drop_columns` | Spalten anlegen, ändern, löschen |
 | `add_relationship`, `drop_relationship` | Fremdschlüssel anlegen (mit neuen oder vorhandenen Spalten) und löschen |
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | Indizes anlegen und löschen, fehlende Indizes auf Fremdschlüsselspalten ergänzen |
@@ -787,6 +819,7 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | Name braucht in SQL Anführungszeichen (Großbuchstaben, Sonderzeichen, reserviertes Wort); japanische Namen und Umlaute in Kleinbuchstaben brauchen keine (`顧客`, `größe`), bei H2 und Oracle nur `ß` und große Umlaute | `Mail Address`, `order`, `ステータス・区分` |
 | Name länger als 63 Byte (PostgreSQL kürzt ihn), auch bei Constraints | |
 | MySQL und MariaDB: Fremdschlüssel heißt wie ein Index seiner Tabelle; ohne passenden Index legt die Datenbank einen mit seinem Namen an, der dann doppelt ist | Fremdschlüssel und Index `by_customer` |
+| Tabelle ohne Schema heißt wie eine im üblichen Schema, und das Diagramm hat kein [Standardschema](#standardschema): im aktuellen Schema der Verbindung kann es dieselbe sein | `kunde` neben `public.kunde` |
 | Element wird beim Export übersprungen | Index ohne Spalten, View ohne Abfrage, leerer Check-Constraint |
 | Fremdschlüsselspalte passt im Typ nicht zur referenzierten Spalte | `text` → `bigint` |
 | Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin`, Index-Optionen oder DEFERRABLE in einem SQLite-Modell, Index über `lower(email)` bei MariaDB oder H2, ON UPDATE bei Oracle |
@@ -814,7 +847,8 @@ Primärschlüssel `id` an (PostgreSQL: `bigint`, Identity; MySQL: `bigint`, `AUT
 
 Im Panel einer Tabelle:
 
-- **Name, Schema, Kommentar, Farbe.** Ein leeres Schema bedeutet `public`. SQLite hat kein Schema, dafür die Häkchen
+- **Name, Schema, Kommentar, Farbe.** Ein leeres Schema bedeutet das [Standardschema](#standardschema)
+  des Diagramms, das das Feld in grauer Schrift nennt. SQLite hat kein Schema, dafür die Häkchen
   **STRICT** und **WITHOUT ROWID** (siehe [Datenbank](#datenbank)).
 - **Kategorien:** Häkchen für jede Kategorie, zu der die Tabelle gehört (nur sichtbar, wenn es Kategorien gibt).
 - **Spalten:** je Zeile **PK**, **Name**, **Typ** (wie in der Datenbank geschrieben, z. B. `varchar(128)`, `bigint[]`, `jsonb`),
@@ -903,7 +937,7 @@ LibreOffice kopiert wurden, z. B. aus einem Datenkatalog. Eine Zeile beschreibt 
 - **Tabellenname:** Eine leere Tabellenzelle bedeutet „dieselbe Tabelle wie in der Zeile darüber“. Zeilen vor dem ersten
   Tabellennamen gehen in die Tabelle im Feld **Tabelle für Zeilen ohne Tabellenname**; ist beim Öffnen genau eine
   Tabelle ausgewählt, steht sie dort schon. So lassen sich auch nur Spalten in eine vorhandene Tabelle einfügen.
-  `schema.tabelle` ist bei PostgreSQL erlaubt.
+  `schema.tabelle` ist bei Datenbanken mit Schemas erlaubt; ohne Schema gilt das [Standardschema](#standardschema).
 - **Werte:** Länge und Nachkommastellen werden an den Typ gehängt (`varchar` + `200` → `varchar(200)`). Ja/Nein-Felder
   verstehen `x`, `ja`, `yes`, `1`, `✓`, `○` bzw. leer, `nein`, `no`, `0`, `×`. Ein Default in `'…'` oder als Wort wird ein Wert,
   Zahlen, Funktionsaufrufe, `true`/`false` und `CURRENT_…` ein Ausdruck. Logischer Name und Kommentar ergeben zusammen
@@ -1099,7 +1133,7 @@ einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und werden
 |---|---|
 | Tabellen vorher löschen | `DROP VIEW` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` vor dem Anlegen |
 | Erweiterungen anlegen | `CREATE EXTENSION IF NOT EXISTS vector` am Anfang; nur angeboten, wenn das Modell [pgvector](#vektoren-pgvector) verwendet |
-| Schemas anlegen | `CREATE SCHEMA IF NOT EXISTS` für alle verwendeten Schemas |
+| Schemas anlegen | `CREATE SCHEMA IF NOT EXISTS` für alle verwendeten Schemas außer `public` |
 | Fremdschlüssel | `ALTER TABLE … ADD FOREIGN KEY` |
 | Indizes | `CREATE INDEX` |
 | Kommentare | `COMMENT ON` für Tabellen, Views, Spalten und Indizes |
@@ -1161,7 +1195,7 @@ Ausdrücke fehlen (MariaDB kennt sie nicht).
 | Option (H2) | Wirkung |
 |---|---|
 | Tabellen vorher löschen | `DROP VIEW` / `DROP TABLE IF EXISTS … CASCADE` vor dem Anlegen |
-| Schemas anlegen | `CREATE SCHEMA IF NOT EXISTS` für alle verwendeten Schemas, ganz am Anfang |
+| Schemas anlegen | `CREATE SCHEMA IF NOT EXISTS` für alle verwendeten Schemas außer `PUBLIC`, ganz am Anfang |
 | Fremdschlüssel | `ALTER TABLE … ADD FOREIGN KEY` (H2 legt dazu selbst einen Index an) |
 | Indizes | `CREATE INDEX`, `CREATE HASH INDEX`, `CREATE SPATIAL INDEX`, `CREATE UNIQUE NULLS NOT DISTINCT INDEX` |
 | Kommentare | `COMMENT ON` für Tabellen, Views, Spalten und Indizes |
@@ -1194,7 +1228,7 @@ Ausdrücke fehlen (MariaDB kennt sie nicht).
 | Option (SQL Server) | Wirkung |
 |---|---|
 | Tabellen vorher löschen | entfernt zuerst die Fremdschlüssel, die auf die Tabellen zeigen (über `sys.foreign_keys`), dann `DROP VIEW IF EXISTS` und `DROP TABLE IF EXISTS` |
-| Schemas anlegen | `IF SCHEMA_ID(N'…') IS NULL EXEC(N'CREATE SCHEMA …')` |
+| Schemas anlegen | `IF SCHEMA_ID(N'…') IS NULL EXEC(N'CREATE SCHEMA …')`, außer für `dbo` |
 | Fremdschlüssel | `ALTER TABLE … ADD FOREIGN KEY` |
 | Indizes | `CREATE [UNIQUE] [CLUSTERED] INDEX … INCLUDE (…) WHERE … WITH (…)` |
 | Kommentare | `sp_addextendedproperty` mit `MS_Description` für Tabellen, Views, Spalten und Indizes |

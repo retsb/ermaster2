@@ -301,6 +301,13 @@ object McpTools {
             listOf("table"),
         ) { host, a -> host.change { ModelOps.updateTable(it, a.string("table"), a.optString("new_name"), a.optString("comment"), a.optString("schema")) } },
         Tool(
+            "set_default_schema",
+            "Sets the default schema of the model, for databases with schemas. Tables and views without a schema of their own are in it and move along; " +
+                "the DDL qualifies them with it. Without a default schema they are written unqualified and go into the connection's current schema.",
+            props { string("schema", "Default schema; empty for none") },
+            listOf("schema"),
+        ) { host, a -> host.change { ModelOps.setDefaultSchema(it, a.string("schema")) } },
+        Tool(
             "drop_tables", "Deletes tables or views with their relationships.",
             props { strings("tables", "Names") }, listOf("tables"), destructive = true,
         ) { host, a -> host.change { ModelOps.dropTables(it, a.strings("tables")) } },
@@ -521,7 +528,7 @@ object McpTools {
         ) { host, a ->
             host.change { d ->
                 // the importer's warnings in English, whatever language the app shows
-                val result = Texts.inLanguage(Language.ENGLISH) { DdlImporter.import(a.string("sql"), d.database, existing = d.tables) }
+                val result = Texts.inLanguage(Language.ENGLISH) { DdlImporter.import(a.string("sql"), d.database, existing = d.tables, defaultSchema = d.defaultSchema) }
                 ModelOps.addImported(d, result.diagram, result.warnings)
             }
         },
@@ -658,7 +665,7 @@ object McpTools {
         val layout = renderer.layout(d)
         fun box(r: org.jetbrains.skia.Rect) = "x=${r.left.roundToInt()} y=${r.top.roundToInt()} width=${r.width.roundToInt()} height=${r.height.roundToInt()}"
         appendLine("Tables and views:")
-        d.tables.forEach { t -> layout.tables[t.id]?.let { appendLine("- ${t.schema?.let { s -> "$s." } ?: ""}${t.name}: ${box(it.rect)}") } }
+        d.tables.forEach { t -> layout.tables[t.id]?.let { appendLine("- ${d.displayName(t)}: ${box(it.rect)}") } }
         if (d.notes.isNotEmpty()) {
             appendLine("Notes:")
             d.notes.forEachIndexed { i, n -> layout.notes.firstOrNull { it.note.id == n.id }?.let { appendLine("- note ${i + 1} (${ModelOps.noteText(n.text)}): ${box(it.rect)}") } }

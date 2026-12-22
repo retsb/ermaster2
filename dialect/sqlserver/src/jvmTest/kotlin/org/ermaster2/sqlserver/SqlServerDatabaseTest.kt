@@ -6,6 +6,7 @@ import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
@@ -158,6 +159,7 @@ class SqlServerDatabaseTest {
                     listOf(
                         DynamicTest.dynamicTest("sample model") { sample(server) },
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
+                        DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
                         DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server) },
@@ -247,6 +249,21 @@ class SqlServerDatabaseTest {
             val fromFile = DdlImporter.import(dump, Database.SQLSERVER)
             assertEquals(emptyList(), fromFile.warnings)
             storedModel.assertKeeps(SqlServerImporter.import(c).diagram, fromFile.diagram)
+        }
+    }
+
+    /** The connection works in `dbo`, where nothing may land. */
+    private fun defaultSchema(server: Server) {
+        val model = DefaultSchemaModel(Database.SQLSERVER, "int", "varchar(200)")
+        val sql = SqlServerDdlGenerator.generate(model.diagram, DdlOptions(dropTables = true))
+        server.asDev { c ->
+            c.script(sql, server.outDir.resolve("default-schema.sql"))
+            c.script(sql, server.outDir.resolve("default-schema.sql"))
+            val back = SqlServerImporter.import(c)
+            assertEquals(emptyList(), back.warnings)
+            model.check(back.diagram)
+            storedModel.assertKeeps(model.diagram, back.diagram)
+            model.check(DdlImporter.import(sql, Database.SQLSERVER).diagram)
         }
     }
 

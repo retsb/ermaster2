@@ -37,7 +37,6 @@ object ModelCheck {
         val maxBytes = config.identifiers.maxBytes
         val maxChars = config.identifiers.maxChars
         fun keyLabel(kind: Identity) = keyLabel(kind, config)
-        val defaultSchema = config.identifiers.defaultSchema.orEmpty()
         val issues = mutableListOf<Issue>()
         fun error(id: String, message: String, column: String? = null, field: Field? = null) { issues += Issue(Severity.ERROR, id, message, column, field) }
         fun warning(id: String, message: String, column: String? = null, field: Field? = null) { issues += Issue(Severity.WARNING, id, message, column, field) }
@@ -68,12 +67,23 @@ object ModelCheck {
         fun unsupported(id: String, what: String, feature: String, column: String? = null) =
             warning(id, Txt.modelCheck.hasNoIgnoredExport(what = what, feature = feature, database = config.name), column)
         fun key(name: String) = if (config.identifiers.caseInsensitive) name.lowercase() else name
-        fun Table.namespace() = if (features.schemas) schema?.ifBlank { null } ?: defaultSchema else ""
+
+        // "" without a default schema: the connection's current schema, which nobody knows here
+        fun Table.namespace() = if (features.schemas) d.schemaOf(this)?.let(::key).orEmpty() else ""
+        if (features.schemas) d.defaultSchema?.takeIf { it.isNotBlank() }?.let { name("", it, Txt.modelCheck.defaultSchema) }
 
         // tables and views share the namespace of their schema; indexes too
         val relations = d.tables.groupBy { it.namespace() to key(it.name) }
         relations.values.filter { it.size > 1 && it.first().name.isNotBlank() }.forEach { same ->
             same.forEach { t -> error(t.id, Txt.modelCheck.nameOccursTimes(label = t.label(), sameCount = same.size)) }
+        }
+        // the current schema may be the usual one: `customer` and `public.customer` are then the same table
+        config.identifiers.defaultSchema?.let { usual ->
+            relations.filterKeys { it.first.isEmpty() && it.second.isNotBlank() }.forEach { (k, same) ->
+                if ((key(usual) to k.second) in relations) same.forEach { t ->
+                    warning(t.id, Txt.modelCheck.maybeSameAsQualified(label = t.label(), qualified = "$usual.${t.name}"))
+                }
+            }
         }
         val indexNames = d.tables.flatMap { t -> t.indexes.map { t.namespace() to key(it.name) } }
         val takenNames = if (features.indexNamesApartFromTables) indexNames else indexNames + relations.keys
@@ -300,7 +310,7 @@ object ModelCheck {
     fun cascadeConflicts(d: Diagram): List<Pair<Relationship, Boolean>> {
         val tables = d.tables.filter { !it.isView }.associateBy { it.id }
         val ordered = d.relationships.filter { it.parentTableId in tables && it.childTableId in tables && it.columns.isNotEmpty() }
-            .sortedWith(compareBy({ tables.getValue(it.childTableId).let { t -> t.schema.orEmpty() + "." + t.name } }, { it.name.orEmpty() }))
+            .sortedWith(compareBy({ tables.getValue(it.childTableId).let { t -> d.schemaOf(t).orEmpty() + "." + t.name } }, { it.name.orEmpty() }))
         val position = d.relationships.withIndex().associate { (i, r) -> r.id to i }
         return listOf(false, true).flatMap { update ->
             val children = mutableMapOf<String, MutableSet<String>>()
@@ -355,8 +365,9 @@ object ModelCheck {
      */
     data class Named(val kind: NameKind, val name: String, val table: Table, val id: String, val label: String, val elementId: String)
 
-    /** The tables and views, named constraints and indexes of [d]. */
-    fun named(d: Diagram, config: DialectConfig): List<Named> = buildList {
+    /** The tables and views, named constraints and indexes of [diagram]; the tables carry the schema they are in. */
+    fun named(diagram: Diagram, config: DialectConfig): List<Named> = buildList {
+        val d = diagram.withSchemasResolved()
         d.tables.filter { it.name.isNotBlank() }.forEach { add(Named(NameKind.TABLE, it.name, it, it.id, (if (it.isView) Txt.common.viewNamed(name = it.name) else Txt.common.tableNamed(name = it.name)), it.id)) }
         for (t in d.tables.filter { !it.isView }) {
             if (config.features.namedPrimaryKey) t.primaryKeyName?.takeIf { it.isNotBlank() }?.let {
@@ -398,7 +409,7 @@ object ModelCheck {
         val ids = config.identifiers
         val features = config.features
         val key = if (ids.caseInsensitive) n.name.lowercase() else n.name
-        val namespace = if (features.schemas) n.table.schema?.ifBlank { null } ?: ids.defaultSchema.orEmpty() else ""
+        val namespace = if (features.schemas) n.table.schema.orEmpty() else ""
         val constraint = n.kind !in setOf(NameKind.TABLE, NameKind.INDEX)
         return buildList {
             if (n.kind == NameKind.FOREIGN_KEY && ids.foreignKeyNamesPerDatabase) add("fk:$namespace:$key")

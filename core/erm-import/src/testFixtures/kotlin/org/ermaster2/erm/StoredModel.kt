@@ -78,8 +78,9 @@ class StoredModel(
 
     enum class ViewColumns { NONE, COMMENTS, ALL }
 
-    /** The lines of [d], sorted. */
-    fun lines(d: Diagram): List<String> {
+    /** The lines of [diagram], sorted. */
+    fun lines(diagram: Diagram): List<String> {
+        val d = diagram.withStoredSchemas()
         val tables = d.tables.associateBy { it.id }
         val columnNames = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
         return (
@@ -190,6 +191,15 @@ class StoredModel(
     )
 
     private fun columnCheck(raw: String) = Regex("""(?is)^\s*CHECK\s*\((.*)\)\s*$""").find(raw)?.groupValues?.get(1)
+}
+
+/**
+ * The model with the schema every table lands in, however the model says it: its own, the diagram's default one, or the
+ * usual schema of the database for a script run in a new connection (Oracle has none of a fixed name).
+ */
+fun Diagram.withStoredSchemas(): Diagram {
+    val usual = DialectConfig.of(database).identifiers.defaultSchema
+    return copy(tables = tables.map { it.copy(schema = schemaOf(it) ?: usual) }, defaultSchema = null)
 }
 
 /**

@@ -186,7 +186,7 @@ object ViewColumns {
         private fun table(t: SqlTable): List<DerivedColumn>? {
             val name = identifier(t.name)
             val schema = t.schemaName?.let(::identifier)
-            val match = d.tables.firstOrNull { same(it.name, name) && (!config.features.schemas || schema == null || (it.schema ?: config.identifiers.defaultSchema) == schema) }
+            val match = config.inSchema(d, d.tables.filter { same(it.name, name) }, schema).firstOrNull()
             if (match == null) {
                 hints += Txt.viewColumns.tableNotDiagramTypesUnknown(table = listOfNotNull(schema, name).joinToString("."))
                 return null

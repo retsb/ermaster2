@@ -214,4 +214,36 @@ class ModelOpsTest {
         assertContains(ModelOps.ddl(result.diagram), "REFERENCES customer")
         assertFailsWith<AiOpException> { ModelOps.addImported(d, Diagram(), emptyList()) }
     }
+
+    @Test
+    fun `the default schema names the tables without one`() {
+        assertContains(ModelOps.summary(shop()), "Default schema: none")
+        var d = ModelOps.setDefaultSchema(shop(), "sales").diagram
+        assertEquals("sales", d.defaultSchema)
+        assertContains(ModelOps.summary(d), "Default schema: sales")
+        assertContains(ModelOps.describeTable(d, "sales.customer"), "Table customer")
+        assertContains(ModelOps.ddl(d), "CREATE TABLE sales.customer")
+        assertFailsWith<AiOpException> { ModelOps.describeTable(d, "public.customer") }
+        // the default schema is not written to the table, and the name is taken there
+        d = ModelOps.addTable(d, "invoice", listOf(id), schema = "sales").diagram
+        assertEquals(null, d.tables.last().schema)
+        assertFailsWith<AiOpException> { ModelOps.addTable(d, "customer", listOf(id), schema = "sales") }
+        d = ModelOps.addTable(d, "customer", listOf(id), schema = "archive").diagram
+        assertFailsWith<AiOpException> { ModelOps.updateTable(d, "archive.customer", schema = "") }
+        // the name alone means the table in the default schema
+        assertContains(ModelOps.describeTable(d, "customer"), "email")
+        assertContains(ModelOps.describeTable(d, "archive.customer"), "Table archive.customer")
+        // without a default both spellings still find their own table
+        val open = ModelOps.addTable(shop(), "customer", listOf(id), schema = "public").diagram
+        assertContains(ModelOps.describeTable(open, "customer"), "email")
+        assertContains(ModelOps.describeTable(open, "public.customer"), "Table public.customer")
+        // a default schema that has the name already is refused
+        assertContains(assertFailsWith<AiOpException> { ModelOps.setDefaultSchema(open, "public") }.message!!, "customer")
+        // another default moves the tables without a schema; those in it lose their own
+        d = ModelOps.updateTable(d, "archive.customer", newName = "old_customer").diagram
+        d = ModelOps.setDefaultSchema(d, "archive").diagram
+        assertEquals(listOf(null), d.tables.map { it.schema }.distinct())
+        assertEquals(null, ModelOps.setDefaultSchema(d, " ").diagram.defaultSchema)
+        assertFailsWith<AiOpException> { ModelOps.setDefaultSchema(Diagram(database = Database.SQLITE), "sales") }
+    }
 }

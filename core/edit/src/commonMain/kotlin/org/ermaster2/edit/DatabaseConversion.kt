@@ -102,10 +102,11 @@ object DatabaseConversion {
         }
 
         fun run(): Result {
+            defaultSchemaNote()
             var tables = source.tables.map { structure(it) }
             tables = names(tables)
             tables = tables.map { columnNamesInSql(sourceTables.getValue(it.id), it) }
-            val structured = constraintNames(source.copy(database = target, tables = tables, relationships = relationships()))
+            val structured = constraintNames(source.copy(database = target, tables = tables, relationships = relationships(), defaultSchema = defaultSchema))
             val typed = structured.copy(tables = structured.tables.map { dateLiterals(booleanValues(valueChecks(sqlSpelling(types(structured, it))))) })
             val keyed = sqlServerRules(typed.copy(tables = typed.tables.map { keys(it) }))
             losses.forEach { (translation, columns) ->
@@ -130,6 +131,22 @@ object DatabaseConversion {
 
         fun choiceOf(key: String, size: Int): Int = choices[key]?.takeIf { it in 0 until size } ?: 0
 
+        // ---------------------------------------------------------------- schemas
+
+        /** The schema every database has is called differently (`public`, `dbo`); `null` = the target has none of a fixed name. */
+        fun targetSchema(schema: String): String? = if (schema == from.identifiers.defaultSchema) to.identifiers.defaultSchema else schema
+
+        /** The diagram's default schema in the target. */
+        val defaultSchema: String? = source.defaultSchema?.ifBlank { null }?.takeIf { features.schemas }?.let(::targetSchema)
+
+        fun defaultSchemaNote() {
+            val schema = source.defaultSchema?.ifBlank { null } ?: return
+            when {
+                !features.schemas -> note(NoteKind.REMOVED, null, Txt.databaseConversion.defaultSchemaRemoved(schema = schema))
+                schema != defaultSchema -> note(NoteKind.CHANGED, null, Txt.databaseConversion.defaultSchemaBecomes(schema = schema, target = defaultSchema ?: Txt.databaseConversion.currentSchema))
+            }
+        }
+
         // ---------------------------------------------------------------- structure
 
         fun structure(t: Table): Table {
@@ -138,6 +155,11 @@ object DatabaseConversion {
             if (!t.schema.isNullOrBlank() && !features.schemas) {
                 note(NoteKind.REMOVED, t.id, Txt.databaseConversion.schemaRemoved(label = label, schema = t.schema))
                 r = r.copy(schema = null)
+            } else if (!t.schema.isNullOrBlank()) {
+                // the target's current schema stands for the usual one where it has none of a fixed name (Oracle)
+                val schema = targetSchema(t.schema!!) ?: t.schema.takeIf { defaultSchema != null }
+                if (schema != t.schema) note(NoteKind.CHANGED, t.id, Txt.databaseConversion.schemaBecomes(label = label, schema = t.schema, target = schema ?: Txt.databaseConversion.currentSchema))
+                r = r.copy(schema = schema)
             }
             r = r.copy(columns = t.columns.map { column(t, it) })
             if (t.isView) {
@@ -352,7 +374,7 @@ object DatabaseConversion {
         /** Names the target refuses or truncates are shortened; names that clash afterwards get `_2`, `_3` … */
         fun names(tables: List<Table>): List<Table> {
             val relations = mutableMapOf<String, MutableSet<String>>()
-            fun namespace(t: Table) = if (features.schemas) t.schema?.ifBlank { null } ?: to.identifiers.defaultSchema.orEmpty() else ""
+            fun namespace(t: Table) = if (features.schemas) t.schema?.ifBlank { null } ?: defaultSchema.orEmpty() else ""
             val renamedTables = tables.map { t ->
                 val name = fit(t.name, relations.getOrPut(namespace(t)) { mutableSetOf() })
                 if (name != t.name) note(NoteKind.CHANGED, t.id, Txt.databaseConversion.renamed(label = t.label(), name = name))

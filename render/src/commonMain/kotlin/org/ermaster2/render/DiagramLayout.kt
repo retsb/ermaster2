@@ -21,7 +21,8 @@ enum class ColumnRole { PRIMARY_KEY, FOREIGN_KEY, PRIMARY_AND_FOREIGN_KEY, NORMA
 
 class RowBox(val column: Column, val role: ColumnRole, val text: String, val rect: Rect)
 
-class TableBox(val table: Table, val rect: Rect, val header: Rect, val rows: List<RowBox>)
+/** [title]: the name in the header, with the schema if it differs from the diagram's default. */
+class TableBox(val table: Table, val title: String, val rect: Rect, val header: Rect, val rows: List<RowBox>)
 
 class NoteBox(val note: Note, val rect: Rect, val lines: List<String>)
 
@@ -260,7 +261,7 @@ class DiagramLayout(
 
         fun compute(diagram: Diagram, style: DiagramStyle): DiagramLayout {
             val fkColumnIds = diagram.relationships.flatMap { r -> r.columns.map { it.childColumnId } }.toSet()
-            val tables = diagram.tables.associate { it.id to tableBox(it, fkColumnIds, style) }
+            val tables = diagram.tables.associate { it.id to tableBox(it, diagram.displayName(it), fkColumnIds, style) }
             val notes = diagram.notes.map { noteBox(it, style) }
             // several self relationships of one table are nested: the n-th lies further out
             val selfCount = mutableMapOf<String, Int>()
@@ -297,7 +298,7 @@ class DiagramLayout(
             )
         }
 
-        private fun tableBox(table: Table, fkColumnIds: Set<String>, style: DiagramStyle): TableBox {
+        private fun tableBox(table: Table, title: String, fkColumnIds: Set<String>, style: DiagramStyle): TableBox {
             val rows = table.columns.map { c ->
                 val fk = c.id in fkColumnIds
                 val role = when {
@@ -311,7 +312,7 @@ class DiagramLayout(
             // a view's header also carries the marker "view" on the right
             val marker = if (table.isView) style.font.textWidth(VIEW_MARKER) + style.padding else 0f
             val contentWidth = max(
-                style.headerFont.textWidth(table.name) + 2 * style.padding + marker,
+                style.headerFont.textWidth(title) + 2 * style.padding + marker,
                 (rows.maxOfOrNull { style.font.textWidth(it.second) } ?: 0f) + style.rowIndent + style.padding,
             )
             val width = max(table.bounds.width?.toFloat() ?: 0f, max(contentWidth, style.minTableWidth))
@@ -324,7 +325,7 @@ class DiagramLayout(
             val rowBoxes = table.columns.zip(rows).mapIndexed { i, (c, r) ->
                 RowBox(c, r.first, r.second, Rect.makeXYWH(x, y + style.headerHeight + i * style.rowHeight, width, style.rowHeight))
             }
-            return TableBox(table, rect, header, rowBoxes)
+            return TableBox(table, title, rect, header, rowBoxes)
         }
 
         /** Marker in the header of a view. */

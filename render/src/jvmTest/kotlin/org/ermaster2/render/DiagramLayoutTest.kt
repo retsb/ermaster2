@@ -277,4 +277,18 @@ class DiagramLayoutTest {
         val first = l.relationships.single().points.let { Point((it[0].x + it[1].x) / 2, (it[0].y + it[1].y) / 2) }
         assertEquals(Handle.NewBendpoint("r1", 0), l.handleAt(first.x, first.y, setOf("r1"), 4f))
     }
+
+    @Test
+    fun `the header names the schema where it differs from the default and makes room for it`() {
+        fun box(default: String?, schema: String?) = DiagramLayout.compute(
+            Diagram(listOf(Table("t", "customer", Bounds(0, 0), schema = schema)), defaultSchema = default), style,
+        ).tables.getValue("t")
+        assertEquals("customer", box(null, null).title)
+        assertEquals("customer", box("sales", null).title)
+        assertEquals("customer", box("sales", "sales").title)
+        assertEquals("sales.customer", box(null, "sales").title)
+        val long = box("sales", "a_schema_with_a_rather_long_name")
+        assertEquals("a_schema_with_a_rather_long_name.customer", long.title)
+        assertTrue(long.rect.width >= style.headerFont.textWidth(long.title) + 2 * style.padding)
+    }
 }

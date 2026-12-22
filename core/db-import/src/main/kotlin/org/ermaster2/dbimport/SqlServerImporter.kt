@@ -25,8 +25,8 @@ import java.util.Properties
 
 /**
  * Reads the schemas of a SQL Server database (2019 or later, Azure SQL) from the catalog views (`sys.*`) into a model
- * for SQL Server. Without a choice every schema with tables or views is read; the tables of the user's default schema
- * (usually `dbo`) get no schema in the model, the others are qualified.
+ * for SQL Server. Without a choice every schema with tables or views is read; the user's default schema (usually
+ * `dbo`) becomes the default schema of the model, tables of other schemas are qualified.
  *
  * Taken over: tables and views with columns (types in the spelling of the configuration, defaults, identity, collations
  * that differ from the database's, comments from the extended property `MS_Description`), primary keys, unique and
@@ -104,7 +104,7 @@ object SqlServerImporter {
 
         private fun qualified(schema: String, name: String) = listOfNotNull(schemaOf(schema), name).joinToString(".")
 
-        /** The user's default schema stays unset. */
+        /** Messages do not name the user's default schema. */
         private fun schemaOf(schema: String) = if (schema.equals(current, ignoreCase = true)) null else schema
 
         fun read(): DbImportResult {
@@ -210,7 +210,7 @@ object SqlServerImporter {
                 val tableComment = comments[Triple(1, r.id, 0)].orEmpty()
                 if (r.view) {
                     val table = Table(
-                        id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = schemaOf(r.schema), comment = tableComment,
+                        id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = r.schema, comment = tableComment,
                         columns = cols.map { it.copy(notNull = false, default = null, identity = null, collation = null) },
                         view = ViewDefinition(viewQuery(r.definition.orEmpty())),
                     )
@@ -267,7 +267,7 @@ object SqlServerImporter {
                     )
                 }
                 val table = Table(
-                    id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = schemaOf(r.schema), comment = tableComment,
+                    id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = r.schema, comment = tableComment,
                     columns = tableColumns, primaryKeyName = primaryKeyName, indexes = modelIndexes, uniqueConstraints = uniques,
                     checkConstraints = checks[r.id].orEmpty(),
                 )
@@ -277,7 +277,8 @@ object SqlServerImporter {
             if (heaps.isNotEmpty()) warn(Txt.sqlServerImporter.nonclusteredPrimaryKeyHeap(tables = heaps.joinToString(", ")))
             val relationships = foreignKeys(readTables, inObjects)
             reportOtherObjects()
-            return DbImportResult(Diagram(tables = readTables.map { it.table }, relationships = relationships, database = Database.SQLSERVER), warnings)
+            return DbImportResult(Diagram(tables = readTables.map { it.table }, relationships = relationships, database = Database.SQLSERVER)
+                .withDefaultSchemaOfTables(read.values.firstOrNull { it.equals(current, ignoreCase = true) }), warnings)
         }
 
         /** Columns by table and column id, as read. */

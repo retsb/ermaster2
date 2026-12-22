@@ -136,7 +136,7 @@ class DiagramRenderer(
         canvas.drawRect(box.header, fill(headerColor))
         canvas.drawLine(r.left, box.header.bottom, r.right, box.header.bottom, stroke(colors.tableBorder, 1f))
 
-        drawText(canvas, box.table.name, r.left + style.padding, box.header, style.headerFont, contrastText(headerColor))
+        drawText(canvas, box.title, r.left + style.padding, box.header, style.headerFont, contrastText(headerColor))
         if (box.table.isView) {
             val w = style.font.textWidth(DiagramLayout.VIEW_MARKER)
             drawText(canvas, DiagramLayout.VIEW_MARKER, r.right - style.padding - w, box.header, style.font, Color.withA(contrastText(headerColor), 0xC0))
