@@ -67,8 +67,14 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   between the statements, `ADD CONSTRAINT a …, CONSTRAINT b …`, `ALTER COLUMN` with a type, and procedures up to the next
   `GO`; Oracle scripts with SQL*Plus commands (`prompt`, `rem`, `set`), `ADD (…)`, and constants or `CASE` in indexes;
   PostgreSQL tables with `INHERITS` get the inherited columns, and a sequence named as `serial` names it makes the column
-  `serial` (also in the database import); MySQL routines with `END IF`, and dumps that repeat the table's collation at
+  `serial` (also in the database import); MySQL routines with `END IF` and `END CASE`, and dumps that repeat the table's collation at
   every column; a better guess of the database (#111) (#131).
+- Import: a primary key whose column order differs from the table's keeps it; the key's columns are placed in that order in
+  the table, and the import notes say so. The imports from PostgreSQL, H2, Oracle and SQL Server lost the order
+  without a note (#130) (#131).
+- SQL file import: changes it does not apply (`ALTER COLUMN …`, `SET SCHEMA`, `ALTER VIEW … AS`/`RENAME`) and comments on
+  constraints are reported instead of skipped silently (#111) (#131).
+- PostgreSQL export: a table with the option `INHERITS (…)` is created after its parent tables (#111) (#131).
 - SQL Server export: a `sysname` or `rowversion` column that may be NULL says so; SQL Server makes it NOT NULL otherwise
   (#111) (#131).
 - Import: a collation (`COLLATE`) or place of the NULLs (`NULLS FIRST`/`NULLS LAST`) of an index column that differs from

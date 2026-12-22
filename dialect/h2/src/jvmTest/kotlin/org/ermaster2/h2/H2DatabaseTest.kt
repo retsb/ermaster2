@@ -7,6 +7,7 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
@@ -82,6 +83,13 @@ abstract class H2DatabaseTest {
         update(sql); false
     } catch (_: SQLException) {
         true
+    }
+
+    @Test
+    fun `the import shows the order of the primary key`() = db { c ->
+        KeyOrder.statements.forEach { c.update(it) }
+        val back = H2Importer.import(c)
+        KeyOrder.check(back.diagram, back.warnings, H2DdlGenerator.generate(back.diagram))
     }
 
     @Test

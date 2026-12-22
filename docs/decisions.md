@@ -122,6 +122,10 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   is refused by MySQL at run time; MySQL 9.7 does not check a foreign key whose supporting composite unique index has
   a NULL in a later column (8.4 does). View comments cannot be stored in MySQL (dropped by the export); a primary key
   name is kept in the model but not exported (always `PRIMARY`). Index prefix lengths (`name(10)`) are not modeled.
+- The primary key has no column order of its own: its columns have that of the table. The imports therefore put the key's
+  columns in the key's order where the two differ, among the places the key's columns have, and say so (2026-12-22, #130):
+  the diagram shows the key as it is, and the export writes it that way; the table's column order then differs from the
+  database's.
 - MariaDB: a missing ON DELETE/ON UPDATE is reported as `RESTRICT`, so an explicit `RESTRICT` is read back as unset
   (same behavior in InnoDB). `SET DEFAULT` becomes `RESTRICT`. Sequences and `xmltype` (13.1) are not modeled; system
   versioning is only a raw table option. MariaDB 10.11 accepts `uuid(5)` (13.1 refuses it, so does the type check).

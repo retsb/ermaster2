@@ -326,7 +326,11 @@ Management Studio („Skripts generieren“) oder ein von Hand geschriebenes Skr
   Eine `integer`/`bigint`-Spalte mit dem Default ihrer eigenen Sequenz (`OWNED BY`, oder so benannt, wie `serial` sie
   benennt: `tabelle_spalte_seq`) wird zu `serial`/`bigserial`. Eine Tabelle mit `INHERITS (…)` bekommt die Spalten ihrer
   Elterntabellen.
-- **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Trigger, Funktionen, eigene Typen,
+- **Reihenfolge im Primärschlüssel:** Weicht sie von der Reihenfolge der Spalten in der Tabelle ab, stellt der Import die
+  Schlüsselspalten in der Tabelle so um, wie sie im Schlüssel stehen; die übrigen Spalten bleiben an ihrem Platz. So
+  zeigt das Diagramm den Schlüssel, wie er ist, und der Export schreibt ihn genauso. Die Import-Hinweise nennen die Tabelle. Das gilt für
+  alle Importe, auch die aus einer Datenbank.
+- **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Trigger, Funktionen, Kommentare an Constraints, eigene Typen,
   eigenständige Sequenzen, Partitionen, Daten (`INSERT`, `COPY`), `COLLATE` und `NULLS FIRST`/`NULLS LAST` an
   Indexspalten, wenn sie vom Üblichen abweichen (bei SQLite bleibt `name COLLATE NOCASE` als Ausdruck erhalten), unbekannte Anweisungen und Bestandteile, die
   ERMaster2 nicht versteht. Die übrigen Anweisungen werden trotzdem gelesen. Anweisungen ohne Einfluss auf das Diagramm

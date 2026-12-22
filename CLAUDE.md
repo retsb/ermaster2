@@ -39,6 +39,7 @@ texts up to date while working on them (details, dated decisions, links to commi
   Check its claims against the code of today, look for what is missing or done already, decide what is worth doing.
   Improve the issue text, propose larger changes of its scope to the user, and only then begin to work.
 - Commit and push only when the user asks.
+- Every feature and bug fix gets an independent technical review by a fresh agent before the commit (2026-12-22; skill `finish-feature`, step 5a).
 - Every pull request ends with a review: findings (what went wrong or surprised) and follow-ups collected explicitly,
   follow-ups done in the same pull request where possible (a new issue is the last choice, see the skill), lasting lessons into this file, a skill or `docs/decisions.md`, all listed in the PR body
   (skill `finish-feature`, step 8).

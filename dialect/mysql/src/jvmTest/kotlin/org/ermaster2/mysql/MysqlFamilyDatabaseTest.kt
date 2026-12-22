@@ -9,6 +9,7 @@ import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
@@ -166,6 +167,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                     listOf(
                         DynamicTest.dynamicTest("sample model") { sample(server, image) },
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server, image) },
+                        DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
                         DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
@@ -252,6 +254,12 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             assertEquals(emptyList(), fromDump.warnings)
             storedModel.assertKeeps(back.diagram, fromDump.diagram)
         }
+    }
+
+    private fun keyOrder(server: Server) = server.connect(server.database()).use { c ->
+        KeyOrder.statements.forEach { c.run(it) }
+        val back = MysqlImporter.import(c)
+        KeyOrder.check(back.diagram, back.warnings, MysqlDdlGenerator.generate(back.diagram))
     }
 
     // ------------------------------------------------------------ Names and types

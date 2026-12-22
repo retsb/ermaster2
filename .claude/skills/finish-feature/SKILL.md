@@ -51,6 +51,20 @@ Commit and push only when the user asked for it (CLAUDE.md).
 - Issue text up to date: what was done, dated decisions, links to commits and the pull request. Open problems
   found on the way: weigh them as in step 8, a new issue is the last choice (with issue type and priority).
 
+## 5a. Independent technical review (before the commit)
+
+For every feature and bug fix (not for text-only or other trivial changes; say so when it is skipped): a fresh agent
+(Agent tool, not a fork) checks the work without knowing how it came about.
+
+- It gets the issue number, the base (`git diff develop`, plus untracked files) and the documents to read (CLAUDE.md,
+  `docs/decisions.md`, the `.claude/rules/` of the modules). It does not get your conclusions, doubts or test results.
+- It checks: is every point of the issue done, or left out with a stated reason; errors in the code (with concrete
+  input → wrong result); missing tests; manuals, changelog and rules in step with the code.
+- It only reads: no edits, no commits, nothing on GitHub, and no Gradle run while another one is going on.
+- Verify each finding yourself (a test or a run) before acting on it. Fix the confirmed ones in the same pull request,
+  and go through all of them with the user in the chat, also the rejected ones with the reason in a few words.
+- After larger fixes, have the fixes reviewed once more, not everything.
+
 ## 6. Changelog with the pull request number in the same commit
 
 The entry needs the PR number, which exists only after the PR. Avoid the follow-up commit:
@@ -101,6 +115,9 @@ At the end of every PR, collect explicitly, as a short review of the work:
 - **Lessons for how we work:** a lasting rule goes where it is read next time: this skill, CLAUDE.md, the
   `.claude/rules/` file of the module or `docs/decisions.md`.
 
+Go through them with the user in the chat before the merge, each in a line or two with a proposed action (do it now, issue,
+leave out), and let the user decide; the PR is only the record.
+
 Write them into the PR body (section "Findings and follow-ups" of the template) with the issue links.
 
 ## 9. Report
@@ -115,9 +132,12 @@ When the user says the pull request is merged:
 - Check it: `gh pr view <n> --json state,mergedAt` is `MERGED`, and the issue closed by `Closes #…` is `CLOSED`.
 - Update locally: `git checkout develop`, `git pull --ff-only`, `git branch -d feature/<issue>-<name>`,
   `git fetch --prune` (the remote branch is deleted on merging; delete it with `git push origin --delete …` if not).
-- Finish the issue text: the merge commit and date, the section on the progress becomes the result; what stays open
-  is weighed as in step 8 (normally that happened before the merge); a new issue, if any, is linked from the old one.
-- GitHub project: the item of the issue is on "Done" (GraphQL needs the `read:project` scope; if `gh` lacks it, ask
+- `Closes #…`: finish the issue text: the merge commit and date, the section on the progress becomes the result. What is
+  left over is weighed as in step 8 (normally settled before the merge); a new issue only after asking the user, linked
+  from the old one.
+- `Part of #…`: the issue stays open and "In Progress". Enter the finished part with the merge commit and date, tick its
+  boxes, and name the parts still open. When nothing is open any more, propose to close it.
+- GitHub project: the item of a closed issue is on "Done" (GraphQL needs the `read:project` scope; if `gh` lacks it, ask
   the user to run `! gh auth refresh -h github.com -s read:project,project`).
 - CI: `gh run list --branch develop --limit 1`; report the result, or that it still runs.
 - Clean up what this session started: probe containers (by name, never other containers), background tasks,

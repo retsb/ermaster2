@@ -322,7 +322,11 @@ or a hand-written script. The file is only read.
   `DROP VIEW` remove objects created before (mysqldump first creates views as placeholders).
   An `integer`/`bigint` column whose default is its own sequence (`OWNED BY`, or named as `serial` names it:
   `table_column_seq`) becomes `serial`/`bigserial`. A table with `INHERITS (…)` gets the columns of its parent tables.
-- **Not taken over** (listed in the import notes, with line number): triggers, functions, own types, standalone
+- **Order of the primary key:** where it differs from the order of the table's columns, the import places the key's
+  columns in the table as they stand in the key; the other columns keep their places. This way the diagram shows the key
+  as it is, and the export writes it the same way. The import notes name the table. This holds for every import, also
+  those from a database.
+- **Not taken over** (listed in the import notes, with line number): triggers, functions, comments on constraints, own types, standalone
   sequences, partitions, data (`INSERT`, `COPY`), `COLLATE` and `NULLS FIRST`/`NULLS LAST` on index columns where they
   differ from the usual (for SQLite, `name COLLATE NOCASE` stays as an expression), unknown statements and parts that ERMaster2 does not understand. The
   other statements are read anyway. Statements without effect on the diagram (`SET`, `GRANT`, `DROP`, `OWNER TO` …) and

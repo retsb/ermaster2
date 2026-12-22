@@ -25,8 +25,25 @@ object PostgresDdlGenerator {
 
     private val config = DialectConfig.of(Database.POSTGRESQL)
 
+    private val INHERITS = Regex("""\bINHERITS\s*\(([^)]*)\)""", RegexOption.IGNORE_CASE)
+
     private class Writer(val diagram: Diagram, val o: DdlOptions) {
-        private val tables = diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name }))
+        private val tables = parentsFirst(diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name })))
+
+        /** A table with the option `INHERITS (parent, …)` stands behind its parents; otherwise the order stays. */
+        private fun parentsFirst(sorted: List<Table>): List<Table> {
+            val result = LinkedHashSet<Table>()
+            val visiting = HashSet<String>()
+            fun add(t: Table) {
+                if (t in result || !visiting.add(t.id)) return
+                val parents = INHERITS.find(t.rawOptions)?.groupValues?.get(1)?.split(',').orEmpty()
+                    .map { name -> name.split('.').map { part -> part.trim().let { if (it.startsWith("\"")) it.removeSurrounding("\"") else it.lowercase() } } }
+                for (name in parents) sorted.firstOrNull { it.name == name.last() && (name.size == 1 || (it.schema ?: "public") == name[name.size - 2]) }?.let(::add)
+                result += t
+            }
+            sorted.forEach(::add)
+            return result.toList()
+        }
 
         /** In diagram order, since a view may use another view. */
         private val views = diagram.tables.filter { it.isView }

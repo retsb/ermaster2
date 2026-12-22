@@ -330,7 +330,7 @@
       }
     },
     "keywords": { "description": "Words highlighted in the DDL preview (upper case).", "$ref": "#/$defs/words" },
-    "ddlMarkers": { "description": "Regular expressions (case ignored unless the expression switches it on again, e.g. `(?-i)`) typical of DDL for this database; importing an SQL file preselects the database with the most matches.", "$ref": "#/$defs/words" },
+    "ddlMarkers": { "description": "Regular expressions (case ignored unless the expression switches it on again, e.g. `(?-i)`) typical of DDL for this database; importing an SQL file preselects the database with the most different expressions that match, then the most matches.", "$ref": "#/$defs/words" },
     "ownTableOptions": { "description": "Regular expressions (case ignored) of table options only this database of its family knows (MariaDB WITH SYSTEM VERSIONING); saving for another database of the family removes them.", "$ref": "#/$defs/words" }
   },
   "$defs": {

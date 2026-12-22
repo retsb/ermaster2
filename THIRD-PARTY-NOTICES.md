@@ -68,7 +68,7 @@ version and license of each: [corpus/public/README.md](corpus/public/README.md).
 
 | Scripts | License |
 |---|---|
-| Camunda, Apache Hive, Quartz, Spring Batch | Apache-2.0 (text in LICENSE) |
+| Camunda, Apache Hive, Quartz, Spring Batch | Apache-2.0 (text in LICENSE; the notices of the projects in `corpus/public/licenses/`) |
 | Oracle sample schemas HR, CO, SH; Microsoft AdventureWorks, Northwind, pubs | MIT |
 | Sakila (jOOQ) | BSD |
 | Pagila | PostgreSQL License |

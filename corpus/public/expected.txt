@@ -46,13 +46,13 @@ oracle/sh.sql: 9 tables, 3 views, 136 columns, 7 primary keys, 10 foreign keys, 
 
 postgresql/hive.sql: 84 tables, 0 views, 546 columns, 74 primary keys, 55 foreign keys, 16 unique, 1 checks, 51 indexes
   taken for postgresql
-  Line 415: “MV_TABLES_USED”: the primary key has another column order than the table; the table's order is used.
-  Line 642: “KEY_CONSTRAINTS”: the primary key has another column order than the table; the table's order is used.
+  Line 415: Table “MV_TABLES_USED”: the columns of the primary key are placed in the order of the key (TBL_ID, MV_CREATION_METADATA_ID), which differs from the column order of the database.
+  Line 642: Table “KEY_CONSTRAINTS”: the columns of the primary key are placed in the order of the key (PARENT_TBL_ID, CONSTRAINT_NAME, POSITION), which differs from the column order of the database.
   data not taken over (9 statement(s) such as INSERT or COPY).
 
 postgresql/pagila.sql: 16 tables, 8 views, 94 columns, 16 primary keys, 19 foreign keys, 0 unique, 0 checks, 19 indexes
   taken for postgresql
-  Line 766: “payment”: the primary key has another column order than the table; the table's order is used.
+  Line 766: Table “payment”: the columns of the primary key are placed in the order of the key (payment_date, payment_id), which differs from the column order of the database.
   Line 2592: index “rental_category” skipped: table “rental_by_category” not found (the model has no indexes on views).
   55 partition(s) (only the partitioned table) not taken over: payment_p2022_01, payment_p2022_02, payment_p2022_03, payment_p2022_04, payment_p2022_05, payment_p2022_06, payment_p2022_07, payment_p2022_08, payment_p2022_09, payment_p2022_10, payment_p2022_11, payment_p2022_12, payment_p2023_01, payment_p2023_02, payment_p2023_03, payment_p2023_04, payment_p2023_05, payment_p2023_06, payment_p2023_07, payment_p2023_08, payment_p2023_09, payment_p2023_10, payment_p2023_11, payment_p2023_12, payment_p2024_01, payment_p2024_02, payment_p2024_03, payment_p2024_04, payment_p2024_05, payment_p2024_06, payment_p2024_07, payment_p2024_08, payment_p2024_09, payment_p2024_10, payment_p2024_11, payment_p2024_12, payment_p2025_01, payment_p2025_02, payment_p2025_03, payment_p2025_04, payment_p2025_05, payment_p2025_06, payment_p2025_07, payment_p2025_08, payment_p2025_09, payment_p2025_10, payment_p2025_11, payment_p2025_12, payment_p2026_01, payment_p2026_02, payment_p2026_03, payment_p2026_04, payment_p2026_05, payment_p2026_06, payment_p2026_07
   16 trigger(s) not taken over: film_fulltext_trigger (film), last_updated (actor), last_updated (address), last_updated (category), last_updated (city), last_updated (country), last_updated (customer), last_updated (film), last_updated (film_actor), last_updated (film_category), last_updated (film_embedding), last_updated (inventory), last_updated (language), last_updated (rental), last_updated (staff), last_updated (store)
@@ -75,8 +75,8 @@ sqlite/spring-batch.sql: 9 tables, 0 views, 47 columns, 8 primary keys, 5 foreig
 
 sqlserver/adventureworks.sql: 71 tables, 20 views, 486 columns, 71 primary keys, 90 foreign keys, 1 unique, 89 checks, 93 indexes
   taken for sqlserver
-  Line 2861: “EmployeeDepartmentHistory”: the primary key has another column order than the table; the table's order is used.
-  Line 3127: “SalesTerritoryHistory”: the primary key has another column order than the table; the table's order is used.
+  Line 2861: Table “EmployeeDepartmentHistory”: the columns of the primary key are placed in the order of the key (BusinessEntityID, StartDate, DepartmentID, ShiftID), which differs from the column order of the database.
+  Line 3127: Table “SalesTerritoryHistory”: the columns of the primary key are placed in the order of the key (BusinessEntityID, StartDate, TerritoryID), which differs from the column order of the database.
   Line 5058: index “IX_vProductAndDescription” skipped: table “Production.vProductAndDescription” not found (the model has no indexes on views).
   Line 5246: index “IX_vStateProvinceCountryRegion” skipped: table “Person.vStateProvinceCountryRegion” not found (the model has no indexes on views).
   IDENTITY with another start or step than (1,1) taken over as IDENTITY(1,1): Production.TransactionHistory.TransactionID
@@ -95,7 +95,7 @@ sqlserver/pubs.sql: 11 tables, 1 views, 64 columns, 9 primary keys, 10 foreign k
   taken for sqlserver
   1 trigger(s) not taken over: employee_insupd (employee)
   4 function(s)/procedure(s) not taken over: byroyalty, reptq1, reptq2, reptq3
-  3 other statement(s) not taken over: execute sp_addtype id ,'varchar(11)' ,'NOT NULL' (line 60), execute sp_addtype tid ,'varchar(6)' ,'NOT NULL' (line 61), execute sp_addtype empid ,'char(9)' ,'NOT NULL' raiserror('N … (line 62)
+  3 other statement(s) not taken over: execute sp_addtype id ,'varchar(11)' ,'NOT NULL' (line 60), execute sp_addtype tid ,'varchar(6)' ,'NOT NULL' (line 61), execute sp_addtype empid ,'char(9)' ,'NOT NULL' (line 62)
 
 sqlserver/quartz.sql: 11 tables, 0 views, 79 columns, 10 primary keys, 5 foreign keys, 0 unique, 0 checks, 4 indexes
   taken for sqlserver

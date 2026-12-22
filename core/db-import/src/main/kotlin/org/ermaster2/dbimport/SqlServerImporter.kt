@@ -229,7 +229,7 @@ object SqlServerImporter {
                     val name = k.name.takeUnless { k.generated || GENERATED_NAME.matches(k.name) }
                     if (k.type == "PK") {
                         val pk = members.map { it.id }.toSet()
-                        tableColumns = tableColumns.map { if (it.id in pk) it.copy(primaryKey = true) else it }
+                        tableColumns = inKeyOrder(r.name, tableColumns, members.map { it.id }, ::warn)
                         primaryKeyName = name
                         uniqueSets += pk
                         val clustered = tableIndexes.firstOrNull { it.indexId == k.indexId }?.type == "CLUSTERED"

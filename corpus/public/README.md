@@ -6,10 +6,10 @@ files are kept.
 
 | Project | Files | Databases | Repository and commit | License | Text |
 |---|---|---|---|---|---|
-| Camunda | camunda | h2, mysql, oracle | [camunda/camunda-bpm-platform](https://github.com/camunda/camunda-bpm-platform) `ee4826e5e76c` | Apache-2.0 | `../../LICENSE` |
-| Hive Metastore | hive | postgresql | [apache/hive](https://github.com/apache/hive) `8abf4667e4e8` | Apache-2.0 | `../../LICENSE` |
+| Camunda | camunda | h2, mysql, oracle | [camunda/camunda-bpm-platform](https://github.com/camunda/camunda-bpm-platform) `ee4826e5e76c` | Apache-2.0 | `../../LICENSE`, notice: `licenses/camunda-NOTICE.txt` |
+| Hive Metastore | hive | postgresql | [apache/hive](https://github.com/apache/hive) `8abf4667e4e8` | Apache-2.0 | `../../LICENSE`, notice: `licenses/hive-NOTICE.txt` |
 | Quartz | quartz | h2, sqlserver | [quartz-scheduler/quartz](https://github.com/quartz-scheduler/quartz) `25e4884408db` | Apache-2.0 | `../../LICENSE` |
-| Spring Batch | spring-batch | h2, mariadb, sqlite | [spring-projects/spring-batch](https://github.com/spring-projects/spring-batch) `c6d67d9c8cf2` | Apache-2.0 | `../../LICENSE` |
+| Spring Batch | spring-batch | h2, mariadb, sqlite | [spring-projects/spring-batch](https://github.com/spring-projects/spring-batch) `c6d67d9c8cf2` | Apache-2.0 | `../../LICENSE`, notice: `licenses/spring-batch-NOTICE.txt` |
 | Sakila | sakila | mysql, oracle, postgresql, sqlite, sqlserver | [jOOQ/sakila](https://github.com/jOOQ/sakila) `e089a5b1ec9a` | BSD | `licenses/sakila-jooq.txt` |
 | Pagila | pagila | postgresql | [devrimgunduz/pagila](https://github.com/devrimgunduz/pagila) `6ea53f812254` | PostgreSQL | `licenses/pagila.txt` |
 | Oracle HR, CO, SH | hr, co, sh | oracle | [oracle-samples/db-sample-schemas](https://github.com/oracle-samples/db-sample-schemas) `6660bad68c07` | MIT | `licenses/oracle-db-sample-schemas.txt` |

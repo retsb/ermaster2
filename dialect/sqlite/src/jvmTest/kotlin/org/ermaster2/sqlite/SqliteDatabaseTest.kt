@@ -6,6 +6,7 @@ import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Database
@@ -49,6 +50,13 @@ class SqliteDatabaseTest {
     }
 
     private fun Connection.update(sql: String) = createStatement().use { it.executeUpdate(sql) }
+
+    @Test
+    fun `the import shows the order of the primary key`() = db { c ->
+        KeyOrder.statements.forEach { c.update(it) }
+        val back = SqliteImporter.import(c)
+        KeyOrder.check(back.diagram, back.warnings, SqliteDdlGenerator.generate(back.diagram))
+    }
 
     @Test
     fun `the sample model runs and SQLite stores what the model says`() = db { c ->

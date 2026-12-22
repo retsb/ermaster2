@@ -110,7 +110,6 @@ object SqliteImporter {
                 infos.map { ColumnText() }
             }
             val pkNames = infos.filter { it.pk > 0 }.sortedBy { it.pk }.map { it.name }
-            if (pkNames != infos.filter { it.pk > 0 }.map { it.name }) warn(Txt.sqliteImporter.tablePrimaryKeyOrderedDifferently(name = e.name, columns = pkNames.joinToString(", ")),)
 
             val indexes = query("SELECT name, \"unique\", origin, partial FROM pragma_index_list(?) ORDER BY seq DESC", e.name) {
                 IndexInfo(it.getString(1), it.getInt(2) == 1, it.getString(3), it.getInt(4) == 1)
@@ -148,7 +147,8 @@ object SqliteImporter {
                 index(i, sql, byName, e.name)
             }
             val table = Table(
-                id = id("t"), name = e.name, bounds = Bounds(0, 0), comment = text.comment, columns = columns,
+                id = id("t"), name = e.name, bounds = Bounds(0, 0), comment = text.comment,
+                columns = inKeyOrder(e.name, columns, pkNames.map { byName.getValue(it.lowercase()).id }, ::warn),
                 primaryKeyName = text.primaryKeyName ?: columnTexts.firstNotNullOfOrNull { it.primaryKeyName },
                 indexes = modelIndexes, uniqueConstraints = uniqueConstraints,
                 checkConstraints = text.checks.map { (name, expression) -> CheckConstraint(id("k"), name, expression) },

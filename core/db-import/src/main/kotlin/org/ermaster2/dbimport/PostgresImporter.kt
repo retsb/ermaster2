@@ -185,7 +185,8 @@ object PostgresImporter {
         private fun namedAsSerial(r: Relation, column: String, default: String): Boolean {
             val sequence = NEXTVAL.matchEntire(default)?.groupValues?.get(1)?.replace("\"", "") ?: return false
             val name = serialSequence(r.name, column)
-            if (sequence != name && sequence != "${r.schema}.$name") return false
+            // without a schema it is the one of the search path
+            if (sequence != "${r.schema}.$name" && !(sequence == name && r.schema == "public")) return false
             adoptedSequences += "${r.schema}.$name"
             return true
         }
@@ -220,7 +221,7 @@ object PostgresImporter {
                 when (c.type) {
                     "p" -> {
                         val pk = ids(c.columns).toSet()
-                        columns = columns.map { if (it.id in pk) it.copy(primaryKey = true) else it }
+                        columns = inKeyOrder(r.name, columns, ids(c.columns), ::warn)
                         primaryKeyName = c.name.takeUnless { it == "${r.name}_pkey" }
                         uniqueSets += pk
                     }

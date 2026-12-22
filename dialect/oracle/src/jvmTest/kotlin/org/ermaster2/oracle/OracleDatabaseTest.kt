@@ -5,6 +5,7 @@ import org.ermaster2.dbimport.OracleImporter
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
@@ -145,6 +146,7 @@ class OracleDatabaseTest {
                     listOf(
                         DynamicTest.dynamicTest("sample model") { sample(server) },
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
+                        DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server) },
                         DynamicTest.dynamicTest("names and indexes") { names(server) },
@@ -350,6 +352,12 @@ class OracleDatabaseTest {
         indexComment = indexComments,
         materialized = true,
     )
+
+    private fun keyOrder(server: Server) = server.asUser { c ->
+        KeyOrder.statements.forEach { c.run(it) }
+        val back = OracleImporter.import(c)
+        KeyOrder.check(back.diagram, back.warnings, OracleDdlGenerator.generate(back.diagram))
+    }
 
     // ------------------------------------------------------------ Names and types
 

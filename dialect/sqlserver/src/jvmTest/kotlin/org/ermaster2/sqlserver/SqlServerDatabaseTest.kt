@@ -6,6 +6,7 @@ import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.CheckConstraint
@@ -157,6 +158,7 @@ class SqlServerDatabaseTest {
                     listOf(
                         DynamicTest.dynamicTest("sample model") { sample(server) },
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
+                        DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server) },
                         DynamicTest.dynamicTest("names and indexes") { names(server) },
@@ -299,6 +301,12 @@ class SqlServerDatabaseTest {
         s = s.replace(Regex("""(\w+) between (\S+) and (\S+)""")) { m -> "${m.groupValues[1]}>=${m.groupValues[2]} and ${m.groupValues[1]}<=${m.groupValues[3]}" }
         s = s.replace(Regex("""(\w+(?:\(\w+\))?) in ?\(([^()]*)\)""")) { m -> m.groupValues[2].split(",").joinToString(" or ") { "${m.groupValues[1]}=${it.trim()}" } }
         return s.replace(Regex("""\bor\b"""), " or ").replace(Regex("[()]"), "").split(" or ").map { it.replace(" ", "") }.sorted().joinToString(" or ")
+    }
+
+    private fun keyOrder(server: Server) = server.asDev { c ->
+        KeyOrder.statements.forEach { c.run(it) }
+        val back = SqlServerImporter.import(c)
+        KeyOrder.check(back.diagram, back.warnings, SqlServerDdlGenerator.generate(back.diagram))
     }
 
     // ------------------------------------------------------------ Names and types
