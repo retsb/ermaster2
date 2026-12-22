@@ -170,7 +170,8 @@ class SqliteDatabaseTest {
                 assertEquals(sql, SqliteDdlGenerator.generate(fromFile.diagram))
                 val fromSchema = DdlImporter.import(schema, Database.SQLITE)
                 assertEquals(emptyList(), fromSchema.warnings)
-                storedModel.assertKeeps(back.diagram, fromSchema.diagram)
+                // the columns of views are derived after a DDL import, as the app does it
+                storedModel.assertKeeps(back.diagram, ViewColumns.refresh(fromSchema.diagram))
             }
         }
     }
@@ -212,6 +213,8 @@ class SqliteDatabaseTest {
         where = { it },
         indexComment = false,
         relationshipName = false,
+        // SQLite stores only the CREATE text: the comment on the line before a view (or an index) is not kept
+        viewComment = false,
         viewColumns = StoredModel.ViewColumns.ALL,
     )
 

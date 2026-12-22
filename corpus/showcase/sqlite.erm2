@@ -1,0 +1,660 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "sqlite",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "cook",
+        "bounds": {
+          "x": 440,
+          "y": 40
+        },
+        "comment": "People who use the app on this device",
+        "columns": [
+          {
+            "id": "c2",
+            "name": "id",
+            "type": "INTEGER",
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c3",
+            "name": "email",
+            "type": "TEXT",
+            "notNull": true,
+            "unique": true,
+            "collation": "NOCASE",
+            "comment": "sign-in name"
+          },
+          {
+            "id": "c4",
+            "name": "display_name",
+            "type": "VARCHAR(80)",
+            "notNull": true
+          },
+          {
+            "id": "c5",
+            "name": "joined",
+            "type": "DATETIME",
+            "defaultSql": "CURRENT_TIMESTAMP"
+          },
+          {
+            "id": "c6",
+            "name": "is_admin",
+            "type": "BOOLEAN",
+            "notNull": true,
+            "defaultSql": "0"
+          },
+          {
+            "id": "c7",
+            "name": "settings",
+            "type": "TEXT",
+            "defaultValue": "{}"
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k8",
+            "expression": "is_admin IN (0, 1)"
+          }
+        ]
+      },
+      {
+        "id": "t9",
+        "name": "cuisine",
+        "bounds": {
+          "x": 40,
+          "y": 360
+        },
+        "columns": [
+          {
+            "id": "c10",
+            "name": "code",
+            "type": "TEXT",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c11",
+            "name": "name",
+            "type": "TEXT",
+            "notNull": true,
+            "collation": "RTRIM"
+          },
+          {
+            "id": "c12",
+            "name": "parent_code",
+            "type": "TEXT"
+          }
+        ],
+        "withoutRowid": true
+      },
+      {
+        "id": "t13",
+        "name": "recipe",
+        "bounds": {
+          "x": 440,
+          "y": 360
+        },
+        "comment": "A recipe with its steps as text",
+        "color": "#fdebd0",
+        "columns": [
+          {
+            "id": "c14",
+            "name": "id",
+            "type": "INTEGER",
+            "primaryKey": true
+          },
+          {
+            "id": "c15",
+            "name": "cook_id",
+            "type": "INTEGER",
+            "notNull": true
+          },
+          {
+            "id": "c16",
+            "name": "title",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "id": "c17",
+            "name": "cuisine_code",
+            "type": "TEXT",
+            "defaultValue": "misc"
+          },
+          {
+            "id": "c18",
+            "name": "servings",
+            "type": "INTEGER",
+            "notNull": true,
+            "defaultSql": "2",
+            "rawConstraint": "CHECK (servings BETWEEN 1 AND 100)"
+          },
+          {
+            "id": "c19",
+            "name": "minutes",
+            "type": "INTEGER"
+          },
+          {
+            "id": "c20",
+            "name": "difficulty",
+            "type": "TEXT",
+            "defaultValue": "easy"
+          },
+          {
+            "id": "c21",
+            "name": "rating",
+            "type": "REAL"
+          },
+          {
+            "id": "c22",
+            "name": "steps",
+            "type": "TEXT"
+          },
+          {
+            "id": "c23",
+            "name": "photo",
+            "type": "BLOB"
+          },
+          {
+            "id": "c24",
+            "name": "created",
+            "type": "INTEGER",
+            "notNull": true,
+            "defaultSql": "strftime('%s', 'now')",
+            "comment": "seconds since 1970"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i55",
+            "name": "recipe_quick",
+            "columns": [
+              {
+                "column": "c19"
+              },
+              {
+                "column": "c21",
+                "descending": true
+              }
+            ],
+            "where": "minutes <= 30",
+            "comment": "quick recipes for weekdays"
+          }
+        ],
+        "uniqueConstraints": [
+          {
+            "id": "u25",
+            "name": "recipe_title_per_cook",
+            "columns": [
+              "c15",
+              "c16"
+            ]
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k26",
+            "name": "recipe_difficulty",
+            "expression": "difficulty IN ('easy', 'medium', 'hard')"
+          }
+        ]
+      },
+      {
+        "id": "t27",
+        "name": "ingredient",
+        "bounds": {
+          "x": 1180,
+          "y": 400
+        },
+        "columns": [
+          {
+            "id": "c28",
+            "name": "id",
+            "type": "INTEGER",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c29",
+            "name": "name",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "id": "c30",
+            "name": "unit",
+            "type": "TEXT",
+            "notNull": true,
+            "defaultValue": "g"
+          },
+          {
+            "id": "c31",
+            "name": "kcal_per_100",
+            "type": "REAL"
+          },
+          {
+            "id": "c32",
+            "name": "barcode",
+            "type": "TEXT",
+            "unique": true
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i56",
+            "name": "ingredient_lower_name",
+            "unique": true,
+            "columns": [
+              {
+                "expression": "lower(\"name\")"
+              }
+            ]
+          }
+        ],
+        "strict": true
+      },
+      {
+        "id": "t33",
+        "name": "recipe_ingredient",
+        "bounds": {
+          "x": 820,
+          "y": 400
+        },
+        "color": "#fdebd0",
+        "columns": [
+          {
+            "id": "c34",
+            "name": "recipe_id",
+            "type": "INTEGER",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c35",
+            "name": "position",
+            "type": "INTEGER",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c36",
+            "name": "ingredient_id",
+            "type": "INTEGER",
+            "notNull": true
+          },
+          {
+            "id": "c37",
+            "name": "amount",
+            "type": "REAL"
+          },
+          {
+            "id": "c38",
+            "name": "note",
+            "type": "ANY"
+          }
+        ],
+        "strict": true,
+        "withoutRowid": true
+      },
+      {
+        "id": "t39",
+        "name": "shopping_list",
+        "bounds": {
+          "x": 820,
+          "y": 40
+        },
+        "color": "#d5f5e3",
+        "columns": [
+          {
+            "id": "c40",
+            "name": "cook_id",
+            "type": "INTEGER",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c41",
+            "name": "list_no",
+            "type": "INTEGER",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c42",
+            "name": "title",
+            "type": "TEXT",
+            "notNull": true,
+            "defaultValue": "Einkauf"
+          },
+          {
+            "id": "c43",
+            "name": "done",
+            "type": "INTEGER",
+            "notNull": true,
+            "defaultSql": "FALSE"
+          }
+        ]
+      },
+      {
+        "id": "t44",
+        "name": "shopping_item",
+        "bounds": {
+          "x": 1180,
+          "y": 40
+        },
+        "color": "#d5f5e3",
+        "columns": [
+          {
+            "id": "c45",
+            "name": "id",
+            "type": "INTEGER",
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c46",
+            "name": "cook_id",
+            "type": "INTEGER",
+            "notNull": true
+          },
+          {
+            "id": "c47",
+            "name": "list_no",
+            "type": "INTEGER",
+            "notNull": true
+          },
+          {
+            "id": "c48",
+            "name": "ingredient_barcode",
+            "type": "TEXT"
+          },
+          {
+            "id": "c49",
+            "name": "text",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "id": "c50",
+            "name": "order",
+            "type": "INTEGER",
+            "defaultSql": "-1"
+          },
+          {
+            "id": "c51",
+            "name": "bought_at",
+            "type": "TEXT"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i57",
+            "name": "shopping_item_open",
+            "columns": [
+              {
+                "column": "c46"
+              },
+              {
+                "column": "c47"
+              }
+            ],
+            "where": "bought_at IS NULL"
+          }
+        ]
+      },
+      {
+        "id": "t52",
+        "name": "größe",
+        "bounds": {
+          "x": 1180,
+          "y": 700
+        },
+        "columns": [
+          {
+            "id": "c53",
+            "name": "Größe",
+            "type": "TEXT",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c54",
+            "name": "gramm",
+            "type": "REAL",
+            "rawConstraint": "CHECK (gramm > 0)"
+          }
+        ]
+      },
+      {
+        "id": "t58",
+        "name": "recipe_overview",
+        "bounds": {
+          "x": 40,
+          "y": 700
+        },
+        "comment": "Recipes with their cook, newest first",
+        "columns": [
+          {
+            "id": "cfa98bbb48561",
+            "name": "id",
+            "type": "INTEGER"
+          },
+          {
+            "id": "c78646cc1516c",
+            "name": "title",
+            "type": "TEXT"
+          },
+          {
+            "id": "c6c1629d202d4",
+            "name": "cook",
+            "type": "VARCHAR(80)"
+          },
+          {
+            "id": "cd49e923171d2",
+            "name": "minutes",
+            "type": "INTEGER"
+          },
+          {
+            "id": "cd643c3073e5f",
+            "name": "rating",
+            "type": "REAL"
+          }
+        ],
+        "view": {
+          "sql": "SELECT r.id, r.title, c.display_name AS cook, r.minutes, r.rating\nFROM recipe r\nJOIN cook c ON c.id = r.cook_id\nORDER BY r.created DESC"
+        }
+      },
+      {
+        "id": "t59",
+        "name": "open_items",
+        "bounds": {
+          "x": 440,
+          "y": 760
+        },
+        "columns": [
+          {
+            "id": "c7f017ed9c6a0",
+            "name": "cook_id",
+            "type": "INTEGER"
+          },
+          {
+            "id": "c218ea0c5f804",
+            "name": "list_no",
+            "type": "INTEGER"
+          },
+          {
+            "id": "c29551b8e4c49",
+            "name": "items",
+            "type": ""
+          }
+        ],
+        "view": {
+          "sql": "SELECT i.cook_id, i.list_no, count(*) AS items\nFROM shopping_item i\nWHERE i.bought_at IS NULL\nGROUP BY i.cook_id, i.list_no"
+        }
+      }
+    ],
+    "relationships": [
+      {
+        "id": "r60",
+        "parent": "t9",
+        "child": "t9",
+        "columns": [
+          {
+            "child": "c12",
+            "parent": "c10"
+          }
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET_NULL",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r61",
+        "name": "recipe_cook",
+        "parent": "t1",
+        "child": "t13",
+        "columns": [
+          {
+            "child": "c15",
+            "parent": "c2"
+          }
+        ],
+        "onDelete": "CASCADE"
+      },
+      {
+        "id": "r62",
+        "parent": "t9",
+        "child": "t13",
+        "columns": [
+          {
+            "child": "c17",
+            "parent": "c10"
+          }
+        ],
+        "onDelete": "SET_DEFAULT",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r63",
+        "parent": "t13",
+        "child": "t33",
+        "columns": [
+          {
+            "child": "c34",
+            "parent": "c14"
+          }
+        ],
+        "onDelete": "CASCADE",
+        "childCardinality": "ONE_OR_MANY"
+      },
+      {
+        "id": "r64",
+        "name": "recipe_ingredient_ingredient",
+        "parent": "t27",
+        "child": "t33",
+        "columns": [
+          {
+            "child": "c36",
+            "parent": "c28"
+          }
+        ],
+        "onDelete": "RESTRICT"
+      },
+      {
+        "id": "r65",
+        "parent": "t1",
+        "child": "t39",
+        "columns": [
+          {
+            "child": "c40",
+            "parent": "c2"
+          }
+        ],
+        "onDelete": "CASCADE"
+      },
+      {
+        "id": "r66",
+        "parent": "t39",
+        "child": "t44",
+        "columns": [
+          {
+            "child": "c46",
+            "parent": "c40"
+          },
+          {
+            "child": "c47",
+            "parent": "c41"
+          }
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE"
+      },
+      {
+        "id": "r67",
+        "parent": "t27",
+        "child": "t44",
+        "columns": [
+          {
+            "child": "c48",
+            "parent": "c32"
+          }
+        ],
+        "parentCardinality": "ZERO_OR_ONE"
+      }
+    ],
+    "notes": [
+      {
+        "id": "n_about",
+        "text": "Showcase of ERMaster2's model for SQLite:\nSTRICT and WITHOUT ROWID tables, AUTOINCREMENT,\ncollations, partial and expression indexes.",
+        "bounds": {
+          "x": 40,
+          "y": 40,
+          "width": 340,
+          "height": 90
+        },
+        "color": "#fff5d6"
+      },
+      {
+        "id": "n_any",
+        "text": "note is ANY: a STRICT table\nstill takes every value there.",
+        "bounds": {
+          "x": 820,
+          "y": 700
+        }
+      }
+    ],
+    "categories": [
+      {
+        "id": "g_shopping",
+        "name": "Shopping",
+        "nodes": [
+          "t39",
+          "t44"
+        ],
+        "color": "#e8f8f5"
+      },
+      {
+        "id": "g_cooking",
+        "name": "Cooking",
+        "nodes": [
+          "t13",
+          "t33",
+          "t27",
+          "t9"
+        ]
+      }
+    ],
+    "noteConnections": [
+      {
+        "id": "nc1",
+        "note": "n_any",
+        "target": "t33"
+      }
+    ]
+  }
+}

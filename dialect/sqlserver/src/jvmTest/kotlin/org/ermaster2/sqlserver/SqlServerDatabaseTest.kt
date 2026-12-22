@@ -283,7 +283,8 @@ class SqlServerDatabaseTest {
             rawConstraint = null,
             indexMethod = { it ?: config.indexMethods.default },
             include = true,
-            where = ::sql,
+            // SQL Server writes numbers in parentheses: (30)
+            where = ::check,
             indexOptions = ::sql,
         )
     }

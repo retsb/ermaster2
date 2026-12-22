@@ -318,7 +318,7 @@ class PostgresDatabaseTest {
             }
             DynamicContainer.dynamicContainer(image, listOf(features, japanese, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
                 DynamicTest.dynamicTest(file.name) {
-                    val diagram = TestCorpus.load(file)
+                    val diagram = TestCorpus.loadFor(file, Database.POSTGRESQL)
                     Files.createDirectories(outDir)
                     Files.writeString(outDir.resolve(file.nameWithoutExtension + ".sql"), PostgresDdlGenerator.generate(diagram))
                     db.createConnection("").use { conn ->

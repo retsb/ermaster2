@@ -413,6 +413,8 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             default = { d ->
                 when (d) {
                     is ColumnDefault.Literal -> "'${d.value}'"
+                    // MySQL keeps a default of a TEXT column as an expression: _utf8mb4'Einkauf' is the literal
+                    is ColumnDefault.Expression if TEXT_LITERAL.matches(d.sql.trim()) -> TEXT_LITERAL.find(d.sql.trim())!!.groupValues[1].let { "'$it'" }
                     // a standard expression by its name: MySQL stores (CURRENT_DATE) as curdate()
                     is ColumnDefault.Expression -> types.standardExpression(d.sql)?.let { "standard $it" } ?: sql(d.sql).removeSurrounding("(", ")").let {
                         when (it) {
@@ -441,6 +443,8 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     private fun withoutWidth(type: String) = type.replace(Regex("^(tinyint|smallint|mediumint|int|bigint)\\(\\d+\\)"), "$1")
 
     protected companion object {
+        /** A default that is only a text literal, as MySQL keeps it for a TEXT column: `_utf8mb4'text'`, also in parentheses. */
+        val TEXT_LITERAL = Regex("""^\(?(?:_utf8mb4)?'((?:[^']|'')*)'\)?$""")
         const val PASSWORD = "test"
         val GEOMETRY = setOf("geometry", "point", "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geometrycollection")
     }

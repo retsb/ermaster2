@@ -110,8 +110,9 @@ class ModelCheckTest {
         val files = TestCorpus.modelFiles()
         val errors = files.flatMap { f -> ModelCheck.check(TestCorpus.load(f)).filter { it.isError }.map { "${f.fileName}: ${it.message}" } }
         assertEquals(emptyList(), errors)
-        val unknown = files.flatMap { f -> TestCorpus.load(f).tables.flatMap { it.columns }.map { it.type } }
-            .filter { types.classify(it) == TypeCheck.Unknown }.toSet()
+        // every model by its own database's types (the showcases are for different databases)
+        val unknown = files.map(TestCorpus::load).flatMap { d -> d.tables.flatMap { it.columns }.map { d.database to it.type } }
+            .filter { (database, type) -> DialectConfig.of(database).typeSystem.classify(type) == TypeCheck.Unknown }.toSet()
         assertEquals(emptySet(), unknown)
     }
 
