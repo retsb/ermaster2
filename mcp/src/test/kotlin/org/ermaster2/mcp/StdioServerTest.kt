@@ -190,4 +190,11 @@ class StdioServerTest {
         Files.writeString(dir.resolve("broken.erm2"), "{")
         assertTrue(call("open_model", """{"path":"${json(dir.resolve("broken.erm2"))}"}""").second)
     }
+
+    @Test
+    fun `the server ends when its input has ended before the start`() {
+        val run = thread(isDaemon = true) { StdioServer.run(emptyList(), java.io.InputStream.nullInputStream(), java.io.ByteArrayOutputStream()) }
+        run.join(5000)
+        assertTrue(!run.isAlive, "still waiting for the client")
+    }
 }

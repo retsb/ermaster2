@@ -691,6 +691,49 @@ claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio
   [Änderungen von außen](#änderungen-von-außen-z-b-durch-eine-ki): hervorgehoben, mit **Behalten** und **Verwerfen**.
 - Nur `.erm2`-Dateien; `.erm`-Dateien werden in der App importiert.
 
+### Kommandozeile
+
+Für Skripte, CI und KI-Assistenten mit Terminal bringt jedes Paket ein zweites Programm mit, `ermaster2-cli`. Es liest und
+ändert `.erm2`-Dateien ohne Fenster und ohne laufende App; seine Texte sind englisch. Schritt für Schritt,
+von Hand und mit KI, zeigt es das [Tutorial](tutorial-cli.md). Zuerst kommt die Datei, dann der Befehl:
+
+```bash
+ermaster2-cli shop.erm2 new-model postgresql
+ermaster2-cli shop.erm2 add-table customer "id bigint primary key" "email text not null unique"
+ermaster2-cli shop.erm2 add-table orders "id bigint primary key identity always" "placed_at timestamptz not null default now()"
+ermaster2-cli shop.erm2 add-relationship customer orders --on-delete cascade
+ermaster2-cli shop.erm2 describe-table orders
+ermaster2-cli shop.erm2 generate-ddl --drop-tables --comments=false > schema.sql
+ermaster2-cli shop.erm2 import-ddl --sql-file more.sql --dry-run
+ermaster2-cli shop.erm2 convert-model sqlite --path shop-sqlite.erm2
+```
+
+| System | Programm |
+|---|---|
+| Linux (`.deb`, `.rpm`) | `/opt/ermaster2/bin/ermaster2-cli` |
+| Windows | `%LOCALAPPDATA%\ermaster2\ermaster2-cli.exe` |
+| macOS | `/Applications/ermaster2.app/Contents/MacOS/ermaster2-cli` |
+
+Der Ordner steht nach der Installation nicht im Suchpfad; entweder den ganzen Pfad angeben oder den Ordner in `PATH` aufnehmen.
+
+- **Befehle** sind die [Werkzeuge der KI](#ki-schnittstelle-mcp) mit `-` statt `_`, dazu `new-model`; `show_diagram`
+  entfällt, dafür gibt es `export-image`. `ermaster2-cli --help` listet sie auf, `ermaster2-cli <Befehl> --help` erklärt einen.
+- **Argumente:** Pflichtangaben stehen der Reihe nach, alles andere als `--name Wert` oder `--name=Wert`. Schalter wie `--unique`
+  brauchen keinen Wert, `--not-null=false` schaltet ab. Einen leeren Wert schreibt man `--comment=`. Optionen für mehrere
+  Werte werden wiederholt (`--attach-to customer --attach-to orders`).
+- **Spalten** schreibt man wie in SQL: `"Name Typ [not null] [primary key] [unique] [default …] [identity …] [comment '…']"`.
+- **SQL** für `import-ddl`, `add-view` und `update-view` kommt auch aus einer Datei (`--sql-file`, `--query-file`) oder
+  mit `-` von der Standardeingabe, jeweils in UTF-8.
+- **Jede Änderung wird sofort gespeichert**, ein Rückgängig gibt es nicht (dafür eignet sich git). Mit `--dry-run` prüft und
+  meldet der Befehl nur. Relative Pfade gelten ab dem aktuellen Ordner.
+- **Ist die Datei in der App offen**, übernimmt die App die Änderung wie [Änderungen von außen](#änderungen-von-außen-z-b-durch-eine-ki).
+  Die Kommandozeile kennt nur die Datei: Ungespeicherte Änderungen in der App vorher speichern, sonst ersetzt der Stand
+  der Datei sie (Rückgängig holt sie zurück).
+- **Exit-Codes:** 0 erledigt; 1 abgelehnt, oder `validate-model` hat Fehler oder eine beschädigte Datei gefunden (Warnungen und Hinweise zählen nicht);
+  2 falscher Aufruf; 3 Datei fehlt oder ist nicht lesbar oder schreibbar. Fehlermeldungen gehen nach stderr.
+- Ausgaben in Dateien und Pipes sind UTF-8. Die Windows PowerShell 5.1 liest sie in ihrer eigenen Codepage und lässt `"`
+  in Argumenten weg; für SQL-Dateien dort besser `export-ddl` statt `>` nehmen.
+
 ## Auswählen und Bearbeiten
 
 - **Klick** wählt ein Element aus, **Umschalt-Klick** oder **Strg-Klick** erweitert die Auswahl.

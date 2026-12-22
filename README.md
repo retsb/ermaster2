@@ -68,6 +68,10 @@ User manual: [English](docs/manual.en.md), [German](docs/manual.md)
   model; whatever the app refuses comes back with an explanation instead of breaking the model.
 - Off by default, reachable from this computer only and protected by a token; setting up Claude Code is one command
   copied from the settings dialog. See the [manual](docs/manual.en.md#ai-interface-mcp).
+- The same operations work in a terminal, for assistants with a shell, scripts and CI:
+  `ermaster2-cli shop.erm2 add-columns orders "note text"`, `… validate-model`, `… generate-ddl > schema.sql`.
+  See the [tutorial](docs/tutorial-cli.en.md), which builds a model by hand and with an AI, and the
+  [command line](docs/manual.en.md#command-line) in the manual.
 
 ### Getting models in and out
 
@@ -111,6 +115,7 @@ The web viewer of a release (`ermaster2-viewer-<version>.zip`) is a folder of st
 
 - User manual: [English](docs/manual.en.md), [German](docs/manual.md); what changes when a model is saved for another
   database: [English](docs/conversion.en.md), [German](docs/conversion.md)
+- Tutorial for the command line, by hand and with an AI: [English](docs/tutorial-cli.en.md), [German](docs/tutorial-cli.md)
 - File format `.erm2`, also as a guide for editing models with an AI: [docs/format.md](docs/format.md),
   [docs/erm2.schema.json](docs/erm2.schema.json)
 - Changes per version: [CHANGELOG.md](CHANGELOG.md); open work: [issues](https://github.com/retsb/ermaster2/issues) and the [project board](https://github.com/users/retsb/projects/2); basic decisions and known limitations: [docs/decisions.md](docs/decisions.md)

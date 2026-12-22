@@ -52,6 +52,10 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   tools, the web viewer and other people generate the same SQL from a file. A model without them has the defaults, not
   the user's last choice. Changing one marks the file as changed but does not lock the export. Target and choices of
   "Save for another database" stay with the user: converting does not change the open model.
+- The command line `ermaster2-cli` (2026-12-22, #83) is a program of its own beside the app, because the app's launcher
+  prints nothing in a Windows terminal. Its commands, arguments and help come from the MCP tools' definitions; like them it
+  speaks English only (not in the text catalog). It works on files; talking to the running app is a task of its own. No
+  `--json`: the operations answer in text, and `.erm2` is JSON already.
 - An additional FK column to the same parent numbers the role, not the column: `parent2_id`, `project2_id`, one number
   for all columns of a relationship (decision 2026-12-18, #31).
 

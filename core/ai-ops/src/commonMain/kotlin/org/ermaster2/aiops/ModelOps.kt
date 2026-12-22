@@ -28,7 +28,7 @@ import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
 
 /** A request the model cannot carry out; [message] tells the AI what is wrong and what exists. */
-class AiOpException(message: String) : Exception(message)
+open class AiOpException(message: String) : Exception(message)
 
 /** Result of a changing operation: the new state and a short report for the AI. */
 data class OpResult(val diagram: Diagram, val message: String)

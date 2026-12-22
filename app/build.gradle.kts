@@ -22,10 +22,13 @@ dependencies {
     // MCP server for AI clients (Settings → AI interface), local only
     implementation(project(":core:ai-ops"))
     implementation(project(":mcp"))
+    // the second launcher, ermaster2-cli
+    runtimeOnly(project(":cli"))
     implementation(libs.mcp.kotlin.sdk.server)
     implementation(libs.ktor.server.cio)
     testImplementation(libs.compose.ui.test)
     testImplementation(libs.sqlite.jdbc)
+    testImplementation(project(":cli"))
 }
 
 compose.desktop {
@@ -84,6 +87,31 @@ val copyLicenses = tasks.register<Sync>("copyLicenses") {
     into(layout.buildDirectory.dir("app-resources/common"))
 }
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(copyLicenses) }
+
+// The command line gets a launcher of its own, ermaster2-cli (#83): on Windows the app's launcher is a GUI program and
+// prints nothing in a terminal. Compose has no setting for it; the packages are built from this app image.
+tasks.withType<AbstractJPackageTask>().configureEach {
+    if (targetFormat == TargetFormat.AppImage) {
+        val launcher = project.file("launchers/ermaster2-cli.properties")
+        inputs.file(launcher)
+        freeArgs.addAll("--add-launcher", "ermaster2-cli=${launcher.absolutePath}")
+        val image = destinationDir
+        val os = System.getProperty("os.name").lowercase()
+        doLast {
+            fun edit(name: String, change: (String) -> String) {
+                val file = image.get().asFile.walk().single { it.name == name }
+                val old = file.readText()
+                file.writeText(change(old).also { check(it != old) { "$file is not as expected, see the comment in app/build.gradle.kts" } })
+            }
+            // A launcher on Windows starts itself a second time and loses the double quotes of the arguments on the way
+            // ("\"my col\" text"); jpackage only offers the setting against it in the launcher's configuration.
+            if ("windows" in os) edit("ermaster2-cli.cfg") { it.replaceFirst("[Application]", "[Application]\nwin.norestart=true") }
+            // The installers would give every launcher listed here a menu entry and a desktop shortcut, whatever its
+            // properties say. The program stays in the image. Not on macOS: no shortcuts there, and the image is signed.
+            if ("mac" !in os) edit(".jpackage.xml") { it.replace(Regex("\\s*<add-launcher name=\"ermaster2-cli\".*?</add-launcher>", RegexOption.DOT_MATCHES_ALL), "") }
+        }
+    }
+}
 
 // jpackage replaces the icon with its default when building .deb/.rpm from the app image, despite --icon.
 // Files in --resource-dir take precedence: app/icons contains ermaster2.png (Linux) and ermaster2.ico (Windows).

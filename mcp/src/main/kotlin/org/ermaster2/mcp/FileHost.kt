@@ -16,12 +16,16 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.extension
 
+/** The model's file is missing, unreadable or of the wrong kind. */
+class ModelFileException(message: String) : AiOpException(message)
+
 /**
  * A model in an `.erm2` file, for the stdio server: every call reads the file anew and every change is written
  * at once (atomically), so the file is the only state. Changes made meanwhile by the app or by hand are never
  * overwritten, and an app that has the file open shows the AI's changes through its file watcher.
+ * With [dryRun] a change is carried out and reported, but not written.
  */
-class FileHost(file: Path? = null) : ModelHost {
+class FileHost(file: Path? = null, private val dryRun: Boolean = false) : ModelHost {
     private val lock = Mutex()
 
     /** The open file; `null` until [open] or [create]. */
@@ -36,18 +40,26 @@ class FileHost(file: Path? = null) : ModelHost {
 
     override suspend fun change(block: (Diagram) -> OpResult): String = lock.withLock {
         val result = block(load())
-        NativeFormat.write(ViewColumns.refresh(result.diagram), path!!)
+        val changed = ViewColumns.refresh(result.diagram)
+        if (!dryRun) NativeFormat.write(changed, path!!)
         result.message
     }
 
     /** Opens an existing `.erm2` file; problems the app would repair on loading are reported. */
     suspend fun open(file: Path): String = lock.withLock {
         val target = checked(file)
+        val problems = problemsOf(target)
+        path = target
+        "Opened $target." + if (problems.isEmpty()) "" else " Problems the app repairs on loading: ${problems.joinToString("; ")}."
+    }
+
+    /** What is repaired when [file] is loaded (and stays repaired with the next change); refuses a file that is no readable model. */
+    suspend fun problems(file: Path): List<String> = lock.withLock { problemsOf(checked(file)) }
+
+    private fun problemsOf(target: Path): List<String> {
         if (!Files.isRegularFile(target)) fail("There is no file $target.")
         val problems = repaired(target).problems
-        path = target
-        "Opened $target." + if (problems.isEmpty()) "" else
-            " Problems the app repairs on loading: " + english { problems.joinToString("; ") { it.message } } + "."
+        return english { problems.map { it.message } }
     }
 
     /** Creates a new, empty `.erm2` file (refused if it exists) and opens it. */
@@ -81,7 +93,7 @@ class FileHost(file: Path? = null) : ModelHost {
         return target
     }
 
-    private fun fail(message: String): Nothing = throw AiOpException(message)
+    private fun fail(message: String): Nothing = throw ModelFileException(message)
 
     private fun <T> english(block: () -> T): T = Texts.inLanguage(Language.ENGLISH, block)
 }
