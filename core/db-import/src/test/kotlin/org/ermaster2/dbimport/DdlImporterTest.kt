@@ -4,6 +4,7 @@ import org.ermaster2.model.Cardinality
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.Identity
+import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Language
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Texts
@@ -124,6 +125,28 @@ class DdlImporterTest {
     }
 
     @Test
+    fun `an index with another collation or place of the NULLs is reported`() {
+        val sql = """
+            CREATE TABLE person (name text, code text COLLATE "C", born date);
+            CREATE INDEX usual ON person (name COLLATE pg_catalog."default", code COLLATE "C", born DESC NULLS FIRST, name ASC NULLS LAST);
+            CREATE INDEX other ON person (name COLLATE "C" text_pattern_ops, born DESC NULLS LAST, (code) NULLS FIRST, code, lower(name) COLLATE "C");
+        """.trimIndent()
+        val result = DdlImporter.import(sql, Database.POSTGRESQL)
+        assertEquals(
+            listOf(
+                "Zeile 3: Index „other“ (person): COLLATE und NULLS FIRST/LAST werden nicht übernommen: " +
+                    "name COLLATE \"C\" text_pattern_ops, born DESC NULLS LAST, (code) NULLS FIRST, lower(name) COLLATE \"C\"",
+            ),
+            result.warnings,
+        )
+        val other = result.diagram.tables.single().indexes[1]
+        assertEquals("text_pattern_ops" to true, other.columns[0].operatorClass to other.columns[1].descending)
+        // H2: NULLs count as smaller than every value
+        val h2 = DdlImporter.import("CREATE TABLE t (a int, b int); CREATE INDEX i ON t (a NULLS FIRST, b DESC NULLS LAST); CREATE INDEX j ON t (a NULLS LAST, b);", Database.H2)
+        assertEquals(listOf("Zeile 1: Index „j“ (t): COLLATE und NULLS FIRST/LAST werden nicht übernommen: a NULLS LAST"), h2.warnings)
+    }
+
+    @Test
     fun `a hand-written SQLite script keeps names as written and reads comments`() {
         val sql = """
             PRAGMA foreign_keys = ON;
@@ -171,7 +194,8 @@ class DdlImporterTest {
         val pet = d.tables[1]
         assertEquals(true, pet.withoutRowid)
         assertEquals("one per name", pet.indexes.single().comment)
-        assertEquals(true, pet.indexes.single().columns.single().descending)
+        // the collation stays as an expression, as the import from a SQLite database reads it
+        assertEquals(listOf(IndexColumn(null, descending = true, expression = "name COLLATE NOCASE")), pet.indexes.single().columns)
         // the parent is found although written in another case
         val fk = d.relationships.single()
         assertEquals(person.id to Cardinality.ONE, fk.parentTableId to fk.parentCardinality)

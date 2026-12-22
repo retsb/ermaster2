@@ -124,6 +124,16 @@ class H2ImporterTest {
     }
 
     @Test
+    fun `an index with another place of the NULLs is reported`() {
+        val result = import(
+            "CREATE TABLE t (a integer, b integer)",
+            "CREATE INDEX usual ON t (a NULLS FIRST, b DESC NULLS LAST)",
+            "CREATE INDEX other ON t (a NULLS LAST, b DESC NULLS FIRST)",
+        )
+        assertEquals(listOf("Index „other“ (public.t): COLLATE und NULLS FIRST/LAST werden nicht übernommen: a NULLS LAST, b DESC NULLS FIRST"), result.warnings)
+    }
+
+    @Test
     fun `only the chosen schemas are read, given as in the model`() {
         val statements = arrayOf("CREATE SCHEMA a", "CREATE SCHEMA b", "CREATE TABLE a.x (id integer)", "CREATE TABLE b.y (id integer)")
         assertEquals(listOf("x"), import(*statements, schemas = listOf("a")).diagram.tables.map { it.name })

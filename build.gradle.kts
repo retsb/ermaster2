@@ -81,9 +81,9 @@ val installGitHooks = tasks.register("installGitHooks") {
 // `./gradlew build` runs the build task of every project, so the root project's own one activates the hooks
 tasks.named("build") { dependsOn(installGitHooks) }
 
-/** Whether a Docker daemon is likely reachable (Testcontainers' database tests are skipped otherwise). */
+/** Whether a Docker daemon is likely reachable (Testcontainers' database tests are skipped otherwise). `File`, not Gradle's `file()`, which breaks the path of the Windows pipe. */
 val dockerAvailable: Boolean = System.getenv("DOCKER_HOST") != null ||
-    listOf("/var/run/docker.sock", "${System.getProperty("user.home")}/.docker/run/docker.sock", "\\\\.\\pipe\\docker_engine").any { file(it).exists() }
+    listOf("/var/run/docker.sock", "${System.getProperty("user.home")}/.docker/run/docker.sock", "\\\\.\\pipe\\docker_engine").any { File(it).exists() }
 
 // Common settings for all Kotlin modules: JVM modules and the JVM part of multiplatform modules
 subprojects {

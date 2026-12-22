@@ -271,6 +271,17 @@ object PostgresImporter {
                     if (attnum != 0) IndexColumn(columns[attnum]?.id, descending, operatorClass = opclass)
                     else IndexColumn(null, descending, expression = indexElement(oid, k + 1), operatorClass = opclass)
                 }
+                // PostgreSQL writes COLLATE and NULLS FIRST/LAST only where they differ from the usual ones
+                val definition = rs.getString(13)
+                val code = SqlTokens.tokenize(definition)
+                val open = (code.indexOfFirst { it.isWord("USING") } until code.size).first { code[it].isSymbol("(") }
+                val lost = SqlTokens.splitTopLevel(code.subList(open + 1, SqlTokens.closing(code, open)))
+                    .filter { DdlImporter.losesOrdering(it, usualCollation = null, nullsHigh = true) }
+                if (lost.isNotEmpty()) {
+                    warn(Txt.common.indexOrderingNotTakenOver(
+                        index = rs.getString(2), table = r.qualified, columns = lost.joinToString(", ") { SqlTokens.text(definition, it) },
+                    ))
+                }
                 Index(
                     id = id("i"), name = rs.getString(2), unique = rs.getBoolean(3),
                     method = rs.getString(4).takeUnless { it == "btree" },

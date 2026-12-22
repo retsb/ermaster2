@@ -138,7 +138,8 @@ matching JDBC driver:
   model; on export PostgreSQL generates them the same way again. Names chosen by hand are taken over.
 - **Not taken over** (listed in the import notes): triggers, functions, own types (columns keep the type name, e.g.
   `shop.mood`), standalone sequences, partitions (only the partitioned table), inheritance (INHERITS), UNLOGGED, foreign
-  keys to tables in schemas that were not chosen. Objects of extensions (e.g. PostGIS) are skipped silently; columns
+  keys to tables in schemas that were not chosen, and on index columns a collation of their own (`COLLATE`) and a place
+  of the NULLs that differs from the default (`NULLS FIRST`/`NULLS LAST`). Objects of extensions (e.g. PostGIS) are skipped silently; columns
   keep their types. The export creates the extension itself again only for pgvector.
 - PostgreSQL writes expressions back in its own form, e.g. `CHECK (price >= 0::numeric)` or view queries with fully
   written-out joins. This means the same as the original text.
@@ -226,7 +227,8 @@ file is only read, never changed; data (rows) are not taken over.
 - **ON DELETE/ON UPDATE:** H2 2.3 reports an action that was not given as `RESTRICT`; ERMaster2 reads `RESTRICT` as
   “not given”, which is the same for H2.
 - **Not taken over** (listed in the import notes): sequences, triggers, functions, synonyms, constants, domains
-  (columns keep the domain name as type) and the query of materialized views, which H2 does not give out.
+  (columns keep the domain name as type), a place of the NULLs in indexes that differs from the default
+  (`NULLS FIRST`/`NULLS LAST`) and the query of materialized views, which H2 does not give out.
 
 #### Oracle
 
@@ -320,7 +322,8 @@ or a hand-written script. The file is only read.
   `DROP VIEW` remove objects created before (mysqldump first creates views as placeholders).
   An `integer`/`bigint` column whose default is its own sequence becomes `serial`/`bigserial`.
 - **Not taken over** (listed in the import notes, with line number): triggers, functions, own types, standalone
-  sequences, partitions, data (`INSERT`, `COPY`), unknown statements and parts that ERMaster2 does not understand. The
+  sequences, partitions, data (`INSERT`, `COPY`), `COLLATE` and `NULLS FIRST`/`NULLS LAST` on index columns where they
+  differ from the usual (for SQLite, `name COLLATE NOCASE` stays as an expression), unknown statements and parts that ERMaster2 does not understand. The
   other statements are read anyway. Statements without effect on the diagram (`SET`, `GRANT`, `DROP`, `OWNER TO` …) and
   psql commands such as `\connect` are skipped silently.
 - The file may be UTF-8 or Windows-1252.

@@ -166,6 +166,35 @@ object DdlImporter {
         "UNLOCK", "USE", "FLUSH")
     private val DATA = setOf("INSERT", "UPDATE", "DELETE", "REPLACE", "COPY", "MERGE", "UPSERT", "TRUNCATE")
 
+    /**
+     * Whether the element of an index (its [tokens]) has a collation or a place of the NULLs that differs from the usual
+     * one; the model has no field for either (#118). [usualCollation]: the one the element has without `COLLATE`, null:
+     * any `COLLATE` differs. [nullsHigh]: NULLs count as larger than every value (PostgreSQL), so they come last in
+     * ascending order; elsewhere they count as smaller.
+     */
+    internal fun losesOrdering(tokens: List<Token>, usualCollation: String?, nullsHigh: Boolean): Boolean {
+        var depth = 0
+        var collation: String? = null
+        var nullsFirst: Boolean? = null
+        var descending = false
+        for ((k, t) in tokens.withIndex()) {
+            if (t.isSymbol("(")) depth++
+            if (t.isSymbol(")")) depth--
+            if (depth > 0) continue
+            when {
+                t.isWord("COLLATE") -> {
+                    var n = k + 1
+                    while (tokens.getOrNull(n + 1)?.isSymbol(".") == true) n += 2
+                    collation = tokens.getOrNull(n)?.name
+                }
+                t.isWord("DESC") -> descending = true
+                t.isWord("NULLS") -> nullsFirst = tokens.getOrNull(k + 1)?.isWord("FIRST")
+            }
+        }
+        return (collation != null && !collation.equals(usualCollation, ignoreCase = true)) ||
+            (nullsFirst != null && nullsFirst != (descending == nullsHigh))
+    }
+
     /** A statement: its tokens with comments, and those without. */
     private class Statement(val tokens: List<Token>) {
         val code = tokens.filter { !it.isComment }
@@ -222,6 +251,7 @@ object DdlImporter {
         private val h2 = database == Database.H2
         private val oracle = database == Database.ORACLE
         private val sqlServer = database == Database.SQLSERVER
+        private val sqlite = database == Database.SQLITE
 
         /** SQL Server: identity columns with another start or step than (1,1). */
         private val identitySteps = mutableListOf<String>()
@@ -1173,7 +1203,8 @@ object DdlImporter {
             val using = if (c.accept("USING")) c.next().text.lowercase().takeIf { it != "btree" && !(mysql && it == "hash") } else null
             // H2: CREATE INDEX i ON t COMMENT '…' (…)
             val h2Comment = if (h2 && c.accept("COMMENT")) c.next().name else null
-            val elements = SqlTokens.splitTopLevel(c.group()).map { element(holder, it) }
+            val elementTokens = SqlTokens.splitTopLevel(c.group())
+            val elements = elementTokens.map { element(holder, it) }
             var include = emptyList<String>()
             var nullsNotDistinct = nullsNotDistinctBefore
             var where: String? = null
@@ -1208,6 +1239,16 @@ object DdlImporter {
                 nullsNotDistinct = nullsNotDistinct, comment = comment, options = options,
             )
             holder.table = holder.table.copy(indexes = holder.table.indexes + index)
+            // SQLite: the collation is part of the expression, and its indexes have no NULLS FIRST/LAST
+            val lost = if (sqlite) emptyList() else elementTokens.zip(elements).filter { (tokens, e) ->
+                val column = e.columnId?.let { holder.table.column(it) }
+                losesOrdering(tokens, column?.let { it.collation ?: "default" }, nullsHigh = postgres)
+            }
+            if (lost.isNotEmpty()) {
+                warn(s.line, Txt.common.indexOrderingNotTakenOver(
+                    index = index.name, table = display(tableName), columns = lost.joinToString(", ") { SqlTokens.text(sql, it.first) },
+                ))
+            }
         }
 
         /** A column, possibly with operator class and direction, or an expression. */
@@ -1243,7 +1284,14 @@ object DdlImporter {
             var descending = false
             while (!c.done) {
                 when {
-                    c.accept("COLLATE") -> collation(c)
+                    c.accept("COLLATE") -> {
+                        collation(c)
+                        // SQLite: name COLLATE NOCASE is an expression, as the database import reads it
+                        if (sqlite) {
+                            expression = SqlTokens.text(sql, tokens.subList(0, c.k))
+                            columnId = null
+                        }
+                    }
                     c.accept("ASC") -> Unit
                     c.accept("DESC") -> descending = true
                     c.accept("NULLS", "FIRST") || c.accept("NULLS", "LAST") -> Unit
