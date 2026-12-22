@@ -652,7 +652,7 @@
             "parent": "c17"
           }
         ],
-        "onDelete": "RESTRICT"
+        "onDelete": "SET_DEFAULT"
       },
       {
         "id": "r77",

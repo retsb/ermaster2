@@ -32,7 +32,11 @@ The database test becomes an abstract base class with one subclass per member (`
   `withoutArguments` where a length is required and `loss` where the type keeps less (time zone, stored as text …);
   `widerWith` for suffix words such as `unsigned`; `from` entries can carry a `loss` too (PostgreSQL `timetz` → `time`).
   `alternatives` on a `to` entry are the other types the user can pick in the conversion (with `size` such as `16 MB`
-  and `loss`); `expressions` lists the spellings of standard defaults (`currentTimestamp` …), the first one is written.
+  and `loss`); `expressions` lists the spellings of standard defaults (`currentTimestamp`, `currentTimestampTz`,
+  `randomUuid`, `randomUuidBytes` (a random UUID as 16 bytes), `epochSeconds` …), the first one is written; give every
+  one the database can spell, a missing one makes the conversion drop the default (#107).
+  A `from` entry can give the `arguments` a type without modifier means (`money` → decimal `(19, 2)`) or take the
+  length from the listed `values` (`enum`, `set`); the kinds `inet`, `geometry` and `vector` need a target too.
   Where the type alone keeps less than the source without modifier, give `withoutArguments` (MySQL: `datetime(6)`,
   `decimal(65,30)`) and, if it still loses something, `withoutArgumentsLoss`. The default choice loses nothing.
   `PortableTypesTest` checks completeness and validity; add the new database's pairs to its examples, and a direction
@@ -51,13 +55,19 @@ The database test becomes an abstract base class with one subclass per member (`
 - [ ] Type rules that MySQL brought in and other databases may need too (all in `types`): `onlyBuiltIn` (no own types),
       `suffixes` (`unsigned`, `CHARACTER SET` …; `significant` ones must match for foreign keys), `lengthRequired`
       (`varchar`), `noArguments` (types that refuse `(n)`, e.g. `date`, `json`), `stringArguments` (`enum('a','b')`),
-      `notInKeys` (`text`/`blob` need a prefix length in keys). Check every built-in type against the server: does it
+      `notInKeys` (`text`/`blob` need a prefix length in keys), `notInUniqueKeys` (a type allowed in indexes but not in
+      primary or unique keys, with the type used there instead: Oracle `timestamp with time zone`). Check every built-in type against the server: does it
       take `(5)`, may it stand in a key, does it take AUTO_INCREMENT/identity.
 - [ ] Features MySQL added: `identifiers.maxChars` (refused) next to `maxBytes` (truncated), `strings.backslashEscapes`
       (literals double `\`), `autoIncrementKeyword`, `keyGenerationStartsKey`, `indexNamesPerTable`, `namedPrimaryKey`,
       `foreignKeyIndexes` (the database indexes FKs itself: no missing-index hints). MariaDB added
       `expressionIndexes`, `longTypeIndexes`, `checksExcludeForeignKeyActions` and `types.expressionDefaultOnly`.
-- [ ] Index methods: `indexMethods.rules` says per method what an index can do (UNIQUE, several elements, INCLUDE, DESC),
+- [ ] SQL the conversion rewrites for the database (#107): the section `sql` (how it writes the length in characters,
+      a regular expression match, joined texts; which source spellings it has: `::` casts, `= ANY (ARRAY[…])`, array
+      literals, defaults that mean nothing elsewhere), `strings.typedDateLiterals` (a date compared with a string
+      needs `DATE '…'`, Oracle), `types.portable.booleans` (how truth values are written, SQL Server `1`, `0`), and
+      `ownTableOptions` for table options only this database of its family knows (MariaDB `WITH SYSTEM VERSIONING`).
+- [ ] Index methods: `indexMethods.rules` says per method what an index can do (UNIQUE, several elements, INCLUDE, DESC, NOT NULL columns only),
       which storage parameters (`WITH`) it knows with their ranges, and, for methods tied to types (pgvector), the
       column types, dimension limits and operator classes. Query the database for the method properties
       (`pg_indexam_has_property`) and try each option range at both ends (see `PostgresDatabaseTest`).

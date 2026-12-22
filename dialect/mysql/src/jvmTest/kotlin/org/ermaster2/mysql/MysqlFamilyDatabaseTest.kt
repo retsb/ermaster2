@@ -410,8 +410,8 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                     .replace(Regex("^(datetime|timestamp|time)\\(0\\)"), "$1").replace("year(4)", "year") // MariaDB: year(4)
             },
             sql = ::sql,
-            // MySQL puts the operands of a check in parentheses: ((died is null) or (died >= born))
-            check = { sql(it).replace(Regex("[()]"), "") },
+            // MySQL puts the operands of a check in parentheses: ((died is null) or (died >= born)); MariaDB stores TRUE and FALSE as 1 and 0
+            check = { sql(it.replace(Regex("(?i)\\btrue\\b"), "1").replace(Regex("(?i)\\bfalse\\b"), "0")).replace(Regex("[()]"), "") },
             default = { d ->
                 when (d) {
                     is ColumnDefault.Literal -> "'${d.value}'"

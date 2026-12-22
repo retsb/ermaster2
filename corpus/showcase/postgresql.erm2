@@ -61,6 +61,11 @@
             "id": "c9",
             "name": "network",
             "type": "cidr"
+          },
+          {
+            "id": "c900",
+            "name": "wifi_mac",
+            "type": "macaddr"
           }
         ],
         "primaryKeyName": "branch_pk",
@@ -100,6 +105,11 @@
             "id": "k11",
             "name": "branch_code_upper",
             "expression": "code = upper(code)"
+          },
+          {
+            "id": "k901",
+            "name": "branch_code_letters",
+            "expression": "code ~ '^[A-Z]{4}$'"
           }
         ],
         "rawOptions": "WITH (fillfactor = 90)"
@@ -385,6 +395,11 @@
             "id": "k41",
             "name": "book_year_range",
             "expression": "\"year\" BETWEEN 1450 AND 2100"
+          },
+          {
+            "id": "k902",
+            "name": "book_title_length",
+            "expression": "length(title) <= 500"
           }
         ]
       },
@@ -413,6 +428,17 @@
             "id": "c45",
             "name": "born",
             "type": "smallint"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i903",
+            "name": "author_label_idx",
+            "columns": [
+              {
+                "expression": "lower(\"Name\") || '.'"
+              }
+            ]
           }
         ]
       },

@@ -24,6 +24,8 @@ data class DialectConfig(
     val identifiers: IdentifierRules,
     val types: TypeRules,
     val strings: StringRules = StringRules(),
+    /** How the database writes common SQL in checks, index expressions and defaults; saving for another database rewrites it. */
+    val sql: SqlRules = SqlRules(),
     /** Extensions (PostgreSQL `CREATE EXTENSION`) whose types and index methods the configuration knows. */
     val extensions: List<Extension> = emptyList(),
     /** Kinds of generated keys; empty = the database has no identity columns. */
@@ -39,6 +41,11 @@ data class DialectConfig(
     val keywords: Set<String> = emptySet(),
     /** Regular expressions (case ignored) typical of DDL for this database; the SQL file import guesses the database with them. */
     val ddlMarkers: List<String> = emptyList(),
+    /**
+     * Regular expressions (case ignored) of table options only this database of its [family] knows (MariaDB
+     * `WITH SYSTEM VERSIONING`): saving for another database of the family removes them.
+     */
+    val ownTableOptions: List<String> = emptyList(),
 ) {
     /** Column types of this database. */
     val typeSystem: TypeSystem by lazy { TypeSystem(this) }
@@ -121,6 +128,35 @@ data class DialectConfig(
          * `N'…'`); `null` = none.
          */
         val nationalPrefix: String? = null,
+        /**
+         * A date or timestamp compared with a string needs a typed literal, `DATE '1900-01-01'` (Oracle reads the
+         * string by the session's date format otherwise).
+         */
+        val typedDateLiterals: Boolean = false,
+    )
+
+    /**
+     * Common SQL spelled the database's way. The source side is recognized ([castOperator], [anyArray],
+     * [regexOperator], [droppedDefaults]), the target side written ([charLength], [regexMatch], [concat]).
+     */
+    @Serializable
+    data class SqlRules(
+        /** `x::text` casts (PostgreSQL): casts to text types are removed, others are left for the user to check. */
+        val castOperator: Boolean = false,
+        /** `x = ANY (ARRAY[…])` and `x <> ALL (ARRAY[…])` (PostgreSQL) mean `x IN (…)` and `x NOT IN (…)`. */
+        val anyArray: Boolean = false,
+        /** Functions for the length in characters; the first is written (MySQL `char_length`, SQL Server `len`). */
+        val charLength: List<String> = emptyList(),
+        /** The operator of a regular expression match the database writes (PostgreSQL `~`). */
+        val regexOperator: String? = null,
+        /** How the database writes a regular expression match of `{0}` against `{1}`; `null` = it has none. */
+        val regexMatch: String? = null,
+        /** The function that joins texts where `||` means something else (MySQL `CONCAT`, SQL Server); `null` = `||`. */
+        val concat: String? = null,
+        /** Array values are written as text in braces, `'{a,b}'` (PostgreSQL); elsewhere they become JSON arrays. */
+        val arrayLiterals: Boolean = false,
+        /** Regular expressions of defaults that mean nothing elsewhere and are removed (PostgreSQL `nextval(…)`). */
+        val droppedDefaults: List<String> = emptyList(),
     )
 
     @Serializable
@@ -163,6 +199,11 @@ data class DialectConfig(
          * `varchar(max)` (SQL Server).
          */
         val notInKeys: List<String> = emptyList(),
+        /**
+         * Types that cannot be part of a primary key or a unique constraint or index, and so of a foreign key → the type
+         * saving for the database uses there instead (Oracle: `timestamp with time zone` → `timestamp with local time zone`).
+         */
+        val notInUniqueKeys: Map<String, String> = emptyMap(),
         /** Types a check constraint cannot compare (Oracle LOBs): a column a check uses must not have them. */
         val notInChecks: List<String> = emptyList(),
         /** Types that take a default only as an expression in parentheses (MySQL TEXT, BLOB, JSON, geometry). */
@@ -208,7 +249,17 @@ data class DialectConfig(
 
     /** The kind of a type of this database, and what the type has that the kind does not. */
     @Serializable
-    data class PortableSource(val kind: PortableKind, val loss: TypeLoss? = null)
+    data class PortableSource(
+        val kind: PortableKind,
+        val loss: TypeLoss? = null,
+        /** The modifier the kind gets where the type has none: `money` → decimal `(19, 2)`, `inet` → varchar `(43)`. */
+        val arguments: List<String>? = null,
+        /**
+         * The type lists its values (`enum('a', 'b')`, `set(…)`): `longest` = a varchar as long as the longest value
+         * (one value at a time), `all` = as long as all values with commas between them (several at once).
+         */
+        val values: String? = null,
+    )
 
     /** A type of this database for a [PortableKind]. */
     @Serializable
@@ -309,6 +360,9 @@ data class DialectConfig(
          * their own table or reach a table on two paths, separately for ON DELETE and ON UPDATE (SQL Server).
          */
         val singleCascadePaths: Boolean = false,
+
+        /** ON DELETE/UPDATE SET DEFAULT needs a default on every NOT NULL column of the foreign key (SQL Server). */
+        val setDefaultNeedsDefault: Boolean = false,
         /** Actions for `ON DELETE`, and for `ON UPDATE` unless [updateActions] is given. */
         val referentialActions: List<ReferentialAction>,
         /** Actions for `ON UPDATE`; `null` = [referentialActions] (Oracle: none but NO ACTION, which is not written). */
@@ -339,6 +393,8 @@ data class DialectConfig(
         val include: Boolean = true,
         /** `DESC` on an element. */
         val order: Boolean = true,
+        /** The indexed columns must be NOT NULL (MySQL SPATIAL). */
+        val notNull: Boolean = false,
         /** Storage parameters → range of a numeric value (`null` = any value); `null` = not checked. */
         val options: Map<String, List<Int>?>? = null,
         /** Placeholder of the options field. */

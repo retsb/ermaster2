@@ -126,7 +126,7 @@ ALTER TABLE venue.performer
 ALTER TABLE venue.show
 	ADD CONSTRAINT show_performer FOREIGN KEY (performer_id)
 	REFERENCES venue.performer (id)
-	ON DELETE RESTRICT
+	ON DELETE SET DEFAULT
 ;
 
 ALTER TABLE venue.show

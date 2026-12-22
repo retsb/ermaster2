@@ -150,4 +150,16 @@ class OracleModelCheckTest {
             messages(p, c, relationships = listOf(wrong)),
         )
     }
+
+    @Test
+    fun `timestamp with time zone cannot be in a unique key, an index takes it`() {
+        assertEquals("timestamp(3) with local time zone", types.inUniqueKey("timestamp(3) with time zone"))
+        assertEquals(null, types.inUniqueKey("timestamp(3)"))
+        val starts = Column("s", "starts", "timestamp(3) with time zone", notNull = true)
+        assertEquals(
+            listOf("ERROR Spalte show.starts: Typ timestamp(3) with time zone geht in Oracle nicht in Primärschlüssel, Unique-Constraints und Fremdschlüssel (timestamp(3) with local time zone verwenden)"),
+            messages(table("show", starts, unique = listOf(UniqueConstraint("u", null, listOf("s"))))),
+        )
+        assertEquals(emptyList(), messages(table("show", starts, indexes = listOf(Index("i", "show_starts", columns = listOf(IndexColumn("s")))))))
+    }
 }

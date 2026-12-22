@@ -225,4 +225,20 @@ class MysqlModelCheckTest {
                 .filter { it.startsWith("ERROR") },
         )
     }
+
+    @Test
+    fun `a spatial index needs NOT NULL columns`() {
+        val index = listOf(Index("i", "place_location", method = "spatial", columns = listOf(IndexColumn("l"))))
+        assertEquals(
+            listOf("ERROR Index place_location (place): Methode spatial braucht NOT NULL, Spalte location kann NULL sein"),
+            messages(table("place", Column("l", "location", "geometry"), indexes = index)),
+        )
+        assertEquals(emptyList(), messages(table("place", Column("l", "location", "geometry", notNull = true), indexes = index)))
+    }
+
+    @Test
+    fun `vector needs MariaDB 11_7`() {
+        assertEquals("11.7", DialectConfig.of(Database.MARIADB).typeSystem.minimumVersion("vector(3)"))
+        assertEquals(1, messages(table("item", Column("v", "embedding", "vector(3)", notNull = true)), database = Database.MARIADB).count { it.startsWith("WARNING") && "11.7" in it })
+    }
 }

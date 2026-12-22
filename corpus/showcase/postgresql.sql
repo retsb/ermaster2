@@ -16,9 +16,11 @@ CREATE TABLE branch
 	opening_hours jsonb DEFAULT '{}'::jsonb,
 	location point,
 	network cidr,
+	wifi_mac macaddr,
 	CONSTRAINT branch_pk PRIMARY KEY (id),
 	CONSTRAINT branch_code_uq UNIQUE (code),
-	CONSTRAINT branch_code_upper CHECK (code = upper(code))
+	CONSTRAINT branch_code_upper CHECK (code = upper(code)),
+	CONSTRAINT branch_code_letters CHECK (code ~ '^[A-Z]{4}$')
 ) WITH (fillfactor = 90);
 
 CREATE TABLE member
@@ -56,7 +58,8 @@ CREATE TABLE book
 	metadata json,
 	PRIMARY KEY (isbn),
 	CONSTRAINT book_pages_positive CHECK (pages > 0),
-	CONSTRAINT book_year_range CHECK ("year" BETWEEN 1450 AND 2100)
+	CONSTRAINT book_year_range CHECK ("year" BETWEEN 1450 AND 2100),
+	CONSTRAINT book_title_length CHECK (length(title) <= 500)
 );
 
 CREATE TABLE author
@@ -140,6 +143,7 @@ CREATE INDEX book_summary_embedding_idx ON book USING hnsw (summary_embedding ve
 CREATE INDEX copy_acquired_idx ON lending.copy USING brin (acquired) WITH (pages_per_range = 32);
 CREATE INDEX branch_location_idx ON branch USING gist (location);
 CREATE INDEX branch_name_idx ON branch USING spgist (name);
+CREATE INDEX author_label_idx ON author ((lower("Name") || '.'));
 CREATE INDEX loan_member_idx ON lending.loan (member_id) WITH (fillfactor = 80);
 
 

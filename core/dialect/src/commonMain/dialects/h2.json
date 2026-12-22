@@ -21,6 +21,7 @@
       "WINDOW", "WITH", "YEAR", "_ROWID_"
     ]
   },
+  "sql": { "charLength": ["char_length", "length", "character_length"], "regexMatch": "REGEXP_LIKE({0}, {1})" },
   "types": {
     "builtIn": [
       "bigint", "integer", "varchar", "boolean", "numeric", "date", "timestamp", "timestamp with time zone", "uuid", "json",
@@ -57,8 +58,11 @@
       ["char", "varchar", "varchar_ignorecase"]
     ],
     "portable": {
-      "from": {"tinyint": "int16", "smallint": "int16", "integer": "int32", "bigint": "int64", "numeric": "decimal", "decfloat": "decimal", "real": "float32", "double precision": "float64", "boolean": "boolean", "char": "char", "varchar": "varchar", "varchar_ignorecase": "varchar", "clob": "text", "binary": "binary", "varbinary": "varbinary", "blob": "blob", "date": "date", "time": "time", "time with time zone": {"kind": "time", "loss": "timeZone"}, "timestamp": "timestamp", "timestamp with time zone": "timestamptz", "interval": "interval", "uuid": "uuid", "json": "json"},
+      "from": {"enum": {"kind": "varchar", "values": "longest", "loss": "values"}, "geometry": "geometry", "tinyint": "int16", "smallint": "int16", "integer": "int32", "bigint": "int64", "numeric": "decimal", "decfloat": "decimal", "real": "float32", "double precision": "float64", "boolean": "boolean", "char": "char", "varchar": "varchar", "varchar_ignorecase": "varchar", "clob": "text", "binary": "binary", "varbinary": "varbinary", "blob": "blob", "date": "date", "time": "time", "time with time zone": {"kind": "time", "loss": "timeZone"}, "timestamp": "timestamp", "timestamp with time zone": "timestamptz", "interval": "interval", "uuid": "uuid", "json": "json"},
       "to": {
+        "inet": {"type": "varchar(43)", "arguments": false, "loss": "text"},
+        "geometry": {"type": "geometry", "arguments": false},
+        "vector": {"type": "json", "arguments": false, "loss": "text"},
         "int16": "smallint",
         "int32": "integer",
         "int64": "bigint",
@@ -86,9 +90,12 @@
         "currentTimestamp": ["CURRENT_TIMESTAMP", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()"],
         "currentDate": ["CURRENT_DATE", "curdate()", "current_date()"],
         "currentTime": ["CURRENT_TIME", "curtime()", "current_time()"],
-        "randomUuid": ["RANDOM_UUID()", "gen_random_uuid()", "uuid()", "uuidv4()"]
+        "randomUuid": ["RANDOM_UUID()", "gen_random_uuid()", "uuid()", "uuidv4()"],
+        "epochSeconds": ["EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)"],
+        "randomUuidBytes": ["CAST(RANDOM_UUID() AS BINARY(16))"],
+        "currentTimestampTz": ["CURRENT_TIMESTAMP"]
       },
-      "withoutEquivalent": ["enum", "geometry", "java_object"]
+      "withoutEquivalent": ["java_object"]
     }
   },
   "keyGeneration": ["BY_DEFAULT", "ALWAYS"],
