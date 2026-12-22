@@ -68,10 +68,13 @@ object StdioServer {
         val host = FileHost(args.firstOrNull()?.let { Path.of(it) })
         val server = McpTools.server(host, version(), tools(host), McpTools.INSTRUCTIONS + FILE_INSTRUCTIONS)
         val closed = CompletableDeferred<Unit>()
-        val session = server.createSession(StdioServerTransport(input.asSource().buffered(), protocol.asSink().buffered()))
-        session.onClose { closed.complete(Unit) }
+        val transport = StdioServerTransport(input.asSource().buffered(), protocol.asSink().buffered())
+        // before the session starts: input that has ended already closes it at once
+        transport.onClose { closed.complete(Unit) }
+        server.createSession(transport)
         closed.await()
     }
 
-    private fun version(): String = System.getProperty("ermaster2.version") ?: StdioServer::class.java.`package`?.implementationVersion ?: "dev"
+    /** Version of the program, for the protocol and `--version`. */
+    fun version(): String = System.getProperty("ermaster2.version") ?: StdioServer::class.java.`package`?.implementationVersion ?: "dev"
 }

@@ -73,6 +73,9 @@ object McpTools {
             "and auto_arrange lay them out, show_diagram shows the diagram as an image. Run validate_model after larger " +
             "changes. export_ddl and export_image write the DDL and the diagram to files."
 
+    /** Part of the descriptions of `path`; the command line replaces it, paths there start in the current folder. */
+    const val RELATIVE_PATHS = "relative paths start next to the model's file"
+
     /** Added by the server inside the app. */
     const val APP_INSTRUCTIONS =
         " The model is the one open in the app right now. Changes appear at once, highlighted, and the user keeps or " +
@@ -230,7 +233,7 @@ object McpTools {
             "Writes the SQL DDL of the whole model to a file, like File → Export → SQL in the app; answers with the path " +
                 "and the size. Options as for generate_ddl.",
             props {
-                string("path", "Path of the .sql file; relative paths start next to the model's file. Default: " +
+                string("path", "Path of the .sql file; $RELATIVE_PATHS. Default: " +
                     "<model name>.sql next to the model's file (needed when the model has no file yet)")
                 boolean("overwrite", "Replace an existing file at path")
                 ddlOptions()
@@ -266,7 +269,7 @@ object McpTools {
             "Writes the diagram as an image file, like File → Export → Image in the app: PNG or SVG, by the file's extension; " +
                 "answers with the path and the size.",
             props {
-                string("path", "Path of the .png or .svg file; relative paths start next to the model's file. Default: " +
+                string("path", "Path of the .png or .svg file; $RELATIVE_PATHS. Default: " +
                     "<model name>.png next to the model's file (needed when the model has no file yet)")
                 number("scale", "Scale factor for PNG, 0.1 to 4 (default 2, as in the app); SVG has no scale")
                 boolean("overwrite", "Replace an existing file at path")
@@ -506,7 +509,7 @@ object McpTools {
                     put("description", "Target database")
                     putJsonArray("enum") { Database.entries.forEach { add(JsonPrimitive(it.id)) } }
                 }
-                string("path", "Path of the new .erm2 file; relative paths start next to the model's file. Default: " +
+                string("path", "Path of the new .erm2 file; $RELATIVE_PATHS. Default: " +
                     "<model name>-<database>.erm2 next to the model's file (needed when the model has no file yet)")
                 putJsonObject("choices") {
                     put("type", "object")

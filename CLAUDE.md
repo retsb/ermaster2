@@ -22,7 +22,8 @@ texts up to date while working on them (details, dated decisions, links to commi
     The user picks the language under "Einstellungen → Sprache" (default: system language).
   - The **user manual** exists twice: `docs/manual.md` (German, describes the German UI; the original) and
     `docs/manual.en.md` (English translation with the English UI labels from `en.properties`). Keep both in step.
-    The same holds for its appendix `docs/conversion.md`/`docs/conversion.en.md` (what "save for another database"
+    The same holds for the tutorial `docs/tutorial-cli.md`/`docs/tutorial-cli.en.md` (`TutorialTest` in `cli` runs its commands, also those of
+    the recorded AI session, and writes its images; the title image comes from `TutorialShotTest` in `app`) and for its appendix `docs/conversion.md`/`docs/conversion.en.md` (what "save for another database"
     does per target database), which changes with `DatabaseConversion` and the dialect configurations.
   - Older commits (up to `06fcbc1`) have German messages; history is not rewritten for that.
 - Only newly created files go into the repository. `legacy/` and the old manual
@@ -70,6 +71,7 @@ texts up to date while working on them (details, dated decisions, links to commi
 | `dialect/sqlserver` | DDL generator (`SqlServerDialect`, 2019 and newer): `GO` batches (views in their own), schemas via `IF SCHEMA_ID(…) IS NULL EXEC(…)`, a drop section that first drops the referencing foreign keys (from `sys.foreign_keys`), `IDENTITY(1,1)`, clustered/filtered/INCLUDE indexes with options (the primary key becomes NONCLUSTERED next to a clustered index), foreign keys via `ALTER TABLE`, comments via `sp_addextendedproperty`, `N'…'` for text beyond ASCII | add every new SQL feature to the database test |
 | `dialect/all` | `Dialects.of(database)` | knows every dialect module |
 | `mcp` | MCP tools (`McpTools`: names, schemas, mapping onto `ModelOps`; `ModelHost`) shared by both servers; standalone stdio server (`StdioServer`, `FileHost`: reads the `.erm2` file before every call, writes every change at once), started by the app's launcher with `--mcp-stdio` (for development: `./gradlew :app:createDistributable`, then `app/build/compose/binaries/main/app/ermaster2/bin/ermaster2 --mcp-stdio`) | JVM only; stdout belongs to the protocol; the app's HTTP server (`McpServer`, `McpService`, Ktor CIO on 127.0.0.1 with a bearer token) stays in `app` |
+| `cli` | command line `ermaster2-cli <file.erm2> <command>` (`Cli`: commands, arguments and help derived from `McpTools`; `ColumnText`: columns as in SQL; `Arguments`: read as Unicode from the system); second launcher of the packages (`app/launchers/`, set up in `app/build.gradle.kts`) | JVM only; a new MCP tool becomes a command by itself, a new kind of argument needs `Cli.item`; stdout holds only the result; try changes with the packaged program (`:app:createDistributable`), the launcher has its own pitfalls |
 | `render` | layout, hit tests, handles, drawing on `org.jetbrains.skia.Canvas`; `AutoArrange` (placing imported tables) | editor and export share the same code |
 | `app` | Compose UI; `EditorState` holds history, selection, tool, clipboard | every diagram change goes through `EditorState.edit(mergeKey)` |
 | `web` | read-only web viewer (Kotlin/Wasm): open `.erm2`, view, PNG/SQL download | no editing yet (web editor is a backlog item) |
@@ -115,7 +117,7 @@ Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker,
 | Change in | Run | Time |
 |---|---|---|
 | `core/model`, `core/format` | `:core:model:jvmTest :core:format:jvmTest`, plus the modules that use the changed part | 2–3 s each |
-| `core/edit`, `core/ai-ops`, `mcp` | `:core:edit:jvmTest`, `:core:ai-ops:jvmTest`, `:mcp:test` | 2–3 s each |
+| `core/edit`, `core/ai-ops`, `mcp`, `cli` | `:core:edit:jvmTest`, `:core:ai-ops:jvmTest`, `:mcp:test`, `:cli:test` | 2–3 s each |
 | `core/erm-import` | `:core:erm-import:test` (corpus reference tests) | 2 s |
 | `core/db-import` (DDL import, importers) | `:core:db-import:test`, then the affected dialect's database test (the round trips live there) | 4 s + dialect |
 | `core/dialect` (code, JSON configuration) | `:core:dialect:jvmTest`, then every dialect whose configuration or rules changed | 2 s + dialect |

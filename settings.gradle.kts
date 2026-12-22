@@ -37,6 +37,7 @@ include(
     ":dialect:all",
     ":render",
     ":mcp",
+    ":cli",
     ":app",
     ":web",
 )
