@@ -157,7 +157,7 @@ private fun Overview(editor: EditorState) {
             Txt.propertiesPanel.errorsSavingExportingAskFirst,
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        IssueList(editor, issues.sortedBy { !it.isError }, clickable = true)
+        IssueList(editor, issues, clickable = true)
         ForeignKeyIndexHints(editor, missing, showTable = true)
     }
     Spacer(Modifier.height(16.dp))
@@ -786,13 +786,16 @@ private fun Hint(text: String) {
     )
 }
 
+// the panel builds all rows at once: thousands of hints of a large model would make it slow
+private const val MAX_HINTS = 100
+
 /**
  * Foreign keys without an index ([ForeignKeyIndexes]), each with a button that creates the index.
  * With [showTable], clicking the text selects the child table and scrolls it into view.
  */
 @Composable
 private fun ForeignKeyIndexHints(editor: EditorState, relationships: List<Relationship>, showTable: Boolean = false) {
-    relationships.forEach { r ->
+    relationships.take(MAX_HINTS).forEach { r ->
         Row(
             Modifier.fillMaxWidth().padding(top = 4.dp)
                 .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
@@ -813,12 +816,13 @@ private fun ForeignKeyIndexHints(editor: EditorState, relationships: List<Relati
             }) { Text(Txt.common.createIndex, style = MaterialTheme.typography.bodySmall) }
         }
     }
+    MoreHints(relationships.size - MAX_HINTS)
 }
 
-/** Findings of the model check: errors red, warnings amber; with [clickable], a click shows the place. */
+/** Findings of the model check, errors (red) before warnings (amber); with [clickable], a click shows the place. */
 @Composable
 private fun IssueList(editor: EditorState, issues: List<ModelCheck.Issue>, clickable: Boolean = false) {
-    issues.forEach { issue ->
+    issues.sortedBy { !it.isError }.take(MAX_HINTS).forEach { issue ->
         val color = if (issue.isError) MaterialTheme.colorScheme.error else extraColors.warning
         Text(
             (if (issue.isError) "✖ " else "⚠ ") + issue.message,
@@ -829,4 +833,10 @@ private fun IssueList(editor: EditorState, issues: List<ModelCheck.Issue>, click
             style = MaterialTheme.typography.bodySmall, color = color,
         )
     }
+    MoreHints(issues.size - MAX_HINTS)
+}
+
+@Composable
+private fun MoreHints(count: Int) {
+    if (count > 0) Text(Txt.propertiesPanel.moreHints(count = count), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
 }

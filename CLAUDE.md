@@ -119,7 +119,7 @@ Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker,
 | `core/db-import` (DDL import, importers) | `:core:db-import:test`, then the affected dialect's database test (the round trips live there) | 4 s + dialect |
 | `core/dialect` (code, JSON configuration) | `:core:dialect:jvmTest`, then every dialect whose configuration or rules changed | 2 s + dialect |
 | `render` | `:render:jvmTest`; look at `render/build/test-output/` | 5 s |
-| `app` | `:app:test` (UI tests, screenshots) | 25 s |
+| `app` | `:app:test` (UI tests, screenshots; `LargeModelTest`: the time of every function grows with the model, not with its square) | 80 s |
 | `dialect/sqlite`, `dialect/h2` | `:dialect:sqlite:jvmTest`, `:dialect:h2:jvmTest` (in-process) | 3–6 s |
 | `dialect/postgres` | `:dialect:postgres:jvmTest` (2 containers) | 20 s |
 | `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest` (4 containers at once, data in tmpfs, corpus in each) | 16 s |

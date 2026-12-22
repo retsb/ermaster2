@@ -71,6 +71,7 @@ import org.ermaster2.render.DiagramRenderer
 import org.ermaster2.render.DiagramStyle
 import org.ermaster2.render.Handle
 import org.ermaster2.render.Snapping
+import org.ermaster2.render.visibleArea
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.PathEffect
@@ -395,7 +396,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 skia.scale(viewport.zoom, viewport.zoom)
                 renderer.render(layout, skia, editor.selection, handleSize = 8f / viewport.zoom, highlight = editor.externalChange?.diff?.highlighted.orEmpty(),
                     searchHits = editor.searchMatches.map { it.elementId }.toSet(),
-                    reference = editor.alignReference.takeIf { editor.alignableCount >= 2 })
+                    reference = editor.alignReference.takeIf { editor.alignableCount >= 2 },
+                    visible = visibleArea(viewport.offset.x, viewport.offset.y, viewport.zoom, size.width, size.height))
                 marquee?.let { r ->
                     skia.drawRect(r, Paint().apply { color = 0x221E88E5 })
                     skia.drawRect(r, Paint().apply { color = 0xFF1E88E5.toInt(); mode = PaintMode.STROKE; strokeWidth = 1f / viewport.zoom })

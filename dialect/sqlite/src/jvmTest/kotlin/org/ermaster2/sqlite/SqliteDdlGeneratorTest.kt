@@ -69,6 +69,16 @@ internal object SqliteSamples {
 class SqliteDdlGeneratorTest {
 
     @Test
+    fun `index names in capitals are unique in the whole database too`() {
+        fun table(name: String, index: String) =
+            Table(name, name, Bounds(0, 0), columns = listOf(Column("$name.a", "a", "integer")), indexes = listOf(Index("i$name", index, columns = listOf(IndexColumn("$name.a")))))
+        fun errors(first: String, second: String) =
+            ModelCheck.check(Diagram(listOf(table("t", first), table("u", second)), database = Database.SQLITE)).filter { it.isError }.map { it.elementId }
+        assertEquals(listOf("t", "u"), errors("Idx_A", "idx_a"))
+        assertEquals(emptyList(), errors("Idx_A", "Idx_B"))
+    }
+
+    @Test
     fun `tables carry their keys, foreign keys and comments inside CREATE TABLE`() {
         val sql = SqliteDdlGenerator.generate(SqliteSamples.diagram)
         assertTrue(sql.startsWith("/* Fremdschlüssel prüft SQLite nur mit PRAGMA foreign_keys = ON (je Verbindung) */\nPRAGMA foreign_keys = ON;\n"), sql)

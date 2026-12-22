@@ -139,10 +139,17 @@ object DiagramEdits {
      * their FK columns in remaining tables are removed as in [deleteRelationship]. Note connections go along with their ends.
      */
     fun delete(d: Diagram, ids: Set<String>): Diagram {
-        val relationships = d.relationships.filter { it.id in ids || it.parentTableId in ids || it.childTableId in ids }
-        var result = relationships.fold(d) { acc, r -> deleteRelationship(acc, r.id) }
+        val (deleted, kept) = d.relationships.partition { it.id in ids || it.parentTableId in ids || it.childTableId in ids }
+        val start = d.copy(tables = d.tables.filter { it.id !in ids }, relationships = kept)
+        val owned = deleted.filter { it.ownsColumns && it.childTableId !in ids }.groupBy({ it.childTableId }, { r -> r.columns.map { it.childColumnId } })
+        var result = start
+        do {
+            // deleting a column also ends the use of others by relationships that refer to it
+            val remaining = result.relationships
+            val stillUsed = remaining.groupBy({ it.childTableId }, { r -> r.columns.map { it.childColumnId } }).mapValues { it.value.flatten().toSet() }
+            result = deleteColumns(start, owned.mapValues { (child, columns) -> columns.flatten().toSet() - stillUsed[child].orEmpty() })
+        } while (result.relationships.sumOf { it.columns.size } < remaining.sumOf { it.columns.size })
         result = result.copy(
-            tables = result.tables.filter { it.id !in ids },
             notes = result.notes.filter { it.id !in ids },
             categories = result.categories.filter { it.id !in ids }.map { c -> c.copy(nodeIds = c.nodeIds.filter { it !in ids }) },
             noteConnections = result.noteConnections.filter { it.id !in ids && it.noteId !in ids && it.targetId !in ids },
@@ -175,10 +182,14 @@ object DiagramEdits {
     }
 
     /** Deletes columns and cleans up indexes, unique constraints and foreign key pairs. */
-    fun deleteColumns(d: Diagram, tableId: String, columnIds: Set<String>): Diagram {
-        if (columnIds.isEmpty()) return d
+    fun deleteColumns(d: Diagram, tableId: String, columnIds: Set<String>): Diagram = deleteColumns(d, mapOf(tableId to columnIds))
+
+    /** [columns]: the IDs of the columns to delete for each table ID. */
+    private fun deleteColumns(d: Diagram, columns: Map<String, Set<String>>): Diagram {
+        if (columns.values.all { it.isEmpty() }) return d
         val tables = d.tables.map { t ->
-            if (t.id != tableId) t
+            val columnIds = columns[t.id].orEmpty()
+            if (columnIds.isEmpty()) t
             else t.copy(
                 columns = t.columns.filter { it.id !in columnIds },
                 indexes = t.indexes.map { i ->
@@ -193,8 +204,7 @@ object DiagramEdits {
         }
         val relationships = d.relationships.map { r ->
             r.copy(columns = r.columns.filterNot {
-                (r.childTableId == tableId && it.childColumnId in columnIds) ||
-                    (r.parentTableId == tableId && it.parentColumnId in columnIds)
+                it.childColumnId in columns[r.childTableId].orEmpty() || it.parentColumnId in columns[r.parentTableId].orEmpty()
             })
         }.filter { it.columns.isNotEmpty() }
         return d.copy(tables = tables, relationships = relationships)
@@ -338,8 +348,11 @@ object DiagramEdits {
     /** Type of an FK column in [d]'s database: key-generating types (serial …) become their base type. */
     fun foreignKeyType(d: Diagram, type: String): String = DialectConfig.of(d.database).typeSystem.foreignKeyType(type)
 
-    private fun uniqueName(base: String, existing: List<String>, firstPlain: Boolean = false): String {
-        val taken = existing.map { it.lowercase() }.toSet()
+    private fun uniqueName(base: String, existing: List<String>, firstPlain: Boolean = false): String =
+        uniqueName(base, existing.map { it.lowercase() }.toSet(), firstPlain)
+
+    /** [base] with the first free number (or as it is with [firstPlain] if free); [taken]: the names in lower case. */
+    internal fun uniqueName(base: String, taken: Set<String>, firstPlain: Boolean = false): String {
         if (firstPlain && base.lowercase() !in taken) return base
         return generateSequence(1) { it + 1 }.map { "$base$it" }.first { it.lowercase() !in taken }
     }

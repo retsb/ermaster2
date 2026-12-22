@@ -28,6 +28,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import org.ermaster2.render.DiagramRenderer
+import org.ermaster2.render.visibleArea
 import kotlin.math.abs
 
 private const val MARGIN = 24f
@@ -109,7 +110,7 @@ fun ViewerCanvas(state: ViewerState, renderer: DiagramRenderer, modifier: Modifi
             skia.save()
             skia.translate(offset.x, offset.y)
             skia.scale(zoom, zoom)
-            renderer.render(layout, skia, selection = setOfNotNull(state.selection))
+            renderer.render(layout, skia, selection = setOfNotNull(state.selection), visible = visibleArea(offset.x, offset.y, zoom, size.width.toFloat(), size.height.toFloat()))
             skia.restore()
         }
     }

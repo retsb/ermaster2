@@ -64,6 +64,8 @@ For every feature and bug fix (not for text-only or other trivial changes; say s
 - Verify each finding yourself (a test or a run) before acting on it. Fix the confirmed ones in the same pull request,
   and go through all of them with the user in the chat, also the rejected ones with the reason in a few words.
 - After larger fixes, have the fixes reviewed once more, not everything.
+- Do not wait idle: let the review (also the second round) run while the full build runs. If it leads to code changes,
+  build again before the commit.
 
 ## 6. Changelog with the pull request number in the same commit
 

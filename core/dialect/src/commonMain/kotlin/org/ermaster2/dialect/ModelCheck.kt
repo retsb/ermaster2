@@ -77,6 +77,7 @@ object ModelCheck {
         }
         val indexNames = d.tables.flatMap { t -> t.indexes.map { t.namespace() to key(it.name) } }
         val takenNames = if (features.indexNamesApartFromTables) indexNames else indexNames + relations.keys
+        val takenCount = takenNames.groupingBy { it }.eachCount()
 
         for (t in d.tables) {
             name(t.id, t.name, t.label())
@@ -175,7 +176,7 @@ object ModelCheck {
                     if (i.name.isNotBlank() && (same > 1 || (!features.namedPrimaryKey && key(i.name) == "primary"))) {
                         error(t.id, Txt.modelCheck.nameAlreadyTakenIndexesUnique(what = what))
                     }
-                } else if (i.name.isNotBlank() && takenNames.count { it == ((t.schema?.ifBlank { null } ?: defaultSchema) to i.name) } > 1) {
+                } else if (i.name.isNotBlank() && (takenCount[t.namespace() to key(i.name)] ?: 0) > 1) {
                     if (features.indexNamesApartFromTables) error(t.id, Txt.modelCheck.nameAlreadyTakenIndexesSchema(what = what))
                     else error(t.id, Txt.modelCheck.nameAlreadyTakenIndexesTables(what = what))
                 }
@@ -300,11 +301,13 @@ object ModelCheck {
         val tables = d.tables.filter { !it.isView }.associateBy { it.id }
         val ordered = d.relationships.filter { it.parentTableId in tables && it.childTableId in tables && it.columns.isNotEmpty() }
             .sortedWith(compareBy({ tables.getValue(it.childTableId).let { t -> t.schema.orEmpty() + "." + t.name } }, { it.name.orEmpty() }))
+        val position = d.relationships.withIndex().associate { (i, r) -> r.id to i }
         return listOf(false, true).flatMap { update ->
-            val edges = mutableMapOf<String, MutableSet<String>>()
-            fun reach(from: String): Set<String> {
-                val seen = mutableSetOf(from)
-                val todo = ArrayDeque(listOf(from))
+            val children = mutableMapOf<String, MutableSet<String>>()
+            val parents = mutableMapOf<String, MutableSet<String>>()
+            fun reach(from: Set<String>, edges: Map<String, Set<String>>): Set<String> {
+                val seen = from.toMutableSet()
+                val todo = ArrayDeque(from)
                 while (todo.isNotEmpty()) edges[todo.removeFirst()]?.forEach { if (seen.add(it)) todo.add(it) }
                 return seen
             }
@@ -312,12 +315,15 @@ object ModelCheck {
                 val action = if (update) r.onUpdate else r.onDelete
                 if (action !in CHANGING) return@mapNotNull null
                 val (p, c) = r.parentTableId to r.childTableId
-                val ancestors = edges.keys.filter { p in reach(it) }.toSet() + p
-                val below = reach(c)
-                val refused = p == c || p in below || ancestors.any { a -> reach(a).any { it in below } }
-                if (refused) r to update else { edges.getOrPut(p) { mutableSetOf() } += c; null }
+                val below = reach(setOf(c), children)
+                // whatever a table above p reaches must not lie at or below c
+                val refused = p == c || p in below || reach(reach(setOf(p), parents), children).any { it in below }
+                if (refused) return@mapNotNull r to update
+                children.getOrPut(p) { mutableSetOf() } += c
+                parents.getOrPut(c) { mutableSetOf() } += p
+                null
             }
-        }.sortedBy { d.relationships.indexOf(it.first) }
+        }.sortedBy { position.getValue(it.first.id) }
     }
 
     /**

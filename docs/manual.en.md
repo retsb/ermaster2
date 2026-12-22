@@ -777,7 +777,8 @@ ERMaster2 checks views only for their names; their columns are derived from the 
 Where the findings appear:
 
 - in the panel of the table or relationship concerned; the input field with the error has a red border,
-- in the overview (nothing selected) under **Hints**, together with the [foreign keys without an index](#hint-foreign-keys-without-an-index);
+- in the overview (nothing selected) under **Hints**, together with the [foreign keys without an index](#hint-foreign-keys-without-an-index)
+  (the first 100 of each kind, errors first);
   a click shows the place and expands the column,
 - in the question when saving and exporting, and in the SQL export window.
 
@@ -897,7 +898,7 @@ become slow. ERMaster2 points this out:
 
 - in the panel of the child table and of the relationship, e.g. "orders(customer_id) → customer: no index on the
   foreign key columns",
-- in the overview (nothing selected) under **Hints** with all foreign keys concerned; a click on a hint shows the table.
+- in the overview (nothing selected) under **Hints** with the foreign keys concerned (at most 100); a click on a hint shows the table.
 
 **Create index** creates a B-tree index `<table>_<columns>_idx` on the foreign key columns and expands it in the panel;
 **Create all indexes** in the overview does this for all hints in one step (undo with Ctrl+Z).

@@ -119,11 +119,11 @@ private fun NodeEntries(editor: EditorState, run: (() -> Unit) -> () -> Unit) {
             }
         }
     }
-    val missing = nodes.flatMap { ForeignKeyIndexes.missing(d, it) }
+    val missing = ForeignKeyIndexes.missing(d, nodes)
     if (missing.isNotEmpty()) {
         Entry(
             Txt.contextMenu.createMissingFkIndexes(missingCount = missing.size),
-            onClick = run { editor.edit { missing.fold(it) { acc, r -> ForeignKeyIndexes.addIndex(acc, r.id)?.first ?: acc } } },
+            onClick = run { editor.edit { ForeignKeyIndexes.addAll(it, missing) } },
         )
     }
 }
