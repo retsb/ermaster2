@@ -5,6 +5,7 @@ import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
@@ -120,5 +121,16 @@ class ViewColumnsTest {
 
         val noViews = Diagram(listOf(project))
         assertSame(noViews, ViewColumns.refresh(noViews))
+    }
+
+    @Test
+    fun `Oracle and SQL Server get their own type for count and none for other expressions`() {
+        val station = Table("t1", "station", Bounds(0, 0), columns = listOf(Column("s1", "id", "number(6)"), Column("s2", "name", "varchar2(80 char)")))
+        val v = view("SELECT s.id, s.name, COUNT(*) AS bikes, lower(s.name) AS low, 1 AS one FROM station s GROUP BY s.id, s.name")
+        for ((database, count) in listOf(Database.ORACLE to "number", Database.SQLSERVER to "int")) {
+            val result = ViewColumns.analyze(Diagram(listOf(station, v), database = database), v)
+            assertIs<ViewAnalysis.Columns>(result, result.toString())
+            assertEquals(listOf("number(6)", "varchar2(80 char)", count, null, null), result.columns.map { it.type }, database.id)
+        }
     }
 }

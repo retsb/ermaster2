@@ -228,6 +228,8 @@ abstract class H2DatabaseTest {
                 .replace(Regex("""cast\((-?[0-9.]+)as[a-z]+(\([0-9,]+\))?\)""")) { it.groupValues[1].toBigDecimal().stripTrailingZeros().toPlainString() }
                 // and a date compared with a date column as DATE '1900-01-01'
                 .replace(Regex("""\b(date|timestamp|time)'"""), "'")
+                // and every operand of OR/AND in parentheses: (ended IS NULL) OR (ended > started)
+                .replace(Regex("[()]"), "")
         },
         // H2 treats RESTRICT like NO ACTION, and 2.3 reports a missing action as RESTRICT
         action = { it?.takeIf { a -> a != ReferentialAction.NO_ACTION && a != ReferentialAction.RESTRICT } },

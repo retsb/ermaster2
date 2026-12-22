@@ -44,7 +44,7 @@ sealed interface ViewAnalysis {
  * `?column?`, and folds unquoted names to lower case; SQLite, MySQL and H2 use alias, column name, otherwise the
  * expression text (SQLite and MySQL compare names case-insensitively). Computed expressions get a type only in obvious
  * cases: in PostgreSQL casts, `count`, literals, `coalesce` …; in SQLite only casts (other expressions have no declared
- * type there); in MySQL `count`; in H2 casts and `count`.
+ * type there); in MySQL `count`; in H2, Oracle and SQL Server casts and `count` (Oracle: `number`, SQL Server: `int`).
  */
 object ViewColumns {
 
@@ -112,6 +112,13 @@ object ViewColumns {
         private val mysql = config.family == "mysql"
         private val postgres = d.database == Database.POSTGRESQL
         private val h2 = d.database == Database.H2
+
+        // what count() returns where the PostgreSQL rules do not hold (Oracle: number, SQL Server: int)
+        private val countType = when (d.database) {
+            Database.ORACLE -> "number"
+            Database.SQLSERVER -> "int"
+            else -> "bigint"
+        }
 
         /**
          * Unquoted identifiers fold to lower case in PostgreSQL (ASCII letters only: `Äpfel` stays); quoted ones keep
@@ -210,11 +217,12 @@ object ViewColumns {
                 is Function -> if (e.name.equals("count", ignoreCase = true)) "bigint" else null
                 else -> null
             }
-        } else if (h2) {
+        } else if (!postgres) {
+            // H2, Oracle, SQL Server
             when (e) {
                 is SqlColumn -> column(e, sources)
                 is CastExpression -> e.colDataType.toString().lowercase()
-                is Function -> if (e.name.equals("count", ignoreCase = true)) "bigint" else null
+                is Function -> if (e.name.equals("count", ignoreCase = true)) countType else null
                 else -> null
             }
         } else when (e) {

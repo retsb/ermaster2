@@ -68,3 +68,10 @@ non-ASCII names. `mariadb.erm2`, a home network monitor, adds what only MariaDB 
 CLUSTERED index, filtered unique and INCLUDE indexes with options (`fillfactor`), every referential action SQL Server
 has but SET DEFAULT, views in their own batches, comments as extended properties on tables, a column, an index and a
 view, quoted and non-ASCII names (`SqlServerShowcaseTest`).
+
+`oracle.erm2` is the database of a city's bike rental (Oracle 23ai): identity `BY DEFAULT` and `ALWAYS`, `number(p,s)`,
+`varchar2(n char)`, `nvarchar2`, `boolean`, `json`, `vector`, `raw(16)` keys with `SYS_GUID()`,
+`timestamp(3) with time zone`, interval types with interval defaults, `binary_double`/`binary_float`, `clob`/`blob`,
+`SYSDATE`/`SYSTIMESTAMP`/`LOCALTIMESTAMP` defaults, a deferrable unique constraint, bitmap and function-based indexes,
+foreign keys with ON DELETE only, a view and a materialized view, comments on tables, columns, views and an index (as
+`--`), quoted and non-ASCII names (`OracleShowcaseTest`).

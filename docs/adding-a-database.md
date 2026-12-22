@@ -139,6 +139,10 @@ The database test becomes an abstract base class with one subclass per member (`
       database modules do not fit: use a `GenericContainer` with a log wait strategy and connect with the driver yourself.
 - [ ] Corpus test: all models of `corpus/` saved for the new database (`TestCorpus.loadFor`) must have no model check
       errors and must run.
+- [ ] Showcase (#111): `corpus/showcase/<id>.sql`, hand-written DDL with about every feature of the new database,
+      and `<id>.erm2`, its import plus layout, a note and a category (`corpus/README.md`); a `<Name>ShowcaseTest`
+      checks that importing the DDL gives the model. The database tests of every dialect then run it, natively here
+      and converted everywhere else: gaps of the conversion go to `corpus/known-differences-conversion.tsv` and #107.
 - [ ] Generated scripts to `dialect/<id>/build/test-output/sql/`.
 
 ## 5. Import

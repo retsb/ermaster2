@@ -19,5 +19,9 @@ h2.erm2	oracle	default sales.Gutschein.valid_for	interval year to month becomes 
 h2.erm2	oracle	unique venue.show: place_id, hall_no, starts	Oracle refuses timestamp with time zone in a unique key (ORA-02329); the conversion keeps the key
 mariadb.erm2	mysql	unique device: notes	MariaDB takes UNIQUE over TEXT (a hash), MySQL refuses it; the conversion keeps it
 mariadb.erm2	mysql	options rule.	WITH SYSTEM VERSIONING stays in the table options; MySQL has no system-versioned tables
-sqlserver.erm2	postgresql,h2,mysql,mariadb	default appointment.booked	the SQL Server function SYSDATETIMEOFFSET() in a default is not translated (CURRENT_TIMESTAMP would do)
+sqlserver.erm2	postgresql,h2,mysql,mariadb,oracle	default appointment.booked	the SQL Server function SYSDATETIMEOFFSET() in a default is not translated (CURRENT_TIMESTAMP would do)
 sqlserver.erm2	postgresql	index appointment.appointment_day	bit becomes boolean, but the index condition still compares it with 0 (WHERE cancelled = 0)
+oracle.erm2	sqlite,mysql,mariadb,sqlserver	default subscription.runtime	an interval column becomes text, but its default stays INTERVAL '1' YEAR
+oracle.erm2	sqlite,mysql,mariadb,sqlserver	default subscription.free_minutes	an interval column becomes text, but its default stays INTERVAL '30' MINUTE
+oracle.erm2	postgresql	default rider.id	raw(16) becomes bytea, but SYS_GUID() becomes gen_random_uuid(), a uuid
+sqlserver.erm2	oracle	check patient: born >= '1900-01-01'	a date compared with a string literal: Oracle needs DATE '1900-01-01' (ORA-01861)
