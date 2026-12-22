@@ -57,4 +57,13 @@ class DialectConfigTest {
             }
         }
     }
+
+    @Test
+    fun `normalize maps an alias with arguments inside it`() {
+        val types = DialectConfig.of(Database.POSTGRESQL).typeSystem
+        assertEquals("timestamptz(3)", types.normalize("timestamp(3) with time zone"))
+        assertEquals("timestamptz(3)", types.normalize("timestamptz(3)"))
+        assertEquals("timestamp(0)", types.normalize("timestamp(0) without time zone"))
+        assertEquals("varchar(20)", types.normalize("character varying(20)"))
+    }
 }

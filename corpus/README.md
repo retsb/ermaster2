@@ -61,3 +61,10 @@ a geometry column with `SRID`, a column collation, defaults as literals, `CURREN
 SPATIAL, functional and descending indexes, composite and self-referencing foreign keys, views, backtick-quoted and
 non-ASCII names. `mariadb.erm2`, a home network monitor, adds what only MariaDB has: `uuid`, `inet4`, `inet6`,
 `vector`, `WITH SYSTEM VERSIONING` and UNIQUE over `text` (`MysqlShowcaseTest` for both).
+
+`sqlserver.erm2` is the database of a small medical practice, in the default schema and `billing`: `IDENTITY`,
+`nvarchar(max)`/`varbinary(max)`, `datetime2(0)`, `datetimeoffset(3)`, `uniqueidentifier` with `NEWID()`, `bit`, `money`,
+`smallmoney`, `xml`, a column collation, `N'…'` defaults and functions as defaults, a NONCLUSTERED primary key next to a
+CLUSTERED index, filtered unique and INCLUDE indexes with options (`fillfactor`), every referential action SQL Server
+has but SET DEFAULT, views in their own batches, comments as extended properties on tables, a column, an index and a
+view, quoted and non-ASCII names (`SqlServerShowcaseTest`).
