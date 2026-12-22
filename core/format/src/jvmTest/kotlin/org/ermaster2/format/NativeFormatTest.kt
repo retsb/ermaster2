@@ -277,4 +277,47 @@ class NativeFormatTest {
             assertEquals(o, NativeFormat.read(written).exportOptions)
         }
     }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    fun `a file another program has open for a moment is saved all the same`() {
+        val file = java.nio.file.Files.createTempDirectory("ermaster2").resolve("open.erm2")
+        NativeFormat.write(Diagram(), file)
+        // java.io opens files on Windows without letting others replace them, as virus scanners do
+        val other = java.io.FileInputStream(file.toFile())
+        val closing = kotlin.concurrent.thread {
+            Thread.sleep(200)
+            other.close()
+        }
+        val changed = Diagram(database = org.ermaster2.model.Database.SQLITE)
+        NativeFormat.write(changed, file)
+        closing.join()
+        assertEquals(changed, NativeFormat.read(file))
+        assertEquals(listOf(file), java.nio.file.Files.list(file.parent).use { it.toList() }, "no temporary file is left")
+        file.toFile().parentFile.deleteRecursively()
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    fun `the new file may be open for a moment too, and a write-protected file is refused at once`() {
+        val dir = java.nio.file.Files.createTempDirectory("ermaster2")
+        val target = java.nio.file.Files.writeString(dir.resolve("a.erm2"), "old")
+        val tmp = java.nio.file.Files.writeString(dir.resolve("a.tmp"), "new")
+        val other = java.io.FileInputStream(tmp.toFile())
+        val closing = kotlin.concurrent.thread {
+            Thread.sleep(200)
+            other.close()
+        }
+        replace(tmp, target)
+        closing.join()
+        assertEquals("new", java.nio.file.Files.readString(target))
+
+        target.toFile().setWritable(false)
+        val start = System.nanoTime()
+        kotlin.test.assertFailsWith<java.nio.file.AccessDeniedException> { NativeFormat.write(Diagram(), target) }
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 600, "no waiting for a write-protected file")
+        assertEquals(listOf(target), java.nio.file.Files.list(dir).use { it.toList() }, "no temporary file is left")
+        target.toFile().setWritable(true)
+        dir.toFile().deleteRecursively()
+    }
 }

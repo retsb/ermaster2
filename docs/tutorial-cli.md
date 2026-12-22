@@ -239,15 +239,6 @@ No problems found.
 Die KI hat das Modell geprüft, aber ob es zu deiner Bibliothek passt, entscheidest du. Ist die Datei in ERMaster2 offen, sind die
 Änderungen hervorgehoben, mit **Behalten** und **Verwerfen**. Liegt sie in git, zeigt `git diff`, was sich geändert hat.
 
-Den letzten Schliff macht man oft schneller selbst. Hier laufen Linien hinter `members` hindurch, also rückt ein Befehl die
-Tabelle nach unten (`get-layout` nennt die Positionen; in ERMaster2 geht es mit der Maus):
-
-```bash
-ermaster2-cli library-ai.erm2 move-elements members=709,360
-```
-
-![Dasselbe Modell, die Mitglieder stehen jetzt unten](images/tutorial-cli-5.png)
-
 ## Welcher Weg wann?
 
 | Von Hand | Mit KI |

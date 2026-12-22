@@ -340,10 +340,11 @@ or a hand-written script. The file is only read.
 #### Arranging automatically
 
 After an import the tables are **arranged automatically**: parent tables on the left, their child tables to the right
-of them, tables without relationships and views on the far right. Then the view shows the whole diagram.
+of them, tables without relationships and views on the far right. No line runs behind a table it does not belong to: where
+a table is in the way, bendpoints lead the line around it. Then the view shows the whole diagram.
 
 **Edit → Arrange all automatically** arranges the tables of any model anew in the same way, e.g. after an import or when
-a diagram has become cluttered. Bendpoints and fixed anchor points of lines are removed; notes stay where they are.
+a diagram has become cluttered. Bendpoints are set anew and fixed anchor points of lines removed; notes stay where they are.
 **Ctrl+Z** undoes it.
 
 ### Database
@@ -676,7 +677,9 @@ claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio
 
 For scripts, CI and AI assistants with a terminal, every package brings a second program, `ermaster2-cli`. It reads and
 changes `.erm2` files without a window and without the running app; its texts are in English. The [tutorial](tutorial-cli.en.md)
-shows it step by step, by hand and with an AI. The file comes first, then the command:
+shows it step by step, by hand and with an AI. The file comes first, then the command.
+Here are a few examples; `ermaster2-cli --help` shows the complete reference, `ermaster2-cli <command> --help` that of a
+single command:
 
 ```bash
 ermaster2-cli shop.erm2 new-model postgresql

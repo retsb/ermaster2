@@ -49,6 +49,9 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   A tutorial builds a model with it by hand and with an AI (#83) (#141).
 
 ### Changed
+- Edit → Arrange all automatically, also after an import: no line runs behind a table it does not belong to any more. Tables
+  stand closer to those they are connected with, lines cross less, and bendpoints lead a line around tables in its way
+  (#143) (#141).
 - The options of the SQL export are stored in the model (`.erm2`) instead of per user and database, so the app, the web
   viewer and the AI tools generate the same SQL from a file. Models without stored options start with the defaults; the
   options remembered so far are no longer used (#81) (#140).
@@ -78,6 +81,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
     SQL Server's SET DEFAULT without a default (#107) (#125).
 
 ### Fixed
+- Windows: saving no longer fails when a virus scanner or the search index has the file open for a moment (#83) (#141).
 - MCP over stdio: the server now also ends when its input closes right at the start; it kept running before (#83) (#141).
 - One font on every system: the app ships Noto Sans and uses it for the diagram, the image export and its user interface.
   On Windows, the text in tables sat too high and table names were not bold; table widths no longer depend on the system

@@ -239,15 +239,6 @@ No problems found.
 The AI has checked the model, but whether it fits your library is your decision. If the file is open in ERMaster2, the changes are
 highlighted, with **Keep** and **Discard**. If it is in git, `git diff` shows what changed.
 
-The finishing touch is often quicker by hand. Here, lines run behind `members`, so one command moves the table down
-(`get-layout` gives the positions; in ERMaster2, use the mouse):
-
-```bash
-ermaster2-cli library-ai.erm2 move-elements members=709,360
-```
-
-![The same model, the members are now at the bottom](images/tutorial-cli-5.png)
-
 ## Which way when?
 
 | By hand | With an AI |

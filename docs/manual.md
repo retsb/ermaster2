@@ -343,10 +343,11 @@ Management Studio („Skripts generieren“) oder ein von Hand geschriebenes Skr
 #### Automatisch anordnen
 
 Nach einem Import werden die Tabellen **automatisch angeordnet**: Elterntabellen links, ihre Kindtabellen rechts
-daneben, Tabellen ohne Beziehung und Views ganz rechts. Danach zeigt die Ansicht das ganze Diagramm.
+daneben, Tabellen ohne Beziehung und Views ganz rechts. Linien laufen nicht hinter fremden Tabellen durch: Wo eine
+Tabelle im Weg steht, führen Knickpunkte die Linie daran vorbei. Danach zeigt die Ansicht das ganze Diagramm.
 
 **Bearbeiten → Alles automatisch anordnen** ordnet die Tabellen jedes Modells auf dieselbe Weise neu an, z. B. nach einem
-Import oder wenn ein Diagramm unübersichtlich geworden ist. Knickpunkte und feste Ansatzpunkte von Linien werden dabei
+Import oder wenn ein Diagramm unübersichtlich geworden ist. Knickpunkte werden dabei neu gesetzt, feste Ansatzpunkte von Linien
 entfernt, Notizen bleiben stehen. **Strg+Z** nimmt es zurück.
 
 ### Datenbank
@@ -695,7 +696,9 @@ claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio
 
 Für Skripte, CI und KI-Assistenten mit Terminal bringt jedes Paket ein zweites Programm mit, `ermaster2-cli`. Es liest und
 ändert `.erm2`-Dateien ohne Fenster und ohne laufende App; seine Texte sind englisch. Schritt für Schritt,
-von Hand und mit KI, zeigt es das [Tutorial](tutorial-cli.md). Zuerst kommt die Datei, dann der Befehl:
+von Hand und mit KI, zeigt es das [Tutorial](tutorial-cli.md). Zuerst kommt die Datei, dann der Befehl.
+Hier ein paar Beispiele; die vollständige Referenz zeigt `ermaster2-cli --help`, zu einem einzelnen Befehl
+`ermaster2-cli <Befehl> --help`:
 
 ```bash
 ermaster2-cli shop.erm2 new-model postgresql
