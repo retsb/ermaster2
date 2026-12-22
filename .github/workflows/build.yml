@@ -58,7 +58,8 @@ jobs:
             *)
               # weekly, by hand, or called for a release (then the event is the push of the tag)
               full=true
-              databases=$(sh .github/affected.sh --all | sed -n 's/^databases=//p')
+              affected=$(sh .github/affected.sh --all)
+              databases=$(echo "$affected" | sed -n 's/^databases=//p')
               systems='["ubuntu-latest","windows-latest","macos-latest"]'
               if [ "$EVENT" = schedule ] && [ "$(git rev-list --count --since='8 days ago' HEAD)" = 0 ]; then
                 echo "Nothing has changed since the last weekly run."

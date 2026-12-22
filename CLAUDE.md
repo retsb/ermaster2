@@ -128,7 +128,7 @@ Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker,
 | `app` | `:app:test` (UI tests, screenshots; `LargeModelTest`: the time of every function grows with the model, not with its square) | 80 s |
 | `dialect/sqlite`, `dialect/h2` | `:dialect:sqlite:jvmTest`, `:dialect:h2:jvmTest` (in-process) | 3–6 s |
 | `dialect/postgres` | `:dialect:postgres:jvmTest :dialect:postgres:databaseTest` | 20 s |
-| `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest :dialect:mysql:databaseTest` (MySQL and MariaDB at once, data in tmpfs) | 16 s |
+| `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest :dialect:mysql:databaseTest` (MySQL and MariaDB at once, data in tmpfs; measured 2026-12-22) | 30 s |
 | `dialect/oracle` | `:dialect:oracle:jvmTest :dialect:oracle:databaseTest` (measured 2026-12-22) | 3 min |
 | `dialect/sqlserver` | `:dialect:sqlserver:jvmTest :dialect:sqlserver:databaseTest` | 30–50 s |
 | `web` | `:web:wasmJsBrowserDistribution` (no tests; check in the browser, `.claude/rules/web.md`) | – |

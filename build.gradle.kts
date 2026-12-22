@@ -147,6 +147,13 @@ subprojects {
                     usesService(databaseContainers)
                     systemProperty("ermaster2.databaseVersions", providers.gradleProperty("databaseVersions").getOrElse("newest"))
                     val docker = dockerAvailable
+                    // the count, so that the log shows that the tests really ran
+                    val name = path
+                    afterSuite(
+                        KotlinClosure2<TestDescriptor, TestResult, Unit>({ suite, result ->
+                            if (suite.parent == null) logger.lifecycle("$name: ${result.testCount} tests, ${result.failedTestCount} failed, ${result.skippedTestCount} skipped")
+                        }),
+                    )
                     doFirst { if (!docker) throw GradleException("The database tests need Docker, which is not running.") }
                 }
             }
