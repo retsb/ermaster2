@@ -45,6 +45,9 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   (#89) (#139).
 
 ### Changed
+- The options of the SQL export are stored in the model (`.erm2`) instead of per user and database, so the app, the web
+  viewer and the AI tools generate the same SQL from a file. Models without stored options start with the defaults; the
+  options remembered so far are no longer used (#81) (#140).
 - A table without a schema no longer counts as one in `public` (`dbo`): without a default schema, `customer` next to
   `public.customer` is a warning instead of an error, and the export no longer writes `CREATE SCHEMA` for `public` and
   `dbo` (#89) (#139).

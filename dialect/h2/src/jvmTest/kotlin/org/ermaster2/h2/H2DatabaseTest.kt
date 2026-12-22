@@ -2,7 +2,6 @@ package org.ermaster2.h2
 
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.H2Importer
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
@@ -15,6 +14,7 @@ import org.ermaster2.erm.withFoldedNames
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.ReferentialAction
 import org.junit.jupiter.api.Assumptions.assumeTrue

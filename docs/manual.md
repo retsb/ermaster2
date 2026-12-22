@@ -591,6 +591,7 @@ an, z. B. ein PostgreSQL-Modell für MySQL. Das geöffnete Modell bleibt unverä
 - **Speichern unter…** schlägt den bisherigen Namen mit der Zieldatenbank vor: aus `shop.erm2` wird `shop-mysql.erm2`,
   aus `shop-postgresql.erm2` ebenfalls `shop-mysql.erm2`. Danach fragt ERMaster2, ob das neue Modell geöffnet werden
   soll.
+- Die Optionen des [SQL-Exports](#sql) gehen mit, soweit die Zieldatenbank sie anbietet.
 
 Was mit Views, Constraints, Indizes, Fremdschlüsseln, Namen, Typen und Defaults je Zieldatenbank geschieht, fasst
 [Für andere Datenbank speichern – was sich ändert](conversion.md) zusammen.
@@ -644,7 +645,7 @@ Die Werkzeuge der KI:
 | Werkzeug | Wirkung |
 |---|---|
 | `get_model`, `describe_table` | Überblick über das Modell, Einzelheiten einer Tabelle |
-| `validate_model`, `generate_ddl` | dieselbe Prüfung und dieselben Hinweise wie in der App; DDL für die Datenbank des Modells, mit den Optionen des [SQL-Exports](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, nur die, die die Datenbank anbietet) |
+| `validate_model`, `generate_ddl` | dieselbe Prüfung und dieselben Hinweise wie in der App; DDL für die Datenbank des Modells, mit den Optionen des [SQL-Exports](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, nur die, die die Datenbank anbietet). Ohne Angabe gelten die im Modell gespeicherten; eine Angabe gilt nur für diesen Aufruf |
 | `export_ddl`, `export_image` | DDL bzw. das Diagramm als PNG (Skalierung, Standard 2 wie in der App) oder SVG in eine Datei schreiben, wie **Datei → Exportieren**. Standard ist `<Name>.sql` bzw. `<Name>.png` neben der Modelldatei; relative Pfade gelten ab ihrem Ordner. Nur `.sql`/`.ddl` bzw. `.png`/`.svg`, eine vorhandene Datei ersetzt die KI nur ausdrücklich |
 | `show_diagram` | das Diagramm als Bild für die KI selbst, z. B. um nach `auto_arrange` das Layout anzusehen (große Diagramme verkleinert auf höchstens 2000 Pixel) |
 | `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
@@ -1121,7 +1122,7 @@ Kategorien sind benannte Teilansichten des Diagramms, z. B. für fachliche Berei
 
 ## Export
 
-Vor jedem Export muss das Modell **gespeichert** sein: Bei ungespeicherten Änderungen fragt ERMaster2
+Vor jedem Export muss das Modell **gespeichert** sein: Bei ungespeicherten Änderungen (außer an den Optionen des SQL-Exports) fragt ERMaster2
 **Speichern und exportieren** oder **Abbrechen**. Hat das Modell Fehler, fragt ERMaster2 einmal nach: beim Speichern
 (**Trotzdem speichern**) oder, wenn das Modell schon gespeichert ist (z. B. eine gerade geöffnete Datei),
 mit **Trotzdem exportieren**.
@@ -1129,7 +1130,7 @@ mit **Trotzdem exportieren**.
 ### SQL
 
 **Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…**, **SQL (H2)…**, **SQL (Oracle)…** bzw. **SQL (SQL Server)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und
-einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und werden je Datenbank gemerkt.
+einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und gehören zum Modell.
 
 ![SQL-Export mit Vorschau](images/sql-export.png)
 
@@ -1154,7 +1155,9 @@ einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und werden
   **In die Zwischenablage kopieren** gesperrt; **Modell speichern** holt das Speichern nach (mit Nachfrage bei Fehlern).
 
 ![SQL-Export mit Fehler](images/sql-export-errors.png)
-- Die gewählten Optionen merkt sich ERMaster2 für das nächste Mal, getrennt nach Datenbank.
+- Die gewählten Optionen stehen in der `.erm2`-Datei: Wer sie öffnet, bekommt dasselbe SQL, auch im
+  [Web-Viewer](#web-viewer) und über eine KI. Ein neues Modell beginnt mit den Standardwerten. Eine geänderte Option ist
+  eine Änderung am Modell, die sich rückgängig machen lässt und gespeichert werden will; exportieren können Sie trotzdem sofort.
 
 **SQLite:**
 
@@ -1268,7 +1271,7 @@ speichern.
   rechts deren Eigenschaften: bei Tabellen alle Spalten mit Typ, NOT NULL, UNIQUE, Identity, Default und Kommentar
   sowie die Indizes, bei Views die Abfrage, bei Beziehungen die Spalten und ON DELETE/ON UPDATE.
 - **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**,
-  **SQL (MySQL)**, **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)**, **SQL (Oracle)** bzw. **SQL (SQL Server)** das DDL des ganzen Modells mit den Standardoptionen. Die Übersicht nennt die Datenbank.
+  **SQL (MySQL)**, **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)**, **SQL (Oracle)** bzw. **SQL (SQL Server)** das DDL des ganzen Modells mit den im Modell gespeicherten [Optionen](#sql). Die Übersicht nennt die Datenbank.
 - **Sprache:** wie die Sprache des Browsers (Deutsch, Japanisch, sonst Englisch).
 - **Japanische Texte:** Ist die Oberfläche japanisch oder enthält das Modell japanische Namen oder Kommentare, lädt der Viewer einmalig die Schrift
   Noto Sans JP nach (etwa 2,7 MB, die Zeichen von JIS X 0208). Seltene Kanji außerhalb davon erscheinen als Kästchen.

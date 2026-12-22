@@ -85,6 +85,9 @@ class EditorState(
     /** Unsaved changes; an imported diagram counts as unsaved. */
     val dirty: Boolean get() = (path == null && imported) || diagram != saved
 
+    /** Unsaved changes other than the options of the SQL export: only these keep an export waiting for saving. */
+    val unsavedContent: Boolean get() = (path == null && imported) || diagram.copy(exportOptions = saved.exportOptions) != saved
+
     /** The diagram comes from an import (file or database). */
     val imported: Boolean get() = importedFrom != null || importedName != null
 

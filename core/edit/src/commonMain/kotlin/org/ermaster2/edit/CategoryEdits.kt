@@ -55,6 +55,7 @@ object CategoryEdits {
             noteConnections = d.noteConnections.filter { it.noteId in ids && it.targetId in ids },
             database = d.database,
             defaultSchema = d.defaultSchema,
+            exportOptions = d.exportOptions,
         )
     }
 }

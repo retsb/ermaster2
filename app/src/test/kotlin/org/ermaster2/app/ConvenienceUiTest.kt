@@ -203,7 +203,7 @@ class ConvenienceUiTest {
         val editor = EditorState(Diagram(tables = listOf(Table("t1", "customer", Bounds(0, 0), columns = listOf(Column("c1", "id", ""))))))
         var shown: String? = null
         setContent {
-            AppTheme { Surface { SqlExportPanel(editor.diagram, org.ermaster2.dialect.DdlOptions(), {}, {}, {}, editor.issues, onShowIssue = { shown = it.columnId }) } }
+            AppTheme { Surface { SqlExportPanel(editor.diagram, {}, {}, {}, editor.issues, onShowIssue = { shown = it.columnId }) } }
         }
         onNodeWithText("1 Fehler – das SQL wird so nicht durchlaufen. Klick zeigt die Stelle.").assertExists()
         // the errors were confirmed when the export was started
@@ -218,7 +218,7 @@ class ConvenienceUiTest {
         var unsaved by mutableStateOf(true)
         var savedModel = 0
         setContent {
-            AppTheme { Surface { SqlExportPanel(editor().diagram, org.ermaster2.dialect.DdlOptions(), {}, {}, {}, unsaved = unsaved, onSaveModel = { savedModel++; unsaved = false }) } }
+            AppTheme { Surface { SqlExportPanel(editor().diagram, {}, {}, {}, unsaved = unsaved, onSaveModel = { savedModel++; unsaved = false }) } }
         }
         onNodeWithText("Das Modell hat ungespeicherte Änderungen. Vor dem Exportieren speichern.").assertExists()
         onNodeWithText("Speichern…").assertIsNotEnabled()
@@ -258,5 +258,25 @@ class ConvenienceUiTest {
         onNodeWithText("customer").performTextInput("s")
         waitForIdle()
         assertEquals("customers".length, editor.diagram.table("t1")!!.name.length, editor.diagram.table("t1")!!.name)
+    }
+
+    @Test
+    fun `an option of the SQL export changes the model but does not hold up the export`() = runDesktopComposeUiTest(width = 1100, height = 700) {
+        val editor = EditorState(editor().diagram, path = Path.of("shop.erm2"))
+        var sql: String? = null
+        setContent { AppTheme { Surface { SqlExportPanel(editor, onSaveModel = {}, onSave = { sql = it }, onClose = {}) } } }
+        onNodeWithText("Tabellen vorher löschen").performClick()
+        waitForIdle()
+        assertEquals(true to true, editor.diagram.exportOptions.dropTables to editor.dirty)
+        onNodeWithText("Speichern…").assertIsEnabled().performClick()
+        assertEquals(true, "DROP TABLE" in sql!!)
+        // another change does
+        editor.edit { d -> d.copy(tables = d.tables.map { it.copy(comment = "changed") }) }
+        waitForIdle()
+        onNodeWithText("Speichern…").assertIsNotEnabled()
+        editor.undo()
+        editor.undo()
+        waitForIdle()
+        assertEquals(false to false, editor.diagram.exportOptions.dropTables to editor.dirty)
     }
 }

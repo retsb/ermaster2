@@ -1,10 +1,10 @@
 package org.ermaster2.oracle
 
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
@@ -25,7 +25,7 @@ import org.ermaster2.model.Txt
  */
 object OracleDdlGenerator {
 
-    fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram.withSchemasResolved(), options).write()
+    fun generate(diagram: Diagram, options: DdlOptions = diagram.exportOptions): String = Writer(diagram.withSchemasResolved(), options).write()
 
     private val config = DialectConfig.of(Database.ORACLE)
 

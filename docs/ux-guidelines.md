@@ -37,8 +37,8 @@ selection and database, and putting rarely used settings behind a fold, not by l
 - **Dialogs remember their last settings** (decision 2026-12-19): what belongs to the model (e.g. the SQL export
   options) is stored in the `.erm2` file; what belongs to the machine or the user (server connections, folders,
   the language) stays in the user's preferences, per database where it differs between databases. Passwords are never
-  stored. Today all settings are still kept per user and database (Java Preferences); model settings move into the
-  file with #81.
+  stored. A setting in the model is changed as any other part of it (undo step, unsaved change); without one, the
+  defaults hold, not what the user chose in another model (#81).
 
 ## 3. Never block, ask
 

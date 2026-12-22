@@ -64,6 +64,8 @@ class CategoryEditsTest {
     fun `a category view shows its members and the lines between them only`() {
         val (d, id) = CategoryEdits.add(base, listOf("t1", "t2", "n1"), Bounds(0, 0, 10, 10))
         val view = CategoryEdits.view(d, id)
+        val options = org.ermaster2.model.DdlOptions(dropTables = true)
+        assertEquals(options, CategoryEdits.view(d.copy(exportOptions = options), id).exportOptions)
         assertEquals(listOf("t1", "t2"), view.tables.map { it.id })
         assertEquals(listOf("n1"), view.notes.map { it.id })
         // task's FK to users stays (FK column marking), its line is not drawn as users is not visible

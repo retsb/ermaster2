@@ -574,6 +574,7 @@ PostgreSQL model for MySQL. The open model stays unchanged.
   e.g. tables once the schemas are gone, or foreign keys, whose names may occur only once in a whole MySQL database.
 - **Save As…** proposes the current name with the target database: `shop.erm2` becomes `shop-mysql.erm2`, and so does
   `shop-postgresql.erm2`. Afterwards ERMaster2 asks whether to open the new model.
+- The options of the [SQL export](#sql) are carried over as far as the target offers them.
 
 What happens to views, constraints, indexes, foreign keys, names, types and defaults per target database is summed up
 in [Save for another database – what changes](conversion.en.md).
@@ -625,7 +626,7 @@ The AI's tools:
 | Tool | Effect |
 |---|---|
 | `get_model`, `describe_table` | overview of the model, details of one table |
-| `validate_model`, `generate_ddl` | the same check and hints as in the app; DDL for the model's database, with the options of the [SQL export](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, only those the database offers) |
+| `validate_model`, `generate_ddl` | the same check and hints as in the app; DDL for the model's database, with the options of the [SQL export](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, only those the database offers). Without them, the options stored in the model hold; one given here holds for that call only |
 | `export_ddl`, `export_image` | write the DDL or the diagram as PNG (scale, default 2 as in the app) or SVG to a file, like **File → Export**. Default is `<name>.sql` or `<name>.png` next to the model's file; relative paths start in its folder. Only `.sql`/`.ddl` or `.png`/`.svg`; the AI replaces an existing file only explicitly |
 | `show_diagram` | the diagram as an image for the AI itself, e.g. to look at the layout after `auto_arrange` (large diagrams scaled down to at most 2000 pixels) |
 | `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
@@ -1097,15 +1098,15 @@ Categories are named partial views of the diagram, e.g. for subject areas.
 
 ## Export
 
-Before every export the model must be **saved**: with unsaved changes ERMaster2 asks **Save and export** or **Cancel**.
+Before every export the model must be **saved**: with unsaved changes (other than to the options of the SQL export) ERMaster2 asks **Save and export** or **Cancel**.
 If the model has errors, ERMaster2 asks once: when saving (**Save anyway**) or, if the model is saved already (e.g. a
 file just opened), with **Export anyway**.
 
 ### SQL
 
 **Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…**, **SQL (H2)…**, **SQL (Oracle)…** or **SQL (SQL Server)…** (Ctrl+Shift+E) opens a window
-with options on the left and a live preview on the right. The options depend on the database and are remembered per
-database.
+with options on the left and a live preview on the right. The options depend on the database and belong to the
+model.
 
 ![SQL export with preview](images/sql-export-en.png)
 
@@ -1129,7 +1130,9 @@ database.
   disabled; **Save model** catches up on saving (asking first if there are errors).
 
 ![SQL export with an error](images/sql-export-errors-en.png)
-- ERMaster2 remembers the chosen options for the next time, separately per database.
+- The chosen options are stored in the `.erm2` file: whoever opens it gets the same SQL, also in the
+  [web viewer](#web-viewer) and through an AI. A new model starts with the defaults. A changed option is a change of the
+  model that can be undone and has to be saved; you can still export at once.
 
 **SQLite:**
 
@@ -1241,7 +1244,7 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
   the right: for tables all columns with type, NOT NULL, UNIQUE, identity, default and comment, plus the indexes; for
   views the query; for relationships the columns and ON DELETE/ON UPDATE.
 - **Download:** **Image (PNG)** saves the tab shown at double resolution, **SQL (PostgreSQL)**, **SQL (MySQL)**,
-  **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)**, **SQL (Oracle)** or **SQL (SQL Server)** the DDL of the whole model with the default options. The overview names the
+  **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)**, **SQL (Oracle)** or **SQL (SQL Server)** the DDL of the whole model with the [options](#sql) stored in the model. The overview names the
   database.
 - **Language:** like the browser's language (German, Japanese, otherwise English).
 - **Japanese text:** if the user interface is Japanese or the model has Japanese names or comments, the viewer loads the font Noto Sans JP once (about

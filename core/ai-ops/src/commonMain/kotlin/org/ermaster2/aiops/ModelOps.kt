@@ -1,6 +1,5 @@
 package org.ermaster2.aiops
 
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialects.Dialects
@@ -15,6 +14,7 @@ import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.IndexColumn
@@ -71,6 +71,17 @@ object ModelOps {
 
     // ------------------------------------------------------------ Reading
 
+    /** The stored export options that differ from the default and that the database offers, named as the arguments of the DDL tools. */
+    private fun exportOptions(d: Diagram): List<String> {
+        val o = DialectConfig.of(d.database).export.offered(d.exportOptions)
+        val default = DdlOptions()
+        return listOf<Pair<String, (DdlOptions) -> Boolean>>(
+            "drop_tables" to { it.dropTables }, "create_schemas" to { it.createSchemas }, "extensions" to { it.extensions },
+            "foreign_keys" to { it.foreignKeys }, "indexes" to { it.indexes }, "comments" to { it.comments },
+            "serial_as_identity" to { it.serialAsIdentity },
+        ).filter { (_, value) -> value(o) != value(default) }.map { (name, value) -> "$name ${if (value(o)) "on" else "off"}" }
+    }
+
     /** Compact overview: database, tables and views with their columns, relationships, categories, notes. */
     fun summary(d: Diagram): String = buildString {
         val config = DialectConfig.of(d.database)
@@ -78,6 +89,7 @@ object ModelOps {
         if (config.features.schemas) {
             appendLine("Default schema: " + (d.defaultSchema?.ifBlank { null }?.let { "$it (of tables and views without a schema)" } ?: "none (tables without a schema go into the connection's current schema)"))
         }
+        exportOptions(d).ifEmpty { null }?.let { appendLine("SQL export options stored in the model: " + it.joinToString(", ")) }
         val tables = d.tables.filter { !it.isView }
         val views = d.tables.filter { it.isView }
         appendLine("Tables (${tables.size}):")
@@ -139,7 +151,7 @@ object ModelOps {
     }
 
     /** DDL of the whole model for its database. */
-    fun ddl(d: Diagram, options: DdlOptions = DdlOptions()): String = english { Dialects.of(d.database).generate(d, options) }
+    fun ddl(d: Diagram, options: DdlOptions = d.exportOptions): String = english { Dialects.of(d.database).generate(d, options) }
 
     // ------------------------------------------------------------ Tables
 

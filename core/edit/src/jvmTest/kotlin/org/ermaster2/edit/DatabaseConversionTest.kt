@@ -8,6 +8,7 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -879,5 +880,12 @@ class DatabaseConversionTest {
         assertEquals(null to listOf(null), schemas(lite))
         assertEquals(listOf("Standardschema sales entfernt"), lite.messages(NoteKind.REMOVED))
         assertEquals(null to listOf(null), schemas(convert(null, Database.H2, null)))
+    }
+
+    @Test
+    fun `the export options are carried over except those the target does not offer`() {
+        val source = Diagram(exportOptions = DdlOptions(dropTables = true, indexes = false, createSchemas = false, extensions = false, serialAsIdentity = true))
+        assertEquals(DdlOptions(dropTables = true, indexes = false), DatabaseConversion.convert(source, Database.MYSQL).diagram.exportOptions)
+        assertEquals(DdlOptions(dropTables = true, indexes = false, createSchemas = false), DatabaseConversion.convert(source, Database.H2).diagram.exportOptions)
     }
 }

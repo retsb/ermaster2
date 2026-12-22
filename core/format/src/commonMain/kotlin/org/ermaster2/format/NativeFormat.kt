@@ -14,6 +14,7 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -107,6 +108,19 @@ private data class DiagramDto(
     val categories: List<CategoryDto> = emptyList(),
     val noteConnections: List<NoteConnectionDto> = emptyList(),
     val defaultSchema: String? = null,
+    val exportOptions: ExportOptionsDto? = null,
+)
+
+/** Options of the SQL export; only those that differ from the default are written. */
+@Serializable
+private data class ExportOptionsDto(
+    val dropTables: Boolean = false,
+    val extensions: Boolean = true,
+    val createSchemas: Boolean = true,
+    val foreignKeys: Boolean = true,
+    val indexes: Boolean = true,
+    val comments: Boolean = true,
+    val serialAsIdentity: Boolean = false,
 )
 
 @Serializable
@@ -240,11 +254,17 @@ private data class AnchorDto(@SerialName("x") val xPercent: Double, @SerialName(
 private fun Diagram.toDto() = DiagramDto(
     tables.map { it.toDto() }, relationships.map { it.toDto() }, notes.map { it.toDto() }, categories.map { it.toDto() },
     noteConnections.map { NoteConnectionDto(it.id, it.noteId, it.targetId) }, defaultSchema,
+    exportOptions.takeIf { it != DdlOptions() }?.toDto(),
 )
+
+private fun DdlOptions.toDto() = ExportOptionsDto(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity)
+
+private fun ExportOptionsDto.toModel() = DdlOptions(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity)
 
 private fun DiagramDto.toModel(database: Database) = Diagram(
     tables.map { it.toModel() }, relationships.map { it.toModel() }, notes.map { it.toModel() }, categories.map { it.toModel() },
     noteConnections.map { NoteConnection(it.id, it.note, it.target) }, database, defaultSchema?.ifBlank { null },
+    exportOptions?.toModel() ?: DdlOptions(),
 )
 
 private fun Table.toDto() = TableDto(

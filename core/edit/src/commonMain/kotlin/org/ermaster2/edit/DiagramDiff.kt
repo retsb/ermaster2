@@ -9,7 +9,7 @@ data class DiagramDiff(
     val added: Set<String>,
     val changed: Set<String>,
     val removed: Set<String>,
-    /** Parts of the summary in every language, so that it follows the UI language. */
+    /** Parts of the summary (also what belongs to no element: default schema, export options) in every language, so that it follows the UI language. */
     private val parts: List<Translated>,
 ) {
     /** Short description in the current language, e.g. "+2 Tabelle(n), 1 Tabelle(n) geändert, −1 Beziehung(en)". */
@@ -17,7 +17,7 @@ data class DiagramDiff(
 
     /** Elements to highlight in the new state. */
     val highlighted: Set<String> get() = added + changed
-    val isEmpty: Boolean get() = added.isEmpty() && changed.isEmpty() && removed.isEmpty()
+    val isEmpty: Boolean get() = added.isEmpty() && changed.isEmpty() && removed.isEmpty() && parts.isEmpty()
 
     companion object {
         fun of(before: Diagram, after: Diagram): DiagramDiff {
@@ -43,6 +43,8 @@ data class DiagramDiff(
             compare(before.notes, after.notes, { it.id }) { Txt.diagramDiff.notes }
             compare(before.categories, after.categories, { it.id }) { Txt.diagramDiff.categories }
             compare(before.noteConnections, after.noteConnections, { it.id }) { Txt.diagramDiff.noteConnections }
+            if (before.defaultSchema != after.defaultSchema) parts += Translated.of { Txt.diagramDiff.defaultSchema }
+            if (before.exportOptions != after.exportOptions) parts += Translated.of { Txt.diagramDiff.exportOptions }
             return DiagramDiff(added, changed, removed, parts)
         }
     }

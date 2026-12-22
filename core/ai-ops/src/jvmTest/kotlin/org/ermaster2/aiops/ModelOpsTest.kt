@@ -5,6 +5,7 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Point
@@ -245,5 +246,22 @@ class ModelOpsTest {
         assertEquals(listOf(null), d.tables.map { it.schema }.distinct())
         assertEquals(null, ModelOps.setDefaultSchema(d, " ").diagram.defaultSchema)
         assertFailsWith<AiOpException> { ModelOps.setDefaultSchema(Diagram(database = Database.SQLITE), "sales") }
+    }
+
+    @Test
+    fun `every database exports with the options stored in the model`() {
+        Database.entries.forEach { database ->
+            val d = shop().copy(database = database)
+            assertTrue("DROP " !in ModelOps.ddl(d), "$database")
+            assertContains(ModelOps.ddl(d), "FOREIGN KEY", message = "$database")
+            assertTrue("SQL export options" !in ModelOps.summary(d), "$database")
+            val stored = d.copy(exportOptions = DdlOptions(dropTables = true, foreignKeys = false))
+            assertContains(ModelOps.ddl(stored), "DROP ", message = "$database")
+            assertTrue("FOREIGN KEY" !in ModelOps.ddl(stored), "$database")
+            assertContains(ModelOps.summary(stored), "SQL export options stored in the model: drop_tables on, foreign_keys off\n", message = "$database")
+            assertEquals(ModelOps.ddl(d), ModelOps.ddl(stored, DdlOptions()), "$database: options given win")
+        }
+        // an option the database does not offer has no effect and is not named
+        assertTrue("SQL export options" !in ModelOps.summary(shop().copy(database = Database.SQLITE, exportOptions = DdlOptions(serialAsIdentity = true))))
     }
 }

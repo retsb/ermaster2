@@ -110,9 +110,6 @@ private fun app(args: Array<String>) = application {
     var showSqlExport by remember { mutableStateOf(false) }
     var snapping by remember { mutableStateOf(AppSettings.loadSnapping()) }
     editor.snapping = snapping
-    // export options are remembered per database
-    val database = editor.diagram.database
-    var sqlOptions by remember(database) { mutableStateOf(AppSettings.loadDdlOptions(database)) }
 
     // The window is only known inside the content, but the close confirmation needs it here already
     val windowRef = remember { arrayOfNulls<FrameWindowScope>(1) }
@@ -302,13 +299,8 @@ private fun app(args: Array<String>) = application {
             }
             if (showSqlExport) {
                 SqlExportDialog(
-                    diagram = editor.diagram,
-                    issues = editor.issues,
-                    onShowIssue = { editor.showIssue(it); showSqlExport = false },
-                    unsaved = editor.dirty,
+                    editor,
                     onSaveModel = { window.save(editor) },
-                    options = sqlOptions,
-                    onOptionsChange = { sqlOptions = it; AppSettings.saveDdlOptions(database, it) },
                     onSave = { sql, owner -> owner.exportTo(editor, "sql") { sql.encodeToByteArray() } },
                     onClose = { showSqlExport = false },
                 )
@@ -471,11 +463,11 @@ private fun FrameWindowScope.confirmDiscard(editor: EditorState): Boolean {
 }
 
 /**
- * Before an export the model must be saved: with unsaved changes asks to save now. `true` = export may run.
+ * Before an export the model must be saved: with unsaved changes (other than the export options) asks to save now. `true` = export may run.
  * Errors are confirmed once: while saving, or here if the saved model has errors (e.g. a file written outside the app).
  */
 private fun FrameWindowScope.saveBeforeExport(editor: EditorState): Boolean {
-    if (!editor.dirty) {
+    if (!editor.unsavedContent) {
         return window.confirmDespiteErrors(editor, Txt.appMain.exportAnywayQuestion, Txt.appMain.exportAnywayButton)
     }
     val options = arrayOf(Txt.appMain.saveExport, Txt.common.cancel)

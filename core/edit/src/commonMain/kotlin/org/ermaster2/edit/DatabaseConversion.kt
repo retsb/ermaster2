@@ -106,7 +106,12 @@ object DatabaseConversion {
             var tables = source.tables.map { structure(it) }
             tables = names(tables)
             tables = tables.map { columnNamesInSql(sourceTables.getValue(it.id), it) }
-            val structured = constraintNames(source.copy(database = target, tables = tables, relationships = relationships(), defaultSchema = defaultSchema))
+            val structured = constraintNames(
+                source.copy(
+                    database = target, tables = tables, relationships = relationships(), defaultSchema = defaultSchema,
+                    exportOptions = to.export.offered(source.exportOptions),
+                ),
+            )
             val typed = structured.copy(tables = structured.tables.map { dateLiterals(booleanValues(valueChecks(sqlSpelling(types(structured, it))))) })
             val keyed = sqlServerRules(typed.copy(tables = typed.tables.map { keys(it) }))
             losses.forEach { (translation, columns) ->

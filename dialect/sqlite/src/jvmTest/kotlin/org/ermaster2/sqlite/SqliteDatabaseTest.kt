@@ -2,7 +2,6 @@ package org.ermaster2.sqlite
 
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.SqliteImporter
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
@@ -10,6 +9,7 @@ import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.ReferentialAction
 import org.junit.jupiter.api.Assumptions.assumeTrue

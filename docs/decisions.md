@@ -48,6 +48,10 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   with `public`; `identifiers.defaultSchema` of a dialect is only the usual schema, used to look up names written both ways.
   The export qualifies names and writes no `SET search_path`. Imports from a database always record the schema the tables
   come from, also `public`, `dbo` and Oracle's own user.
+- The options of the SQL export belong to the model (`Diagram.exportOptions`, 2026-12-22, #81), so that the app, the MCP
+  tools, the web viewer and other people generate the same SQL from a file. A model without them has the defaults, not
+  the user's last choice. Changing one marks the file as changed but does not lock the export. Target and choices of
+  "Save for another database" stay with the user: converting does not change the open model.
 - An additional FK column to the same parent numbers the role, not the column: `parent2_id`, `project2_id`, one number
   for all columns of a relationship (decision 2026-12-18, #31).
 

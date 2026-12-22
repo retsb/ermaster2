@@ -28,12 +28,12 @@ import org.ermaster2.aiops.ModelOps
 import org.ermaster2.aiops.OpResult
 import org.ermaster2.aiops.Position
 import org.ermaster2.dbimport.DdlImporter
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.write
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
@@ -221,7 +221,7 @@ object McpTools {
         ) { host, _ -> host.read { ModelOps.validate(it) } },
         Tool(
             "generate_ddl",
-            "SQL DDL (CREATE TABLE …) of the whole model for its database, with the options of the app's SQL export. " +
+            "SQL DDL (CREATE TABLE …) of the whole model for its database, with the SQL export options stored in the model (get_model names those that differ from the default). " +
                 "To save it to a file, use export_ddl instead of copying the text.",
             props { ddlOptions() }, emptyList(), readOnly = true,
         ) { host, a -> host.read { ModelOps.ddl(it, a.ddlOptions(it)) } },
@@ -538,13 +538,13 @@ object McpTools {
     const val MAX_SHOWN_PIXELS = 2000f
 
     private fun JsonObjectBuilder.ddlOptions() = ddlOptionArguments.forEach { (arg, _, description) ->
-        boolean(arg, "$description; only where the model's database offers it (default as in the app's SQL export)")
+        boolean(arg, "$description; only where the model's database offers it (default: the option stored in the model; a value given here is not stored)")
     }
 
-    /** The export options of the call; an option the model's database does not offer is refused with the offered ones. */
+    /** The model's export options with those of the call; an option the model's database does not offer is refused with the offered ones. */
     private fun Args.ddlOptions(d: Diagram): DdlOptions {
         val offered = DialectConfig.of(d.database).export.options
-        var o = DdlOptions()
+        var o = d.exportOptions
         ddlOptionArguments.forEach { (arg, key, _) ->
             val value = optBoolean(arg) ?: return@forEach
             if (key !in offered) {

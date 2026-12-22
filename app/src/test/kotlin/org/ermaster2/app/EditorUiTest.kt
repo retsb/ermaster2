@@ -22,10 +22,10 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Note
 import org.ermaster2.model.Table
@@ -382,7 +382,7 @@ class EditorUiTest {
         var options by mutableStateOf(DdlOptions())
         var saved: String? = null
         val diagram = editor().diagram
-        setContent { AppTheme { Surface { SqlExportPanel(diagram, options, { options = it }, { saved = it }, {}) } } }
+        setContent { AppTheme { Surface { SqlExportPanel(diagram.copy(exportOptions = options), { options = it }, { saved = it }, {}) } } }
 
         onNodeWithText("CREATE TABLE project", substring = true).assertExists()
         onNodeWithText("DROP TABLE IF EXISTS project", substring = true).assertDoesNotExist()

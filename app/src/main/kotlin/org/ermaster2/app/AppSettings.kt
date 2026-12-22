@@ -1,7 +1,6 @@
 package org.ermaster2.app
 
 import org.ermaster2.dbimport.ServerConnection
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.model.Database
 import org.ermaster2.model.Language
 import java.util.Locale
@@ -25,9 +24,6 @@ enum class LanguageSetting(val key: String) {
 
 /** User-wide app settings (Java Preferences: ~/.java on Linux, the registry on Windows). */
 object AppSettings {
-    /** Export options per database; PostgreSQL keeps the node of earlier versions. */
-    private fun sqlExport(database: Database): Preferences =
-        Preferences.userRoot().node(if (database == Database.POSTGRESQL) "org/ermaster2/sql-export" else "org/ermaster2/sql-export/${database.id}")
     private val ui: Preferences by lazy { Preferences.userRoot().node("org/ermaster2/ui") }
 
     fun loadLanguage(): LanguageSetting = runCatching {
@@ -130,38 +126,6 @@ object AppSettings {
             p.clear()
             choices.forEach { (key, option) -> p.putInt(key, option) }
             p.flush()
-        } catch (_: Exception) {
-        }
-    }
-
-    fun loadDdlOptions(database: Database): DdlOptions {
-        val d = DdlOptions()
-        return runCatching {
-            val sqlExport = sqlExport(database)
-            DdlOptions(
-                dropTables = sqlExport.getBoolean("dropTables", d.dropTables),
-                extensions = sqlExport.getBoolean("extensions", d.extensions),
-                createSchemas = sqlExport.getBoolean("createSchemas", d.createSchemas),
-                foreignKeys = sqlExport.getBoolean("foreignKeys", d.foreignKeys),
-                indexes = sqlExport.getBoolean("indexes", d.indexes),
-                comments = sqlExport.getBoolean("comments", d.comments),
-                serialAsIdentity = sqlExport.getBoolean("serialAsIdentity", d.serialAsIdentity),
-            )
-        }.getOrDefault(d)
-    }
-
-    /** Errors while saving (e.g. read-only profile) are harmless and ignored. */
-    fun saveDdlOptions(database: Database, o: DdlOptions) {
-        try {
-            val sqlExport = sqlExport(database)
-            sqlExport.putBoolean("dropTables", o.dropTables)
-            sqlExport.putBoolean("extensions", o.extensions)
-            sqlExport.putBoolean("createSchemas", o.createSchemas)
-            sqlExport.putBoolean("foreignKeys", o.foreignKeys)
-            sqlExport.putBoolean("indexes", o.indexes)
-            sqlExport.putBoolean("comments", o.comments)
-            sqlExport.putBoolean("serialAsIdentity", o.serialAsIdentity)
-            sqlExport.flush()
         } catch (_: Exception) {
         }
     }

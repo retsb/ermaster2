@@ -20,12 +20,12 @@ import org.ermaster2.dbimport.DbImportResult
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.JdbcDriver
 import org.ermaster2.dbimport.ServerConnection
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.TsvTables
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -135,7 +135,7 @@ class DatabaseUiTest {
     @Test
     fun `the SQL export offers the options of the database`() = runDesktopComposeUiTest(width = 1100, height = 700) {
         val diagram = Diagram(tables = listOf(liteTable), database = Database.SQLITE)
-        setContent { AppTheme { Surface { SqlExportPanel(diagram, DdlOptions(), {}, {}, {}) } } }
+        setContent { AppTheme { Surface { SqlExportPanel(diagram, {}, {}, {}) } } }
         onNodeWithText("Schemas anlegen").assertDoesNotExist()
         onNodeWithText("serial als IDENTITY").assertDoesNotExist()
         onNodeWithText("FOREIGN KEY in CREATE TABLE").assertExists()
@@ -342,7 +342,7 @@ class DatabaseUiTest {
             tables = listOf(Table("t1", "tag", Bounds(40, 40), columns = listOf(Column("c1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.AUTOINCREMENT)))),
             database = Database.MYSQL,
         )
-        setContent { AppTheme { Surface { SqlExportPanel(diagram, DdlOptions(), {}, {}, {}) } } }
+        setContent { AppTheme { Surface { SqlExportPanel(diagram, {}, {}, {}) } } }
         onNodeWithText("Schemas anlegen").assertDoesNotExist()
         onNodeWithText("FOREIGN KEY in CREATE TABLE").assertDoesNotExist()
         onNodeWithText("AUTO_INCREMENT", substring = true).assertExists()
@@ -387,7 +387,7 @@ class DatabaseUiTest {
             ),
             database = Database.H2,
         )
-        setContent { AppTheme { Surface { SqlExportPanel(diagram, DdlOptions(dropTables = true), {}, {}, {}) } } }
+        setContent { AppTheme { Surface { SqlExportPanel(diagram.copy(exportOptions = DdlOptions(dropTables = true)), {}, {}, {}) } } }
         onNodeWithText("Schemas anlegen").assertExists()
         onNodeWithText("serial als IDENTITY").assertDoesNotExist()
         onNodeWithText("Erweiterungen anlegen").assertDoesNotExist()
@@ -433,7 +433,7 @@ class DatabaseUiTest {
             ),
             database = Database.ORACLE,
         )
-        setContent { AppTheme { Surface { SqlExportPanel(diagram, DdlOptions(dropTables = true), {}, {}, {}) } } }
+        setContent { AppTheme { Surface { SqlExportPanel(diagram.copy(exportOptions = DdlOptions(dropTables = true)), {}, {}, {}) } } }
         onNodeWithText("Schemas anlegen").assertDoesNotExist()
         onNodeWithText("serial als IDENTITY").assertDoesNotExist()
         onNodeWithText("DROP TABLE IF EXISTS shop.tag CASCADE CONSTRAINTS PURGE;", substring = true).assertExists()
@@ -505,7 +505,7 @@ class DatabaseUiTest {
             ),
             database = Database.SQLSERVER,
         )
-        setContent { AppTheme { Surface { SqlExportPanel(diagram, DdlOptions(dropTables = true), {}, {}, {}) } } }
+        setContent { AppTheme { Surface { SqlExportPanel(diagram.copy(exportOptions = DdlOptions(dropTables = true)), {}, {}, {}) } } }
         onNodeWithText("Schemas anlegen").assertExists()
         onNodeWithText("serial als IDENTITY").assertDoesNotExist()
         onNodeWithText("id bigint IDENTITY(1,1) NOT NULL", substring = true).assertExists()

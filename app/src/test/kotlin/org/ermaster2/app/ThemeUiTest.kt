@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextStyle
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Category
@@ -107,7 +106,7 @@ class ThemeUiTest {
         setContent {
             AppTheme {
                 background = MaterialTheme.colorScheme.surface.toArgb()
-                Surface { SqlExportPanel(diagram(), DdlOptions(), {}, {}, {}) }
+                Surface { SqlExportPanel(diagram(), {}, {}, {}) }
             }
         }
         waitForIdle()
