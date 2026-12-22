@@ -90,7 +90,8 @@ class OracleDatabaseTest {
             system().use { c ->
                 c.run("DROP USER IF EXISTS $name CASCADE")
                 c.run("CREATE USER $name IDENTIFIED BY $PASSWORD QUOTA UNLIMITED ON users")
-                c.run("GRANT db_developer_role, CREATE MATERIALIZED VIEW TO $name")
+                // CREATE TABLE directly as well: the owner of a materialized view that SYSTEM creates needs it without a role
+                c.run("GRANT db_developer_role, CREATE MATERIALIZED VIEW, CREATE TABLE TO $name")
             }
             return name
         }
@@ -525,7 +526,8 @@ class OracleDatabaseTest {
             c.run("ALTER SESSION SET CURRENT_SCHEMA = $user")
             c.script(sql, server.outDir.resolve(file.nameWithoutExtension + ".sql"))
             c.script(sql, server.outDir.resolve(file.nameWithoutExtension + ".sql"))
-            val tables = diagram.tables.size
+            // a materialized view keeps its rows in a table of the same name
+            val tables = diagram.tables.count { !it.isView || it.view!!.materialized }
             assertEquals(
                 tables.toString(),
                 c.lines("SELECT COUNT(*) FROM all_tables WHERE owner IN ('${user.uppercase()}'${schemas.joinToString("") { ", '${it.uppercase()}'" }})").single(),

@@ -497,7 +497,7 @@ class SqlServerDatabaseTest {
             server.asDev { c ->
                 c.script(sql, out)
                 c.script(sql, out)
-                assertEquals(diagram.tables.size.toString(), c.lines("SELECT COUNT(*) FROM sys.tables").single())
+                assertEquals(diagram.tables.count { !it.isView }.toString(), c.lines("SELECT COUNT(*) FROM sys.tables").single())
                 val back = SqlServerImporter.import(c)
                 assertEquals(emptyList(), back.warnings)
                 storedModel.assertKeeps(diagram, back.diagram)

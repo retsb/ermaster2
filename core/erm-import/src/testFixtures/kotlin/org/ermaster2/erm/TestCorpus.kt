@@ -34,8 +34,9 @@ object TestCorpus {
 
     /**
      * The model in [file] saved for [database] as the app does it, without what its report lists for checking by hand:
-     * views and free-text constraints (PostgreSQL SQL; one model has a constraint over a column that does not exist)
-     * and columns of types without a counterpart there, which the conversion keeps as they are, and the known gaps
+     * views and free-text constraints of tables and columns (PostgreSQL SQL, MySQL's `SRID 4326`; one model has a
+     * constraint over a column that does not exist) and columns of types without a counterpart there, which the
+     * conversion keeps as they are, with the checks over them, and the known gaps
      * of the conversion ([conversionGaps]). A model that is already for [database] (a showcase of that database)
      * comes as it is.
      */
@@ -44,10 +45,15 @@ object TestCorpus {
         if (model.database == database) return model
         val converted = withoutGaps(DatabaseConversion.convert(model, database).diagram, file, database)
         val types = DialectConfig.of(database).typeSystem
-        var d = converted.copy(tables = converted.tables.filter { !it.isView }.map { it.copy(rawConstraints = emptyList()) })
+        var d = converted.copy(
+            tables = converted.tables.filter { !it.isView }.map { t -> t.copy(rawConstraints = emptyList(), columns = t.columns.map { it.copy(rawConstraint = "") }) },
+        )
         for (t in d.tables) {
-            val unknown = t.columns.filter { types.classify(it.type) !is TypeCheck.Known }.mapTo(HashSet()) { it.id }
-            d = DiagramEdits.deleteColumns(d, t.id, unknown)
+            val unknown = t.columns.filter { types.classify(it.type) !is TypeCheck.Known }
+            d = DiagramEdits.deleteColumns(d, t.id, unknown.mapTo(HashSet()) { it.id })
+            // and the checks over them (free text, which deleting a column does not touch)
+            val words = unknown.map { Regex("""\b${Regex.escape(it.name)}\b""", RegexOption.IGNORE_CASE) }
+            d = d.copy(tables = d.tables.map { u -> if (u.id != t.id) u else u.copy(checkConstraints = u.checkConstraints.filterNot { k -> words.any { it.containsMatchIn(k.expression) } }) })
         }
         return d
     }
@@ -55,7 +61,7 @@ object TestCorpus {
     /**
      * Gaps of "save for another database" the corpus runs into (#107), from `known-differences-conversion.tsv`:
      * `<model file><TAB><target databases, comma-separated><TAB><element><TAB><why>`, where the element is
-     * `check <table>: <expression>` (a check of the table), `default <table>.<column>`, `index <table>.<index>` or
+     * `check <table>: <expression>` (a check of the table), `default <table>.<column>`, `index <table>.<index>`, `options <table>.` (the table options) or
      * `unique <table>: <column>, …` (a unique constraint or a unique column, with the foreign keys to it); `<table>` is `<schema>.<table>` where the converted table has a schema.
      */
     private val conversionGaps: List<List<String>> by lazy {
@@ -86,6 +92,7 @@ object TestCorpus {
                             "check" -> t.copy(checkConstraints = t.checkConstraints.filterNot { it.expression.trim() == name })
                             "default" -> t.copy(columns = t.columns.map { c -> if (c.name == name) c.copy(default = null) else c })
                             "index" -> t.copy(indexes = t.indexes.filterNot { it.name == name })
+                            "options" -> t.copy(rawOptions = "")
                             "unique" -> {
                                 val names = name.split(',').map { it.trim() }
                                 val ids = names.map { n -> t.columns.single { it.name == n }.id }

@@ -53,3 +53,25 @@ between them: identity `BY DEFAULT` and `ALWAYS`, `varchar_ignorecase`, arrays, 
 named primary key, unique and check constraints, `UNIQUE NULLS NOT DISTINCT` as constraint and index, HASH and
 SPATIAL indexes, a composite and a self-referencing foreign key, views, comments on tables, columns, an index and a
 view, quoted and non-ASCII names (`H2ShowcaseTest`).
+
+`mysql.erm2` is the database of a small online bookshop: `unsigned` integers of every size, `AUTO_INCREMENT`, `enum`,
+`set`, `year`, `bit`, `json`, `float`/`double`, `mediumtext`/`mediumblob`, `binary`/`varbinary`, `datetime(3)`,
+a geometry column with `SRID`, a column collation, defaults as literals, `CURRENT_TIMESTAMP(3)` and expressions
+(`(uuid())`), column and table checks, table options (`ENGINE`), comments on tables, columns and an index, FULLTEXT,
+SPATIAL, functional and descending indexes, composite and self-referencing foreign keys, views, backtick-quoted and
+non-ASCII names. `mariadb.erm2`, a home network monitor, adds what only MariaDB has: `uuid`, `inet4`, `inet6`,
+`vector`, `WITH SYSTEM VERSIONING` and UNIQUE over `text` (`MysqlShowcaseTest` for both).
+
+`sqlserver.erm2` is the database of a small medical practice, in the default schema and `billing`: `IDENTITY`,
+`nvarchar(max)`/`varbinary(max)`, `datetime2(0)`, `datetimeoffset(3)`, `uniqueidentifier` with `NEWID()`, `bit`, `money`,
+`smallmoney`, `xml`, a column collation, `N'…'` defaults and functions as defaults, a NONCLUSTERED primary key next to a
+CLUSTERED index, filtered unique and INCLUDE indexes with options (`fillfactor`), every referential action SQL Server
+has but SET DEFAULT, views in their own batches, comments as extended properties on tables, a column, an index and a
+view, quoted and non-ASCII names (`SqlServerShowcaseTest`).
+
+`oracle.erm2` is the database of a city's bike rental (Oracle 23ai): identity `BY DEFAULT` and `ALWAYS`, `number(p,s)`,
+`varchar2(n char)`, `nvarchar2`, `boolean`, `json`, `vector`, `raw(16)` keys with `SYS_GUID()`,
+`timestamp(3) with time zone`, interval types with interval defaults, `binary_double`/`binary_float`, `clob`/`blob`,
+`SYSDATE`/`SYSTIMESTAMP`/`LOCALTIMESTAMP` defaults, a deferrable unique constraint, bitmap and function-based indexes,
+foreign keys with ON DELETE only, a view and a materialized view, comments on tables, columns, views and an index (as
+`--`), quoted and non-ASCII names (`OracleShowcaseTest`).

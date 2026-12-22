@@ -407,9 +407,11 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             // a precision of 0 is the default (datetime(0) is stored as datetime)
             type = { c ->
                 types.normalize(c.type).let { if (it == "decimal") "decimal(10,0)" else it.replace(Regex("^(tinyint|smallint|mediumint|int|bigint)\\(\\d+\\)"), "$1") }
-                    .replace(Regex("^(datetime|timestamp|time)\\(0\\)"), "$1")
+                    .replace(Regex("^(datetime|timestamp|time)\\(0\\)"), "$1").replace("year(4)", "year") // MariaDB: year(4)
             },
             sql = ::sql,
+            // MySQL puts the operands of a check in parentheses: ((died is null) or (died >= born))
+            check = { sql(it).replace(Regex("[()]"), "") },
             default = { d ->
                 when (d) {
                     is ColumnDefault.Literal -> "'${d.value}'"

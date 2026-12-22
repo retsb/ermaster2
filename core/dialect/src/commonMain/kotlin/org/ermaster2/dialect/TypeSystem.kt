@@ -134,6 +134,10 @@ class TypeSystem(private val config: DialectConfig) {
         val at = t.indexOfAny(charArrayOf('(', '['))
         val base = (if (at < 0) t else t.substring(0, at)).trim()
         val rest = if (at < 0) "" else t.substring(at).replace(" ", "")
+        // arguments inside an alias, as PostgreSQL writes them: timestamp(3) with time zone is timestamptz(3)
+        Regex("""^([a-z_ ]+?) ?(\([0-9, ]+\)) ?([a-z_ ]+)$""").find(t)?.let { m ->
+            aliases["${m.groupValues[1]} ${m.groupValues[3]}"]?.let { return it + m.groupValues[2].replace(" ", "") }
+        }
         return (aliases[base] ?: base) + rest
     }
 
