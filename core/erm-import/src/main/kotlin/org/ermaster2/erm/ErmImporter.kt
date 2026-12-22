@@ -45,6 +45,8 @@ object ErmImporter {
     fun import(input: InputStream): ErmImportResult {
         val root = parse(input)
         require(root.tagName == "diagram") { Txt.ermImporter.notErmasterFileRootElement(tagName = root.tagName) }
+        // ERFlute, a fork of ERMaster, writes a format of its own into files with the same ending
+        require(root.child("presenter") == null && root.child("diagram_walkers") == null) { Txt.ermImporter.erfluteNotSupported }
         return ErmReader(root).read()
     }
 
@@ -266,7 +268,7 @@ private class ErmReader(private val root: Element) {
         val name = trimmed(e.text("physical_name"), Txt.common.table)
         val rawColumns = columnsByTable.getValue(tableId)
 
-        val columns = rawColumns.values.map { buildColumn(it, name) }
+        val columns = sqliteAutoincrement(name, rawColumns.values.map { buildColumn(it, name) }) { c -> rawColumns.values.any { it.id == c.id && it.element.text("auto_increment") == "true" } }
 
         val indexes = e.child("indexes")?.children("inidex").orEmpty().mapIndexed { i, ie ->
             Index(
@@ -304,6 +306,19 @@ private class ErmReader(private val root: Element) {
             rawOptions = listOf(mysqlOptions(e.child("table_properties")), e.text("option").trim()).filter { it.isNotEmpty() }.joinToString(" "),
             color = e.color(),
         )
+    }
+
+    /** SQLite: autoincrement exists only on a single integer key column; elsewhere it is reported. */
+    private fun sqliteAutoincrement(table: String, columns: List<Column>, marked: (Column) -> Boolean): List<Column> {
+        if (database != Database.SQLITE) return columns
+        val key = columns.singleOrNull { it.primaryKey }?.takeIf { it.type == "integer" }
+        return columns.map { c ->
+            when {
+                !marked(c) -> c
+                c == key -> c.copy(identity = Identity.AUTOINCREMENT)
+                else -> c.also { warn(Txt.ermImporter.tableColumnProblem(tableName = table, name = c.name, problem = Txt.ermImporter.autoincrementOnlyOnKey)) }
+            }
+        }
     }
 
     /** MySQL table properties of ERMaster (storage engine, character set, collation) as table options. */
@@ -410,8 +425,8 @@ private class ErmReader(private val root: Element) {
             parentTableId = parentId,
             childTableId = childId,
             columns = pairs,
-            onUpdate = ReferentialAction.parse(e.text("on_update_action")),
-            onDelete = ReferentialAction.parse(e.text("on_delete_action")),
+            onUpdate = action(e.text("on_update_action")),
+            onDelete = action(e.text("on_delete_action")),
             parentCardinality = Cardinality.parse(e.text("parent_cardinality")) ?: Cardinality.ONE,
             childCardinality = Cardinality.parse(e.text("child_cardinality")) ?: Cardinality.ZERO_OR_MANY,
             // relative bendpoints (self relationships) are computed by the rendering itself
@@ -420,6 +435,14 @@ private class ErmReader(private val root: Element) {
             parentAnchor = e.anchor("source_xp", "source_yp"),
             childAnchor = e.anchor("target_xp", "target_yp"),
         )
+    }
+
+    /**
+     * `NO ACTION` is the default and stays unset, as in the other imports. So does `RESTRICT` where the database does not
+     * have it (Oracle, SQL Server): ERMaster gives it to every new relationship and does not offer it there.
+     */
+    private fun action(text: String): ReferentialAction? = ReferentialAction.parse(text)?.takeUnless {
+        it == ReferentialAction.NO_ACTION || (it == ReferentialAction.RESTRICT && (database == Database.ORACLE || database == Database.SQLSERVER))
     }
 
     private val viewIds: Set<String> by lazy {
@@ -518,6 +541,8 @@ internal object ErmTypes {
             Database.H2 -> ErmSqlType::h2
             Database.ORACLE -> ErmSqlType::oracle
             Database.SQLSERVER -> ErmSqlType::sqlserver
+            // only a key spelled "integer" gets its values from SQLite itself; an "int" key would refuse rows without one
+            Database.SQLITE -> { t -> if (t.postgres in setOf("int", "smallint", "bigint", "serial", "bigserial")) "integer" else t.postgres }
             else -> ErmSqlType::postgres
         }
         if (typeId.isBlank()) {

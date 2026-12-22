@@ -19,12 +19,12 @@ import kotlin.io.path.readText
  * The test corpus in `corpus/` (system property `ermaster2.corpus`): `erm/` holds ERMaster models with the DDL
  * ERMaster made for them (anonymized real-world models); `showcase/` a native model that uses
  * about every feature of the model, with the PostgreSQL DDL it is imported from; `public/<database>/` DDL scripts of
- * other projects.
+ * other projects, `public/erm/` their ERMaster models.
  */
 object TestCorpus {
     val dir: Path = Path.of(System.getProperty("ermaster2.corpus"))
 
-    /** The ERMaster models (`.erm` in `erm/`), sorted. */
+    /** The ERMaster models (`.erm` in `erm/` and `public/erm/`), sorted. */
     fun ermFiles(): List<Path> = files("erm")
 
     /** All models: the ERMaster ones, then the native ones (`.erm2`), sorted. */
@@ -52,12 +52,12 @@ object TestCorpus {
      * constraint over a column that does not exist) and columns of types without a counterpart there, which the
      * conversion keeps as they are, with the checks over them, and the known gaps
      * of the conversion ([conversionGaps]). A model that is already for [database] (a showcase of that database)
-     * comes as it is; a script for [database] comes without its views and free-text constraints, which may need functions
+     * comes as it is, except for the known gaps; a script for [database] comes without its views and free-text constraints, which may need functions
      * the model does not hold.
      */
     fun loadFor(file: Path, database: Database): Diagram {
         val model = load(file)
-        if (model.database == database && file.extension != "sql") return model
+        if (model.database == database && file.extension != "sql") return withoutGaps(model, file, database)
         val converted = withoutGaps(if (model.database == database) model else DatabaseConversion.convert(model, database).diagram, file, database)
         val types = DialectConfig.of(database).typeSystem
         var d = converted.copy(

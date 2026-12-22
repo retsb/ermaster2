@@ -159,7 +159,7 @@ class SqliteDatabaseTest {
         val files = TestCorpus.filesFor(Database.SQLITE)
         return files.map { file ->
             DynamicTest.dynamicTest(TestCorpus.label(file)) {
-                // the corpus is PostgreSQL: saved for SQLite as the app does it, without what the report lists for checking
+                // most models are for PostgreSQL: saved for SQLite as the app does it, without what the report lists for checking
                 val diagram = TestCorpus.loadFor(file, Database.SQLITE)
                 val errors = ModelCheck.check(diagram).filter { it.isError }
                 val sql = SqliteDdlGenerator.generate(diagram)

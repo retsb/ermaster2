@@ -23,12 +23,16 @@ layout and every ERMaster setting. The model names therefore mean nothing (`dato
 one model). Before the originals were removed, a test checked that no original word was left and that every model
 had the same structure as its original. Every test runs on this folder alone, on any machine.
 
-## `public/`: DDL scripts of other projects
+## `public/`: DDL scripts and ERMaster models of other projects
 
 Scripts nobody wrote for ERMaster2, the hard test of the SQL file import (#111). `PublicScriptsTest` compares the
 numbers of tables, columns, keys … and the import notes of each with `public/expected.txt`, and the database tests of each
 dialect run the export of its own scripts (without views and free-text constraints). What cannot come back the same is
 listed in `known-differences-conversion.tsv`. Origin, version, license and changes: `public/README.md`.
+
+`public/erm/` holds ERMaster models of other projects for MySQL, Oracle, SQLite and H2 (`erm/` has PostgreSQL only). They
+run through the database, format and image tests like the models in `erm/`; `PublicErmTest` checks what the import reads
+from them, with its notes, and compares five of them with the SQL ERMaster exported.
 
 ## `showcase/`: about every feature, per database
 

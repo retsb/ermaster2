@@ -1,5 +1,7 @@
 package org.ermaster2.erm
 
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.Naming
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Diagram
@@ -188,4 +190,27 @@ class StoredModel(
     )
 
     private fun columnCheck(raw: String) = Regex("""(?is)^\s*CHECK\s*\((.*)\)\s*$""").find(raw)?.groupValues?.get(1)
+}
+
+/**
+ * The model with the names as H2 and Oracle give them back: they store `MEMBER` and `member` without quotes as the same
+ * name, and the export writes `MEMBER` in quotes, which is again the same; the import reads all of them as `member`
+ * (the rule of `UpperCaseNames` in `core/db-import`). Names in mixed case and reserved words stay.
+ */
+fun Diagram.withFoldedNames(): Diagram {
+    val config = DialectConfig.of(database)
+    val naming = Naming(config)
+    fun fold(name: String) = if (name == name.uppercase() && naming.isPlain(name.lowercase()) && name !in config.identifiers.reserved) name.lowercase() else name
+    return copy(
+        tables = tables.map { t ->
+            t.copy(
+                name = fold(t.name), schema = t.schema?.let(::fold), primaryKeyName = t.primaryKeyName?.let(::fold),
+                columns = t.columns.map { it.copy(name = fold(it.name), uniqueName = it.uniqueName?.let(::fold)) },
+                uniqueConstraints = t.uniqueConstraints.map { it.copy(name = it.name?.let(::fold)) },
+                checkConstraints = t.checkConstraints.map { it.copy(name = it.name?.let(::fold)) },
+                indexes = t.indexes.map { it.copy(name = fold(it.name)) },
+            )
+        },
+        relationships = relationships.map { it.copy(name = it.name?.let(::fold)) },
+    )
 }
