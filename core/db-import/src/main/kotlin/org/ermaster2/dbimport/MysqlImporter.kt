@@ -124,12 +124,12 @@ object MysqlImporter {
             val columns = grouped(
                 """
                 SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_COMMENT, COLLATION_NAME,
-                       GENERATION_EXPRESSION, DATA_TYPE
+                       GENERATION_EXPRESSION, DATA_TYPE, ${if (mariadb) "NULL" else "SRS_ID"}
                 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION
                 """.trimIndent(),
             ) {
                 ColumnRow(it.getString(2), it.getString(3), it.getString(4) == "YES", it.getString(5), it.getString(6).orEmpty(),
-                    it.getString(7).orEmpty(), it.getString(8), it.getString(9).orEmpty(), it.getString(10))
+                    it.getString(7).orEmpty(), it.getString(8), it.getString(9).orEmpty(), it.getString(10), it.getString(11))
             }
             val keys = grouped(
                 """
@@ -138,7 +138,8 @@ object MysqlImporter {
                 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX
                 """.trimIndent(),
             ) {
-                KeyRow(it.getString(2), it.getInt(3) == 0, it.getString(5), it.getString(6) == "D", it.getObject(7) != null,
+                // MySQL reports a SUB_PART of 32 for every SPATIAL index: that is no prefix the user chose
+                KeyRow(it.getString(2), it.getInt(3) == 0, it.getString(5), it.getString(6) == "D", it.getObject(7) != null && it.getString(8) != "SPATIAL",
                     it.getString(8), it.getString(9).orEmpty(), it.getString(10))
             }
             val checks = if (mariadb) grouped(
@@ -206,6 +207,8 @@ object MysqlImporter {
             }
             Regex("""on update (current_timestamp(\(\d*\))?)""").find(extra)?.let { raw += "ON UPDATE ${it.groupValues[1].uppercase()}" }
             if ("invisible" in extra) raw += "INVISIBLE"
+            // MySQL: the spatial reference system of a geometry column (point SRID 4326)
+            c.srid?.let { raw += "SRID $it" }
             return Column(
                 id = id("c"), name = c.name, type = type, notNull = !c.nullable,
                 default = default, rawConstraint = raw.joinToString(" "),
@@ -431,7 +434,7 @@ object MysqlImporter {
 
     private data class ColumnRow(
         val name: String, val type: String, val nullable: Boolean, val default: String?, val extra: String, val comment: String,
-        val collation: String?, val generation: String, val dataType: String,
+        val collation: String?, val generation: String, val dataType: String, val srid: String?,
     )
 
     private data class KeyRow(

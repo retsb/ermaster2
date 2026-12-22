@@ -1,6 +1,6 @@
 # Gaps of "save for another database" (#107) the corpus runs into; TestCorpus.loadFor leaves these elements out.
 # <model file><TAB><target databases><TAB><element><TAB><why>; element: check <table>: <expression> | default <table>.<column>
-#   | index <table>.<index> | unique <table>: <column>, ... (with the foreign keys to it)
+#   | index <table>.<index> | options <table>. | unique <table>: <column>, ... (with the foreign keys to it)
 # Remove a line when the conversion learns it (the test then runs the element in the database).
 sqlite.erm2	postgresql,h2	check cook: is_admin IN (0, 1)	BOOLEAN becomes a real boolean, the check still compares it with 0 and 1
 sqlite.erm2	postgresql,mysql,mariadb,h2,oracle,sqlserver	default recipe.created	the SQLite function strftime() in a default is not translated
@@ -17,3 +17,5 @@ h2.erm2	postgresql	index sales.ticket.ticket_barcode	a UNIQUE HASH index stays H
 h2.erm2	mysql,mariadb	index place.place_location	a SPATIAL index over a nullable column: MySQL and MariaDB need NOT NULL (H2 does not)
 h2.erm2	oracle	default sales.Gutschein.valid_for	interval year to month becomes interval day to second (the type is wrong; the default shows it)
 h2.erm2	oracle	unique venue.show: place_id, hall_no, starts	Oracle refuses timestamp with time zone in a unique key (ORA-02329); the conversion keeps the key
+mariadb.erm2	mysql	unique device: notes	MariaDB takes UNIQUE over TEXT (a hash), MySQL refuses it; the conversion keeps it
+mariadb.erm2	mysql	options rule.	WITH SYSTEM VERSIONING stays in the table options; MySQL has no system-versioned tables

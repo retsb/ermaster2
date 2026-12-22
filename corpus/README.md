@@ -53,3 +53,11 @@ between them: identity `BY DEFAULT` and `ALWAYS`, `varchar_ignorecase`, arrays, 
 named primary key, unique and check constraints, `UNIQUE NULLS NOT DISTINCT` as constraint and index, HASH and
 SPATIAL indexes, a composite and a self-referencing foreign key, views, comments on tables, columns, an index and a
 view, quoted and non-ASCII names (`H2ShowcaseTest`).
+
+`mysql.erm2` is the database of a small online bookshop: `unsigned` integers of every size, `AUTO_INCREMENT`, `enum`,
+`set`, `year`, `bit`, `json`, `float`/`double`, `mediumtext`/`mediumblob`, `binary`/`varbinary`, `datetime(3)`,
+a geometry column with `SRID`, a column collation, defaults as literals, `CURRENT_TIMESTAMP(3)` and expressions
+(`(uuid())`), column and table checks, table options (`ENGINE`), comments on tables, columns and an index, FULLTEXT,
+SPATIAL, functional and descending indexes, composite and self-referencing foreign keys, views, backtick-quoted and
+non-ASCII names. `mariadb.erm2`, a home network monitor, adds what only MariaDB has: `uuid`, `inet4`, `inet6`,
+`vector`, `WITH SYSTEM VERSIONING` and UNIQUE over `text` (`MysqlShowcaseTest` for both).

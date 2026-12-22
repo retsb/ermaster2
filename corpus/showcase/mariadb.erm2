@@ -1,0 +1,288 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "mariadb",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "device",
+        "bounds": {
+          "x": 40,
+          "y": 200
+        },
+        "comment": "Every device seen in the network",
+        "columns": [
+          {
+            "id": "c2",
+            "name": "id",
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": true,
+            "defaultSql": "uuid()"
+          },
+          {
+            "id": "c3",
+            "name": "hostname",
+            "type": "varchar(63)",
+            "notNull": true
+          },
+          {
+            "id": "c4",
+            "name": "mac",
+            "type": "char(17)",
+            "notNull": true,
+            "unique": true,
+            "uniqueName": "device_mac",
+            "comment": "aa:bb:cc:dd:ee:ff"
+          },
+          {
+            "id": "c5",
+            "name": "address4",
+            "type": "inet4"
+          },
+          {
+            "id": "c6",
+            "name": "address6",
+            "type": "inet6"
+          },
+          {
+            "id": "c7",
+            "name": "kind",
+            "type": "enum('router','computer','phone','tv','sensor')",
+            "notNull": true,
+            "defaultValue": "computer"
+          },
+          {
+            "id": "c8",
+            "name": "trusted",
+            "type": "boolean",
+            "notNull": true,
+            "defaultSql": "FALSE"
+          },
+          {
+            "id": "c9",
+            "name": "notes",
+            "type": "text",
+            "unique": true,
+            "comment": "unique over TEXT: MariaDB keeps a hash"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i23",
+            "name": "device_hostname",
+            "columns": [
+              {
+                "column": "c3"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t10",
+        "name": "rule",
+        "bounds": {
+          "x": 520,
+          "y": 200
+        },
+        "comment": "Firewall rules, with their history",
+        "color": "#e8f8f5",
+        "columns": [
+          {
+            "id": "c11",
+            "name": "id",
+            "type": "int",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c12",
+            "name": "device_id",
+            "type": "uuid"
+          },
+          {
+            "id": "c13",
+            "name": "port",
+            "type": "smallint unsigned",
+            "rawConstraint": "CHECK (port > 0)"
+          },
+          {
+            "id": "c14",
+            "name": "action",
+            "type": "varchar(10)",
+            "notNull": true,
+            "defaultValue": "allow"
+          },
+          {
+            "id": "c15",
+            "name": "settings",
+            "type": "json",
+            "defaultValue": "{}"
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k16",
+            "name": "rule_action",
+            "expression": "action IN ('allow', 'block', 'log')"
+          }
+        ],
+        "rawOptions": "WITH SYSTEM VERSIONING"
+      },
+      {
+        "id": "t17",
+        "name": "reading",
+        "bounds": {
+          "x": 520,
+          "y": 560
+        },
+        "columns": [
+          {
+            "id": "c18",
+            "name": "device_id",
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c19",
+            "name": "taken",
+            "type": "datetime(3)",
+            "notNull": true,
+            "primaryKey": true,
+            "defaultSql": "current_timestamp(3)"
+          },
+          {
+            "id": "c20",
+            "name": "celsius",
+            "type": "decimal(4,1)"
+          },
+          {
+            "id": "c21",
+            "name": "signal_dbm",
+            "type": "tinyint"
+          },
+          {
+            "id": "c22",
+            "name": "fingerprint",
+            "type": "vector(4)",
+            "comment": "traffic profile for similarity search"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i24",
+            "name": "reading_taken",
+            "columns": [
+              {
+                "column": "c19",
+                "descending": true
+              }
+            ],
+            "comment": "newest readings first"
+          }
+        ]
+      },
+      {
+        "id": "t25",
+        "name": "blocked",
+        "bounds": {
+          "x": 960,
+          "y": 200
+        },
+        "columns": [
+          {
+            "id": "ce1ef3468a724",
+            "name": "hostname",
+            "type": "varchar(63)"
+          },
+          {
+            "id": "c91664f41f46b",
+            "name": "address4",
+            "type": "inet4"
+          },
+          {
+            "id": "c44c8075941e9",
+            "name": "port",
+            "type": "smallint unsigned"
+          }
+        ],
+        "view": {
+          "sql": "SELECT d.hostname, d.address4, r.port\nFROM rule r\nJOIN device d ON d.id = r.device_id\nWHERE r.action = 'block'"
+        }
+      }
+    ],
+    "relationships": [
+      {
+        "id": "r26",
+        "name": "rule_device",
+        "parent": "t1",
+        "child": "t10",
+        "columns": [
+          {
+            "child": "c12",
+            "parent": "c2"
+          }
+        ],
+        "onDelete": "CASCADE",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r27",
+        "parent": "t1",
+        "child": "t17",
+        "columns": [
+          {
+            "child": "c18",
+            "parent": "c2"
+          }
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE"
+      }
+    ],
+    "notes": [
+      {
+        "id": "n_about",
+        "text": "Showcase of ERMaster2's model for MariaDB:\nuuid, inet4, inet6, vector, system-versioned tables,\nUNIQUE over TEXT.",
+        "bounds": {
+          "x": 40,
+          "y": 40,
+          "width": 400,
+          "height": 80
+        },
+        "color": "#fff5d6"
+      },
+      {
+        "id": "n_versioning",
+        "text": "WITH SYSTEM VERSIONING: MariaDB keeps\nevery former row of rule.",
+        "bounds": {
+          "x": 960,
+          "y": 420
+        }
+      }
+    ],
+    "categories": [
+      {
+        "id": "g_network",
+        "name": "Network",
+        "nodes": [
+          "t1",
+          "t10",
+          "t25"
+        ],
+        "color": "#eef4ff"
+      }
+    ],
+    "noteConnections": [
+      {
+        "id": "nc1",
+        "note": "n_versioning",
+        "target": "t10"
+      }
+    ]
+  }
+}
