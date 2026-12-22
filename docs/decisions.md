@@ -100,6 +100,12 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 
 ### Model and SQL
 
+- Index columns have no collation and no `NULLS FIRST/LAST` of their own in the model; the imports from PostgreSQL, H2
+  and SQL files report where one is lost (2026-12-22, #118). SQLite keeps `name COLLATE NOCASE` as an index expression.
+  Fields for them were considered and not planned, since nobody has asked for them (#128).
+- Saving for another database keeps a few special types as they are, since the others have nothing like them: `oid`,
+  `regclass`, `pg_lsn`, `pg_snapshot`, `jsonpath`, `hierarchyid`, `geography`, `sql_variant`, `sysname`, `rowversion`,
+  `rowid`, `urowid`, `bfile`, `java_object`. They are listed under "Please check" (2026-12-22, #107).
 - Views are tables with a `ViewDefinition` in the model (shared namespace, same handling on the canvas). Their columns do
   not go into the DDL (only their comments); the DDL keeps the diagram order of views (no dependency analysis).
 - View columns are derived offline from the query (`ViewColumns` in `core/dialect` (JVM), JSqlParser, Apache-2.0/LGPL):

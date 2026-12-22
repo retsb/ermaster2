@@ -6,7 +6,7 @@ Standalone, modern successor to the ERMaster Eclipse plugin (Kotlin + Compose Mu
 **Open work and its details: the issues in the GitHub project** (`gh issue list`, see "Git, GitHub, packages");
 **basic decisions and known limitations: `docs/decisions.md`**; how the user interface behaves: `docs/ux-guidelines.md`. Read both at the start of a session; keep the issue
 texts up to date while working on them (details, dated decisions, links to commits and pull requests) and update
-`docs/decisions.md` when a project-wide decision or a lasting limitation comes up. Real open problems become issues.
+`docs/decisions.md` when a project-wide decision or a lasting limitation comes up. Finish issues rather than spawn new ones.
 
 ## Rules
 
@@ -36,7 +36,7 @@ texts up to date while working on them (details, dated decisions, links to commi
   and the DDL it matches, `<database>.sql`; #111) is maintained by hand: extend them when the model gains a feature.
 - Commit and push only when the user asks.
 - Every pull request ends with a review: findings (what went wrong or surprised) and follow-ups collected explicitly,
-  follow-ups as issues, lasting lessons into this file, a skill or `docs/decisions.md`, all listed in the PR body
+  follow-ups done in the same pull request where possible (a new issue is the last choice, see the skill), lasting lessons into this file, a skill or `docs/decisions.md`, all listed in the PR body
   (skill `finish-feature`, step 8).
 - The old ERMaster is a reference only; no code is taken over.
 - `.erm` is only read, never written. Saving uses the native format `.erm2`.
@@ -83,8 +83,9 @@ User interface rules: `docs/ux-guidelines.md`.
 ## Build and test
 
 - Everything: `./gradlew build`; a single module e.g. `./gradlew :core:erm-import:test` (multiplatform modules: `:core:edit:jvmTest`).
-  The build cache is on (`gradle.properties`): unchanged tests are not run again (`FROM-CACHE`);
-  force one test task with `--rerun` (e.g. `./gradlew :app:test --rerun`), everything with `--rerun-tasks`. Test inputs besides the code:
+  The build cache is on (`gradle.properties`): unchanged tests are not run again (`FROM-CACHE`).
+  Only one Gradle test run at a time: two at once overwrite each other's result files (26 false Oracle failures in #125).
+  Force one test task with `--rerun` (e.g. `./gradlew :app:test --rerun`), everything with `--rerun-tasks`. Test inputs besides the code:
   `corpus/` and whether Docker is reachable (root `build.gradle.kts`).
 - Code format (#108): ktlint via Spotless, rules in `.editorconfig` (IntelliJ style, no line length limit, the compact
   style kept on purpose: no rules that wrap arguments, statements or signatures). `./gradlew spotlessApply` formats,

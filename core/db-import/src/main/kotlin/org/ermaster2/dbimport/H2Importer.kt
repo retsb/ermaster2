@@ -198,11 +198,11 @@ object H2Importer {
             ) { IndexRow(it.getString(3), it.getString(4), it.getString(5) == "NO", it.getString(6).orEmpty()) }
             val indexColumns = query(
                 """
-                SELECT INDEX_SCHEMA, INDEX_NAME, COLUMN_NAME, ORDERING_SPECIFICATION
+                SELECT INDEX_SCHEMA, INDEX_NAME, COLUMN_NAME, ORDERING_SPECIFICATION, NULL_ORDERING
                 FROM INFORMATION_SCHEMA.INDEX_COLUMNS WHERE ${inSchemas("INDEX_SCHEMA")} ORDER BY INDEX_SCHEMA, INDEX_NAME, ORDINAL_POSITION
                 """.trimIndent(),
                 *read.toTypedArray(),
-            ) { (it.getString(1) to it.getString(2)) to (it.getString(3) to (it.getString(4) == "DESC")) }.groupBy({ it.first }, { it.second })
+            ) { (it.getString(1) to it.getString(2)) to Triple(it.getString(3), it.getString(4) == "DESC", it.getString(5)) }.groupBy({ it.first }, { it.second })
             val viewSql = query(
                 "SELECT TABLE_SCHEMA, TABLE_NAME, VIEW_DEFINITION FROM INFORMATION_SCHEMA.VIEWS WHERE ${inSchemas("TABLE_SCHEMA")}",
                 *read.toTypedArray(),
@@ -254,6 +254,15 @@ object H2Importer {
                 }
                 val tableIndexes = indexes[key].orEmpty().map { i ->
                     val words = i.type.split(' ')
+                    val elements = indexColumns[r.schema to i.name].orEmpty()
+                    // NULLs count as smaller than every value: first in ascending order; the model has no field for another place
+                    val lost = elements.filter { (_, desc, nulls) -> nulls != null && (nulls == "FIRST") == desc }
+                    if (lost.isNotEmpty()) {
+                        warn(Txt.common.indexOrderingNotTakenOver(
+                            index = modelName(i.name), table = r.qualified,
+                            columns = lost.joinToString(", ") { (col, desc, nulls) -> modelName(col) + (if (desc) " DESC" else "") + " NULLS $nulls" },
+                        ))
+                    }
                     Index(
                         id = id("i"), name = modelName(i.name), unique = "UNIQUE" in words,
                         method = when {
@@ -261,7 +270,7 @@ object H2Importer {
                             "SPATIAL" in words -> "spatial"
                             else -> null
                         },
-                        columns = indexColumns[r.schema to i.name].orEmpty().map { (col, desc) -> IndexColumn(column(col).id, desc) },
+                        columns = elements.map { (col, desc) -> IndexColumn(column(col).id, desc) },
                         nullsNotDistinct = "UNIQUE" in words && i.nullsNotDistinct,
                         comment = i.comment,
                     )

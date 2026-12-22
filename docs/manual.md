@@ -135,7 +135,8 @@ es nach dem passenden JDBC-Treiber:
   Modell leer; beim Export vergibt PostgreSQL sie dann wieder genauso. Selbst gewählte Namen werden übernommen.
 - **Nicht übernommen** (steht in den Import-Hinweisen): Trigger, Funktionen, eigene Typen (Spalten behalten den
   Typnamen, z. B. `shop.mood`), eigenständige Sequenzen, Partitionen (nur die partitionierte Tabelle), Vererbung
-  (INHERITS), UNLOGGED, Fremdschlüssel auf Tabellen in nicht gewählten Schemas. Objekte von Erweiterungen (z. B.
+  (INHERITS), UNLOGGED, Fremdschlüssel auf Tabellen in nicht gewählten Schemas, bei Indexspalten eine eigene Collation
+  (`COLLATE`) und eine vom Standard abweichende Stelle der NULL-Werte (`NULLS FIRST`/`NULLS LAST`). Objekte von Erweiterungen (z. B.
   PostGIS) werden still übergangen; Spalten behalten deren Typen. Die Erweiterung selbst legt der Export nur für
   pgvector wieder an.
 - PostgreSQL schreibt Ausdrücke in seiner eigenen Form zurück, z. B. `CHECK (price >= 0::numeric)` oder View-Abfragen
@@ -224,7 +225,8 @@ H2 ab Version 2.3 (getestet mit 2.3 und 2.5). Bei H2 ist der Treiber die Datenba
 - **ON DELETE/ON UPDATE:** H2 2.3 meldet eine nicht angegebene Aktion als `RESTRICT`; ERMaster2 liest `RESTRICT` als „nicht
   angegeben“, für H2 ist das dasselbe.
 - **Nicht übernommen** (steht in den Import-Hinweisen): Sequenzen, Trigger, Funktionen, Synonyme, Konstanten, Domains
-  (Spalten behalten den Domain-Namen als Typ) und die Abfrage materialisierter Views, die H2 nicht herausgibt.
+  (Spalten behalten den Domain-Namen als Typ), eine vom Standard abweichende Stelle der NULL-Werte in Indizes
+  (`NULLS FIRST`/`NULLS LAST`) und die Abfrage materialisierter Views, die H2 nicht herausgibt.
 
 #### Oracle
 
@@ -323,7 +325,8 @@ Management Studio („Skripts generieren“) oder ein von Hand geschriebenes Skr
   vorher angelegte Objekte wieder (mysqldump legt Views zuerst als Platzhalter an).
   Eine `integer`/`bigint`-Spalte mit dem Default ihrer eigenen Sequenz wird zu `serial`/`bigserial`.
 - **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Trigger, Funktionen, eigene Typen,
-  eigenständige Sequenzen, Partitionen, Daten (`INSERT`, `COPY`), unbekannte Anweisungen und Bestandteile, die
+  eigenständige Sequenzen, Partitionen, Daten (`INSERT`, `COPY`), `COLLATE` und `NULLS FIRST`/`NULLS LAST` an
+  Indexspalten, wenn sie vom Üblichen abweichen (bei SQLite bleibt `name COLLATE NOCASE` als Ausdruck erhalten), unbekannte Anweisungen und Bestandteile, die
   ERMaster2 nicht versteht. Die übrigen Anweisungen werden trotzdem gelesen. Anweisungen ohne Einfluss auf das Diagramm
   (`SET`, `GRANT`, `DROP`, `OWNER TO` …) und psql-Befehle wie `\connect` werden still übergangen.
 - Die Datei darf UTF-8 oder Windows-1252 sein.

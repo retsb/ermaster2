@@ -63,6 +63,9 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
     SQL Server's SET DEFAULT without a default (#107) (#125).
 
 ### Fixed
+- Import: a collation (`COLLATE`) or place of the NULLs (`NULLS FIRST`/`NULLS LAST`) of an index column that differs from
+  the usual one no longer gets lost silently; the import notes name the index (PostgreSQL, H2, SQL files). For SQLite
+  scripts, `name COLLATE NOCASE` stays as an index expression (#118) (#129).
 - Saving for another database: column names in check constraints, free-text constraints and index expressions are
   written the way the target's export writes them, so that `"year" BETWEEN …` no longer becomes a string comparison
   in MySQL or names a missing column in Oracle; a column in an H2 hash or Oracle bitmap index gets a type the index can

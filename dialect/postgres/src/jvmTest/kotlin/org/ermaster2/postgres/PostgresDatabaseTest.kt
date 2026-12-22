@@ -260,18 +260,20 @@ class PostgresDatabaseTest {
                     ))
                     assertEquals(
                         listOf(
+                            "Index „room_label“ (shop.room): COLLATE und NULLS FIRST/LAST werden nicht übernommen: label COLLATE \"POSIX\" DESC NULLS LAST, lower(label) COLLATE \"default\"",
                             "2 Partition(en) (nur die partitionierte Tabelle) nicht übernommen: shop.event_2025, shop.event_2026",
                             "1 Trigger nicht übernommen: shop.item_touch (item)",
                             "1 Funktion(en)/Prozedur(en) nicht übernommen: shop.touch",
                             "1 eigene(r) Typ(en) (Spalten behalten den Typnamen) nicht übernommen: shop.mood",
                             "1 eigenständige Sequenz(en) nicht übernommen: shop.ticket_numbers",
                         ),
-                        fromDump.warnings,
+                        fromDump.warnings.map { it.replace(Regex("^Zeile \\d+: "), "") },
                     )
                     assertEquals(
                         listOf(
                             "Schema nicht gefunden: missing",
                             "2 Partition(en) nicht übernommen (nur die partitionierte Tabelle): shop.event_2025, shop.event_2026",
+                            "Index „room_label“ (shop.room): COLLATE und NULLS FIRST/LAST werden nicht übernommen: label COLLATE \"POSIX\" DESC NULLS LAST, lower(label) COLLATE \"default\"",
                             "Fremdschlüssel „item_owner_fkey“ von „shop.item“ nicht übernommen: Die referenzierte Tabelle wird nicht importiert (anderes Schema?).",
                             "1 Trigger nicht übernommen: shop.item_touch (item)",
                             "1 Funktion(en)/Prozedur(en) nicht übernommen: shop.touch",
@@ -447,7 +449,8 @@ class PostgresDatabaseTest {
         COMMENT ON COLUMN shop.item.status IS 'how it feels';
         CREATE INDEX item_tags ON shop.item USING gin (tags);
         COMMENT ON INDEX shop.item_tags IS 'tags of items';
-        CREATE TABLE shop.room (id int PRIMARY KEY, during tstzrange, CONSTRAINT no_overlap EXCLUDE USING gist (during WITH &&)) WITH (fillfactor = 70);
+        CREATE TABLE shop.room (id int PRIMARY KEY, label text COLLATE "C", during tstzrange, CONSTRAINT no_overlap EXCLUDE USING gist (during WITH &&)) WITH (fillfactor = 70);
+        CREATE INDEX room_label ON shop.room (label COLLATE "POSIX" DESC NULLS LAST, id DESC NULLS FIRST, lower(label) COLLATE "default");
         CREATE TABLE shop.event (at date NOT NULL, what text) PARTITION BY RANGE (at);
         CREATE TABLE shop.event_2025 PARTITION OF shop.event FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
         CREATE TABLE shop.event_2026 PARTITION OF shop.event FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');

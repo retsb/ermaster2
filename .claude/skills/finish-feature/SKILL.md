@@ -48,8 +48,8 @@ Commit and push only when the user asked for it (CLAUDE.md).
 
 - A project-wide decision or a lasting limitation → `docs/decisions.md` (with the date).
 - Module responsibilities or build/test commands changed → CLAUDE.md (and the `.claude/rules/` file of the module).
-- Issue text up to date: what was done, dated decisions, links to commits and the pull request. Real open problems
-  found on the way become new issues (with issue type and priority, Normal by default).
+- Issue text up to date: what was done, dated decisions, links to commits and the pull request. Open problems
+  found on the way: weigh them as in step 8, a new issue is the last choice (with issue type and priority).
 
 ## 6. Changelog with the pull request number in the same commit
 
@@ -87,8 +87,17 @@ At the end of every PR, collect explicitly, as a short review of the work:
 
 - **Findings:** what went wrong, surprised or took longer than it should, and why (bugs found on the way, gaps in
   tests, tools or process).
-- **Follow-ups:** future work that came up. Each becomes a new issue (issue type, priority Normal unless the user
-  says otherwise) or goes into an existing one; nothing stays only in the conversation.
+- **Follow-ups:** future work that came up. The aim is to finish issues, not to turn three into six (2026-12-22).
+  Weigh each finding, in this order:
+  1. Small, or needed for the issue to be really solved: do it now, in the same pull request, also if unplanned.
+  2. Nobody needs it at present: leave it out on purpose, but always raise it with the user; a lasting limitation goes
+     into `docs/decisions.md`.
+  3. Belongs to the issue but not in this pull request: first a sub-issue (Task) of it. If it looks too large for that,
+     say so in its text; it can still become a Feature later.
+  4. Only a need of its own: a new Feature or Bug, with priority Low if it can wait. Propose it to the user with the
+     reason before creating it.
+
+  Nothing stays only in the conversation, and closing the issue must not be held up by leftovers.
 - **Lessons for how we work:** a lasting rule goes where it is read next time: this skill, CLAUDE.md, the
   `.claude/rules/` file of the module or `docs/decisions.md`.
 
@@ -107,8 +116,7 @@ When the user says the pull request is merged:
 - Update locally: `git checkout develop`, `git pull --ff-only`, `git branch -d feature/<issue>-<name>`,
   `git fetch --prune` (the remote branch is deleted on merging; delete it with `git push origin --delete …` if not).
 - Finish the issue text: the merge commit and date, the section on the progress becomes the result; what stays open
-  goes into new issues (issue type, priority Normal unless the user says otherwise, added to the project) and is
-  linked from the old one.
+  is weighed as in step 8 (normally that happened before the merge); a new issue, if any, is linked from the old one.
 - GitHub project: the item of the issue is on "Done" (GraphQL needs the `read:project` scope; if `gh` lacks it, ask
   the user to run `! gh auth refresh -h github.com -s read:project,project`).
 - CI: `gh run list --branch develop --limit 1`; report the result, or that it still runs.
