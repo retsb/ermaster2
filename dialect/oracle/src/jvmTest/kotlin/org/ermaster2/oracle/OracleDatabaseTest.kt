@@ -5,6 +5,7 @@ import org.ermaster2.dbimport.OracleImporter
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
@@ -147,6 +148,7 @@ class OracleDatabaseTest {
                     listOf(
                         DynamicTest.dynamicTest("sample model") { sample(server) },
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
+                        DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
                         DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server) },
@@ -184,7 +186,7 @@ class OracleDatabaseTest {
             assertEquals(Database.ORACLE, back.diagram.database)
             storedModel(false).assertKeeps(OracleSamples.diagram, back.diagram)
             val own = OracleImporter.import(c)
-            assertEquals(listOf(null), own.diagram.tables.map { it.schema }.distinct())
+            assertEquals("shop" to listOf(null), own.diagram.defaultSchema to own.diagram.tables.map { it.schema }.distinct())
             assertEquals(back.diagram.tables.map { it.name }, own.diagram.tables.map { it.name })
 
             assertEquals(
@@ -276,6 +278,25 @@ class OracleDatabaseTest {
         }
     }
 
+    /** The session works in the schema of another user, where nothing may land. */
+    private fun defaultSchema(server: Server) {
+        val model = DefaultSchemaModel(Database.ORACLE, "number(10)", "varchar2(200 char)")
+        val sql = OracleDdlGenerator.generate(model.diagram, DdlOptions(dropTables = true))
+        val schemas = listOf(server.user("sales"), server.user("archive"))
+        val elsewhere = server.user()
+        server.system().use { c ->
+            c.run("ALTER SESSION SET CURRENT_SCHEMA = $elsewhere")
+            c.script(sql, server.outDir.resolve("default-schema.sql"))
+            c.script(sql, server.outDir.resolve("default-schema.sql"))
+            assertEquals("0", c.lines("SELECT COUNT(*) FROM all_objects WHERE owner = '${elsewhere.uppercase()}'").single())
+            val back = OracleImporter.import(c, listOf(elsewhere) + schemas)
+            assertEquals(emptyList(), back.warnings)
+            model.check(back.diagram)
+            storedModel(false).assertKeeps(model.diagram, back.diagram)
+            model.check(DdlImporter.import(sql, Database.ORACLE).diagram)
+        }
+    }
+
     private fun japaneseNames(server: Server) {
         val diagram = japaneseNames(Database.ORACLE, "number(10)", "varchar2(50 char)")
         assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
@@ -285,7 +306,8 @@ class OracleDatabaseTest {
             c.script(sql, server.outDir.resolve("japanese.sql"))
             val back = OracleImporter.import(c)
             assertEquals(emptyList(), back.warnings)
-            storedModel(false).assertKeeps(diagram, back.diagram)
+            // the tables are in the user's own schema, which the import enters as the default one
+            storedModel(false).assertKeeps(diagram.copy(defaultSchema = "nihon"), back.diagram)
             ddlImport(c, sql, server, "japanese", listOf("nihon"))
         }
     }
@@ -520,7 +542,7 @@ class OracleDatabaseTest {
         val diagram = TestCorpus.loadFor(file, Database.ORACLE)
         assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
         // tables without a schema go into the user's own schema; the schemas of the model are users that must exist
-        val schemas = diagram.tables.mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
+        val schemas = diagram.tables.mapNotNull { diagram.schemaOf(it)?.takeIf(String::isNotBlank) }.distinct()
 
         // locked in a fixed order, so that two models with the same schemas cannot wait for each other
         fun locked(rest: List<String>, block: () -> Unit) {
@@ -545,10 +567,10 @@ class OracleDatabaseTest {
                 tables.toString(),
                 c.lines("SELECT COUNT(*) FROM all_tables WHERE owner IN ('${user.uppercase()}'${schemas.joinToString("") { ", '${it.uppercase()}'" }})").single(),
             )
-            // the import reads it back: the current schema without a name, the others qualified
+            // the import reads it back: the current schema is where the tables without one went
             val back = OracleImporter.import(c, listOf(user) + schemas)
             assertEquals(emptyList(), back.warnings)
-            storedModel(false).assertKeeps(diagram.withFoldedNames(), back.diagram)
+            storedModel(false).assertKeeps(diagram.withFoldedNames().let { it.copy(defaultSchema = it.defaultSchema ?: user.lowercase()) }, back.diagram)
         }
     }
 

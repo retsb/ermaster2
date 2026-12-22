@@ -5,9 +5,11 @@ import org.ermaster2.dbimport.PostgresImporter
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
+import org.ermaster2.erm.withStoredSchemas
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
@@ -111,6 +113,28 @@ class PostgresDatabaseTest {
                     conn.createStatement().use { st -> KeyOrder.statements.forEach { st.execute(it) } }
                     val back = PostgresImporter.import(conn)
                     KeyOrder.check(back.diagram, back.warnings, PostgresDdlGenerator.generate(back.diagram))
+                }
+            }
+            val defaultSchema = DynamicTest.dynamicTest("default schema of the diagram") {
+                val model = DefaultSchemaModel(Database.POSTGRESQL, "bigint", "varchar(200)")
+                val sql = PostgresDdlGenerator.generate(model.diagram, DdlOptions(dropTables = true))
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    // the connection works in public, where nothing may land
+                    conn.createStatement().use { it.execute(sql) }
+                    val back = PostgresImporter.import(conn)
+                    assertEquals(emptyList(), back.warnings)
+                    model.check(back.diagram)
+                    storedModel.assertKeeps(model.diagram, back.diagram)
+                    model.check(DdlImporter.import(sql, Database.POSTGRESQL).diagram)
+                    model.check(DdlImporter.import(dump(db), Database.POSTGRESQL).diagram)
+                    // a connection that works in archive: its current schema is the default
+                    conn.createStatement().use { it.execute("SET search_path TO archive") }
+                    val other = PostgresImporter.import(conn).diagram
+                    assertEquals("archive" to setOf("sales", null), other.defaultSchema to other.tables.map { it.schema }.toSet())
+                    storedModel.assertKeeps(model.diagram, other)
+                    conn.createStatement().use { it.execute("RESET search_path") }
+                    reset(conn)
                 }
             }
             val inherited = DynamicTest.dynamicTest("inherited columns and sequences named like those of serial") {
@@ -295,7 +319,7 @@ class PostgresDatabaseTest {
                     val d = result.diagram
                     // the DDL file import of the pg_dump script: the same model for the schema shop
                     val fromDump = DdlImporter.import(dump, Database.POSTGRESQL)
-                    val shop = fromDump.diagram.tables.filter { it.schema == "shop" }.map { it.id }.toSet()
+                    val shop = fromDump.diagram.tables.filter { fromDump.diagram.schemaOf(it) == "shop" }.map { it.id }.toSet()
                     storedModel.assertKeeps(d, fromDump.diagram.copy(
                         tables = fromDump.diagram.tables.filter { it.id in shop },
                         relationships = fromDump.diagram.relationships.filter { it.childTableId in shop && it.parentTableId in shop },
@@ -326,7 +350,7 @@ class PostgresDatabaseTest {
                     )
                     assertEquals(listOf("event", "item", "room", "cheap_items", "item_rooms"), d.tables.map { it.name }.sortedBy { it.endsWith("s") && it != "items" })
                     val item = d.tables.single { it.name == "item" }
-                    assertEquals("shop", item.schema)
+                    assertEquals("shop" to null, d.defaultSchema to item.schema, "the only schema read becomes the default")
                     assertEquals("Things we sell", item.comment)
                     assertEquals(
                         listOf(
@@ -360,7 +384,7 @@ class PostgresDatabaseTest {
                     assertTrue(!itemRooms.view!!.materialized && "LEFT JOIN shop.room r ON r.id = i.id" in itemRooms.view!!.sql, itemRooms.view!!.sql)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, inherited, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
+            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
                 DynamicTest.dynamicTest(TestCorpus.label(file)) {
                     val diagram = TestCorpus.loadFor(file, Database.POSTGRESQL)
                     Files.createDirectories(outDir)
@@ -445,7 +469,8 @@ class PostgresDatabaseTest {
     /** The model with ids replaced by names, sorted, for comparing two imports. */
     private val casts = Regex("""::(character varying|text)(\[])?""")
 
-    private fun canonical(d: Diagram): Diagram {
+    private fun canonical(diagram: Diagram): Diagram {
+        val d = diagram.withStoredSchemas()
         val tableName = d.tables.associate { it.id to "${it.schema}.${it.name}" }
         val columnName = d.tables.flatMap { t -> t.columns.map { it.id to "${t.schema}.${t.name}.${it.name}" } }.toMap()
         return d.copy(

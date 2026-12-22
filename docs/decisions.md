@@ -43,6 +43,11 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   arguments, so that a translation may reorder placeholders.
 - Imports create a new model and place the tables with `AutoArrange`; quick add from a spreadsheet goes into the
   current model (decision 2026-12-17, #27).
+- Default schema per diagram (2026-12-22, #89): a table is in its own schema, else in `Diagram.defaultSchema`, else in the
+  connection's current schema, which the model does not know (`Diagram.schemaOf` answers `null`). Never equate "no schema"
+  with `public`; `identifiers.defaultSchema` of a dialect is only the usual schema, used to look up names written both ways.
+  The export qualifies names and writes no `SET search_path`. Imports from a database always record the schema the tables
+  come from, also `public`, `dbo` and Oracle's own user.
 - An additional FK column to the same parent numbers the role, not the column: `parent2_id`, `project2_id`, one number
   for all columns of a relationship (decision 2026-12-18, #31).
 
@@ -82,6 +87,11 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 
 ### Diagram and editing
 
+- One font everywhere (2026-12-22, #89): Noto Sans Regular and Bold are shipped and used for the diagram, every export, the
+  web viewer and the app's user interface (`BundledFonts`), never a font of the system by family name: widths differed
+  between systems, and Windows has no `sans-serif`, so Skia drew there without metrics (text too high, headers not bold).
+  Only Regular and Bold: medium weights of the user interface show as Regular. An SVG names the font with `sans-serif` as
+  the substitute, it does not contain it. Still the system's: characters Noto Sans lacks, the monospaced font of SQL texts, native dialogs.
 - The font is slightly wider than in ERMaster, so some tables become wider than stored.
 - Characters the diagram font lacks (e.g. Japanese) are drawn with a fallback font run by run (`TextFont`, 2026-12-19): on the
   desktop any system font that has them (without one they show as boxes), in the web viewer the bundled Noto Sans JP,
@@ -100,6 +110,12 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 
 ### Model and SQL
 
+- Unqualified names in free text (view queries, checks, defaults) stay as written when the export qualifies tables with the
+  default schema (2026-12-20, #89). PostgreSQL gives view queries without the schema of tables on the `search_path`, so an
+  imported view may need the same `search_path` when its export runs.
+- H2 looks for an unqualified parent in the child's schema. Without a default schema of the diagram, a foreign key from a
+  table with a schema to one without therefore references `public`, which fails when the script runs in another current
+  schema; the model check warns, a default schema avoids it (#89).
 - Index columns have no collation and no `NULLS FIRST/LAST` of their own in the model; the imports from PostgreSQL, H2
   and SQL files report where one is lost (2026-12-22, #118). SQLite keeps `name COLLATE NOCASE` as an index expression.
   Fields for them were considered and not planned, since nobody has asked for them (#128).
@@ -135,13 +151,13 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   Sequences, domains, triggers, synonyms and constants are not modeled.
 - Oracle: 23ai and newer only (decision 2026-12-18; tested with Oracle Database Free 23.4 and 23.26.4). A schema is a
   user, so the export qualifies names but does not create schemas; a foreign key into another schema gets a
-  `GRANT REFERENCES` before it (2026-12-21, #78; for one from the default schema into a named one, the user running
-  the script needs that right already, since the script cannot name that user). Databases with `MAX_STRING_SIZE = EXTENDED` are not
+  `GRANT REFERENCES` before it (2026-12-21, #78; for one from the connection's schema (the diagram has no default schema)
+  into a named one, the user running the script needs that right already, since the script cannot name that user). Databases with `MAX_STRING_SIZE = EXTENDED` are not
   modeled (`varchar2` up to 4000, no COLLATE). No ON UPDATE and no ON DELETE SET DEFAULT/RESTRICT; one identity column
   per table. `time` becomes `interval day(0) to second` when saving for Oracle, `uuid` becomes `raw(16)`, and
   `SYS_GUID()` stands for a random UUID (`uuid()` works only from 23.26). Partitioning, tablespaces, storage clauses,
-  sequences, synonyms, triggers, object and spatial types are not modeled. The import reads the session's own schema
-  without a schema name; `DEFAULT ON NULL` becomes a plain default; index comments do not survive the database (Oracle
+  sequences, synonyms, triggers, object and spatial types are not modeled. The import reads the session's own schema,
+  which becomes the default schema; `DEFAULT ON NULL` becomes a plain default; index comments do not survive the database (Oracle
   has none; the export writes them as `--`, which only the SQL file import reads back). As with H2, a name created in
   lower case with quotes comes back as is but is exported unquoted; the import warns.
 - SQL Server: 2019 and newer (decision 2026-12-21, #101; tested with 2019 and 2025, also as Azure SQL's dialect). The

@@ -38,7 +38,7 @@ class PublicScriptsTest {
                 )
                 (
                     listOf("${database.id}/${file.name}: " + numbers.joinToString { (what, n) -> "$n $what" }) +
-                        "  taken for ${DdlImporter.guessDatabase(sql)?.id}" + result.warnings.map { "  $it" }
+                        "  taken for ${DdlImporter.guessDatabase(sql)?.id}" + listOfNotNull(result.diagram.defaultSchema?.let { "  default schema $it" }) + result.warnings.map { "  $it" }
                     ).joinToString("\n")
             }
         }.joinToString("\n\n", postfix = "\n")

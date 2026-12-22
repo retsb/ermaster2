@@ -95,8 +95,7 @@ class ModelCheckTest {
                 "Index item (item): keine Spalten, wird beim Export übersprungen",
                 "Index item (item): Name schon vergeben (Indizes, Tabellen und Views teilen sich die Namen eines Schemas)",
                 "Beziehung item → item: item.item_id (text) passt nicht zu item.id (bigint)",
-                "Tabelle item: Name kommt 2-mal vor",
-                "Tabelle item: Name kommt 2-mal vor",
+                "Tabelle item: Ohne Standardschema landet der Name im aktuellen Schema der Verbindung und kann mit public.item zusammenfallen",
                 "View item_view: keine Abfrage, wird beim Export übersprungen",
             ).sorted(),
             issues.map { it.message }.sorted(),
@@ -235,5 +234,23 @@ class ModelCheckTest {
                 .filter { it.isError }.map { it.message }.sorted(),
         )
         assertEquals(emptyList(), ModelCheck.check(Diagram(tables = listOf(table("a", "s1"), table("b", "s2")))).filter { it.isError }.map { it.message }, "other schema")
+    }
+
+    @Test
+    fun `the default schema decides which names clash`() {
+        fun table(id: String, schema: String?) = Table(id, "item", Bounds(0, 0), schema = schema, columns = listOf(Column("$id-1", "id", "bigint")))
+        fun messages(default: String?, vararg schemas: String?) =
+            ModelCheck.check(Diagram(tables = schemas.mapIndexed { i, s -> table("t$i", s) }, defaultSchema = default)).map { it.isError to it.message }
+        val twice = true to "Tabelle item: Name kommt 2-mal vor"
+        assertEquals(listOf(twice, twice), messages("sales", null, "sales"))
+        assertEquals(listOf(twice, twice), messages("public", null, "public"))
+        assertEquals(emptyList(), messages("sales", null, "public"))
+        assertEquals(emptyList(), messages(null, null, "sales"))
+        assertEquals(
+            listOf(false to "Tabelle item: Ohne Standardschema landet der Name im aktuellen Schema der Verbindung und kann mit public.item zusammenfallen"),
+            messages(null, null, "public"),
+        )
+        // the name of the default schema itself is checked once
+        assertEquals(1, messages("Sales", null).size)
     }
 }

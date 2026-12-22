@@ -53,7 +53,7 @@ running session only. The user may load a local driver jar instead.
 |---|---|---|
 | Kotlin standard library (Wasm), kotlinx.serialization, kotlinx.coroutines, kotlinx-datetime, [kotlinx-browser](https://github.com/Kotlin/kotlinx-browser) | see above | Apache-2.0 |
 | Compose Multiplatform for Web, Skiko (Wasm build of Skia) | see above | Apache-2.0; Skia: BSD-3-Clause |
-| [Noto Sans](https://fonts.google.com/noto/specimen/Noto+Sans) Regular and Bold, © 2010, 2012-2020 Google Inc., 2015-2020 Google LLC | | SIL Open Font License 1.1, full text in [web/src/wasmJsMain/composeResources/files/NotoSans-LICENSE.txt](web/src/wasmJsMain/composeResources/files/NotoSans-LICENSE.txt) |
+| [Noto Sans](https://fonts.google.com/noto/specimen/Noto+Sans) Regular and Bold (also in the desktop app and the MCP server), © 2010, 2012-2020 Google Inc., 2015-2020 Google LLC | | SIL Open Font License 1.1, full text in [web/src/wasmJsMain/composeResources/files/NotoSans-LICENSE.txt](web/src/wasmJsMain/composeResources/files/NotoSans-LICENSE.txt) |
 | [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP) Regular, subset to JIS X 0208 (loaded only for models with Japanese text), © 2014-2021 Adobe, with Reserved Font Name 'Source' | | SIL Open Font License 1.1, full text in [web/src/wasmJsMain/composeResources/files/NotoSansJP-LICENSE.txt](web/src/wasmJsMain/composeResources/files/NotoSansJP-LICENSE.txt) |
 
 ## Build and tests only (not distributed)

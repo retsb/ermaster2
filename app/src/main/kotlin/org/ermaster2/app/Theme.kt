@@ -2,6 +2,7 @@ package org.ermaster2.app
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -12,9 +13,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.Font
 import org.ermaster2.model.Language
 import org.ermaster2.model.LanguageStore
 import org.ermaster2.model.Texts
+import org.ermaster2.render.BundledFonts
 import org.ermaster2.render.DiagramStyle
 import java.util.concurrent.TimeUnit
 
@@ -94,6 +100,23 @@ val AppDarkColors = darkColorScheme(
     surfaceContainerHigh = Color(0xFF2E3237),
     surfaceContainerHighest = Color(0xFF353940),
 )
+
+/** Material typography in the shipped Noto Sans, the font of the diagram; the system's fonts for characters it lacks. */
+internal val AppTypography: Typography by lazy {
+    val family = FontFamily(
+        Font("NotoSans-Regular", BundledFonts.regular, FontWeight.Normal),
+        Font("NotoSans-Bold", BundledFonts.bold, FontWeight.Bold),
+    )
+    fun TextStyle.f() = copy(fontFamily = family)
+    val t = Typography()
+    Typography(
+        displayLarge = t.displayLarge.f(), displayMedium = t.displayMedium.f(), displaySmall = t.displaySmall.f(),
+        headlineLarge = t.headlineLarge.f(), headlineMedium = t.headlineMedium.f(), headlineSmall = t.headlineSmall.f(),
+        titleLarge = t.titleLarge.f(), titleMedium = t.titleMedium.f(), titleSmall = t.titleSmall.f(),
+        bodyLarge = t.bodyLarge.f(), bodyMedium = t.bodyMedium.f(), bodySmall = t.bodySmall.f(),
+        labelLarge = t.labelLarge.f(), labelMedium = t.labelMedium.f(), labelSmall = t.labelSmall.f(),
+    )
+}
 
 /** Colors outside the Material scheme: key columns, warnings, SQL highlighting, tool icons and the diagram. */
 @Immutable
@@ -177,7 +200,7 @@ object Appearance {
 fun AppTheme(dark: Boolean = Appearance.dark, content: @Composable () -> Unit) {
     ObservableLanguage.install()
     CompositionLocalProvider(LocalExtraColors provides if (dark) DarkExtraColors else LightExtraColors) {
-        MaterialTheme(colorScheme = if (dark) AppDarkColors else AppColors, content = content)
+        MaterialTheme(colorScheme = if (dark) AppDarkColors else AppColors, typography = AppTypography, content = content)
     }
 }
 

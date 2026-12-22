@@ -81,6 +81,7 @@ import org.ermaster2.model.Category
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
+import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
@@ -116,6 +117,7 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
                 selection.size > 1 -> {
                     Title(Txt.propertiesPanel.elementsSelected(selectionCount = selection.size))
                     AlignSection(editor)
+                    CommonSchema(editor, selection.mapNotNull { diagram.table(it) })
                     val colorable = selection.filter { id -> diagram.table(id) != null || diagram.notes.any { it.id == id } }.toSet()
                     if (colorable.isNotEmpty()) {
                         val colors = colorable.map { id -> diagram.table(id)?.let { it.color } ?: diagram.notes.firstOrNull { it.id == id }?.color }.toSet()
@@ -135,6 +137,7 @@ private fun Overview(editor: EditorState) {
     val d = editor.diagram
     Title(Txt.common.diagram)
     DatabaseRow(editor)
+    DefaultSchemaSection(editor)
     Text(Txt.common.tablesCount(count = d.tables.count { !it.isView }))
     if (d.tables.any { it.isView }) Text(Txt.propertiesPanel.views(count = d.tables.count { it.isView }))
     Text(Txt.common.relationshipsCount(relationshipsCount = d.relationships.size))
@@ -182,7 +185,7 @@ private fun DatabaseRow(editor: EditorState) {
         Labeled(Txt.common.database) {
             Dropdown(name, Database.entries, { DialectConfig.of(it).name }, Modifier.width(160.dp).testTag("database-choice")) { db ->
                 if (db != d.database) {
-                    editor.edit { it.copy(database = db) }
+                    editor.edit { it.copy(database = db, defaultSchema = it.defaultSchema.takeIf { DialectConfig.of(db).features.schemas }) }
                     editor.say { Txt.propertiesPanel.databaseSwitched(ofName = DialectConfig.of(db).name) }
                 }
             }
@@ -207,7 +210,7 @@ private fun TableProperties(editor: EditorState, table: Table) {
     val config = DialectConfig.of(editor.diagram.database)
     // fields of features the database lacks stay visible only while they hold something (e.g. after an import)
     if (config.features.schemas || !table.schema.isNullOrBlank()) Labeled(Txt.propertiesPanel.schema) {
-        CompactField(table.schema.orEmpty(), { v -> change("schema") { it.copy(schema = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = schemaPlaceholder(config))
+        CompactField(table.schema.orEmpty(), { v -> change("schema") { it.copy(schema = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = schemaPlaceholder(editor.diagram), suggestions = { suggestSchemas(editor.diagram, it) }, tag = "table-schema")
     }
     Labeled(Txt.common.comment) {
         CompactField(table.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
@@ -373,7 +376,7 @@ private fun ViewProperties(editor: EditorState, v: Table) {
     }
     val config = DialectConfig.of(editor.diagram.database)
     if (config.features.schemas || !v.schema.isNullOrBlank()) Labeled(Txt.propertiesPanel.schema) {
-        CompactField(v.schema.orEmpty(), { s -> change("schema") { it.copy(schema = s.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = schemaPlaceholder(config))
+        CompactField(v.schema.orEmpty(), { s -> change("schema") { it.copy(schema = s.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = schemaPlaceholder(editor.diagram), suggestions = { suggestSchemas(editor.diagram, it) }, tag = "table-schema")
     }
     Labeled(Txt.common.comment) {
         CompactField(v.comment, { s -> change("comment") { it.copy(comment = s) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
@@ -552,9 +555,69 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
 
 // ------------------------------------------------------------ Building blocks
 
-/** Placeholder of the schema field: the database's default schema. */
-private fun schemaPlaceholder(config: DialectConfig): String =
-    config.identifiers.defaultSchema?.let { Txt.propertiesPanel.default(default = it) } ?: Txt.common.default
+/** Placeholder of the schema field: what a table without a schema of its own gets. */
+private fun schemaPlaceholder(d: Diagram): String =
+    d.defaultSchema?.ifBlank { null }?.let { Txt.propertiesPanel.default(default = it) } ?: Txt.propertiesPanel.defaultConnectionSchema
+
+/** Schemas in use and the usual one of the database that go on from [text]. */
+private fun suggestSchemas(d: Diagram, text: String): List<String> =
+    (d.schemasInUse + listOfNotNull(DialectConfig.of(d.database).identifiers.defaultSchema)).distinct()
+        .filter { it.startsWith(text.trim(), ignoreCase = true) && it != text }
+
+/** The diagram's default schema, and the tables that have another one: select them to change their schema together. */
+@Composable
+private fun DefaultSchemaSection(editor: EditorState) {
+    val d = editor.diagram
+    if (!DialectConfig.of(d.database).features.schemas) return
+    Labeled(Txt.propertiesPanel.defaultSchema) {
+        CompactField(
+            d.defaultSchema.orEmpty(), { v -> editor.edit("default-schema") { it.copy(defaultSchema = v.ifBlank { null }) } }, Modifier.fillMaxWidth(),
+            placeholder = Txt.propertiesPanel.connectionSchema, suggestions = { suggestSchemas(d, it) }, tag = "default-schema",
+        )
+    }
+    val own = d.tables.filter { !it.schema.isNullOrBlank() }.groupBy { it.schema!! }.toSortedMap()
+    if (own.isNotEmpty()) {
+        Text(Txt.propertiesPanel.ownSchemas, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        own.forEach { (schema, tables) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(Txt.propertiesPanel.schemaTables(schema = schema, count = tables.size), Modifier.weight(1f))
+                TextButton(onClick = { editor.selection = tables.map { it.id }.toSet() }, Modifier.testTag("select-schema-$schema")) { Text(Txt.propertiesPanel.selectTables) }
+            }
+        }
+        IntoDefaultSchemaButton(editor, own.values.flatten(), Txt.propertiesPanel.allIntoDefaultSchema)
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+/** Takes the schema of their own from [tables], so that they are in the diagram's default one. */
+@Composable
+private fun IntoDefaultSchemaButton(editor: EditorState, tables: List<Table>, label: String) {
+    TextButton(onClick = {
+        editor.edit { DiagramEdits.setSchema(it, tables.map { t -> t.id }.toSet(), null) }
+        editor.say { Txt.propertiesPanel.movedIntoDefaultSchema(count = tables.size) }
+    }, Modifier.testTag("into-default-schema")) { Text(label) }
+}
+
+/** Schema of several selected tables and views at once. */
+@Composable
+private fun CommonSchema(editor: EditorState, tables: List<Table>) {
+    val d = editor.diagram
+    val own = tables.filter { !it.schema.isNullOrBlank() }
+    if (tables.isEmpty() || (!DialectConfig.of(d.database).features.schemas && own.isEmpty())) return
+    val ids = tables.map { it.id }.toSet()
+    val schemas = tables.map { it.schema?.ifBlank { null } }.distinct()
+    // a field of its own per selection: the text of one must never reach the tables of the next
+    key(ids) {
+        Labeled(Txt.propertiesPanel.schema) {
+            CompactField(
+                schemas.singleOrNull().orEmpty(), { v -> editor.edit("schema.${ids.sorted()}") { DiagramEdits.setSchema(it, ids, v) } }, Modifier.fillMaxWidth(),
+                placeholder = if (schemas.size > 1) Txt.propertiesPanel.differentSchemas else schemaPlaceholder(d),
+                suggestions = { suggestSchemas(d, it) }, tag = "common-schema",
+            )
+        }
+    }
+    if (own.isNotEmpty()) IntoDefaultSchemaButton(editor, own, Txt.propertiesPanel.intoDefaultSchema)
+}
 
 /** Check box with a label; the whole row toggles. */
 @Composable

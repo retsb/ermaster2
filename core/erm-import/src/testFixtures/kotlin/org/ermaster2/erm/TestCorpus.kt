@@ -101,7 +101,7 @@ object TestCorpus {
             var unique: Pair<String, List<String>>? = null
             result = result.copy(
                 tables = result.tables.map { t ->
-                    if (table != t.name && table != "${t.schema}.${t.name}") {
+                    if (table != t.name && table != "${result.schemaOf(t)}.${t.name}") {
                         t
                     } else {
                         when (kind) {

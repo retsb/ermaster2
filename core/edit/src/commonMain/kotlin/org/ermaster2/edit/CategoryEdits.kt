@@ -53,6 +53,8 @@ object CategoryEdits {
             notes = d.notes.filter { it.id in ids },
             relationships = d.relationships.filter { it.childTableId in ids },
             noteConnections = d.noteConnections.filter { it.noteId in ids && it.targetId in ids },
+            database = d.database,
+            defaultSchema = d.defaultSchema,
         )
     }
 }

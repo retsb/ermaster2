@@ -34,7 +34,7 @@ object DiagramValidator {
         val elementIds = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id } +
             d.categories.map { it.id } + d.noteConnections.map { it.id }
         elementIds.duplicates().forEach { reported { Txt.diagramValidator.idOccursMoreThanOnce(id = it) } }
-        d.tables.groupBy { (it.schema.orEmpty() + "." + it.name).lowercase() }.values.filter { it.size > 1 }.forEach {
+        d.tables.groupBy { (d.schemaOf(it).orEmpty() + "." + it.name).lowercase() }.values.filter { it.size > 1 }.forEach {
             reported { Txt.diagramValidator.nameOccursMoreThanOnce(firstName = it.first().name) }
         }
         for (t in d.tables) {

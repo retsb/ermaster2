@@ -50,7 +50,8 @@
         "relationships": { "type": "array", "items": { "$ref": "#/$defs/relationship" } },
         "notes": { "type": "array", "items": { "$ref": "#/$defs/note" } },
         "categories": { "type": "array", "items": { "$ref": "#/$defs/category" } },
-        "noteConnections": { "type": "array", "items": { "$ref": "#/$defs/noteConnection" } }
+        "noteConnections": { "type": "array", "items": { "$ref": "#/$defs/noteConnection" } },
+        "defaultSchema": { "type": "string", "minLength": 1, "description": "Schema of tables and views without one of their own (PostgreSQL, H2, Oracle, SQL Server). Omitted = the current schema of the connection." }
       }
     },
     "table": {
@@ -62,7 +63,7 @@
         "id": { "$ref": "#/$defs/id" },
         "name": { "type": "string", "minLength": 1 },
         "bounds": { "$ref": "#/$defs/bounds", "description": "Omitted = placed automatically below the existing content." },
-        "schema": { "type": "string", "description": "Omitted = default schema (public)." },
+        "schema": { "type": "string", "description": "Omitted = the diagram's defaultSchema; without one, the current schema of the connection." },
         "comment": { "type": "string" },
         "color": { "$ref": "#/$defs/color" },
         "columns": { "type": "array", "items": { "$ref": "#/$defs/column" } },

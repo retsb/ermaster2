@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.toArgb
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.text.TextStyle
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.model.Bounds
@@ -28,6 +30,7 @@ import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 @OptIn(ExperimentalTestApi::class)
 class ThemeUiTest {
@@ -66,11 +69,21 @@ class ThemeUiTest {
     private val dir: Path = Files.createDirectories(Path.of("build/test-output"))
 
     @Test
+    fun `the user interface is written in the shipped font`() = runDesktopComposeUiTest {
+        var styles = emptyList<TextStyle>()
+        setContent {
+            AppTheme { styles = listOf(LocalTextStyle.current, MaterialTheme.typography.bodyMedium, MaterialTheme.typography.labelLarge, MaterialTheme.typography.titleMedium) }
+        }
+        waitForIdle()
+        assertEquals(setOf(AppTypography.bodyMedium.fontFamily), styles.map { it.fontFamily }.toSet())
+        assertNotNull(AppTypography.bodyMedium.fontFamily)
+    }
+
+    @Test
     fun `theme setting keys are stable`() {
         assertEquals(listOf("system", "light", "dark"), ThemeSetting.entries.map { it.key })
     }
 
-    /** Screenshot for the manual: build/test-output/editor-dark.png. */
     @Test
     fun `dark editor`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = EditorState(diagram())
@@ -79,7 +92,6 @@ class ThemeUiTest {
         // select the table "task": its column list shows the key colors of the dark scheme
         editor.selection = setOf("t2")
         waitForIdle()
-        manualShot("editor-dark") { onRoot().captureToImage().toAwtImage() }
         val image = onRoot().captureToImage().toAwtImage()
         // the same model for looking at the web viewer (?file=theme-sample.erm2)
         Files.writeString(dir.resolve("theme-sample.erm2"), NativeFormat.write(editor.diagram))

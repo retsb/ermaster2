@@ -77,7 +77,6 @@ class LanguageUiTest {
         assertTrue("/* Tables */" in sql, sql)
     }
 
-    /** Also the screenshot of the Japanese UI for the manuals: build/test-output/language-ja.png. */
     @Test
     fun `Japanese user interface and SQL`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         Texts.language = Language.JAPANESE
@@ -108,8 +107,6 @@ class LanguageUiTest {
         editor.selection = setOf("t1")
         waitForIdle()
         onNodeWithText("テーブルを削除").assertExists()
-        val dir = Files.createDirectories(Path.of("build/test-output"))
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", dir.resolve("language-ja.png").toFile())
 
         val sql = PostgresDdlGenerator.generate(editor.diagram)
         assertTrue("/* テーブル */" in sql, sql)

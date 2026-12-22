@@ -133,4 +133,23 @@ class ViewColumnsTest {
             assertEquals(listOf("number(6)", "varchar2(80 char)", count, null, null), result.columns.map { it.type }, database.id)
         }
     }
+
+    @Test
+    fun `an unqualified name means the table in the default schema`() {
+        fun table(id: String, schema: String?, type: String) = Table(id, "customer", Bounds(0, 0), schema = schema, columns = listOf(Column("$id-1", "email", type)))
+        fun type(default: String?, from: String, vararg tables: Table): String? {
+            val v = view("SELECT email FROM $from")
+            val result = ViewColumns.analyze(Diagram(tables.toList() + v, defaultSchema = default), v)
+            return assertIs<ViewAnalysis.Columns>(result).columns.single().type
+        }
+        val archived = table("t1", "archive", "text")
+        val own = table("t2", null, "varchar(9)")
+        assertEquals("varchar(9)", type("sales", "customer", archived, own))
+        assertEquals("varchar(9)", type("sales", "sales.customer", archived, own))
+        assertEquals("text", type("sales", "archive.customer", archived, own))
+        assertEquals("varchar(9)", type(null, "customer", table("t1", "public", "text"), own))
+        assertEquals("text", type(null, "public.customer", own, table("t1", "public", "text")))
+        // the only one of that name is found in any schema
+        assertEquals("text", type("sales", "customer", archived))
+    }
 }

@@ -305,4 +305,13 @@ class DiagramEditsTest {
         assertEquals(listOf(Bounds(10, 20), Bounds(0, 0, 250)), fitted.tables.map { it.bounds })
         assertEquals(Bounds(5, 5), fitted.notes.single().bounds)
     }
+
+    @Test
+    fun `several tables change their schema together`() {
+        val d = DiagramEdits.setSchema(base, setOf("t1", "t2"), "sales")
+        assertEquals(listOf("sales", "sales"), d.tables.map { it.schema })
+        assertEquals(listOf(null, "sales"), DiagramEdits.setSchema(d, setOf("t1"), "").tables.map { it.schema })
+        // a category tab shows the same names as the whole diagram
+        assertEquals("sales", CategoryEdits.view(base.copy(defaultSchema = "sales"), "cat").defaultSchema)
+    }
 }

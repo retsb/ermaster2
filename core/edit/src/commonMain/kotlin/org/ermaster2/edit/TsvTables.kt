@@ -92,7 +92,16 @@ object TsvTables {
         val messages = mutableListOf<String>()
         val tables = LinkedHashMap<String, PlannedTable>()
         fun key(schema: String?, name: String) = "${schema.orEmpty()}.$name".let { if (config.identifiers.caseInsensitive) it.lowercase() else it }
-        val existing = diagram.tables.associateBy { key(it.schema, it.name) }
+
+        val default = diagram.defaultSchema?.ifBlank { null }
+        fun isDefault(schema: String?) = schema.equals(default, ignoreCase = config.identifiers.caseInsensitive)
+        val existing = diagram.tables.groupBy { key(null, it.name) }
+
+        /** The table the text means: the one in the schema; `public.a` also finds `a` where the diagram has no default schema. */
+        fun existing(schema: String?, name: String): Table? {
+            val found = config.inSchema(diagram, existing[key(null, name)].orEmpty(), schema)
+            return if (schema != null || !config.features.schemas) found.firstOrNull() else found.firstOrNull { isDefault(diagram.schemaOf(it)) }
+        }
 
         var current = defaultTable.trim()
         rows.forEachIndexed { index, row ->
@@ -115,13 +124,13 @@ object TsvTables {
 
             var schema = cell(Field.SCHEMA).ifEmpty { null }
             var tableName = current
-            if (schema == null && config.identifiers.defaultSchema != null && tableName.count { it == '.' } == 1) {
+            if (schema == null && config.features.schemas && tableName.count { it == '.' } == 1) {
                 schema = tableName.substringBefore('.')
                 tableName = tableName.substringAfter('.')
             }
-            if (config.identifiers.defaultSchema == null || schema == config.identifiers.defaultSchema) schema = null
-            val tableKey = key(schema, tableName)
-            val target = existing[tableKey]
+            if (!config.features.schemas || isDefault(schema)) schema = null
+            val target = existing(schema, tableName)
+            val tableKey = target?.id ?: key(schema, tableName)
             if (target?.isView == true) return@forEachIndexed note(Txt.tsvTables.viewSkipped(tableName = tableName))
             val planned = tables.getOrPut(tableKey) { PlannedTable(target?.id, schema, target?.name ?: tableName, emptyList()) }
             if (columnName.isEmpty()) {

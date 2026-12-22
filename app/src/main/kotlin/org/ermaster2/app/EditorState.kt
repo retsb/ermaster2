@@ -433,6 +433,11 @@ class EditorState(
 
     /** Selects the element of a finding, scrolls it into view and expands the affected column. */
     fun showIssue(issue: ModelCheck.Issue) {
+        // a finding about the diagram itself (its default schema) belongs to no element
+        if (issue.elementId.isEmpty()) {
+            selection = emptySet()
+            return
+        }
         reveal(issue.elementId)
         if (issue.columnId != null) focusedColumnId = issue.columnId
     }

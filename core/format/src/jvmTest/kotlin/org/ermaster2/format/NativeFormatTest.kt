@@ -246,4 +246,14 @@ class NativeFormatTest {
             }
         }
     }
+
+    @Test
+    fun `the default schema is kept, a file without one has none`() {
+        val d = sample.copy(defaultSchema = "sales")
+        val text = NativeFormat.write(d)
+        assertTrue("\"defaultSchema\": \"sales\"" in text, text)
+        assertEquals(d, NativeFormat.read(text))
+        assertTrue("defaultSchema" !in NativeFormat.write(sample))
+        assertEquals(null, NativeFormat.read(NativeFormat.write(sample)).defaultSchema)
+    }
 }

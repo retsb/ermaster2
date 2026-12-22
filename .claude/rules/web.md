@@ -8,7 +8,8 @@ paths:
 
 - Text in `render` is measured and drawn via `TextFont` (`Text.kt`, also the fallback for missing characters) and
   `textWidth`/`text`: Skiko's simple text functions do not work in the Wasm build. The browser has no system fonts;
-  the viewer bundles Noto Sans (OFL) and passes the typefaces to `DiagramStyle`; Noto Sans JP (a subset) is loaded
+  the viewer bundles Noto Sans (OFL) and passes the typefaces to `DiagramStyle` (the same files go into the jar of `render`
+  for the desktop, `BundledFonts`); Noto Sans JP (a subset) is loaded
   only for models with Japanese text and is also preloaded as the Compose UI's fallback.
 - Build: `./gradlew :web:wasmJsBrowserDistribution`, serve `web/build/dist/wasmJs/productionExecutable/` (e.g.
   `python3 -m http.server`). The development build (`wasmJsBrowserDevelopmentExecutableDistribution`) has function

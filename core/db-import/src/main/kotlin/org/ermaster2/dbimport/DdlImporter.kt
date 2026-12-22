@@ -43,9 +43,12 @@ object DdlImporter {
     /**
      * Reads [sql] for [database]. [existing] are tables and views of a model the script is added to: foreign keys may
      * reference them (also `ALTER TABLE <existing> ADD FOREIGN KEY …`, keeping their IDs), but they are not part of the
-     * result; a script that creates, drops or changes one of them gets a warning instead.
+     * result; a script that creates, drops or changes one of them gets a warning instead. [defaultSchema] is the default
+     * schema of that model, where unqualified names of the script belong; without [existing] tables the script decides
+     * (`SET search_path`, `SET SCHEMA`, `CURRENT_SCHEMA`, or its qualified names: the usual schema, else the one most tables name).
      */
-    fun import(sql: String, database: Database, existing: List<Table> = emptyList()): DbImportResult = Reader(sql, database, existing).read()
+    fun import(sql: String, database: Database, existing: List<Table> = emptyList(), defaultSchema: String? = null): DbImportResult =
+        Reader(sql, database, existing, defaultSchema).read()
 
     /**
      * Storage parameters of an index (`m='16'`, `m = 16` or `m=16` each) in the model's spelling `m = 16, ef_construction = 64`:
@@ -300,7 +303,7 @@ object DdlImporter {
         var partition = false
     }
 
-    private class Reader(source: String, val database: Database, existing: List<Table>) {
+    private class Reader(source: String, val database: Database, val existing: List<Table>, val defaultSchema: String?) {
         private val config = DialectConfig.of(database)
         private val sql: String
         private val copies: Int
@@ -364,6 +367,9 @@ object DdlImporter {
         private val others = mutableListOf<String>()
         private var data = 0
 
+        /** Schema of unqualified names: the last `SET search_path` (or the like) of the script; `null` = not known. */
+        private var currentSchema: String? = defaultSchema?.ifBlank { null }
+
         init {
             existing.forEach { tables[key(schemaOf(it.schema), it.name)] = Holder(it, external = it) }
         }
@@ -390,7 +396,13 @@ object DdlImporter {
             }
             report()
             val diagram = Diagram(tables = tables.values.filter { it.external == null }.map { it.table }, relationships = relationships, database = database)
-            return DbImportResult(diagram, warnings)
+            return DbImportResult(withDefaultSchema(diagram), warnings)
+        }
+
+        /** Tables of the default schema lose their own; a new model gets its default from the script. */
+        private fun withDefaultSchema(d: Diagram): Diagram = when {
+            defaultSchema.isNullOrBlank() && existing.isEmpty() -> d.withDefaultSchemaOfTables(currentSchema ?: config.identifiers.defaultSchema)
+            else -> d.copy(defaultSchema = defaultSchema, tables = d.tables.map { if (it.schema == defaultSchema) it.copy(schema = null) else it })
         }
 
         private fun start(s: Statement): String {
@@ -511,6 +523,7 @@ object DdlImporter {
                 word == "COMMENT" && c.at("COMMENT", "ON") -> comment(s, c.also { it.k = 2 })
                 word in DATA -> data++
                 word == "DROP" -> drop(c.also { it.k = 1 })
+                word == "SET" || word == "RESET" -> sessionSchema(c)
                 word in SILENT -> Unit
                 // MySQL and MariaDB: DO evaluates expressions (mariadb-dump: DO SETVAL for sequences)
                 mysql && word == "DO" -> Unit
@@ -519,6 +532,27 @@ object DdlImporter {
                 sqlServer && (word == "EXEC" || word == "EXECUTE") -> execute(s, c.also { it.k = 1 })
                 else -> other(s)
             }
+        }
+
+        /**
+         * The schema of the names that follow: PostgreSQL `SET search_path TO a, b` (the first one that can hold tables)
+         * and `SET SCHEMA 'a'`, H2 `SET SCHEMA a`, Oracle `ALTER SESSION SET CURRENT_SCHEMA = a`. Other settings do not matter.
+         */
+        private fun sessionSchema(c: Cursor) {
+            val reset = c.accept("RESET")
+            if (!reset && !c.accept("SET")) return
+            if (postgres && !c.accept("SESSION")) c.accept("LOCAL")
+            val known = when {
+                postgres -> c.accept("search_path") || (!reset && c.accept("SCHEMA"))
+                h2 -> !reset && c.accept("SCHEMA")
+                oracle -> !reset && c.accept("CURRENT_SCHEMA")
+                else -> false
+            }
+            if (!known) return
+            if (!c.acceptSymbol("=")) c.accept("TO")
+            // DEFAULT and "$user" depend on the connection: the model's default schema, if it has one
+            currentSchema = (if (reset || c.at("DEFAULT")) null else SqlTokens.splitTopLevel(c.rest()).mapNotNull { it.firstOrNull() }
+                .map { ident(it) }.firstOrNull { it.isNotBlank() && !it.startsWith("pg_") }?.takeIf { it != "\$user" }) ?: defaultSchema?.ifBlank { null }
         }
 
         /** `DROP TABLE|VIEW [IF EXISTS] a, b`: removes what the script created before (mysqldump creates views twice). */
@@ -631,23 +665,24 @@ object DdlImporter {
             else -> throw IllegalArgumentException("name expected")
         }
 
-        /** `name` or `schema.name`; the default schema and schemas of databases without schemas (SQLite `main`) become `null`. */
+        /** `name` or `schema.name`; an unqualified name is in [currentSchema]. */
         private fun qualifiedName(c: Cursor): Pair<String?, String> {
             val parts = mutableListOf(ident(c.next()))
             while (c.isSymbol(".")) { c.k++; parts += ident(c.next()) }
             return schemaOf(parts.dropLast(1).lastOrNull()) to parts.last()
         }
 
-        private fun schemaOf(schema: String?): String? {
-            // Oracle has schemas (users) but none of a fixed name
-            val default = config.identifiers.defaultSchema ?: return schema.takeIf { config.features.schemas }
-            return schema?.takeIf { it != default }
-        }
+        /** The schema a name belongs to; databases without schemas have none (SQLite `main`). */
+        private fun schemaOf(written: String?): String? = (written ?: currentSchema).takeIf { config.features.schemas }
+
+        /** While the current schema is not known, the usual one stands for it: scripts name a table both ways. */
+        private fun sameSchema(a: String?, b: String?) = key(a, "") == key(b, "")
 
         private fun key(schema: String?, name: String) =
-            "${schema.orEmpty()}.$name".let { if (config.identifiers.caseInsensitive) it.lowercase() else it }
+            "${(schema ?: config.identifiers.defaultSchema).orEmpty()}.$name".let { if (config.identifiers.caseInsensitive) it.lowercase() else it }
 
-        private fun display(name: Pair<String?, String>) = name.first?.let { "$it.${name.second}" } ?: name.second
+        /** For messages: the usual schema is left out. */
+        private fun display(name: Pair<String?, String>) = name.first?.takeIf { it != config.identifiers.defaultSchema }?.let { "$it.${name.second}" } ?: name.second
 
         private fun table(name: Pair<String?, String>): Holder? = tables[key(name.first, name.second)]
 
@@ -1244,6 +1279,7 @@ object DdlImporter {
                     val sequence = qualifiedName(c)
                     ownedBy(sequence, c)
                 }
+                oracle && c.accept("SESSION") -> sessionSchema(c)
                 // another query, name or schema of something the diagram shows
                 (c.at("VIEW") || c.at("MATERIALIZED") || c.at("INDEX")) && c.rest().any { it.isWord("AS") || it.isWord("RENAME") || it.isWord("SCHEMA") } -> other(s)
                 // OWNER TO, ATTACH PARTITION, SET … of other objects: nothing a diagram shows
@@ -1394,12 +1430,14 @@ object DdlImporter {
                     val default = column.default as? ColumnDefault.Expression ?: continue
                     val match = nextval.find(default.sql.trim()) ?: continue
                     val sequence = runCatching { qualifiedName(Cursor(match.groupValues[1], SqlTokens.tokenize(match.groupValues[1].replace("''", "'")))) }.getOrNull() ?: continue
-                    val sequenceKey = key(sequence.first, sequence.second)
+                    // an unqualified one was looked up in the schema of its time, usually the table's
+                    val ownKey = key(holder.table.schema, sequence.second)
+                    val sequenceKey = if ('.' !in match.groupValues[1] && sequences.any { it.second == ownKey }) ownKey else key(sequence.first, sequence.second)
                     used += sequenceKey
                     val base = column.type.trim().lowercase().let { config.types.aliases[it] ?: it }
                     val serial = serialOf[base] ?: continue
                     if (sequenceKey !in sequencesOwned && sequences.any { it.second == sequenceKey } &&
-                        sequence == holder.table.schema to PostgresImporter.serialSequence(holder.table.name, column.name)) {
+                        sequenceKey == key(holder.table.schema, PostgresImporter.serialSequence(holder.table.name, column.name))) {
                         sequencesOwned[sequenceKey] = tableKey to column.name
                     }
                     if (sequencesOwned[sequenceKey] == tableKey to column.name) {
@@ -1586,7 +1624,7 @@ object DdlImporter {
         private fun dropMaterializedStorage() {
             val views = tables.values.filter { it.table.view?.materialized == true }.map { it.table.schema to it.table.name }
             tables.values.removeAll { h ->
-                h.external == null && !h.table.isView && views.any { (schema, name) -> schema == h.table.schema && Regex(Regex.escape(name) + "\\$\\d+").matches(h.table.name) }
+                h.external == null && !h.table.isView && views.any { (schema, name) -> sameSchema(schema, h.table.schema) && Regex(Regex.escape(name) + "\\$\\d+").matches(h.table.name) }
             }
         }
 
@@ -1671,7 +1709,7 @@ object DdlImporter {
                 }
                 else -> {
                     val schema = schemaOf(parts.dropLast(1).lastOrNull())
-                    val holder = tables.values.firstOrNull { h -> h.table.schema == schema && h.table.indexes.any { it.name == parts.last() } }
+                    val holder = tables.values.firstOrNull { h -> sameSchema(h.table.schema, schema) && h.table.indexes.any { it.name == parts.last() } }
                         ?: return warn(s.line, Txt.ddlImporter.commentIndexNotFound(index = parts.last()))
                     holder.table = holder.table.copy(indexes = holder.table.indexes.map { if (it.name == parts.last()) it.copy(comment = value) else it })
                 }

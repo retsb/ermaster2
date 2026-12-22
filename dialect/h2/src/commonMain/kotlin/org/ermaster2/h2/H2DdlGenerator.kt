@@ -23,7 +23,7 @@ import org.ermaster2.model.Txt
  */
 object H2DdlGenerator {
 
-    fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram, options).write()
+    fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram.withSchemasResolved(), options).write()
 
     private val config = DialectConfig.of(Database.H2)
 
@@ -37,7 +37,7 @@ object H2DdlGenerator {
 
         fun write(): String {
             // schemas first: DROP … IF EXISTS fails in H2 when the schema does not exist
-            val schemas = (tables + views).mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
+            val schemas = config.schemasToCreate(tables + views)
             if (o.createSchemas && schemas.isNotEmpty()) section(Txt.common.schemasSection) {
                 schemas.forEach { line("CREATE SCHEMA IF NOT EXISTS ${quoteIdentifier(it)};") }
             }

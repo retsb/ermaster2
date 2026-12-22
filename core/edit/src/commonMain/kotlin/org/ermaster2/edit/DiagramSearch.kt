@@ -20,7 +20,7 @@ object DiagramSearch {
         val matches = mutableListOf<Match>()
         d.tables.forEach { t ->
             val kind = if (t.isView) Txt.common.view else Txt.common.table
-            val qualified = listOfNotNull(t.schema, t.name).joinToString(".")
+            val qualified = d.displayName(t)
             when {
                 t.name.hit() || t.schema.hit() -> matches += Match(t.id, "$kind $qualified")
                 t.comment.hit() -> matches += Match(t.id, Txt.diagramSearch.comment(kind = kind, qualified = qualified))

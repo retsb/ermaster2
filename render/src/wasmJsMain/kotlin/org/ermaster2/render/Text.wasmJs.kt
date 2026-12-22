@@ -4,6 +4,9 @@ import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Font
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.TextLine
+import org.jetbrains.skia.Typeface
+
+internal actual fun bundledTypeface(bold: Boolean): Typeface? = null
 
 internal actual fun Font.textWidth(text: String): Float = TextLine.make(text, this).width
 

@@ -28,7 +28,7 @@ import org.ermaster2.model.Txt
  */
 object SqlServerDdlGenerator {
 
-    fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram, options).write()
+    fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram.withSchemasResolved(), options).write()
 
     private val config = DialectConfig.of(Database.SQLSERVER)
 
@@ -46,7 +46,7 @@ object SqlServerDdlGenerator {
             line("SET QUOTED_IDENTIFIER ON;")
             line("GO")
             line()
-            val schemas = (tables + views).mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
+            val schemas = config.schemasToCreate(tables + views)
             if (o.createSchemas && schemas.isNotEmpty()) section(Txt.common.schemasSection) {
                 schemas.forEach { line("IF SCHEMA_ID(${unicode(it)}) IS NULL EXEC(${unicode("CREATE SCHEMA ${quoteIdentifier(it)}")});") }
             }

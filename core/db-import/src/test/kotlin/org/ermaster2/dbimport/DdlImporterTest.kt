@@ -663,4 +663,65 @@ class DdlImporterTest {
         // 8 times the rows: about 8 times the time, 64 times if it were quadratic
         assertTrue(large < small * 30, "4000 rows: ${small / 1_000_000} ms, 32000 rows: ${large / 1_000_000} ms")
     }
+
+    private fun schemas(sql: String, database: Database = Database.POSTGRESQL): Pair<String?, List<String?>> {
+        val result = DdlImporter.import(sql, database)
+        assertEquals(emptyList(), result.warnings)
+        return result.diagram.defaultSchema to result.diagram.tables.map { it.schema }
+    }
+
+    @Test
+    fun `the script says which schema is the default`() {
+        val tables = "CREATE TABLE a (id int); CREATE TABLE b (id int);"
+        assertEquals(null to listOf(null, null), schemas(tables))
+        for (set in listOf("SET search_path TO sales, public", "SET search_path = 'sales'", "SET LOCAL search_path = pg_catalog, sales", "SET SCHEMA 'sales'")) {
+            assertEquals("sales" to listOf(null, null), schemas("$set; $tables"), set)
+        }
+        // these depend on the connection
+        for (set in listOf("SET search_path TO DEFAULT", "SET search_path = \"\$user\", public", "SET search_path = ''", "SET search_path = sales; RESET search_path")) {
+            assertEquals(null to listOf(null, null), schemas("$set; $tables"), set)
+        }
+        assertEquals("sales" to listOf(null, null), schemas("SET SCHEMA Sales; $tables", Database.H2))
+        assertEquals("sales" to listOf(null, null), schemas("ALTER SESSION SET CURRENT_SCHEMA = SALES; $tables", Database.ORACLE))
+        // SET inside other settings does not matter
+        assertEquals(null to listOf(null, null), schemas("ALTER SESSION SET NLS_DATE_FORMAT = 'YYYY'; $tables", Database.ORACLE))
+    }
+
+    @Test
+    fun `a script that names every schema gets the current, the usual or the most frequent one as its default`() {
+        assertEquals("sales" to listOf(null, null, "archive"), schemas("CREATE TABLE sales.a (id int); CREATE TABLE sales.b (id int); CREATE TABLE archive.c (id int);"))
+        // as the import from a database, where connections usually work in public
+        assertEquals("public" to listOf("sales", "sales", null), schemas("CREATE TABLE sales.a (id int); CREATE TABLE sales.b (id int); CREATE TABLE public.c (id int);"))
+        assertEquals("dbo" to listOf(null), schemas("CREATE TABLE [dbo].[a] ([id] int NOT NULL);", Database.SQLSERVER))
+        assertEquals(
+            "public" to listOf(null, "sales", "sales"),
+            schemas("SET search_path = public; CREATE TABLE a (id int); SET search_path = sales; CREATE TABLE b (id int); CREATE TABLE c (id int); SET search_path = public;"),
+        )
+        // one table without a schema: a default would move it
+        assertEquals(null to listOf(null, "sales"), schemas("CREATE TABLE a (id int); CREATE TABLE sales.b (id int);"))
+        // public stands for the unknown current schema, as scripts name a table both ways
+        val both = DdlImporter.import("CREATE TABLE a (id int PRIMARY KEY); CREATE TABLE b (id int REFERENCES public.a); COMMENT ON TABLE public.b IS 'x';", Database.POSTGRESQL)
+        assertEquals(emptyList(), both.warnings)
+        assertEquals(1 to "x", both.diagram.relationships.size to both.diagram.tables.last().comment)
+    }
+
+    @Test
+    fun `a script added to a model with a default schema belongs there`() {
+        val model = DdlImporter.import("CREATE TABLE sales.customer (id bigint PRIMARY KEY);", Database.POSTGRESQL).diagram
+        val result = DdlImporter.import(
+            "SET search_path TO DEFAULT; CREATE TABLE invoice (id bigint, customer_id bigint REFERENCES customer); CREATE TABLE sales.item (id bigint REFERENCES sales.customer); CREATE TABLE public.log (id bigint);",
+            Database.POSTGRESQL, existing = model.tables, defaultSchema = model.defaultSchema,
+        )
+        assertEquals(emptyList(), result.warnings)
+        assertEquals("sales" to listOf(null, null, "public"), result.diagram.defaultSchema to result.diagram.tables.map { it.schema })
+        assertEquals(2, result.diagram.relationships.size)
+    }
+
+    @Test
+    fun `a serial column of another schema is recognized by its unqualified sequence`() {
+        val sql = "SET search_path = sales; CREATE SEQUENCE a_id_seq; CREATE TABLE a (id integer DEFAULT nextval('a_id_seq') NOT NULL); SET search_path = public;"
+        val d = DdlImporter.import(sql, Database.POSTGRESQL)
+        assertEquals(emptyList(), d.warnings)
+        assertEquals("serial", d.diagram.tables.single().columns.single().type)
+    }
 }

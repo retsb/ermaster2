@@ -626,4 +626,54 @@ class DatabaseUiTest {
         assertEquals(listOf("customer"), editor.diagram.tables.map { it.name })
         assertEquals(1, editor.diagram.tables[0].columns.size)
     }
+
+    @Test
+    fun `the default schema of the diagram and the schema of several tables`() = runDesktopComposeUiTest(width = 1400, height = 900) {
+        fun table(id: String, name: String, x: Int, y: Int, schema: String? = null) = Table(
+            id, name, Bounds(x, y), schema = schema,
+            columns = listOf(Column("$id-1", "id", "bigint", notNull = true, primaryKey = true), Column("$id-2", "name", "text")),
+        )
+        val editor = EditorState(
+            Diagram(
+                tables = listOf(
+                    table("t1", "customer", 60, 60), table("t2", "invoice", 340, 60),
+                    table("t3", "old_customer", 60, 240, "archive"), table("t4", "old_invoice", 340, 240, "archive"),
+                ),
+            ),
+        )
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        onNodeWithTag("default-schema").performTextInput("sales")
+        waitForIdle()
+        assertEquals("sales", editor.diagram.defaultSchema)
+        onNodeWithText("archive (2)").assertExists()
+        manualShot("default-schema") { onRoot().captureToImage().toAwtImage() }
+
+        // the tables of one schema are selected and moved together, in one undo step
+        onNodeWithTag("select-schema-archive").performClick()
+        waitForIdle()
+        assertEquals(setOf("t3", "t4"), editor.selection)
+        onNodeWithTag("common-schema").performTextReplacement("history")
+        waitForIdle()
+        assertEquals(listOf(null, null, "history", "history"), editor.diagram.tables.map { it.schema })
+        editor.undo()
+        assertEquals(listOf(null, null, "archive", "archive"), editor.diagram.tables.map { it.schema })
+
+        // different schemas: the field is empty, the button takes them all into the default one
+        editor.selectAll()
+        waitForIdle()
+        onNodeWithTag("common-schema").assertTextContains("verschiedene", substring = true)
+        onNodeWithTag("into-default-schema").performClick()
+        waitForIdle()
+        assertEquals(listOf(null), editor.diagram.tables.map { it.schema }.distinct())
+        onNodeWithText("2 Tabelle(n) ins Standardschema verschoben").assertExists()
+        onNodeWithTag("into-default-schema").assertDoesNotExist()
+
+        // a table says where it goes, and the schemas in use are offered
+        editor.selection = setOf("t1")
+        waitForIdle()
+        onNodeWithText("Standard (sales)").assertExists()
+        editor.edit { it.copy(defaultSchema = null) }
+        waitForIdle()
+        onNodeWithText("Standard (Schema der Verbindung)").assertExists()
+    }
 }

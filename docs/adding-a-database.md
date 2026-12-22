@@ -98,7 +98,7 @@ The database test becomes an abstract base class with one subclass per member (`
       for comparing types), `minimumVersions` (`json` and `vector` from 2025: a warning) and `portable.booleans` (no
       TRUE/FALSE literal: `1`/`0`), in `features` `foreignKeyTypesIdentical` (a foreign key column needs exactly the
       parent's type, length and collation), `uniqueNullsEqual` (a unique constraint admits one NULL) and
-      `singleCascadePaths` (no CASCADE/SET NULL on a self reference, in a cycle or on a second path to a table), and
+      `singleCascadePaths` (no CASCADE/SET NULL on a self reference, in a cycle or on a second path to a table), for H2 `parentInChildSchema` (a parent without a schema is looked for in the child's), and
       `perTable` in the index method rules (one clustered index per table). `notInKeys` may name a spelled type
       (`varchar(max)`).
 - [ ] Start from what the database stores, not from its documentation: probe every feature in a container **as a
@@ -193,8 +193,9 @@ The database test becomes an abstract base class with one subclass per member (`
   generated names `SYS_C…` and identity defaults as `"S"."ISEQ$$_n".nextval`; versions differ too (`vector_info` is
   `VECTOR(3,FLOAT32)` in 23.4 and `VECTOR(3,FLOAT32,DENSE)` in 26ai). Key indexes come from the constraint
   (`all_constraints.index_name`), not from their names.
-- [ ] Default schema: where the database has no fixed one (Oracle: every user is a schema), read the session's own
-  schema without a name in the model, so that a model exported without schemas comes back the same.
+- [ ] Default schema: where the database has no fixed one (Oracle: every user is a schema), pass the session's
+  current schema to `Diagram.withDefaultSchemaOfTables`, so that it becomes the default schema of the model (#89). The
+  database test runs the export of `DefaultSchemaModel` while the connection works in another schema.
 - [ ] No dump tool: generate the dump in the database test (Oracle: `DBMS_METADATA.GET_DDL` with the SQLTERMINATOR
   transform, comments through `GET_DEPENDENT_DDL`, which fails when an object has none) and read it with the DDL
   import. Dumps end PL/SQL blocks with a `/` line and carry storage clauses the parser has to skip.

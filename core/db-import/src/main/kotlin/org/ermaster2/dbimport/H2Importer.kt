@@ -217,7 +217,7 @@ object H2Importer {
                     val sql = viewSql[key]?.let { modelSql(it.trim()) }
                     if (sql == null) warn(Txt.h2Importer.materializedViewH2DoesNot(qualified = r.qualified),)
                     val table = Table(
-                        id = id("t"), name = modelName(r.name), bounds = Bounds(0, 0), schema = schemaOf(r.schema), comment = r.comment,
+                        id = id("t"), name = modelName(r.name), bounds = Bounds(0, 0), schema = modelName(r.schema), comment = r.comment,
                         columns = cols.map { it.copy(notNull = false, default = null, identity = null, rawConstraint = "") },
                         view = ViewDefinition(sql.orEmpty(), materialized = r.isMaterialized),
                     )
@@ -276,7 +276,7 @@ object H2Importer {
                     )
                 }
                 val table = Table(
-                    id = id("t"), name = modelName(r.name), bounds = Bounds(0, 0), schema = schemaOf(r.schema), comment = r.comment,
+                    id = id("t"), name = modelName(r.name), bounds = Bounds(0, 0), schema = modelName(r.schema), comment = r.comment,
                     columns = tableColumns, primaryKeyName = primaryKeyName, indexes = tableIndexes, uniqueConstraints = uniques,
                     checkConstraints = tableChecks,
                 )
@@ -286,11 +286,9 @@ object H2Importer {
             reportLowerCaseNames(wanted.map { it.name } + columns.filterKeys { k -> wanted.any { it.schema to it.name == k } }
                 .flatMap { (k, cs) -> cs.map { "${k.second}.${it.third}" } })
             reportOtherObjects()
-            return DbImportResult(Diagram(tables = readTables.map { it.table }, relationships = relationships, database = Database.H2), warnings)
+            val current = modelName(query("SELECT CURRENT_SCHEMA") { it.getString(1) }.single())
+            return DbImportResult(Diagram(tables = readTables.map { it.table }, relationships = relationships, database = Database.H2).withDefaultSchemaOfTables(current), warnings)
         }
-
-        /** `PUBLIC` is the default schema and stays unset. */
-        private fun schemaOf(schema: String) = modelName(schema).takeUnless { it == config.identifiers.defaultSchema }
 
         // ------------------------------------------------------------ Foreign keys
 

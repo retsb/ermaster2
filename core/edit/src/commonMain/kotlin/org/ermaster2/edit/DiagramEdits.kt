@@ -88,6 +88,10 @@ object DiagramEdits {
         )
     }
 
+    /** Schema of the tables and views in [ids]; blank = the diagram's default one. */
+    fun setSchema(d: Diagram, ids: Set<String>, schema: String?): Diagram =
+        d.copy(tables = d.tables.map { if (it.id in ids) it.copy(schema = schema?.ifBlank { null }) else it })
+
     /** Color for tables (header), notes and categories; `null` = default color. */
     fun setColor(d: Diagram, ids: Set<String>, color: Rgb?): Diagram = d.copy(
         tables = d.tables.map { if (it.id in ids) it.copy(color = color) else it },

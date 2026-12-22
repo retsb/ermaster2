@@ -118,7 +118,7 @@ class SqlServerDdlGeneratorTest {
         val back = DdlImporter.import(sql, Database.SQLSERVER)
         assertEquals(emptyList(), back.warnings)
         val customer = back.diagram.tables.single { it.name == "customer" }
-        assertEquals("shop", customer.schema)
+        assertEquals("shop" to null, back.diagram.defaultSchema to customer.schema)
         assertEquals("Customers\nof the shop – 顧客", customer.comment.replace("\r\n", "\n"))
         assertEquals(
             listOf(
