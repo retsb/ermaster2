@@ -4,7 +4,7 @@
 
 ## Checklist
 
-- [ ] `./gradlew build` passes locally
+- [ ] `./gradlew build` passes locally, and `databaseTest` for the databases `sh .github/affected.sh` names
 - [ ] Tests for the change (for SQL features: in the dialect's database test)
 - [ ] User-visible texts in the text catalog (`core/model/src/commonMain/texts`, every language)
 - [ ] User-visible change: both manuals (`docs/manual.md`, `docs/manual.en.md`) and `CHANGELOG.md` updated

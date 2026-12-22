@@ -68,6 +68,9 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 
 ### Test corpus and references
 
+- Tests in database servers run only for the databases a change probably affects (decision 2026-12-22, #144), everything
+  weekly and before a release; they had made up nearly all of the build's time. Accepted: a fault that shows only in an
+  older version of a database or only on macOS is found up to a week later.
 - Test corpus (decision 2026-12-21, #78): the tests use `corpus/`, which is checked in, so that CI runs them too.
   `corpus/erm/` holds real ERMaster models, anonymized once: every word (run of letters) in names, comments, notes,
   SQL fragments, file names and the reference DDL was replaced by a made-up word of the same length and case, the

@@ -1,28 +1,85 @@
 name: Build
 
-# Feature branches are built through their pull request (which tests the merge with develop), develop and main
-# after every merge, release tags for release.yml. Changes to documentation only start no build (paths-ignore
-# does not apply to tags). Branches without a pull request can be built by hand (workflow_dispatch).
+# What runs when (#144). `./gradlew build` holds every test except those in database servers (task databaseTest):
+#
+#   pull request     Linux; the databases the change affects, newest version; Windows if it touches what depends on it
+#   develop          Linux and Windows with their packages and the web viewer; no databases
+#   weekly, by hand  everything: Linux, Windows, macOS, every database in every version, nothing from the build cache
+#   release          the same, called by release.yml before it builds the packages
+#
+# .github/affected.sh decides what a change affects. Changes to documentation only start no build.
 on:
   pull_request:
     paths-ignore: ['docs/**', '**.md']
   push:
-    branches: [main, develop]
-    tags: ['v*']
+    branches: [develop]
     paths-ignore: ['docs/**', '**.md']
+  schedule:
+    - cron: '17 2 * * 6'
   workflow_dispatch:
+  workflow_call:
 
-# a newer push to the same branch or pull request cancels the build still running
+permissions:
+  contents: read
+
+# a newer push to the same branch or pull request cancels the build still running; a full run is not cancelled by a push
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+      full: ${{ steps.scope.outputs.full }}
+      systems: ${{ steps.scope.outputs.systems }}
+      databases: ${{ steps.scope.outputs.databases }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: What to test
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          run=true full=false databases='[]' systems='["ubuntu-latest","windows-latest"]'
+          case "$EVENT:$REF" in
+            pull_request:*)
+              affected=$(sh .github/affected.sh "$BASE")
+              echo "$affected"
+              databases=$(echo "$affected" | sed -n 's/^databases=//p')
+              echo "$affected" | grep -qx 'windows=true' || systems='["ubuntu-latest"]'
+              ;;
+            push:refs/heads/develop) ;;
+            *)
+              # weekly, by hand, or called for a release (then the event is the push of the tag)
+              full=true
+              databases=$(sh .github/affected.sh --all | sed -n 's/^databases=//p')
+              systems='["ubuntu-latest","windows-latest","macos-latest"]'
+              if [ "$EVENT" = schedule ] && [ "$(git rev-list --count --since='8 days ago' HEAD)" = 0 ]; then
+                echo "Nothing has changed since the last weekly run."
+                run=false
+              fi
+              ;;
+          esac
+          {
+            echo "run=$run"
+            echo "full=$full"
+            echo "systems=$systems"
+            echo "databases=$databases"
+          } | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(needs.scope.outputs.systems) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -34,29 +91,50 @@ jobs:
       # so a pull request compiles and tests only the modules it changes and those depending on them
       - uses: gradle/actions/setup-gradle@v6
       - name: Build and tests
-        run: ./gradlew build
-      # packages and the web viewer only after merging (develop, main, tags), not for pull requests
+        run: ./gradlew build ${{ needs.scope.outputs.full == 'true' && '--no-build-cache' || '' }}
+      # packages and the web viewer only after merging, not for pull requests; a release builds its own (release.yml)
       # .deb/.rpm on Linux, .msi/.exe on Windows, .dmg on macOS (unsigned)
       - name: Installer package for this operating system
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
         run: ./gradlew :app:packageDistributionForCurrentOS
       - name: jpackage logs on failure
         if: failure() && github.event_name != 'pull_request'
         shell: bash
         run: find app/build/compose/logs -name '*.txt' -exec sh -c 'echo "== $1"; cat "$1"' _ {} \; || true
       - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
         with:
           name: ermaster2-${{ matrix.os }}
           path: app/build/compose/binaries/main/*/*.*
           if-no-files-found: error
       # web viewer (Kotlin/Wasm): static files, platform independent, so built once
       - name: Web viewer
-        if: runner.os == 'Linux' && github.event_name != 'pull_request'
+        if: runner.os == 'Linux' && github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
         run: ./gradlew :web:wasmJsBrowserDistribution
       - uses: actions/upload-artifact@v7
-        if: runner.os == 'Linux' && github.event_name != 'pull_request'
+        if: runner.os == 'Linux' && github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
         with:
           name: ermaster2-viewer
           path: web/build/dist/wasmJs/productionExecutable/
           if-no-files-found: error
+
+  # one job per database, side by side; none at all when the change affects no database
+  databases:
+    needs: scope
+    if: needs.scope.outputs.run == 'true' && needs.scope.outputs.databases != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        database: ${{ fromJSON(needs.scope.outputs.databases) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: SQL in the real database
+        env:
+          DATABASE: ${{ matrix.database }}
+        run: ./gradlew ":dialect:$DATABASE:databaseTest" ${{ needs.scope.outputs.full == 'true' && '-PdatabaseVersions=all --no-build-cache' || '' }}

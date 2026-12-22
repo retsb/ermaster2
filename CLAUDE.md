@@ -89,11 +89,11 @@ User interface rules: `docs/ux-guidelines.md`.
 
 ## Build and test
 
-- Everything: `./gradlew build`; a single module e.g. `./gradlew :core:erm-import:test` (multiplatform modules: `:core:edit:jvmTest`).
+- `./gradlew build`: everything except the tests in database servers (#144, see below); a single module e.g. `./gradlew :core:erm-import:test` (multiplatform modules: `:core:edit:jvmTest`).
   The build cache is on (`gradle.properties`): unchanged tests are not run again (`FROM-CACHE`).
   Only one Gradle test run at a time: two at once overwrite each other's result files (26 false Oracle failures in #125).
-  Force one test task with `--rerun` (e.g. `./gradlew :app:test --rerun`), everything with `--rerun-tasks`. Test inputs besides the code:
-  `corpus/` and whether Docker is reachable (root `build.gradle.kts`).
+  Force one test task with `--rerun` (e.g. `./gradlew :app:test --rerun`), everything with `--rerun-tasks`. Test input besides the code:
+  `corpus/` (root `build.gradle.kts`).
 - Code format (#108): ktlint via Spotless, rules in `.editorconfig` (IntelliJ style, no line length limit, the compact
   style kept on purpose: no rules that wrap arguments, statements or signatures). `./gradlew spotlessApply` formats,
   `spotlessCheck` is part of `build` (and CI). Run `spotlessApply` before committing; do not wrap code by hand in the
@@ -103,16 +103,19 @@ User interface rules: `docs/ux-guidelines.md`.
 - App: `./gradlew :app:run --args="<path.erm or .erm2>"`; to try it without disturbing the desktop use the skill `run-app`.
 - The corpus via the system property `ermaster2.corpus` (→ `corpus/`), read through `TestCorpus` (`core/erm-import`
   test fixtures; `loadFor` saves a model for another database as the app does it).
-- Each dialect module runs its DDL in the real database (details: `.claude/rules/database-tests.md`); the Testcontainers
-  tests need Docker and are skipped without it.
+- Each dialect module runs its DDL in the real database (details: `.claude/rules/database-tests.md`). SQLite and H2 do so in
+  `build`; PostgreSQL, MySQL/MariaDB, Oracle and SQL Server need Docker and have the task `databaseTest`
+  (`./gradlew :dialect:oracle:databaseTest`, all four: `./gradlew databaseTest`): the newest version, every version with
+  `-PdatabaseVersions=all`. **Run those a change affects before committing: `sh .github/affected.sh` names them** (CI decides with
+  the same script; keep it in step when modules or files move).
 - Images to look at: `render/build/test-output/` (exports), `app/build/test-output/` (screenshots from UI tests).
 
 ### Which tests for which change
 
-Run the targeted tests while working, `./gradlew build` once before committing. Times measured 2026-12-19 (MySQL and
+Run the targeted tests while working, `./gradlew build` and the affected databases (`sh .github/affected.sh`) once before committing. Times measured 2026-12-19 (MySQL and
 Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker, corpus, compiled, forced with `--rerun`); modules run in parallel
 (`org.gradle.parallel`), but the four dialects with containers one after another (memory; `databaseContainers` in the root
-`build.gradle.kts`), so the full build takes about as long as these four together.
+`build.gradle.kts`), so `databaseTest` for all takes about as long as these four together. Since #144 they are not part of `build`.
 
 | Change in | Run | Time |
 |---|---|---|
@@ -124,14 +127,14 @@ Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker,
 | `render` | `:render:jvmTest`; look at `render/build/test-output/` | 5 s |
 | `app` | `:app:test` (UI tests, screenshots; `LargeModelTest`: the time of every function grows with the model, not with its square) | 80 s |
 | `dialect/sqlite`, `dialect/h2` | `:dialect:sqlite:jvmTest`, `:dialect:h2:jvmTest` (in-process) | 3–6 s |
-| `dialect/postgres` | `:dialect:postgres:jvmTest` (2 containers) | 20 s |
-| `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest` (4 containers at once, data in tmpfs, corpus in each) | 16 s |
-| `dialect/oracle` | `:dialect:oracle:jvmTest` (2 heavy containers at once, corpus on the newest only) | 3.5 min |
-| `dialect/sqlserver` | `:dialect:sqlserver:jvmTest` (2 containers at once, corpus on the newest only; measured 2026-12-21 with the corpus) | 30–50 s |
+| `dialect/postgres` | `:dialect:postgres:jvmTest :dialect:postgres:databaseTest` | 20 s |
+| `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest :dialect:mysql:databaseTest` (MySQL and MariaDB at once, data in tmpfs) | 16 s |
+| `dialect/oracle` | `:dialect:oracle:jvmTest :dialect:oracle:databaseTest` (measured 2026-12-22) | 3 min |
+| `dialect/sqlserver` | `:dialect:sqlserver:jvmTest :dialect:sqlserver:databaseTest` | 30–50 s |
 | `web` | `:web:wasmJsBrowserDistribution` (no tests; check in the browser, `.claude/rules/web.md`) | – |
 
 A change of the model or of `DatabaseConversion` reaches every dialect: run the in-process ones, PostgreSQL and MySQL
-while working, and leave Oracle to the final `build` (or run it in the background).
+while working, and Oracle once at the end, in the background.
 
 ## Git, GitHub, packages
 
@@ -163,12 +166,15 @@ while working, and leave Oracle to the final `build` (or run it in the backgroun
   existing issue, the description has `Closes #…`/`Part of #…`, every commit passes `.githooks/commit-msg`; Dependabot
   and `release/*` branches are exempt. Fix a refused commit message with a new commit only if history is not shared yet
   (`git rebase` with `reword`, then push with `--force-with-lease` on the feature branch).
-- CI (`.github/workflows/build.yml`): build and tests on Linux, Windows, macOS for pull requests, pushes to `develop`/`main`
-  and `v*` tags (not for pushes to feature branches; documentation-only changes are skipped; by hand via `gh workflow run build.yml --ref <branch>`);
+- CI (`.github/workflows/build.yml`, #144) tests what a change probably affects, and everything only weekly and for a release
+  (decided 2026-12-22, builds had become too slow): **pull request** Linux, the affected databases (one job each, newest version), Windows only
+  for `cli`, `mcp`, files, launchers and the build; **`develop`** Linux and Windows, no databases; **weekly** (Saturday), **by hand**
+  (`gh workflow run build.yml --ref <branch>`) and **release** Linux, Windows, macOS and every database in every version, without the build cache.
+  Documentation-only changes and pushes to `main` are skipped (the tag tests the release). The user works mostly on Linux, so faults on Windows show in CI first;
   the Gradle build cache comes from the `develop` builds (pull requests only read it); packages and the web viewer only after merging, not in pull requests;
   packages for Linux (`.deb`, `.rpm`),
   Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts. The version lives in `gradle.properties` only;
   the Windows `upgradeUuid` in `app/build.gradle.kts` must never change. Check results with `gh run list` / `gh run view <id> --log-failed`.
-- Release: add the version's section to `CHANGELOG.md`, push tag `v<version>` → `.github/workflows/release.yml` builds the packages and
+- Release: add the version's section to `CHANGELOG.md`, push tag `v<version>` → `.github/workflows/release.yml` runs all tests, builds the packages (when only macOS got no runner: `gh run rerun <id> --failed`) and
   creates a draft release (notes from `CHANGELOG.md` plus `.github/release-footer.md`, `SHA256SUMS.txt`); publishing stays manual.
 - Packages are built with Temurin 25 (`javaHome` in `app/build.gradle.kts`), not with whatever JDK is installed locally.

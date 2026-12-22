@@ -112,8 +112,8 @@ The database test becomes an abstract base class with one subclass per member (`
       by the features of the configuration.
 - [ ] `core/dialect` jvmMain `ViewColumns.kt`: naming of unnamed expressions (MySQL: the expression text) and which
       result types can be derived (branches on `d.database`).
-- [ ] A Docker-free unit test of the new rules (`MysqlModelCheckTest`): the database test does not run in CI on
-      Windows and macOS.
+- [ ] A Docker-free unit test of the new rules (`MysqlModelCheckTest`): `build` runs no
+      containers, only the task `databaseTest` does (#144).
 
 ## 4. DDL generation
 
@@ -126,6 +126,8 @@ The database test becomes an abstract base class with one subclass per member (`
       supported version (MySQL 8.4 LTS and 9.7): they differ (MySQL 9.7 does not check a foreign key whose supporting
       composite index holds a NULL in a later column; 8.4 does). For an in-process database load the oldest version
       from a class loader of its own (H2: `libs.h2.oldest`, see `H2DatabaseTest`).
+- [ ] With containers: the module in `containerModules` (root `build.gradle.kts`), the test class named `*DatabaseTest`,
+      its images through `DatabaseVersions.of(…)`, and the database in `.github/affected.sh` (`all` and its files).
 - [ ] Compare model and database with the shared `StoredModel` (`core/erm-import` test fixtures, #112): one line per
       element; `assertKeeps(model, readBack)` and `assertKeeps(readBack, fromDump)`. Give it only what the new database
       does differently: the type as the importer reads it (`typeOf`), how it writes expressions (`sql`, `check`;

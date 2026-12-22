@@ -194,18 +194,17 @@ object OracleImporter {
                     it.getString(7) == "DEFERRED", it.getString(8), it.getString(9)?.let { o -> o to it.getString(10) }, it.getString(11),
                 )
             }
-            // the columns of every constraint read and of the keys foreign keys reference (also in other schemas)
+            // the columns of every constraint read and of the keys foreign keys reference (also in other schemas). The owners
+            // come from the rows above: a subquery for them makes Oracle read the constraints of all schemas (seconds)
+            val keySchemas = (read + constraints.values.flatten().mapNotNull { it.referenced?.first }).distinct()
+            val ofKeySchemas = "owner IN (${keySchemas.joinToString(", ") { "?" }})"
             val keyColumns = query(
-                """
-                SELECT owner, constraint_name, column_name FROM all_cons_columns
-                WHERE ${inSchemas("owner")} OR (owner, constraint_name) IN (SELECT r_owner, r_constraint_name FROM all_constraints WHERE ${inSchemas("owner")} AND constraint_type = 'R')
-                ORDER BY owner, constraint_name, position
-                """.trimIndent(),
-                *(read + read).toTypedArray(),
+                "SELECT owner, constraint_name, column_name FROM all_cons_columns WHERE $ofKeySchemas ORDER BY owner, constraint_name, position",
+                *keySchemas.toTypedArray(),
             ) { (it.getString(1) to it.getString(2)) to it.getString(3) }.groupBy({ it.first }, { it.second })
             val keyOwners = query(
-                "SELECT owner, constraint_name, table_name FROM all_constraints WHERE constraint_type IN ('P', 'U') AND (${inSchemas("owner")} OR (owner, constraint_name) IN (SELECT r_owner, r_constraint_name FROM all_constraints WHERE ${inSchemas("owner")}))",
-                *(read + read).toTypedArray(),
+                "SELECT owner, constraint_name, table_name FROM all_constraints WHERE $ofKeySchemas AND constraint_type IN ('P', 'U')",
+                *keySchemas.toTypedArray(),
             ) { (it.getString(1) to it.getString(2)) to (it.getString(1) to it.getString(3)) }.toMap()
             val keyIndexes = query(
                 "SELECT index_owner, index_name FROM all_constraints WHERE ${inSchemas("owner")} AND constraint_type IN ('P', 'U') AND index_name IS NOT NULL",

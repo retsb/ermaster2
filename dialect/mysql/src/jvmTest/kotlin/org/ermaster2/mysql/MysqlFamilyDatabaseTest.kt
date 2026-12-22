@@ -8,6 +8,7 @@ import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
@@ -21,7 +22,6 @@ import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicNode
 import org.junit.jupiter.api.DynamicTest
@@ -52,8 +52,8 @@ import kotlin.test.assertTrue
 
 /**
  * Runs the generated DDL in real servers of the MySQL family (Docker; the versions are in the subclasses) and reads it
- * back with the import, from the database and from the DDL (export and the dump tool). Without Docker the test is
- * skipped; without corpus/ only the feature tests run.
+ * back with the import, from the database and from the DDL (export and the dump tool). Without Docker the test
+ * fails; without corpus/ only the feature tests run.
  *
  * The versions run at the same time, and so do the corpus models on each server (each in a database of its own); the
  * data directory lives in memory (tmpfs) without binary log or flushing at commit, since nothing has to survive the test.
@@ -143,11 +143,11 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
 
     @TestFactory
     fun `the database runs the DDL and the import reads it back`(): List<DynamicNode> {
-        assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
-        assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
+        check(DockerClientFactory.instance().isDockerAvailable) { "Docker is not available" }
+        check(DockerClientFactory.instance().info.osType == "linux") { "Docker runs no Linux containers" }
         val files = if (!Files.isDirectory(corpus)) emptyList()
         else TestCorpus.filesFor(database)
-        val perVersion: List<DynamicNode> = images.map { image ->
+        val perVersion: List<DynamicNode> = DatabaseVersions.of(images).map { image ->
             val server by lazy {
                 val container = GenericContainer(image)
                     .withEnv(passwordVariable, PASSWORD)
@@ -180,7 +180,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                 )
             }
         }
-        // the versions at the same time; the checks over all of them afterwards
+        // the versions at the same time; the checks over all of them afterwards (each version alone is checked in its own tests)
         val versions = DynamicContainer.dynamicContainer { c -> c.displayName("versions").childExecutionMode(ExecutionMode.CONCURRENT).children(perVersion) }
         val union = DynamicTest.dynamicTest("reserved words of the configuration are those of the servers together") {
             assertEquals(refused.values.flatten().toSortedSet(), config.identifiers.reserved.toSortedSet())
@@ -195,7 +195,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             )
             assertEquals(configured, nameRules.values.flatten().toSet())
         }
-        return listOf(versions, union, names)
+        return if (DatabaseVersions.all) listOf(versions, union, names) else listOf(versions)
     }
 
     // ------------------------------------------------------------ Sample model

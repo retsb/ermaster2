@@ -2,6 +2,7 @@
 *.bat text eol=crlf
 gradlew text eol=lf
 .githooks/* text eol=lf
+*.sh text eol=lf
 *.png binary
 *.jar binary
 # test corpus: kept byte for byte as ERMaster and the databases wrote it, so no line ending conversion

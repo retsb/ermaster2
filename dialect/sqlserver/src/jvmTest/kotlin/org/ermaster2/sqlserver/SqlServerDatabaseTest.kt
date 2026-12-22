@@ -5,6 +5,7 @@ import org.ermaster2.dbimport.SqlServerImporter
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
@@ -17,7 +18,6 @@ import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.ReferentialAction
 import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicNode
 import org.junit.jupiter.api.DynamicTest
@@ -44,9 +44,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * Runs the generated DDL in SQL Server (Docker), in the oldest and the newest supported version, and checks what SQL
+ * Runs the generated DDL in SQL Server (Docker), in the newest supported version ([DatabaseVersions]: also the oldest one), and checks what SQL
  * Server stores in its catalog; reads it back with the SQL Server import; tries the reserved words, type and name rules
- * of `sqlserver.json` against the server. Without Docker the test is skipped.
+ * of `sqlserver.json` against the server. Without Docker the test fails.
  *
  * Every test works in a database of its own as the login `dev`, owner of that database (not as `sa`). The versions run
  * at the same time, the tests on each server one after the other; the corpus runs on the newest version, several
@@ -139,10 +139,10 @@ class SqlServerDatabaseTest {
 
     @TestFactory
     fun `SQL Server runs the DDL and stores what the model says`(): List<DynamicNode> {
-        assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
-        assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
+        check(DockerClientFactory.instance().isDockerAvailable) { "Docker is not available" }
+        check(DockerClientFactory.instance().info.osType == "linux") { "Docker runs no Linux containers" }
         val files = TestCorpus.filesFor(Database.SQLSERVER)
-        val perVersion: List<DynamicNode> = images.map { image ->
+        val perVersion: List<DynamicNode> = DatabaseVersions.of(images).map { image ->
             val server by lazy {
                 val container = GenericContainer(image)
                     .withEnv("ACCEPT_EULA", "Y")
@@ -177,7 +177,7 @@ class SqlServerDatabaseTest {
         val union = DynamicTest.dynamicTest("reserved words of the configuration are those of the servers together") {
             assertEquals(config.identifiers.reserved.toSortedSet(), refused.values.flatten().toSortedSet())
         }
-        return listOf(versions, union)
+        return listOfNotNull(versions, union.takeIf { DatabaseVersions.all })
     }
 
     // ------------------------------------------------------------ Sample model

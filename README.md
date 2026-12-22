@@ -131,6 +131,7 @@ Requirement: JDK 25. Gradle comes with the wrapper.
 
 ```bash
 ./gradlew build                      # compile + tests
+./gradlew databaseTest               # tests in PostgreSQL, MySQL, MariaDB, Oracle and SQL Server (Docker)
 ./gradlew :app:run                   # start the app
 ./gradlew :app:run --args="file.erm"
 ./gradlew :app:packageDistributionForCurrentOS   # installer (.deb/.rpm, .msi/.exe, .dmg)
@@ -138,8 +139,9 @@ Requirement: JDK 25. Gradle comes with the wrapper.
 ./gradlew :web:wasmJsBrowserDistribution          # web viewer as static files: web/build/dist/wasmJs/productionExecutable/
 ```
 
-Installers have to be built on the respective operating system. The CI (`.github/workflows/build.yml`) builds and
-tests on Linux, Windows and macOS and produces packages for all three plus the web viewer. The version is set in
+Installers have to be built on the respective operating system. The CI (`.github/workflows/build.yml`) tests
+pull requests on Linux with the databases they affect, `develop` on Linux and Windows with packages and the web viewer, and
+everything (also macOS and every database version) weekly and before a release. The version is set in
 `gradle.properties` only.
 
 **Releasing:** add the version's section to [CHANGELOG.md](CHANGELOG.md), then push a tag `v<version>`. The release

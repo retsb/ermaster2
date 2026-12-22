@@ -7,11 +7,17 @@ paths:
 
 # Database tests per dialect
 
+Containers run in the Gradle task `databaseTest` of their module, not in `jvmTest` or `build` (#144): classes named
+`*DatabaseTest*` in the modules of `containerModules` (root `build.gradle.kts`). They test the newest version; the oldest one and the
+checks over all versions (reserved words, name rules) need `-PdatabaseVersions=all` (`DatabaseVersions`), so run that after changing
+those rules or the supported versions. `sh .github/affected.sh` says which databases a change affects; a file it does not know counts
+for all of them.
+
 Every dialect module runs its generated DDL in the real database and reads it back; add every new SQL feature to that
 test. Model and database are compared with the shared `StoredModel` (`core/erm-import` test fixtures, #112): a new
 model feature gets its line there once, for every dialect; a dialect's test only sets what its database spells its
-own way or does not keep. Testcontainers tests need Docker with Linux containers and are skipped without it (also in CI on Windows and
-macOS, so new model-check rules also need a Docker-free unit test).
+own way or does not keep. `databaseTest` needs Docker with Linux containers and fails without Docker. New model-check rules also need a unit
+test without Docker, which runs in every build.
 
 - `dialect/postgres`: PostgreSQL 18 and 19 via Testcontainers (images `pgvector/pgvector:pg18`/`pg19`: official
   PostgreSQL plus pgvector), read back with the PostgreSQL import. Scripts: `dialect/postgres/build/test-output/sql/`.
@@ -30,7 +36,7 @@ macOS, so new model-check rules also need a Docker-free unit test).
   `dialect/mysql/build/test-output/sql/<id>/`.
 - `dialect/oracle`: Oracle Database Free 23.4 and 23.26.4 via Testcontainers (`gvenzl/oracle-free:*-slim`, driver
   ojdbc17, about 2.5 GB memory per container), also the whole corpus translated to Oracle on the newest version, two
-  models at a time (as SYSTEM with `ALTER SESSION SET CURRENT_SCHEMA`; models with the same schema wait for each
+  models at a time and beside the feature tests (as SYSTEM with `ALTER SESSION SET CURRENT_SCHEMA`; models with the same schema wait for each
   other); checks the result in the data dictionary and the reserved words and type rules of
   `oracle.json` against both versions; reads everything back with `OracleImporter` and the DDL import (the export and a
   `DBMS_METADATA.GET_DDL` dump). Scripts: `dialect/oracle/build/test-output/sql/oracle-<version>/`.
@@ -55,7 +61,8 @@ Parallel runs (JUnit 6, `junit-platform.properties` in `src/jvmTest/resources` o
 other; the corpus models may run at the same time when each has a database or user of its own. Shared state of the
 test (maps, counters, output files) must be thread-safe.
 
-Oracle pitfalls found while speeding the test up: the first `DBMS_METADATA.GET_DDL` per instance initializes XDB
+Oracle pitfalls found while speeding the test up: DDL is fast there, the data dictionary is not; `owner IN (…) OR (owner, name) IN
+(SELECT …)` over `all_constraints` or `all_cons_columns` took 1 to 3 s per import (#144; `v$sql` ordered by `elapsed_time` shows such queries). The first `DBMS_METADATA.GET_DDL` per instance initializes XDB
 (about 50 s); two sessions that start it at the same time block each other for good, so do not warm it up in the
 background. The `-faststart` images start no faster than the `-slim` ones here, at 2.5 times the size.
 
