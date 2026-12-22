@@ -5,6 +5,7 @@ import org.ermaster2.dbimport.PostgresImporter
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
@@ -71,7 +72,7 @@ class PostgresDatabaseTest {
         // e.g. GitHub Windows runner: Docker only with Windows containers, the PostgreSQL image needs Linux
         assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
         val files = if (!Files.isDirectory(corpus)) emptyList()
-        else TestCorpus.modelFiles()
+        else TestCorpus.filesFor(Database.POSTGRESQL)
         return images.map { image ->
             val db by lazy {
                 PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres")).also { it.start(); containers += it }
@@ -102,6 +103,47 @@ class PostgresDatabaseTest {
                     conn.createStatement().use { it.execute(sql) }
                     verifyCatalog(conn, diagram)
                     verifyImport(db, conn, diagram)
+                }
+            }
+            val keyOrder = DynamicTest.dynamicTest("order of the primary key") {
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { st -> KeyOrder.statements.forEach { st.execute(it) } }
+                    val back = PostgresImporter.import(conn)
+                    KeyOrder.check(back.diagram, back.warnings, PostgresDdlGenerator.generate(back.diagram))
+                }
+            }
+            val inherited = DynamicTest.dynamicTest("inherited columns and sequences named like those of serial") {
+                val script = """
+                    CREATE SCHEMA shop;
+                    CREATE SEQUENCE plain_id_seq;
+                    CREATE SEQUENCE shop.plain_id_seq;
+                    CREATE TABLE plain (id integer DEFAULT nextval('plain_id_seq') NOT NULL);
+                    CREATE TABLE shop.plain (id integer DEFAULT nextval('shop.plain_id_seq') NOT NULL);
+                    CREATE TABLE shop.other (id integer DEFAULT nextval('public.plain_id_seq') NOT NULL);
+                    CREATE TABLE cities (id serial PRIMARY KEY, name text);
+                    CREATE TABLE capitals (state text) INHERITS (cities);
+                """.trimIndent()
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { it.execute(script) }
+                    val catalog = PostgresImporter.import(conn, listOf("public", "shop"))
+                    val types = { d: Diagram -> d.tables.associate { t -> "${t.schema}.${t.name}" to t.columns.first { it.name == "id" }.type } }
+                    val expected = mapOf("null.plain" to "serial", "shop.plain" to "serial", "shop.other" to "integer", "null.cities" to "serial", "null.capitals" to "integer")
+                    assertEquals(expected, types(catalog.diagram))
+                    val fromFile = DdlImporter.import(script, Database.POSTGRESQL)
+                    assertEquals(expected, types(fromFile.diagram))
+                    // the export of the file import: the child takes its numbers from the parent's sequence
+                    reset(conn)
+                    conn.createStatement().use { st ->
+                        st.execute("DROP SCHEMA IF EXISTS shop CASCADE")
+                        st.execute(PostgresDdlGenerator.generate(fromFile.diagram))
+                        st.execute("INSERT INTO cities (name) VALUES ('a'); INSERT INTO capitals (name) VALUES ('b')")
+                        st.executeQuery("SELECT count(*), count(DISTINCT id) FROM cities").use { rs ->
+                            rs.next()
+                            assertEquals(2 to 2, rs.getInt(1) to rs.getInt(2))
+                        }
+                    }
                 }
             }
             val uniqueTargets = DynamicTest.dynamicTest("foreign keys to unique keys") {
@@ -318,11 +360,11 @@ class PostgresDatabaseTest {
                     assertTrue(!itemRooms.view!!.materialized && "LEFT JOIN shop.room r ON r.id = i.id" in itemRooms.view!!.sql, itemRooms.view!!.sql)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, japanese, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
-                DynamicTest.dynamicTest(file.name) {
+            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, inherited, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
+                DynamicTest.dynamicTest(TestCorpus.label(file)) {
                     val diagram = TestCorpus.loadFor(file, Database.POSTGRESQL)
                     Files.createDirectories(outDir)
-                    Files.writeString(outDir.resolve(file.nameWithoutExtension + ".sql"), PostgresDdlGenerator.generate(diagram))
+                    Files.writeString(outDir.resolve(TestCorpus.label(file).substringBeforeLast('.') + ".sql"), PostgresDdlGenerator.generate(diagram))
                     db.createConnection("").use { conn ->
                         knownBroken[file.name]?.let { error ->
                             reset(conn)

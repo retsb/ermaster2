@@ -106,7 +106,7 @@ object SqlServerDdlGenerator {
                 c.collation?.trim()?.takeIf { it.isNotEmpty() }?.let { parts += "COLLATE $it" }
                 // SQL Server refuses a default next to an identity (the model check reports it)
                 if (c.identity in config.keyGeneration) parts += "IDENTITY(1,1)" else c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
-                if (c.notNull || c.primaryKey) parts += "NOT NULL"
+                if (c.notNull || c.primaryKey) parts += "NOT NULL" else if (config.typeSystem.notNullByDefault(c.type)) parts += "NULL"
                 if (c.unique) parts += constraintPrefix(c.uniqueName) + "UNIQUE"
                 c.rawConstraint.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
                 items += parts.joinToString(" ")

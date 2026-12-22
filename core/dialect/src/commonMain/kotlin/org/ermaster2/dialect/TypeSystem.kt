@@ -32,6 +32,7 @@ class TypeSystem(private val config: DialectConfig) {
     private val lengthUnits = rules.lengthUnits.entries.associate { (type, units) -> type.lowercase() to units.map { it.lowercase() }.toSet() }
     private val noArguments = rules.noArguments.map { it.lowercase() }.toSet()
     private val notInKeys = rules.notInKeys.map { it.lowercase() }.toSet()
+    private val notNullByDefault = rules.notNullByDefault.map { it.lowercase() }.toSet()
     private val notInChecks = rules.notInChecks.map { it.lowercase() }.toSet()
     private val wordArguments = rules.wordArguments.entries.associate { (type, words) -> type.lowercase() to words.map { it.lowercase() }.toSet() }
     private val defaultArguments = rules.defaultArguments.entries.associate { it.key.lowercase() to it.value.replace(" ", "") }
@@ -169,6 +170,9 @@ class TypeSystem(private val config: DialectConfig) {
 
     /** The oldest version of the database with the type of [type] ([DialectConfig.TypeRules.minimumVersions]); `null` = every version. */
     fun minimumVersion(type: String): String? = (classify(type) as? TypeCheck.Known)?.base?.let { base -> rules.minimumVersions.entries.firstOrNull { it.key.lowercase() == base }?.value }
+
+    /** A column of the type is NOT NULL unless the script says `NULL` ([DialectConfig.TypeRules.notNullByDefault]). */
+    fun notNullByDefault(type: String): Boolean = (classify(type) as? TypeCheck.Known)?.base in notNullByDefault
 
     /** The type cannot be part of keys, unique constraints, plain indexes and foreign keys ([DialectConfig.TypeRules.notInKeys]). */
     fun notInKeys(type: String): Boolean {

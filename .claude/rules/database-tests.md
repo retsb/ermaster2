@@ -43,6 +43,11 @@ macOS, so new model-check rules also need a Docker-free unit test).
   `SqlServerImporter` and the DDL import (the export and an SSMS-style script, `ssms-script.sql`).
   Scripts: `dialect/sqlserver/build/test-output/sql/sqlserver-<version>/`.
 
+The DDL scripts of other projects (`corpus/public/<database>/`, #111) run in the test of their database too. A fix of the
+SQL file import is checked there as well, not only by importing the export again: import and export can agree on
+something the database takes differently (a nullable `sysname` that became NOT NULL, a sequence that does not exist, a
+collation a dump repeats). So add a case to a script or to the dialect's database test, besides the unit test.
+
 Parallel runs (JUnit 6, `junit-platform.properties` in `src/jvmTest/resources` of `dialect/mysql`,
 `dialect/oracle` and `dialect/sqlserver`): the test factory returns a container "versions" whose children run at the same time
 (`DynamicContainer.dynamicContainer { it.childExecutionMode(CONCURRENT) }`), followed by the checks over all versions

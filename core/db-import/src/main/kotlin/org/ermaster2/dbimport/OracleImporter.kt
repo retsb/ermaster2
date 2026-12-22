@@ -255,7 +255,7 @@ object OracleImporter {
                     when (c.type) {
                         "P" -> {
                             val pk = members.map { it.id }.toSet()
-                            tableColumns = tableColumns.map { if (it.id in pk) it.copy(primaryKey = true) else it }
+                            tableColumns = inKeyOrder(modelName(r.name), tableColumns, members.map { it.id }, ::warn)
                             primaryKeyName = name
                             uniqueSets += pk
                         }

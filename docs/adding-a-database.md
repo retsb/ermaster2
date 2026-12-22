@@ -55,7 +55,7 @@ The database test becomes an abstract base class with one subclass per member (`
 - [ ] Type rules that MySQL brought in and other databases may need too (all in `types`): `onlyBuiltIn` (no own types),
       `suffixes` (`unsigned`, `CHARACTER SET` …; `significant` ones must match for foreign keys), `lengthRequired`
       (`varchar`), `noArguments` (types that refuse `(n)`, e.g. `date`, `json`), `stringArguments` (`enum('a','b')`),
-      `notInKeys` (`text`/`blob` need a prefix length in keys), `notInUniqueKeys` (a type allowed in indexes but not in
+      `notNullByDefault` (SQL Server `sysname`: NOT NULL unless the script says NULL), `notInKeys` (`text`/`blob` need a prefix length in keys), `notInUniqueKeys` (a type allowed in indexes but not in
       primary or unique keys, with the type used there instead: Oracle `timestamp with time zone`). Check every built-in type against the server: does it
       take `(5)`, may it stand in a key, does it take AUTO_INCREMENT/identity.
 - [ ] Features MySQL added: `identifiers.maxChars` (refused) next to `maxBytes` (truncated), `strings.backslashEscapes`

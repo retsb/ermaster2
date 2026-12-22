@@ -63,11 +63,67 @@ object DdlImporter {
     private val GENERATED_ORACLE = Regex("sys_c\\d+")
     private val QUALIFIED_IN_DUMP = Regex("""^(public|pg_catalog)\.""", RegexOption.IGNORE_CASE)
 
-    /** The database a script is most likely written for (by the `ddlMarkers` of the configurations); `null` = no hint. */
+    /**
+     * The database a script is most likely written for (by the `ddlMarkers` of the configurations); `null` = no hint.
+     * Different markers count first: one that several databases share (`COMMENT ON`) may appear a hundred times.
+     */
     fun guessDatabase(sql: String): Database? = Database.entries
-        .map { db -> db to DialectConfig.of(db).ddlMarkers.sumOf { Regex(it, RegexOption.IGNORE_CASE).findAll(sql).count() } }
-        .filter { it.second > 0 }
-        .maxByOrNull { it.second }?.first
+        .map { db -> db to DialectConfig.of(db).ddlMarkers.map { Regex(it, RegexOption.IGNORE_CASE).findAll(sql).count() } }
+        .filter { (_, counts) -> counts.any { it > 0 } }
+        .maxWithOrNull(compareBy({ (_, counts) -> counts.count { it > 0 } }, { (_, counts) -> counts.sum() }))?.first
+
+    private val SQL_PLUS = Regex("""\s*(REM(ARK)?|PRO(MPT)?|SET|CONN(ECT)?|DEF(INE)?|UNDEF(INE)?|WHENEVER|SPO(OL)?|SHO(W)?|ACC(EPT)?|COL(UMN)?|EXIT|QUIT|PAUSE|CLEAR|TTITLE|BTITLE|VAR(IABLE)?|HOST|START|EXEC(UTE)?(?!\s+IMMEDIATE\b)|DESC(RIBE)?|DISC(ONNECT)?|BRE(AK)?|TIMI(NG)?|@@?\S*)(\s.*|;)?""", RegexOption.IGNORE_CASE)
+
+    private val SQL_PLUS_TEXT = Regex("""^\s*(REM(ARK)?|PRO(MPT)?)\b""", RegexOption.IGNORE_CASE)
+    private val PLSQL_START = Regex(
+        """^\s*(BEGIN|DECLARE|CREATE\s+(OR\s+REPLACE\s+)?((NON)?EDITIONABLE\s+)?(FUNCTION|PROCEDURE|TRIGGER|PACKAGE|TYPE))\b""", RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Commands of SQL*Plus between the statements (`rem`, `prompt`, `set …`) become empty lines: they have no `;` and may
+     * hold a single quote. A line inside a string, a comment or a PL/SQL block (up to its `/`) is none, whatever it starts
+     * with. A command goes on in the next line behind a `-`.
+     */
+    private fun withoutSqlPlus(sql: String): String {
+        var between = true
+        // what ends the string, quoted name or comment the current line starts in
+        var until: String? = null
+        var block = false
+        var continued = false
+        val lines = sql.split("\n")
+        val lastSlash = lines.indexOfLast { it.trim() == "/" }
+        return lines.withIndex().joinToString("\n") { (n, line) ->
+            if (between && until == null && !block) {
+                if (continued || SQL_PLUS.matches(line.trimEnd())) {
+                    // not a line of dashes: prompt -----
+                    continued = Regex(""".*\s-""").matches(line.trimEnd()) && !SQL_PLUS_TEXT.containsMatchIn(line)
+                    return@joinToString ""
+                }
+                block = n < lastSlash && PLSQL_START.containsMatchIn(line)
+            }
+            if (line.trim() == "/") block = false
+            var last: Char? = null
+            var k = 0
+            while (k < line.length) {
+                val end = until
+                if (end != null) {
+                    val at = line.indexOf(end, k)
+                    if (at < 0) break
+                    k = at + end.length
+                    until = null
+                    continue
+                }
+                when {
+                    line.startsWith("--", k) -> break
+                    line.startsWith("/*", k) -> { until = "*/"; k += 2 }
+                    line[k] == '\'' || line[k] == '"' -> { until = line[k].toString(); last = line[k]; k++ }
+                    else -> { if (!line[k].isWhitespace()) last = line[k]; k++ }
+                }
+            }
+            if (last != null) between = last == ';' || line.trim() == "/"
+            line
+        }
+    }
 
     /**
      * psql meta commands (`\connect`, `\restrict` …) and the data of `COPY … FROM stdin` become empty lines. MySQL: the
@@ -75,10 +131,10 @@ object DdlImporter {
      */
     private fun clean(sql: String, mysql: Boolean, h2: Boolean = false, oracle: Boolean = false, sqlServer: Boolean = false): Pair<String, Int> {
         if (mysql) return clean(mysqlCode(sql), mysql = false)
-        // sqlcmd and SSMS end a batch with a line holding only `GO`
-        if (sqlServer) return clean(sql.split("\n").joinToString("\n") { if (GO.matches(it)) ";" else it }, mysql = false)
+        // sqlcmd and SSMS end a batch with a line holding only `GO`; `:setvar name value` is a command of sqlcmd
+        if (sqlServer) return clean(sql.split("\n").joinToString("\n") { if (GO.matches(it)) ";" else if (SQLCMD.matches(it)) "" else it }, mysql = false)
         // SQL*Plus ends a PL/SQL block with a line holding only `/`
-        if (oracle) return clean(sql.split("\n").joinToString("\n") { if (it.trim() == "/") ";" else it }, mysql = false)
+        if (oracle) return clean(withoutSqlPlus(sql).split("\n").joinToString("\n") { if (it.trim() == "/") ";" else it }, mysql = false)
         if (h2) return clean(unicodeStrings(sql), mysql = false)
         var copies = 0
         var inCopy = false
@@ -123,6 +179,7 @@ object DdlImporter {
     }
 
     private val EXECUTABLE = Regex("""/\*!\d*""")
+    private val SQLCMD = Regex("""\s*:(setvar|on\s+error|connect|r|out|error|exit|quit)\b.*""", RegexOption.IGNORE_CASE)
     private val GO = Regex("""\s*GO\s*\d*\s*""", RegexOption.IGNORE_CASE)
 
     /** H2 writes strings with line breaks as `U&'…\000a…'`: they become plain strings. */
@@ -164,7 +221,16 @@ object DdlImporter {
     private val SILENT = setOf("SET", "RESET", "SELECT", "BEGIN", "COMMIT", "END", "ROLLBACK", "START", "SAVEPOINT", "RELEASE", "PRAGMA",
         "GRANT", "REVOKE", "ANALYZE", "VACUUM", "REINDEX", "REFRESH", "CLUSTER", "CHECKPOINT", "DISCARD", "LOCK", "SECURITY",
         "UNLOCK", "USE", "FLUSH")
-    private val DATA = setOf("INSERT", "UPDATE", "DELETE", "REPLACE", "COPY", "MERGE", "UPSERT", "TRUNCATE")
+
+    /** What `CREATE` makes that is no routine, although a word such as `event` or `type` may follow. */
+    private val NO_ROUTINE = setOf("TABLE", "VIEW", "INDEX", "SEQUENCE", "SYNONYM")
+
+    /** Options of the T-SQL statement `SET`. */
+    private val SESSION_OPTIONS = arrayOf(
+        "ANSI_DEFAULTS", "ANSI_NULLS", "ANSI_NULL_DFLT_ON", "ANSI_PADDING", "ANSI_WARNINGS", "ARITHABORT", "CONCAT_NULL_YIELDS_NULL", "DATEFORMAT",
+        "IDENTITY_INSERT", "LANGUAGE", "NOCOUNT", "NOEXEC", "NUMERIC_ROUNDABORT", "QUOTED_IDENTIFIER", "TRANSACTION", "XACT_ABORT",
+    )
+    private val DATA = setOf("INSERT", "UPDATE", "DELETE", "REPLACE", "COPY", "MERGE", "UPSERT", "TRUNCATE", "BULK")
 
     /**
      * Whether the element of an index (its [tokens]) has a collation or a place of the NULLs that differs from the usual
@@ -239,10 +305,13 @@ object DdlImporter {
         private val sql: String
         private val copies: Int
 
-        /** Oracle: the script ends PL/SQL blocks with `/` lines (become `;`), so a block ends only there. */
+        /**
+         * Oracle: the script ends PL/SQL blocks with `/` lines, SQL Server: batches with `GO` lines (both become `;`), so a
+         * routine ends only there.
+         */
         private var slashScript = false
 
-        /** Lines (from 1) that hold only `;`: in an Oracle script with `/` lines, where PL/SQL blocks end. */
+        /** Lines (from 1) that hold only `;`: in a script with `/` or `GO` lines, where routines end. */
         private val slashLines: Set<Int> by lazy { sql.split("\n").withIndex().filter { it.value.trim() == ";" }.map { it.index + 1 }.toSet() }
 
         /** MySQL and MariaDB. */
@@ -264,7 +333,7 @@ object DdlImporter {
         else if (sqlServer) SQL_SERVER_COLUMN_KEYWORDS else COLUMN_KEYWORDS
         init {
             val (text, count) = clean(source, mysql, h2, oracle, sqlServer)
-            slashScript = oracle && source.lines().any { it.trim() == "/" }
+            slashScript = (oracle && source.lines().any { it.trim() == "/" }) || (sqlServer && source.lines().any { GO.matches(it) })
             sql = text
             copies = count
         }
@@ -281,6 +350,7 @@ object DdlImporter {
             warnings += if (line == null) text else Txt.ddlImporter.atLine(line = line, text = text)
         }
 
+        private var constraintComments = 0
         private val tables = LinkedHashMap<String, Holder>()
         private val sequencesOwned = mutableMapOf<String, Pair<String, String>>()
         private val sequences = mutableListOf<Pair<String, String>>()
@@ -338,35 +408,96 @@ object DdlImporter {
             var block = 0
             var routine = false
             var lastEnd = -1
-            for (t in SqlTokens.tokenize(sql, mysql)) {
+            // the first tokens of the current statement without comments (all of them would make long INSERTs quadratic)
+            val code = mutableListOf<Token>()
+            val tokens = SqlTokens.tokenize(sql, mysql)
+            for ((i, t) in tokens.withIndex()) {
+                fun next(): Token? = (i + 1 until tokens.size).firstOrNull { !tokens[it].isComment }?.let { tokens[it] }
+                fun nextIs(vararg words: String): Boolean = next()?.let { next -> words.any { next.isWord(it) } } == true
                 // a comment behind the `;` of the previous statement belongs to it, not to the next one
                 if (t.isComment && current.isEmpty() && t.line == lastEnd) continue
-                val code = current.filter { !it.isComment }
+                // SQL Server needs no `;` between statements
+                if (sqlServer && !routine && depth <= 0 && code.isNotEmpty() && startsStatement(code, current, t, ::next)) {
+                    result += Statement(current)
+                    current = mutableListOf()
+                    code.clear()
+                    depth = 0
+                }
                 // MySQL: CREATE DEFINER=`root`@`%` TRIGGER …
-                if (!t.isComment && code.size in 1..8 && code[0].isWord("CREATE") &&
-                    (t.isWord("TRIGGER") || t.isWord("FUNCTION") || t.isWord("PROCEDURE") || t.isWord("EVENT") ||
+                // … but not CREATE TABLE event (type …)
+                if (!t.isComment && code.size in 1..8 && code.none { c -> NO_ROUTINE.any { c.isWord(it) } } && (code[0].isWord("CREATE") || (sqlServer && code.size == 1 && code[0].isWord("ALTER"))) &&
+                    (t.isWord("TRIGGER") || t.isWord("FUNCTION") || t.isWord("PROCEDURE") || (mysql && t.isWord("EVENT")) || (sqlServer && t.isWord("PROC")) ||
                         (oracle && (t.isWord("PACKAGE") || (slashScript && t.isWord("TYPE")))))) routine = true
-                // Oracle with `/` lines: a PL/SQL block ends at its `/` (a `;` alone on its line), not at the `;` inside
-                val oracleBlock = routine && slashScript
+                // Oracle with `/` lines, SQL Server with `GO` lines: a routine ends there (a `;` alone on its line), not at the `;` inside
+                val wholeBatch = routine && slashScript
                 when {
                     t.isSymbol("(") -> depth++
                     t.isSymbol(")") -> depth--
-                    oracleBlock -> Unit
-                    routine && (t.isWord("BEGIN") || (block > 0 && t.isWord("CASE"))) -> block++
-                    routine && block > 0 && t.isWord("END") -> block--
+                    wholeBatch -> Unit
+                    routine && (t.isWord("BEGIN") || (block > 0 && t.isWord("CASE") && current.lastOrNull { !it.isComment }?.isWord("END") != true)) -> block++
+                    // END IF; closes no BEGIN (SQL Server has no END IF, but may go on with an IF after an END)
+                    routine && block > 0 && t.isWord("END") && (sqlServer || !nextIs("IF", "LOOP", "WHILE", "REPEAT", "FOR")) -> block--
                 }
-                val ends = if (oracleBlock) t.isSymbol(";") && t.line in slashLines
+                val ends = if (wholeBatch) t.isSymbol(";") && t.line in slashLines
                 else t.isSymbol(";") && depth <= 0 && block == 0
                 if (ends) {
                     if (current.any { !it.isComment }) result += Statement(current)
                     current = mutableListOf()
+                    code.clear()
                     depth = 0
                     routine = false
                     lastEnd = t.line
-                } else current += t
+                } else {
+                    current += t
+                    if (!t.isComment && code.size <= 8) code += t
+                }
             }
             if (current.any { !it.isComment }) result += Statement(current)
             return result
+        }
+
+        /**
+         * SQL Server: whether [t] begins a new statement behind [current], without a `;` between them; [code]: the first
+         * tokens of [current] without comments.
+         */
+        private fun startsStatement(code: List<Token>, current: List<Token>, t: Token, next: () -> Token?): Boolean {
+            val first = code[0]
+            val nextIs = { words: Array<out String> -> next()?.let { n -> words.any { n.isWord(it) } } == true }
+            val definition = (first.isWord("CREATE") || first.isWord("ALTER")) && code.any { it.isWord("TABLE") || it.isWord("INDEX") } && code.none { it.isWord("VIEW") }
+            if (definition || first.isWord("EXEC") || first.isWord("EXECUTE")) {
+                val previous = current.last { !it.isComment }
+                when {
+                    t.isWord("PRINT") || t.isWord("DECLARE") || t.isWord("RAISERROR") || t.isWord("COMMIT") || t.isWord("SELECT") || t.isWord("BEGIN") -> return true
+                    // not ON UPDATE CASCADE
+                    t.isWord("UPDATE") || t.isWord("DELETE") -> return !previous.isWord("ON")
+                    // not DROP COLUMN IF EXISTS c
+                    t.isWord("IF") -> return !(nextIs(arrayOf("EXISTS")) && (previous.isWord("COLUMN") || previous.isWord("CONSTRAINT")))
+                    // not ON DELETE SET NULL, ALTER TABLE t SET (…)
+                    t.isWord("SET") -> return nextIs(SESSION_OPTIONS) || next()?.isSymbol("@") == true || next()?.text?.startsWith("@") == true
+                    // IF … BEGIN ALTER TABLE … END, not a computed column with CASE … END
+                    t.isWord("END") || t.isWord("ELSE") -> return current.none { it.isWord("CASE") }
+                }
+            }
+            // IF … EXEC(…) stays one, but a comment behind IF … PRINT '…' is a statement of its own
+            if (first.isWord("IF") && (t.isWord("EXEC") || t.isWord("EXECUTE"))) {
+                val comment = next()?.name?.lowercase() in setOf("sys", "sp_addextendedproperty")
+                return comment && current.any { c -> listOf("PRINT", "RAISERROR", "SET", "EXEC", "EXECUTE").any { c.isWord(it) } }
+            }
+            return startsStatement(first, t, nextIs, afterOr = code.size == 2 && code[1].isWord("OR"))
+        }
+
+        private fun startsStatement(first: Token, t: Token, nextIs: (Array<out String>) -> Boolean, afterOr: Boolean): Boolean = when {
+            // CREATE OR ALTER VIEW
+            afterOr -> false
+            // GRANT CREATE TABLE TO …
+            first.isWord("GRANT") || first.isWord("DENY") || first.isWord("REVOKE") -> false
+            t.isWord("CREATE") -> true
+            t.isWord("BULK") -> nextIs(arrayOf("INSERT"))
+            t.isWord("INSERT") -> !first.isWord("BULK")
+            // not ALTER TABLE t ALTER COLUMN c, ALTER TABLE t DROP CONSTRAINT c
+            t.isWord("ALTER") || t.isWord("DROP") -> nextIs(arrayOf("TABLE", "VIEW", "INDEX", "PROCEDURE", "PROC", "FUNCTION", "TRIGGER"))
+            t.isWord("EXEC") || t.isWord("EXECUTE") -> true
+            else -> false
         }
 
         private fun statement(s: Statement) {
@@ -384,7 +515,7 @@ object DdlImporter {
                 // MySQL and MariaDB: DO evaluates expressions (mariadb-dump: DO SETVAL for sequences)
                 mysql && word == "DO" -> Unit
                 // SQL Server: variables, conditions (IF SCHEMA_ID(…) IS NULL EXEC(…)), messages
-                sqlServer && word in setOf("DECLARE", "IF", "PRINT") -> Unit
+                sqlServer && word in setOf("DECLARE", "IF", "ELSE", "PRINT", "RAISERROR") -> Unit
                 sqlServer && (word == "EXEC" || word == "EXECUTE") -> execute(s, c.also { it.k = 1 })
                 else -> other(s)
             }
@@ -461,7 +592,7 @@ object DdlImporter {
                 c.accept("SEQUENCE") -> createSequence(s, c)
                 c.accept("VIRTUAL", "TABLE") -> { c.accept("IF", "NOT", "EXISTS"); virtualTables += display(qualifiedName(c)) }
                 c.accept("TRIGGER") -> trigger(c)
-                c.accept("FUNCTION") || c.accept("PROCEDURE") || c.accept("AGGREGATE") || c.accept("EVENT") -> {
+                c.accept("FUNCTION") || c.accept("PROCEDURE") || (sqlServer && c.accept("PROC")) || c.accept("AGGREGATE") || c.accept("EVENT") -> {
                     c.accept("IF", "NOT", "EXISTS")
                     routines += display(qualifiedName(c))
                 }
@@ -581,6 +712,7 @@ object DdlImporter {
             val close = SqlTokens.closing(s.tokens, open)
             val (tableComment, items) = CreateTableText.items(s.tokens, open, close)
             if (inlineComments) holder.table = holder.table.copy(comment = tableComment)
+            if (postgres) inheritedColumns(holder, Cursor(sql, s.tokens.drop(close + 1).filter { !it.isComment }), items.map { it.first.first() })
             h2Comment?.let { holder.table = holder.table.copy(comment = it) }
             val primaryKey = mutableListOf<String>()
             for ((item, comment) in items) {
@@ -600,6 +732,34 @@ object DdlImporter {
 
             c.k = s.code.indexOfFirst { it === s.tokens[close] } + 1
             options(holder, c)
+        }
+
+        /**
+         * PostgreSQL: `INHERITS (parent, …)`, which stays as a table option; the table has the parents' columns too, as in
+         * the catalog. A column the table defines itself ([items]: the first token of each item) is merged with the parent's.
+         */
+        private fun inheritedColumns(holder: Holder, c: Cursor, items: List<Token>) {
+            if (!c.accept("INHERITS")) return
+            val own = items.filter { it.kind == Token.Kind.QUOTED || (it.kind == Token.Kind.WORD && it.text.uppercase() !in constraintStart) }.map { ident(it) }
+            for (parent in SqlTokens.splitTopLevel(c.group())) {
+                val from = table(qualifiedName(Cursor(sql, parent)))?.table ?: continue
+                val columns = from.columns
+                    .filter { holder.column(it.name) == null && it.name !in own }
+                    .map { c ->
+                        val notNull = c.notNull || c.primaryKey || c.identity != null
+                        // serial: the child takes its numbers from the parent's sequence
+                        val base = serialOf.entries.firstOrNull { it.value.equals(c.type.trim(), ignoreCase = true) }?.key
+                        val own = c.copy(id = id("c"), primaryKey = false, unique = false, uniqueName = null, identity = null, notNull = notNull)
+                        if (base == null) own else own.copy(type = base, notNull = true, default = ColumnDefault.Expression(sequenceDefault(from, c.name)))
+                    }
+                holder.table = holder.table.copy(columns = holder.table.columns + columns)
+            }
+        }
+
+        /** `nextval('table_column_seq'::regclass)`: the default of the `serial` column [column] of [table]. */
+        private fun sequenceDefault(table: Table, column: String): String {
+            val name = listOfNotNull(table.schema, PostgresImporter.serialSequence(table.name, column)).joinToString(".") { config.naming.quote(it) }
+            return "nextval('${name.replace("'", "''")}'::regclass)"
         }
 
         private fun options(holder: Holder, c: Cursor) {
@@ -629,8 +789,19 @@ object DdlImporter {
             c.k = c.t.size
         }
 
-        /** MySQL: `COMMENT = '…'` is the table comment, `AUTO_INCREMENT = n` (the counter) goes, the rest stays as written. */
+        /**
+         * MySQL: `COMMENT = '…'` is the table comment, `AUTO_INCREMENT = n` (the counter) goes, the rest stays as written.
+         * A dump repeats the table's collation at every column; as in the catalog import a column has one only if it differs.
+         */
         private fun mysqlOptions(holder: Holder, c: Cursor) {
+            // utf8 is the old name of utf8mb3
+            fun full(collation: String) = collation.lowercase().replace(Regex("^utf8_"), "utf8mb3_")
+            val rest = c.t.drop(c.k)
+            rest.indexOfFirst { it.isWord("COLLATE") }.takeIf { it >= 0 }?.let { at -> rest.drop(at + 1).firstOrNull { !it.isSymbol("=") } }?.let { collation ->
+                holder.table = holder.table.copy(
+                    columns = holder.table.columns.map { if (it.collation?.let(::full) == full(collation.name)) it.copy(collation = null) else it },
+                )
+            }
             val kept = mutableListOf<List<Token>>(mutableListOf())
             while (!c.done) {
                 val option = c.peek()!!.takeIf { it.isWord("COMMENT") || it.isWord("AUTO_INCREMENT") }
@@ -645,14 +816,11 @@ object DdlImporter {
             holder.table = holder.table.copy(rawOptions = kept.filter { it.isNotEmpty() }.joinToString(" ") { SqlTokens.text(sql, it) })
         }
 
-        /** Primary key from a table constraint; the model keeps primary key columns in column order. */
+        /** Primary key from a table constraint; its columns get the key's order in the table ([inKeyOrder]). */
         private fun setPrimaryKey(s: Statement, holder: Holder, columns: List<String>) {
             if (columns.isEmpty()) return
-            columns.forEach { holder.update(it) { c -> c.copy(primaryKey = true) } }
-            val inTableOrder = holder.table.columns.filter { it.primaryKey }.map { it.name }
-            if (inTableOrder != columns.map { holder.column(it)!!.name }) {
-                warn(s.line, Txt.ddlImporter.primaryKeyHasAnotherColumn(tableName = holder.table.name))
-            }
+            val key = columns.map { requireNotNull(holder.column(it)).id }
+            holder.table = holder.table.copy(columns = inKeyOrder(holder.table.name, holder.table.columns, key) { warn(s.line, it) })
         }
 
         private fun column(s: Statement, holder: Holder, c: Cursor, comment: String) {
@@ -668,6 +836,7 @@ object DdlImporter {
                 c.k++
             }
             var column = Column(id("c"), name, type(SqlTokens.text(sql, c.t.subList(typeStart, c.k))), comment = comment)
+            if (config.typeSystem.notNullByDefault(column.type)) column = column.copy(notNull = true)
             val raw = mutableListOf<String>()
             val table = holder.table.name
             while (!c.done) {
@@ -675,7 +844,7 @@ object DdlImporter {
                 val constraint = if (c.accept("CONSTRAINT")) ident(c.next()) else null
                 when {
                     c.accept("NOT", "NULL") -> { column = column.copy(notNull = true); skipConflict(c) }
-                    c.accept("NULL") -> skipConflict(c)
+                    c.accept("NULL") -> { column = column.copy(notNull = false); skipConflict(c) }
                     c.accept("PRIMARY", "KEY") -> {
                         if (!c.accept("ASC")) c.accept("DESC")
                         if (sqlServer) { clustering(c); skipIndexParameters(c) }
@@ -1075,6 +1244,8 @@ object DdlImporter {
                     val sequence = qualifiedName(c)
                     ownedBy(sequence, c)
                 }
+                // another query, name or schema of something the diagram shows
+                (c.at("VIEW") || c.at("MATERIALIZED") || c.at("INDEX")) && c.rest().any { it.isWord("AS") || it.isWord("RENAME") || it.isWord("SCHEMA") } -> other(s)
                 // OWNER TO, ATTACH PARTITION, SET … of other objects: nothing a diagram shows
                 else -> Unit
             }
@@ -1086,13 +1257,17 @@ object DdlImporter {
             val name = qualifiedName(c)
             val holder = table(name)
             if (holder == null) {
+                // pg_dump: ALTER TABLE a_sequence OWNER TO …
+                if (sequences.any { it.second == key(name.first, name.second) }) return
+                // a script that first removes what an earlier run created: IF … ALTER TABLE t DROP CONSTRAINT c
+                if (c.at("DROP")) return
                 warn(s.line, Txt.ddlImporter.alterTableSkippedTableNot(table = display(name)))
                 return
             }
             // SQL Server: ALTER TABLE t WITH CHECK ADD CONSTRAINT …; ALTER TABLE t [NO]CHECK CONSTRAINT fk (switching it on or off)
             if (sqlServer && !c.accept("WITH", "CHECK")) c.accept("WITH", "NOCHECK")
             if (sqlServer && (c.at("CHECK", "CONSTRAINT") || c.at("NOCHECK", "CONSTRAINT"))) return
-            for (part in SqlTokens.splitTopLevel(c.rest())) {
+            for (part in alterParts(c.rest())) {
                 val a = Cursor(sql, part)
                 when {
                     a.accept("ADD") && a.peek()?.let { it.kind == Token.Kind.WORD && (it.text.uppercase() in constraintStart || (sqlServer && it.isWord("DEFAULT"))) } == true -> {
@@ -1110,11 +1285,41 @@ object DdlImporter {
                         alterColumn(s, holder, ident(a.next()), a)
                     }
                     a.accept("ATTACH", "PARTITION") -> table(qualifiedName(a))?.partition = true
-                    a.peek()?.let { w ->
+                    // a part that changes nothing a diagram shows; SET SCHEMA does
+                    !a.at("SET", "SCHEMA") && a.peek()?.let { w ->
                         listOf("OWNER", "ENABLE", "DISABLE", "REPLICA", "CLUSTER", "SET", "RESET", "FORCE", "NO", "INHERIT",
                             "ATTACH", "DETACH", "VALIDATE", "OF", "NOT").any { w.isWord(it) }
                     } == true -> Unit
                     else -> warn(s.line, Txt.ddlImporter.alterTableNotApplied(table = display(name), part = SqlTokens.text(sql, part)))
+                }
+            }
+        }
+
+        /**
+         * The steps of an `ALTER TABLE`, each with its own `ADD`: `ADD (a int, CONSTRAINT …)` holds several (Oracle, MySQL),
+         * `ADD CONSTRAINT a …, CONSTRAINT b …` too (SQL Server), and Oracle writes them one after the other without a comma.
+         */
+        private fun alterParts(tokens: List<Token>): List<List<Token>> = buildList {
+            var add: Token? = null
+            for (part in SqlTokens.splitTopLevel(tokens)) {
+                val first = part.firstOrNull() ?: continue
+                if (sqlServer && add != null && listOf("ADD", "ALTER", "DROP").none { first.isWord(it) }) {
+                    add(listOf(add) + part)
+                    continue
+                }
+                add = first.takeIf { it.isWord("ADD") }
+                val steps = mutableListOf(mutableListOf<Token>())
+                var depth = 0
+                for (t in part) {
+                    if (t.isSymbol("(")) depth++
+                    if (t.isSymbol(")")) depth--
+                    if (oracle && depth == 0 && t.isWord("ADD") && steps.last().isNotEmpty()) steps += mutableListOf<Token>()
+                    steps.last() += t
+                }
+                for (step in steps) {
+                    if (step[0].isWord("ADD") && step.getOrNull(1)?.isSymbol("(") == true) {
+                        SqlTokens.splitTopLevel(step.subList(2, SqlTokens.closing(step, 1))).forEach { add(listOf(step[0]) + it) }
+                    } else add(step)
                 }
             }
         }
@@ -1129,11 +1334,30 @@ object DdlImporter {
                     val always = a.accept("ALWAYS")
                     holder.update(column) { it.copy(identity = if (always) Identity.ALWAYS else Identity.BY_DEFAULT) }
                 }
+                a.accept("SET", "GENERATED") -> {
+                    val always = a.accept("ALWAYS")
+                    holder.update(column) { it.copy(identity = if (always) Identity.ALWAYS else Identity.BY_DEFAULT) }
+                }
+                a.accept("DROP", "IDENTITY") -> holder.update(column) { it.copy(identity = null) }
                 a.accept("SET", "DATA", "TYPE") || a.accept("TYPE") -> {
                     val type = a.rest().takeWhile { !it.isWord("USING") && !it.isWord("COLLATE") }
                     holder.update(column) { it.copy(type = type(SqlTokens.text(sql, type))) }
                 }
-                else -> Unit
+                // ALTER COLUMN c type [COLLATE x] [NULL | NOT NULL]: what is not said is the default again
+                sqlServer && !a.at("ADD") && !a.at("DROP") -> {
+                    val rest = a.rest()
+                    val end = rest.indexOfFirst { it.isWord("COLLATE") || it.isWord("NOT") || it.isWord("NULL") || it.isWord("WITH") }.let { if (it < 0) rest.size else it }
+                    val type = type(SqlTokens.text(sql, rest.subList(0, end)))
+                    val at = rest.indexOfFirst { it.isWord("NULL") }
+                    val collation = rest.indexOfFirst { it.isWord("COLLATE") }.takeIf { it >= 0 }?.let { rest.getOrNull(it + 1)?.name }
+                    val notNull = if (at > 0) rest[at - 1].isWord("NOT") else config.typeSystem.notNullByDefault(type)
+                    holder.update(column) { it.copy(type = type, notNull = notNull, collation = collation) }
+                }
+                // storage, statistics, the counter of an identity, ROWGUIDCOL …: nothing a diagram shows
+                sqlServer || a.at("RESET") || a.at("RESTART") || a.at("SELECTIVITY") ||
+                    listOf("STATISTICS", "STORAGE", "COMPRESSION", "VISIBLE", "INVISIBLE", "INCREMENT", "CACHE").any { a.at("SET", it) } ||
+                    (a.at("SET") && a.peek(1)?.isSymbol("(") == true) -> Unit
+                else -> warn(s.line, Txt.ddlImporter.alterTableNotApplied(table = display(holder.table.schema to holder.table.name), part = SqlTokens.text(sql, a.t)))
             }
         }
 
@@ -1158,7 +1382,10 @@ object DdlImporter {
             return true
         }
 
-        /** An integer column whose default comes from its own sequence is `serial`, as in the database import. */
+        /**
+         * An integer column whose default comes from its own sequence is `serial`, as in the database import: a sequence that
+         * belongs to it (`OWNED BY`), or one named as `serial` names it (scripts often leave the `OWNED BY` out).
+         */
         private fun serials() {
             val nextval = Regex("""^nextval\(\s*'((?:[^']|'')+)'(::regclass)?\s*\)$""", RegexOption.IGNORE_CASE)
             val used = mutableSetOf<String>()
@@ -1171,6 +1398,10 @@ object DdlImporter {
                     used += sequenceKey
                     val base = column.type.trim().lowercase().let { config.types.aliases[it] ?: it }
                     val serial = serialOf[base] ?: continue
+                    if (sequenceKey !in sequencesOwned && sequences.any { it.second == sequenceKey } &&
+                        sequence == holder.table.schema to PostgresImporter.serialSequence(holder.table.name, column.name)) {
+                        sequencesOwned[sequenceKey] = tableKey to column.name
+                    }
                     if (sequencesOwned[sequenceKey] == tableKey to column.name) {
                         holder.update(column.name) { it.copy(type = serial, default = null) }
                     }
@@ -1256,6 +1487,15 @@ object DdlImporter {
             val c = Cursor(sql, tokens)
             var columnId: String? = null
             var expression: String? = null
+            // Oracle and SQLite take expressions without parentheses around them: CASE … END, a || b
+            if (oracle || (sqlite && tokens.none { it.isWord("COLLATE") })) {
+                val direction = tokens.last().takeIf { it.isWord("DESC") || it.isWord("ASC") }
+                val code = if (direction != null) tokens.dropLast(1) else tokens
+                val group = code.indexOfFirst { it.isSymbol("(") }
+                // a function call or one pair of parentheses around everything: read below
+                val whole = group in 0..1 && SqlTokens.closing(code, group) == code.lastIndex
+                if (code.size > 1 && !whole) return IndexColumn(null, direction?.isWord("DESC") == true, modelSql(SqlTokens.text(sql, code)))
+            }
             when {
                 c.isSymbol("(") -> expression = SqlTokens.text(sql, c.group()).let { if (mysql) MysqlImporter.cleanExpression(it, null, database) else modelSql(it) }
                 // MySQL: name(10) is a prefix of the column; the model has none. MariaDB chooses one itself for TEXT and BLOB.
@@ -1275,6 +1515,8 @@ object DdlImporter {
                     val column = if (oracle) OracleImporter.indexedColumn(text)?.let { holder.column(upperNames!!.modelName(it)) } else null
                     if (column != null) columnId = column.id else expression = modelSql(text)
                 }
+                // Oracle: a constant, so that rows with NULL in every other column are in the index
+                oracle && c.peek()?.let { it.kind == Token.Kind.NUMBER || it.kind == Token.Kind.STRING } == true -> expression = c.next().text
                 else -> {
                     val name = ident(c.next())
                     columnId = holder.column(name)?.id ?: throw IllegalArgumentException("no column $name")
@@ -1401,7 +1643,10 @@ object DdlImporter {
                 c.accept("TABLE") || c.accept("VIEW") || c.accept("MATERIALIZED", "VIEW") || c.accept("FOREIGN", "TABLE") -> "table"
                 c.accept("COLUMN") -> "column"
                 c.accept("INDEX") -> "index"
-                else -> return
+                else -> {
+                    if (c.at("CONSTRAINT")) constraintComments++
+                    return
+                }
             }
             val parts = mutableListOf(ident(c.next()))
             while (c.acceptSymbol(".")) parts += ident(c.next())
@@ -1454,6 +1699,7 @@ object DdlImporter {
                 arguments[key] = value.singleOrNull()?.takeIf { it.kind == Token.Kind.STRING }?.name
             }
             if (arguments["name"] != "MS_Description") return
+            if (arguments["level2type"].equals("CONSTRAINT", ignoreCase = true)) constraintComments++
             val text = arguments["value"].orEmpty()
             val name = schemaOf(arguments["level0name"]) to (arguments["level1name"] ?: return)
             val holder = table(name) ?: return warn(s.line, Txt.ddlImporter.commentTableNotFound(table = display(name)))
@@ -1556,6 +1802,7 @@ object DdlImporter {
             report(types, Txt.common.ownTypeColumnsKeepType)
             report(sequences.map { it.first }, Txt.common.standaloneSequence)
             report(others, Txt.ddlImporter.otherStatement)
+            if (constraintComments > 0) warn(null, Txt.ddlImporter.constraintCommentsNotTakenOver(count = constraintComments))
             if (data + copies > 0) warn(null, Txt.ddlImporter.dataNotTakenOverStatement(count = data + copies))
         }
     }

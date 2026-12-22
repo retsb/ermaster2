@@ -1,5 +1,6 @@
 package org.ermaster2.erm
 
+import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.edit.DatabaseConversion
@@ -17,7 +18,8 @@ import kotlin.io.path.readText
 /**
  * The test corpus in `corpus/` (system property `ermaster2.corpus`): `erm/` holds ERMaster models with the DDL
  * ERMaster made for them (anonymized real-world models); `showcase/` a native model that uses
- * about every feature of the model, with the PostgreSQL DDL it is imported from.
+ * about every feature of the model, with the PostgreSQL DDL it is imported from; `public/<database>/` DDL scripts of
+ * other projects.
  */
 object TestCorpus {
     val dir: Path = Path.of(System.getProperty("ermaster2.corpus"))
@@ -28,9 +30,21 @@ object TestCorpus {
     /** All models: the ERMaster ones, then the native ones (`.erm2`), sorted. */
     fun modelFiles(): List<Path> = files("erm", "erm2")
 
-    /** The model in [file], imported (`.erm`) or read (`.erm2`). */
-    fun load(file: Path): Diagram =
-        if (file.extension == "erm2") NativeFormat.read(file.readText()) else ErmImporter.import(file).diagram
+    /** The DDL scripts other projects wrote for [database] (`public/<database>/`), sorted (#111). */
+    fun scripts(database: Database): List<Path> = files("sql").filter { it.startsWith(dir.resolve("public").resolve(database.id)) }
+
+    /** Every model a database test runs in [database]: all models, saved for it, and the scripts written for it ([loadFor]). */
+    fun filesFor(database: Database): List<Path> = modelFiles() + scripts(database)
+
+    /** Name of a test or an output file for [file]; several scripts may have the name of a model or of each other. */
+    fun label(file: Path): String = if (file.extension == "sql") "public-${file.name}" else file.name
+
+    /** The model in [file], imported (`.erm`, a script in `public/<database>/`) or read (`.erm2`). */
+    fun load(file: Path): Diagram = when (file.extension) {
+        "erm2" -> NativeFormat.read(file.readText())
+        "sql" -> DdlImporter.import(file.readText(), Database.entries.single { it.id == file.parent.name }).diagram
+        else -> ErmImporter.import(file).diagram
+    }
 
     /**
      * The model in [file] saved for [database] as the app does it, without what its report lists for checking by hand:
@@ -38,12 +52,13 @@ object TestCorpus {
      * constraint over a column that does not exist) and columns of types without a counterpart there, which the
      * conversion keeps as they are, with the checks over them, and the known gaps
      * of the conversion ([conversionGaps]). A model that is already for [database] (a showcase of that database)
-     * comes as it is.
+     * comes as it is; a script for [database] comes without its views and free-text constraints, which may need functions
+     * the model does not hold.
      */
     fun loadFor(file: Path, database: Database): Diagram {
         val model = load(file)
-        if (model.database == database) return model
-        val converted = withoutGaps(DatabaseConversion.convert(model, database).diagram, file, database)
+        if (model.database == database && file.extension != "sql") return model
+        val converted = withoutGaps(if (model.database == database) model else DatabaseConversion.convert(model, database).diagram, file, database)
         val types = DialectConfig.of(database).typeSystem
         var d = converted.copy(
             tables = converted.tables.filter { !it.isView }.map { t -> t.copy(rawConstraints = emptyList(), columns = t.columns.map { it.copy(rawConstraint = "") }) },
@@ -60,8 +75,9 @@ object TestCorpus {
 
     /**
      * Gaps of "save for another database" the corpus runs into (#107), from `known-differences-conversion.tsv`:
+     * (and what a script in `public/` holds that the model does not keep; its `<model file>` is the path in `corpus/`),
      * `<model file><TAB><target databases, comma-separated><TAB><element><TAB><why>`, where the element is
-     * `check <table>: <expression>` (a check of the table), `default <table>.<column>`, `index <table>.<index>`, `options <table>.` (the table options) or
+     * `check <table>: <expression>` (a check of the table), `default <table>.<column>`, `index <table>.<index>`, `options <table>.` (the table options), `column <table>.<column>` or
      * `unique <table>: <column>, …` (a unique constraint or a unique column, with the foreign keys to it); `<table>` is `<schema>.<table>` where the converted table has a schema.
      */
     private val conversionGaps: List<List<String>> by lazy {
@@ -76,7 +92,7 @@ object TestCorpus {
     private fun withoutGaps(d: Diagram, file: Path, database: Database): Diagram {
         var result = d
         for ((model, databases, element) in conversionGaps) {
-            if (model != file.name || database.id !in databases.split(',').map { it.trim() }) continue
+            if (model != (if (file.extension == "sql") dir.relativize(file).invariantSeparatorsPathString else file.name) || database.id !in databases.split(',').map { it.trim() }) continue
             val (kind, what) = element.split(' ', limit = 2)
             // the table, with its schema where it has one: <schema.table>: … or <schema.table>.<name>
             val table = if (kind == "check" || kind == "unique") what.substringBefore(':').trim() else what.substringBeforeLast('.').trim()
@@ -93,6 +109,7 @@ object TestCorpus {
                             "default" -> t.copy(columns = t.columns.map { c -> if (c.name == name) c.copy(default = null) else c })
                             "index" -> t.copy(indexes = t.indexes.filterNot { it.name == name })
                             "options" -> t.copy(rawOptions = "")
+                            "column" -> t.copy(columns = t.columns.filterNot { it.name == name })
                             "unique" -> {
                                 val names = name.split(',').map { it.trim() }
                                 val ids = names.map { n -> t.columns.single { it.name == n }.id }

@@ -236,10 +236,8 @@ object MysqlImporter {
                 when {
                     name == "PRIMARY" -> {
                         val pk = parts.mapNotNull { columnId(it.column) }.toSet()
-                        columns = columns.map { if (it.id in pk) it.copy(primaryKey = true) else it }
+                        columns = inKeyOrder(r.name, columns, parts.mapNotNull { columnId(it.column) }, ::warn)
                         uniqueSets += pk
-                        val order = columns.filter { it.primaryKey }.map { it.id }
-                        if (order != parts.mapNotNull { columnId(it.column) }) warn(Txt.mysqlImporter.primaryKeyHasAnotherColumn(table = r.name),)
                     }
                     // MariaDB keeps a unique key over TEXT as a hash
                     parts.first().unique && plain && (parts.first().type == "BTREE" || (mariadb && parts.first().type == "HASH")) && parts.first().comment.isEmpty() -> {

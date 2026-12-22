@@ -6,6 +6,7 @@ import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.CheckConstraint
@@ -139,7 +140,7 @@ class SqlServerDatabaseTest {
     fun `SQL Server runs the DDL and stores what the model says`(): List<DynamicNode> {
         assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
         assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
-        val files = TestCorpus.modelFiles()
+        val files = TestCorpus.filesFor(Database.SQLSERVER)
         val perVersion: List<DynamicNode> = images.map { image ->
             val server by lazy {
                 val container = GenericContainer(image)
@@ -157,13 +158,14 @@ class SqlServerDatabaseTest {
                     listOf(
                         DynamicTest.dynamicTest("sample model") { sample(server) },
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
+                        DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server) },
                         DynamicTest.dynamicTest("names and indexes") { names(server) },
                         DynamicTest.dynamicTest("keys and foreign keys") { keys(server) },
                         DynamicContainer.dynamicContainer { corpus ->
                             corpus.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
-                                .children(files.takeIf { image == images.last() }.orEmpty().map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, file) } })
+                                .children(files.takeIf { image == images.last() }.orEmpty().map { file -> DynamicTest.dynamicTest(TestCorpus.label(file)) { corpusModel(server, file) } })
                         },
                     ),
                 )
@@ -291,17 +293,20 @@ class SqlServerDatabaseTest {
 
     /**
      * A check expression in one spelling: SQL Server stores `x BETWEEN a AND b` as `x>=a AND x<=b`, `x IN (a, b)` as
-     * `x=b OR x=a` and numbers in parentheses.
+     * `x=b OR x=a`, numbers in parentheses and no others than needed.
      */
     private fun check(expression: String): String {
         var s = expression.lowercase().replace(Regex("""["\[\]]"""), "").replace(Regex("""\s+"""), " ").trim()
         s = s.replace(Regex("""\((-?\d+(\.\d+)?)\)"""), "$1")
         s = s.replace(Regex("""(\w+) between (\S+) and (\S+)""")) { m -> "${m.groupValues[1]}>=${m.groupValues[2]} and ${m.groupValues[1]}<=${m.groupValues[3]}" }
-        s = s.replace(Regex("""(\w+) in \(([^()]*)\)""")) { m -> m.groupValues[2].split(",").joinToString(" or ") { "${m.groupValues[1]}=${it.trim()}" } }
-        while (s.startsWith("(") && s.endsWith(")")) s = s.substring(1, s.length - 1).trim()
-        val equalities = s.split(" or ").map { it.trim().removeSurrounding("(", ")").replace(" ", "") }
-        return if (equalities.size > 1 && equalities.all { Regex("""\w+=[^ ]+""").matches(it) }) equalities.sorted().joinToString(" or ")
-        else s.replace(" ", "")
+        s = s.replace(Regex("""(\w+(?:\(\w+\))?) in ?\(([^()]*)\)""")) { m -> m.groupValues[2].split(",").joinToString(" or ") { "${m.groupValues[1]}=${it.trim()}" } }
+        return s.replace(Regex("""\bor\b"""), " or ").replace(Regex("[()]"), "").split(" or ").map { it.replace(" ", "") }.sorted().joinToString(" or ")
+    }
+
+    private fun keyOrder(server: Server) = server.asDev { c ->
+        KeyOrder.statements.forEach { c.run(it) }
+        val back = SqlServerImporter.import(c)
+        KeyOrder.check(back.diagram, back.warnings, SqlServerDdlGenerator.generate(back.diagram))
     }
 
     // ------------------------------------------------------------ Names and types
@@ -356,6 +361,9 @@ class SqlServerDatabaseTest {
             }
             // … every other suggested type works …
             c.run("CREATE TABLE types_$i (x ${example(type)})")
+            // … NOT NULL without saying so exactly where the configuration knows it
+            val nullable = c.lines("SELECT is_nullable FROM sys.columns WHERE object_id = OBJECT_ID('types_$i')").single()
+            assertEquals(types.notNullByDefault(type), nullable == "0" || nullable == "false", type)
             // … with a number in parentheses only where the configuration allows it
             if (type in config.types.noArguments) {
                 assertTrue(types.classify("$type(5)") == TypeCheck.Invalid, type)
@@ -493,7 +501,7 @@ class SqlServerDatabaseTest {
             val diagram = TestCorpus.loadFor(file, Database.SQLSERVER)
             assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
             val sql = SqlServerDdlGenerator.generate(diagram, DdlOptions(dropTables = true))
-            val out = server.outDir.resolve(file.name.substringBeforeLast('.') + ".sql")
+            val out = server.outDir.resolve(TestCorpus.label(file).substringBeforeLast('.') + ".sql")
             server.asDev { c ->
                 c.script(sql, out)
                 c.script(sql, out)

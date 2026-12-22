@@ -52,6 +52,7 @@
       "uniqueidentifier", "xml", "json", "rowversion", "hierarchyid", "geography", "geometry", "sql_variant", "sysname",
       "text", "ntext", "image"
     ],
+    "notNullByDefault": ["sysname", "rowversion"],
     "notInKeys": [
       "text", "ntext", "image", "xml", "json", "vector", "geography", "geometry", "varchar(max)", "nvarchar(max)", "varbinary(max)"
     ],

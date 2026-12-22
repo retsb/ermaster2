@@ -235,7 +235,7 @@ object H2Importer {
                     when (c.type) {
                         "PRIMARY KEY" -> {
                             val pk = members.map { it.id }.toSet()
-                            tableColumns = tableColumns.map { if (it.id in pk) it.copy(primaryKey = true) else it }
+                            tableColumns = inKeyOrder(modelName(r.name), tableColumns, members.map { it.id }, ::warn)
                             primaryKeyName = name
                             uniqueSets += pk
                         }

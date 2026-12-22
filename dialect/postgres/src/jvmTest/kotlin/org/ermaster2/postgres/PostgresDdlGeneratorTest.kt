@@ -55,6 +55,14 @@ class PostgresDdlGeneratorTest {
     private val diagram = Diagram(tables = listOf(child, parent), relationships = listOf(fk))
 
     @Test
+    fun `a table that inherits is created after its parents`() {
+        fun table(name: String, options: String = "") = Table(name, name, Bounds(0, 0), columns = listOf(Column("$name-id", "id", "integer")), rawOptions = options)
+        val tables = listOf(table("b", "INHERITS (public.C, \"Z\")"), table("a", "INHERITS (b)"), table("c"), table("Z"))
+        val sql = PostgresDdlGenerator.generate(Diagram(tables = tables))
+        assertEquals(listOf("\"Z\"", "c", "b", "a"), Regex("CREATE TABLE (\\S+)").findAll(sql).map { it.groupValues[1] }.toList())
+    }
+
+    @Test
     fun `pgvector extension, operator classes and index options`() {
         val ddl = PostgresDdlGenerator.generate(pgvectorDiagram)
         assertTrue(ddl.startsWith("/* Erweiterungen */\n\nCREATE EXTENSION IF NOT EXISTS vector;\n\n/* Tabellen */"), ddl)

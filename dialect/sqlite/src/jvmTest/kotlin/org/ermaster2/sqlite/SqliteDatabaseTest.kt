@@ -6,6 +6,7 @@ import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Database
@@ -49,6 +50,13 @@ class SqliteDatabaseTest {
     }
 
     private fun Connection.update(sql: String) = createStatement().use { it.executeUpdate(sql) }
+
+    @Test
+    fun `the import shows the order of the primary key`() = db { c ->
+        KeyOrder.statements.forEach { c.update(it) }
+        val back = SqliteImporter.import(c)
+        KeyOrder.check(back.diagram, back.warnings, SqliteDdlGenerator.generate(back.diagram))
+    }
 
     @Test
     fun `the sample model runs and SQLite stores what the model says`() = db { c ->
@@ -148,15 +156,15 @@ class SqliteDatabaseTest {
     fun `all test models run in SQLite and are read back by the SQLite import`(): List<DynamicTest> {
         val corpus = Path.of(System.getProperty("ermaster2.corpus"))
         assumeTrue(Files.isDirectory(corpus), "corpus/ not available")
-        val files = TestCorpus.modelFiles()
+        val files = TestCorpus.filesFor(Database.SQLITE)
         return files.map { file ->
-            DynamicTest.dynamicTest(file.name) {
+            DynamicTest.dynamicTest(TestCorpus.label(file)) {
                 // the corpus is PostgreSQL: saved for SQLite as the app does it, without what the report lists for checking
                 val diagram = TestCorpus.loadFor(file, Database.SQLITE)
                 val errors = ModelCheck.check(diagram).filter { it.isError }
                 val sql = SqliteDdlGenerator.generate(diagram)
                 Files.createDirectories(outDir)
-                Files.writeString(outDir.resolve(file.nameWithoutExtension + ".sql"), sql)
+                Files.writeString(outDir.resolve(TestCorpus.label(file).substringBeforeLast('.') + ".sql"), sql)
                 assertEquals(emptyList(), errors.map { it.message })
                 val (back, schema) = db { c ->
                     c.script(sql)

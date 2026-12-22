@@ -63,6 +63,16 @@ drivers above as test dependencies, and the container images used by the databas
 MySQL, MariaDB, Oracle Database Free from Docker Hub; SQL Server Developer edition from the Microsoft Container
 Registry), which are pulled by the tests and are not part of this repository.
 
+The test corpus holds DDL scripts of other projects in `corpus/public/`; they are in the source repository only. Origin,
+version and license of each: [corpus/public/README.md](corpus/public/README.md).
+
+| Scripts | License |
+|---|---|
+| Camunda, Apache Hive, Quartz, Spring Batch | Apache-2.0 (text in LICENSE; the notices of the projects in `corpus/public/licenses/`) |
+| Oracle sample schemas HR, CO, SH; Microsoft AdventureWorks, Northwind, pubs | MIT |
+| Sakila (jOOQ) | BSD |
+| Pagila | PostgreSQL License |
+
 ## MIT license text
 
 Applies to the MCP Kotlin SDK (contributions not yet relicensed to Apache-2.0) and the SLF4J API, with the copyright

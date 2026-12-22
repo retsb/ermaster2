@@ -173,7 +173,7 @@ class DdlImporterTest {
         val result = DdlImporter.import(sql, Database.SQLITE)
         assertEquals(
             listOf(
-                "Zeile 11: „pet“: Der Primärschlüssel hat eine andere Spaltenreihenfolge als die Tabelle; übernommen wird die der Tabelle.",
+                "Zeile 11: Tabelle „pet“: Die Spalten des Primärschlüssels stehen in der Reihenfolge des Schlüssels (name, owner), die von der Spaltenreihenfolge der Datenbank abweicht.",
                 "Zeile 17: View „owners“: Die Spaltenliste hinter dem Namen wird nicht übernommen; die Spalten heißen wie in der Abfrage.",
                 "1 virtuelle Tabelle(n) nicht übernommen: notes",
                 "1 Trigger nicht übernommen: pet_check (pet)",
@@ -381,5 +381,286 @@ class DdlImporterTest {
         assertEquals(listOf(null, ReferentialAction.CASCADE), listOf(fk.name, fk.onDelete))
         // the second view definition replaces the placeholder
         assertEquals("select c.id AS id,c.email AS email from customer c where (c.active = 1)", d.tables[2].view!!.sql)
+    }
+
+    // ------------------------------------------------------------ What scripts of other projects do (#111)
+
+    private fun columns(sql: String, database: Database) = DdlImporter.import(sql, database).also { assertEquals(emptyList(), it.warnings) }
+        .diagram.tables.associate { t -> t.name to t.columns.map { it.name } }
+
+    @Test
+    fun `different markers count more than one that appears often`() {
+        val comments = (1..50).joinToString("\n") { "COMMENT ON COLUMN t.c$it IS 'x';" }
+        assertEquals(Database.ORACLE, DdlImporter.guessDatabase("rem the shop\nCREATE TABLE t (a VARCHAR2(10), b NUMBER(5));\n$comments"))
+    }
+
+    @Test
+    fun `commands of SQL*Plus are skipped, also with a single quote`() {
+        val sql = """
+            rem Don't run this as SYS
+            SET FEEDBACK 1
+            PROMPT it's the customers' table
+            /* a comment
+            set in a comment */
+            CREATE TABLE customer (
+              id NUMBER(6) CONSTRAINT customer_pk PRIMARY KEY,
+              name VARCHAR2(20)
+            );
+            prompt done
+            ALTER TABLE customer ADD (email VARCHAR2(50), CONSTRAINT customer_email_uk UNIQUE (email));
+            ALTER TABLE customer ADD (phone VARCHAR2(20)) ADD (fax VARCHAR2(20));
+        """.trimIndent()
+        assertEquals(mapOf("customer" to listOf("id", "name", "email", "phone", "fax")), columns(sql, Database.ORACLE))
+        assertEquals(listOf("customer_email_uk"), DdlImporter.import(sql, Database.ORACLE).diagram.tables.single().let { t -> t.uniqueConstraints.map { it.name } + t.columns.filter { it.unique }.map { it.uniqueName } })
+    }
+
+    @Test
+    fun `Oracle index over an expression without parentheses and over a constant`() {
+        val sql = "CREATE TABLE t (a NUMBER, b VARCHAR2(9));\n" +
+            "CREATE INDEX i1 ON t (CASE WHEN a = 1 THEN b END DESC, b);\nCREATE INDEX i2 ON t (a, 0);\nCREATE INDEX i3 ON t (upper(b) || 'x');"
+        val result = DdlImporter.import(sql, Database.ORACLE)
+        assertEquals(emptyList(), result.warnings)
+        val t = result.diagram.tables.single()
+        assertEquals(
+            listOf(
+                listOf("CASE WHEN a = 1 THEN b END" to true, null to false),
+                listOf(null to false, "0" to false),
+                listOf("upper(b) || 'x'" to false),
+            ),
+            t.indexes.map { i -> i.columns.map { it.expression to it.descending } },
+        )
+    }
+
+    @Test
+    fun `T-SQL statements need no semicolon, procedures reach to the end of the batch`() {
+        val sql = """
+            :setvar Path "C:\Temp\it's"
+            RAISERROR('Creating tables', 0, 1)
+            CREATE TABLE a (id int NOT NULL PRIMARY KEY, x int)
+            CREATE TABLE b (id int NOT NULL PRIMARY KEY, a_id int)
+            ALTER TABLE b ADD CONSTRAINT b_a FOREIGN KEY (a_id) REFERENCES a (id), CONSTRAINT b_check CHECK (id > 0)
+            ALTER TABLE a ALTER COLUMN x bigint
+            CREATE INDEX a_x ON a (x)
+            BULK INSERT a FROM 'a.csv' WITH (CODEPAGE = 'ACP')
+            GO
+            CREATE PROC p AS
+            BEGIN
+              SELECT 1;
+              CREATE TABLE inside (id int);
+            END;
+            GO
+            ALTER PROCEDURE p AS SELECT 2; CREATE TABLE inside2 (id int);
+            GO
+            CREATE TABLE c (id int)
+            GO
+        """.trimIndent()
+        val result = DdlImporter.import(sql, Database.SQLSERVER)
+        assertEquals(listOf("a", "b", "c"), result.diagram.tables.map { it.name })
+        assertEquals(listOf("b_a"), result.diagram.relationships.map { it.name })
+        assertEquals(2, result.warnings.size, result.warnings.toString())
+        assertEquals("bigint", result.diagram.tables.first().columns[1].type)
+        assertEquals(listOf("a_x"), result.diagram.tables.first().indexes.map { it.name })
+        assertEquals(listOf("b_check"), result.diagram.tables[1].checkConstraints.map { it.name })
+    }
+
+    @Test
+    fun `SQL Server columns that are NOT NULL without saying so`() {
+        val sql = "CREATE TABLE t (a sysname, b sysname NULL, c int, d int NOT NULL, e varchar(5) NOT NULL);\n" +
+            "ALTER TABLE t ALTER COLUMN d bigint;\nALTER TABLE t ALTER COLUMN e varchar(9) COLLATE Latin1_General_BIN NOT NULL;"
+        assertEquals(
+            listOf("sysname true null", "sysname false null", "int false null", "bigint false null", "varchar(9) true Latin1_General_BIN"),
+            DdlImporter.import(sql, Database.SQLSERVER).diagram.tables.single().columns.map { "${it.type} ${it.notNull} ${it.collation}" },
+        )
+    }
+
+    @Test
+    fun `the columns of the primary key take its order, also for a foreign key that names none`() {
+        val sql = "CREATE TABLE p (a int, x int, b int);\nALTER TABLE p ADD PRIMARY KEY (b, a);\nCREATE TABLE c (q int, r int, FOREIGN KEY (q, r) REFERENCES p);"
+        val d = DdlImporter.import(sql, Database.POSTGRESQL).diagram
+        val (p, c) = d.tables
+        assertEquals(listOf("b", "x", "a"), p.columns.map { it.name })
+        assertEquals(listOf("q" to "b", "r" to "a"), d.relationships.single().columns.map { c.column(it.childColumnId)!!.name to p.column(it.parentColumnId)!!.name })
+    }
+
+    @Test
+    fun `changes the import does not apply are reported, those without a trace in the diagram are not`() {
+        val sql = """
+            CREATE TABLE t (id bigint GENERATED ALWAYS AS IDENTITY, a int, b int GENERATED ALWAYS AS (a + 1) STORED, CONSTRAINT t_a CHECK (a > 0));
+            CREATE VIEW v AS SELECT a FROM t;
+            ALTER TABLE t ALTER COLUMN id SET GENERATED BY DEFAULT;
+            ALTER TABLE t ALTER COLUMN a SET STATISTICS 100, ALTER COLUMN a SET STORAGE PLAIN;
+            ALTER TABLE t ALTER COLUMN b DROP EXPRESSION;
+            ALTER TABLE t SET SCHEMA shop;
+            ALTER VIEW v OWNER TO me;
+            ALTER VIEW v RENAME TO w;
+            COMMENT ON CONSTRAINT t_a ON t IS 'positive';
+        """.trimIndent()
+        val result = Texts.inLanguage(Language.ENGLISH) { DdlImporter.import(sql, Database.POSTGRESQL) }
+        assertEquals(Identity.BY_DEFAULT, result.diagram.tables.first().columns[0].identity)
+        assertEquals(4, result.warnings.size, result.warnings.toString())
+        assertTrue("DROP EXPRESSION" in result.warnings[0] && "SET SCHEMA" in result.warnings[1], result.warnings.toString())
+        assertTrue("ALTER VIEW v RENAME" in result.warnings[2] && "comments on 1 constraint" in result.warnings[3], result.warnings.toString())
+    }
+
+    @Test
+    fun `CREATE OR ALTER stays one statement, a table called Event is no routine`() {
+        val sql = "CREATE TABLE dbo.Event (Id int); CREATE TABLE Log (Event nvarchar(50), Id int); CREATE TABLE dbo.Ticket (Id int);\nGO\n" +
+            "CREATE OR ALTER VIEW dbo.v AS SELECT Id FROM dbo.Event;\nGO\nCREATE OR ALTER PROCEDURE p AS SELECT 1;\nGO\n"
+        val result = Texts.inLanguage(Language.ENGLISH) { DdlImporter.import(sql, Database.SQLSERVER) }
+        assertEquals(listOf("Event", "Log", "Ticket", "v"), result.diagram.tables.map { it.name })
+        assertEquals(listOf("1 function(s)/procedure(s) not taken over: p"), result.warnings)
+        val oracle = "CREATE TABLE event (type VARCHAR2(9), id NUMBER);\nCREATE TABLE b (type NUMBER);\nCREATE TYPE x AS OBJECT (a NUMBER);\n/\nCREATE TABLE c (id NUMBER);"
+        assertEquals(listOf("event", "b", "c"), DdlImporter.import(oracle, Database.ORACLE).diagram.tables.map { it.name })
+    }
+
+    @Test
+    fun `T-SQL inside IF … BEGIN … END and before PRINT needs no semicolon`() {
+        val sql = """
+            CREATE TABLE a (id int NOT NULL, x int)
+            SET ANSI_NULLS ON
+            CREATE TABLE b (id int, a_id int, CONSTRAINT b_a FOREIGN KEY (a_id) REFERENCES a (id) ON DELETE SET NULL)
+            IF COL_LENGTH('a', 'c') IS NULL BEGIN ALTER TABLE a ADD c int NULL END
+            CREATE INDEX a_x ON a (x)
+            PRINT 'index done'
+            ALTER TABLE a ADD d AS CASE WHEN x > 1 THEN 1 ELSE 0 END
+            CREATE INDEX a_c ON a (c)
+            IF 1 = 1 PRINT 'x'
+            ALTER TABLE dbo.b SET (LOCK_ESCALATION = AUTO)
+            ALTER TABLE b DROP CONSTRAINT IF EXISTS b_zz
+        """.trimIndent()
+        val result = Texts.inLanguage(Language.ENGLISH) { DdlImporter.import(sql, Database.SQLSERVER) }
+        val a = result.diagram.tables.first()
+        assertEquals(listOf("id", "x", "c", "d"), a.columns.map { it.name })
+        assertEquals(listOf("a_x", "a_c"), a.indexes.map { it.name })
+        assertEquals(ReferentialAction.SET_NULL, result.diagram.relationships.single().onDelete)
+        assertTrue(result.warnings.none { "not understood" in it }, result.warnings.toString())
+    }
+
+    @Test
+    fun `a PL SQL block is no SQL*Plus command, a command may go on in the next line`() {
+        val sql = """
+            BEGIN
+              v := 1;
+              EXECUTE IMMEDIATE 'CREATE TABLE tmp (
+                id NUMBER)';
+              set_it;
+            END;
+            /
+            EXEC dbms_stats.gather_table_stats( -
+              'X', 'T')
+            prompt it's done -----
+            CREATE TABLE a (id NUMBER);
+            COMMENT ON TABLE a IS 'x';
+        """.trimIndent()
+        assertEquals(listOf("a" to "x"), DdlImporter.import(sql, Database.ORACLE).diagram.tables.map { it.name to it.comment })
+    }
+
+    @Test
+    fun `T-SQL statements after ALTER TABLE and IF start by themselves`() {
+        val sql = """
+            CREATE TABLE a (id int)
+            IF @@ERROR <> 0 PRINT 'failed'
+            EXEC sys.sp_addextendedproperty 'MS_Description', 'text', 'SCHEMA', 'dbo', 'TABLE', 'a'
+            IF 1 = 1 ALTER TABLE a ADD c int ELSE PRINT 'x'
+            ALTER TABLE a ADD d int
+            UPDATE a SET d = 1
+            ALTER TABLE a ADD e int
+            SET @x = 1
+            CREATE TABLE b (id int, a_id int REFERENCES a (id) ON UPDATE CASCADE ON DELETE CASCADE)
+            CREATE INDEX b_i ON b (a_id)
+            COMMIT
+        """.trimIndent()
+        val result = Texts.inLanguage(Language.ENGLISH) { DdlImporter.import(sql, Database.SQLSERVER) }
+        val (a, b) = result.diagram.tables
+        assertEquals("text" to listOf("id", "c", "d", "e"), a.comment to a.columns.map { it.name })
+        assertEquals(listOf("b_i"), b.indexes.map { it.name })
+        assertEquals(ReferentialAction.CASCADE to ReferentialAction.CASCADE, result.diagram.relationships.single().let { it.onUpdate to it.onDelete })
+        assertEquals(listOf("data not taken over (1 statement(s) such as INSERT or COPY)."), result.warnings)
+    }
+
+    @Test
+    fun `SQL*Plus commands are not looked for inside strings and comments`() {
+        val sql = "CREATE TABLE t (id NUMBER);\nCOMMENT ON TABLE t IS 'first line;\nSet by hand; it''s\nshow';\n" +
+            "/* a;\nset b */\nEXEC dbms_stats.gather_schema_stats('X')\nDESC t\nCREATE TABLE u (a VARCHAR2(9) DEFAULT 'it''s;',\nstart_at DATE);\nprompt don't\nCREATE TABLE v (id NUMBER);"
+        val result = DdlImporter.import(sql, Database.ORACLE)
+        assertEquals(emptyList(), result.warnings)
+        assertEquals(listOf("t", "u", "v"), result.diagram.tables.map { it.name })
+        assertEquals("first line;\nSet by hand; it's\nshow", result.diagram.tables[0].comment)
+        assertEquals(listOf("a", "start_at"), result.diagram.tables[1].columns.map { it.name })
+    }
+
+    @Test
+    fun `inherited serial and key columns take their numbers from the parent's sequence`() {
+        val sql = "CREATE TABLE cities (id serial PRIMARY KEY, name text);\nCREATE TABLE capitals (state text) INHERITS (cities);"
+        val child = DdlImporter.import(sql, Database.POSTGRESQL).diagram.tables[1]
+        val id = child.columns.single { it.name == "id" }
+        assertEquals("integer" to true, id.type to id.notNull)
+        assertEquals(false, id.primaryKey)
+        assertEquals(ColumnDefault.Expression("nextval('cities_id_seq'::regclass)"), id.default)
+    }
+
+    @Test
+    fun `END CASE inside a routine does not leave it open`() {
+        val sql = "CREATE PROCEDURE p(x int) BEGIN CASE x WHEN 1 THEN SELECT 1; END CASE; SELECT CASE WHEN x THEN 1 END; END;\nCREATE TABLE b (id int);"
+        assertEquals(listOf("b"), DdlImporter.import(sql, Database.MYSQL).diagram.tables.map { it.name })
+    }
+
+    @Test
+    fun `END IF inside a routine does not end it`() {
+        val sql = """
+            CREATE TABLE a (id int PRIMARY KEY);
+            CREATE TRIGGER t BEFORE INSERT ON a FOR EACH ROW BEGIN
+              IF NEW.id > 1 THEN
+                SET NEW.id = 1;
+              END IF;
+              INSERT INTO a VALUES (2);
+            END;
+            CREATE TABLE b (id int PRIMARY KEY);
+        """.trimIndent()
+        val result = DdlImporter.import(sql, Database.MYSQL)
+        assertEquals(listOf("a", "b"), result.diagram.tables.map { it.name })
+        assertEquals(1, result.warnings.size, result.warnings.toString())
+    }
+
+    @Test
+    fun `a PostgreSQL table has the columns it inherits, and a sequence named like that of serial makes one`() {
+        val sql = """
+            CREATE SEQUENCE payment_id_seq;
+            CREATE SEQUENCE other;
+            CREATE TABLE payment (id integer DEFAULT nextval('payment_id_seq'::regclass) NOT NULL, amount numeric, at date);
+            CREATE TABLE payment_2007 (CHECK (at < '2008-01-01'), amount numeric NOT NULL) INHERITS (payment);
+            CREATE TABLE note (id integer DEFAULT nextval('other'::regclass));
+        """.trimIndent()
+        val result = DdlImporter.import(sql, Database.POSTGRESQL)
+        assertEquals(listOf("1 eigenständige Sequenz(en) nicht übernommen: other"), result.warnings)
+        val (payment, year, note) = result.diagram.tables
+        assertEquals("serial" to null, payment.columns[0].let { it.type to it.default })
+        assertEquals(setOf("id", "amount", "at"), year.columns.map { it.name }.toSet())
+        assertTrue(year.columns.single { it.name == "amount" }.notNull)
+        assertEquals("integer", note.columns.single().type)
+    }
+
+    @Test
+    fun `a MySQL column has a collation only where it differs from the table's`() {
+        val sql = "CREATE TABLE t (a varchar(9) CHARACTER SET utf8mb3 COLLATE utf8mb3_bin, b varchar(9) COLLATE utf8mb4_bin) DEFAULT CHARSET=utf8 COLLATE utf8_bin;"
+        assertEquals(listOf(null, "utf8mb4_bin"), DdlImporter.import(sql, Database.MYSQL).diagram.tables.single().columns.map { it.collation })
+    }
+
+    /** The time grows with the length of a script, not with its square: a fixed limit would depend on the machine (#111). */
+    @Test
+    fun `a long INSERT does not slow the import down`() {
+        fun nanos(rows: Int): Long {
+            val sql = "CREATE TABLE t (a int, b text);\nINSERT INTO t VALUES " + (1..rows).joinToString(",\n") { "($it, 'text $it')" } + ";"
+            return (1..3).minOf {
+                val start = System.nanoTime()
+                DdlImporter.import(sql, Database.POSTGRESQL)
+                System.nanoTime() - start
+            }
+        }
+        nanos(4_000)
+        val small = nanos(4_000)
+        val large = nanos(32_000)
+        // 8 times the rows: about 8 times the time, 64 times if it were quadratic
+        assertTrue(large < small * 30, "4000 rows: ${small / 1_000_000} ms, 32000 rows: ${large / 1_000_000} ms")
     }
 }

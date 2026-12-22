@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
  * the export with the import of the database's own dump, by [assertKeeps]. The lines are the same for every database;
  * the parameters say what the database spells its own way and what it does not keep (`null` or `false`: not compared).
  *
- * Lines: `table`/`view`, `column`, `unique`, `check` (or `checks` with a count), `index`, `fk`.
+ * Lines: `table`/`view`, `column`, `primary key` (its order, from two columns), `unique`, `check` (or `checks` with a count), `index`, `fk`.
  */
 class StoredModel(
     /** The database's name in failure messages. */
@@ -132,6 +132,8 @@ class StoredModel(
             listOfNotNull("table $name", if (primaryKeyName) "pk=${t.primaryKeyName}" else null, "-- ${comment(t.comment)}").joinToString(" "),
         ) +
             t.columns.map { column(name, it) } +
+            // one column says so itself
+            listOfNotNull(t.primaryKey.takeIf { it.size > 1 }?.let { pk -> "primary key $name ${pk.map { it.name }}" }) +
             when (val naming = uniqueName) {
                 // unnamed: sets of columns; UNIQUE on exactly the primary key is redundant and not written
                 null -> uniques.map { it.columns.toSet() }.filter { it != t.primaryKey.map { c -> c.name }.toSet() }.map { "unique $name ${it.sorted()}" }

@@ -43,6 +43,13 @@ class SqlServerDdlGeneratorTest {
     }
 
     @Test
+    fun `a nullable column says NULL where the type is NOT NULL by default`() {
+        val columns = listOf(Column("a", "a", "sysname"), Column("b", "b", "sysname", notNull = true), Column("c", "c", "int"))
+        val sql = SqlServerDdlGenerator.generate(Diagram(tables = listOf(Table("t", "t", Bounds(0, 0), columns = columns)), database = Database.SQLSERVER))
+        assertTrue("\ta sysname NULL,\n\tb sysname NOT NULL,\n\tc int\n" in sql, sql)
+    }
+
+    @Test
     fun `schemas are created when missing, views start a batch`() {
         val sql = SqlServerDdlGenerator.generate(SqlServerSamples.diagram)
         assertTrue(sql.startsWith("SET ANSI_NULLS ON;\nSET QUOTED_IDENTIFIER ON;\nGO\n"), sql)

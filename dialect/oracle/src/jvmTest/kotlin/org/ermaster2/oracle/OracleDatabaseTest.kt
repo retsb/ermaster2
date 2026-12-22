@@ -5,6 +5,7 @@ import org.ermaster2.dbimport.OracleImporter
 import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
@@ -129,7 +130,7 @@ class OracleDatabaseTest {
         assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
         assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
         val files = if (!Files.isDirectory(corpus)) emptyList()
-        else TestCorpus.modelFiles()
+        else TestCorpus.filesFor(Database.ORACLE)
         val perVersion: List<DynamicNode> = images.map { image ->
             val server by lazy {
                 val container = GenericContainer(image)
@@ -145,13 +146,14 @@ class OracleDatabaseTest {
                     listOf(
                         DynamicTest.dynamicTest("sample model") { sample(server) },
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
+                        DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server) },
                         DynamicTest.dynamicTest("names and indexes") { names(server) },
                         DynamicTest.dynamicTest("keys and foreign keys") { keys(server) },
                         DynamicContainer.dynamicContainer { group ->
                             group.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
-                                .children(files.takeIf { image == images.last() }.orEmpty().map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, file) } })
+                                .children(files.takeIf { image == images.last() }.orEmpty().map { file -> DynamicTest.dynamicTest(TestCorpus.label(file)) { corpusModel(server, file) } })
                         },
                     ),
                 )
@@ -339,13 +341,23 @@ class OracleDatabaseTest {
 
     private fun storedModel(indexComments: Boolean) = StoredModel(
         "Oracle",
-        type = { OracleImporter.typeOf(it.type) },
+        // the names of other databases Oracle understands: varchar, int, smallint, decimal(4,2)
+        type = {
+            OracleImporter.typeOf(it.type).replace(Regex("^varchar\\b"), "varchar2").replace(Regex("^(int|smallint|decimal|numeric)$"), "integer")
+                .replace(Regex("^(decimal|numeric)\\("), "number(")
+        },
         uniqueNullsNotDistinct = false,
         uniqueDeferrable = true,
         indexNullsNotDistinct = false,
         indexComment = indexComments,
         materialized = true,
     )
+
+    private fun keyOrder(server: Server) = server.asUser { c ->
+        KeyOrder.statements.forEach { c.run(it) }
+        val back = OracleImporter.import(c)
+        KeyOrder.check(back.diagram, back.warnings, OracleDdlGenerator.generate(back.diagram))
+    }
 
     // ------------------------------------------------------------ Names and types
 
@@ -524,8 +536,8 @@ class OracleDatabaseTest {
         server.system().use { c ->
             val user = server.user()
             c.run("ALTER SESSION SET CURRENT_SCHEMA = $user")
-            c.script(sql, server.outDir.resolve(file.nameWithoutExtension + ".sql"))
-            c.script(sql, server.outDir.resolve(file.nameWithoutExtension + ".sql"))
+            c.script(sql, server.outDir.resolve(TestCorpus.label(file).substringBeforeLast('.') + ".sql"))
+            c.script(sql, server.outDir.resolve(TestCorpus.label(file).substringBeforeLast('.') + ".sql"))
             // a materialized view keeps its rows in a table of the same name
             val tables = diagram.tables.count { !it.isView || it.view!!.materialized }
             assertEquals(

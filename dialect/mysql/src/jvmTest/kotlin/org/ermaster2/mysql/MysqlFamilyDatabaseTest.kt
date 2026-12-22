@@ -9,6 +9,7 @@ import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
@@ -145,7 +146,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
         assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
         assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
         val files = if (!Files.isDirectory(corpus)) emptyList()
-        else TestCorpus.modelFiles()
+        else TestCorpus.filesFor(database)
         val perVersion: List<DynamicNode> = images.map { image ->
             val server by lazy {
                 val container = GenericContainer(image)
@@ -166,13 +167,14 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                     listOf(
                         DynamicTest.dynamicTest("sample model") { sample(server, image) },
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server, image) },
+                        DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
                         DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
                         DynamicTest.dynamicTest("names of constraints") { constraintNames(server, image) },
                         DynamicContainer.dynamicContainer { group ->
                             group.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
-                                .children(files.map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, image, file) } })
+                                .children(files.map { file -> DynamicTest.dynamicTest(TestCorpus.label(file)) { corpusModel(server, image, file) } })
                         },
                     ),
                 )
@@ -252,6 +254,12 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             assertEquals(emptyList(), fromDump.warnings)
             storedModel.assertKeeps(back.diagram, fromDump.diagram)
         }
+    }
+
+    private fun keyOrder(server: Server) = server.connect(server.database()).use { c ->
+        KeyOrder.statements.forEach { c.run(it) }
+        val back = MysqlImporter.import(c)
+        KeyOrder.check(back.diagram, back.warnings, MysqlDdlGenerator.generate(back.diagram))
     }
 
     // ------------------------------------------------------------ Names and types
@@ -371,7 +379,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
         }
         val errors = ModelCheck.check(diagram).filter { it.isError }
         val sql = MysqlDdlGenerator.generate(diagram)
-        output(file.nameWithoutExtension + ".sql", sql)
+        output(TestCorpus.label(file).substringBeforeLast('.') + ".sql", sql)
         assertEquals(emptyList(), errors.map { it.message })
         val db = server.database()
         server.connect(db).use { c ->

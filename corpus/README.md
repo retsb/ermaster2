@@ -23,6 +23,13 @@ layout and every ERMaster setting. The model names therefore mean nothing (`dato
 one model). Before the originals were removed, a test checked that no original word was left and that every model
 had the same structure as its original. Every test runs on this folder alone, on any machine.
 
+## `public/`: DDL scripts of other projects
+
+Scripts nobody wrote for ERMaster2, the hard test of the SQL file import (#111). `PublicScriptsTest` compares the
+numbers of tables, columns, keys … and the import notes of each with `public/expected.txt`, and the database tests of each
+dialect run the export of its own scripts (without views and free-text constraints). What cannot come back the same is
+listed in `known-differences-conversion.tsv`. Origin, version, license and changes: `public/README.md`.
+
 ## `showcase/`: about every feature, per database
 
 One model per database with about every feature the model has there, `<database>.erm2`, and the DDL it was imported
