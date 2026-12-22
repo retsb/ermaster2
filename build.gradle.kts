@@ -81,7 +81,7 @@ val installGitHooks = tasks.register("installGitHooks") {
 // `./gradlew build` runs the build task of every project, so the root project's own one activates the hooks
 tasks.named("build") { dependsOn(installGitHooks) }
 
-/** Whether a Docker daemon is likely reachable (Testcontainers' database tests are skipped otherwise). `File`, not Gradle's `file()`, which breaks the path of the Windows pipe. */
+/** Whether a Docker daemon is likely reachable (needed by `databaseTest`). `File`, not Gradle's `file()`, which breaks the path of the Windows pipe. */
 val dockerAvailable: Boolean = System.getenv("DOCKER_HOST") != null ||
     listOf("/var/run/docker.sock", "${System.getProperty("user.home")}/.docker/run/docker.sock", "\\\\.\\pipe\\docker_engine").any { File(it).exists() }
 
@@ -92,6 +92,8 @@ val dockerAvailable: Boolean = System.getenv("DOCKER_HOST") != null ||
 abstract class DatabaseContainers : BuildService<BuildServiceParameters.None>
 
 val databaseContainers = gradle.sharedServices.registerIfAbsent("databaseContainers", DatabaseContainers::class) { maxParallelUsages = 1 }
+
+/** Modules whose `*DatabaseTest` classes need containers; they run in the task `databaseTest`, not in `build` (#144). */
 val containerModules = setOf(":dialect:postgres", ":dialect:mysql", ":dialect:oracle", ":dialect:sqlserver")
 
 // Common settings for all Kotlin modules: JVM modules and the JVM part of multiplatform modules
@@ -117,14 +119,44 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
-        if (project.path in containerModules) usesService(databaseContainers)
         jvmArgs("--enable-native-access=ALL-UNNAMED") // Skia loads native libraries
         // the test corpus (checked in)
         systemProperty("ermaster2.corpus", rootProject.file("corpus").absolutePath)
-        // inputs for the build cache besides the code: the corpus and whether Docker is there (the database tests
-        // are skipped without it), so that no skip is reused
+        // input for the build cache besides the code
         inputs.dir(rootProject.file("corpus")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("corpus")
-        inputs.property("dockerAvailable", dockerAvailable)
         testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    }
+
+    // The tests in real servers take most of the time and rarely depend on a change, so they have a task of their own:
+    // `./gradlew :dialect:oracle:databaseTest`, for all databases `./gradlew databaseTest`; the newest version of each, or
+    // every one with -PdatabaseVersions=all. Which ones a change affects: .github/affected.sh (#144).
+    if (path in containerModules) {
+        plugins.withId("org.jetbrains.kotlin.multiplatform") {
+            val containerTests = "**/*DatabaseTest*"
+            afterEvaluate {
+                val jvmTest = tasks.named<Test>("jvmTest") { exclude(containerTests) }
+                // the compiled tests, not the classpath of the task jvmTest, which would run it first
+                val tests = extensions.getByType<KotlinMultiplatformExtension>().targets.getByName("jvm").compilations.getByName("test")
+                tasks.register<Test>("databaseTest") {
+                    group = "verification"
+                    description = "Runs the generated SQL in real database servers (Docker); -PdatabaseVersions=all for every version."
+                    testClassesDirs = tests.output.classesDirs
+                    classpath = tests.output.allOutputs + tests.runtimeDependencyFiles!!
+                    javaLauncher = jvmTest.flatMap { it.javaLauncher }
+                    include(containerTests)
+                    usesService(databaseContainers)
+                    systemProperty("ermaster2.databaseVersions", providers.gradleProperty("databaseVersions").getOrElse("newest"))
+                    val docker = dockerAvailable
+                    // the count, so that the log shows that the tests really ran
+                    val name = path
+                    afterSuite(
+                        KotlinClosure2<TestDescriptor, TestResult, Unit>({ suite, result ->
+                            if (suite.parent == null) logger.lifecycle("$name: ${result.testCount} tests, ${result.failedTestCount} failed, ${result.skippedTestCount} skipped")
+                        }),
+                    )
+                    doFirst { if (!docker) throw GradleException("The database tests need Docker, which is not running.") }
+                }
+            }
+        }
     }
 }

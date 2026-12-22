@@ -11,10 +11,11 @@ Commit and push only when the user asked for it (CLAUDE.md).
 ## 1. Code and tests
 
 - The change has tests; a new SQL feature is in the dialect's database test (runs the DDL in the real database and
-  reads it back), a new model-check rule also has a Docker-free unit test (CI on Windows/macOS has no Docker).
+  reads it back), a new model-check rule also has a Docker-free unit test (`build` runs no containers).
 - Format the code: `./gradlew spotlessApply` (ktlint, rules in `.editorconfig`; what it cannot fix, e.g. mixed
   `&&`/`||` without parentheses, fix by hand). `./gradlew build` fails otherwise, in CI too.
-- Run the targeted tests first (table "Which tests for which change" in CLAUDE.md), then `./gradlew build`.
+- Run the targeted tests first (table "Which tests for which change" in CLAUDE.md), then `./gradlew build` and
+  the databases `sh .github/affected.sh` names (`./gradlew :dialect:<name>:databaseTest`; not part of `build`, #144).
   Report failures with their output; do not call the change done while anything is red.
 - Every diagram change in the app goes through `EditorState.edit(mergeKey)`; no PostgreSQL hard-coded outside
   `dialect/postgres` and its configuration.

@@ -4,6 +4,7 @@ import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.OracleImporter
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
@@ -16,7 +17,6 @@ import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.ReferentialAction
 import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicNode
 import org.junit.jupiter.api.DynamicTest
@@ -46,13 +46,13 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * Runs the generated DDL in Oracle Database Free (Docker), in the oldest and the newest supported version, and checks
- * what Oracle stores in its catalog; reads it back with the Oracle import and the DDL import (the export and what
+ * Runs the generated DDL in Oracle Database Free (Docker), in the newest supported version ([DatabaseVersions]: also
+ * the oldest one), and checks what Oracle stores in its catalog; reads it back with the Oracle import and the DDL import (the export and what
  * `DBMS_METADATA` writes); tries the reserved words, type and name rules of `oracle.json` against the server.
- * Without Docker the test is skipped; without corpus/ only the feature tests run.
+ * Without Docker the test fails; without corpus/ only the feature tests run.
  *
- * The versions run at the same time, the tests on each server one after the other. The corpus runs on the newest
- * version only (the oldest one adds nothing the sample does not check), two models at a time: a model uses one session,
+ * The versions run at the same time, the feature tests on each server one after the other. The corpus runs beside them
+ * on the newest version only (the oldest one adds nothing the sample does not check), two models at a time: a model uses one session,
  * Oracle Free two CPU threads.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -77,7 +77,7 @@ class OracleDatabaseTest {
         /** Corpus models running on this server at the same time. */
         val corpusSlots = Semaphore(CORPUS_PARALLEL)
 
-        /** One lock per schema of the corpus: a model drops and creates the users of its schemas. */
+        /** One lock per schema that several tests use: each drops and creates its users. */
         val schemaLocks = ConcurrentHashMap<String, Any>()
         val outDir: Path = Path.of("build/test-output/sql/oracle-${image.substringAfter(':').removeSuffix("-slim")}")
 
@@ -97,6 +97,14 @@ class OracleDatabaseTest {
                 c.run("GRANT db_developer_role, CREATE MATERIALIZED VIEW, CREATE TABLE TO $name")
             }
             return name
+        }
+
+        /** Runs [block] while no other test uses [schemas]; locked in a fixed order, so that two tests cannot wait for each other. */
+        fun locked(schemas: List<String>, block: () -> Unit) {
+            fun lock(rest: List<String>) {
+                if (rest.isEmpty()) block() else synchronized(schemaLocks.computeIfAbsent(rest.first()) { Any() }) { lock(rest.drop(1)) }
+            }
+            lock(schemas.map { it.uppercase() }.distinct().sorted())
         }
 
         fun <T> asUser(name: String = user(), block: (Connection) -> T): T = connect(name, PASSWORD).use(block)
@@ -129,11 +137,11 @@ class OracleDatabaseTest {
 
     @TestFactory
     fun `Oracle runs the DDL and stores what the model says`(): List<DynamicNode> {
-        assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
-        assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
+        check(DockerClientFactory.instance().isDockerAvailable) { "Docker is not available" }
+        check(DockerClientFactory.instance().info.osType == "linux") { "Docker runs no Linux containers" }
         val files = if (!Files.isDirectory(corpus)) emptyList()
         else TestCorpus.filesFor(Database.ORACLE)
-        val perVersion: List<DynamicNode> = images.map { image ->
+        val perVersion: List<DynamicNode> = DatabaseVersions.of(images).map { image ->
             val server by lazy {
                 val container = GenericContainer(image)
                     .withEnv("ORACLE_PASSWORD", PASSWORD)
@@ -144,35 +152,40 @@ class OracleDatabaseTest {
                 Server(container, image)
             }
             DynamicContainer.dynamicContainer { c ->
-                c.displayName(image).childExecutionMode(ExecutionMode.SAME_THREAD).children(
-                    listOf(
-                        DynamicTest.dynamicTest("sample model") { sample(server) },
-                        DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
-                        DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
-                        DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
-                        DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
-                        DynamicTest.dynamicTest("type rules") { typeRules(server) },
-                        DynamicTest.dynamicTest("names and indexes") { names(server) },
-                        DynamicTest.dynamicTest("keys and foreign keys") { keys(server) },
-                        DynamicContainer.dynamicContainer { group ->
-                            group.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
-                                .children(files.takeIf { image == images.last() }.orEmpty().map { file -> DynamicTest.dynamicTest(TestCorpus.label(file)) { corpusModel(server, file) } })
-                        },
-                    ),
+                // the corpus beside the other tests: those wait for the server most of the time (DBMS_METADATA, one word at a time)
+                c.displayName(image).childExecutionMode(ExecutionMode.CONCURRENT).children(
+                    DynamicContainer.dynamicContainer { group ->
+                        group.displayName("features").childExecutionMode(ExecutionMode.SAME_THREAD).children(
+                            listOf(
+                                DynamicTest.dynamicTest("sample model") { sample(server) },
+                                DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
+                                DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
+                                DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
+                                DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
+                                DynamicTest.dynamicTest("type rules") { typeRules(server) },
+                                DynamicTest.dynamicTest("names and indexes") { names(server) },
+                                DynamicTest.dynamicTest("keys and foreign keys") { keys(server) },
+                            ),
+                        )
+                    },
+                    DynamicContainer.dynamicContainer { group ->
+                        group.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
+                            .children(files.takeIf { image == images.last() }.orEmpty().map { file -> DynamicTest.dynamicTest(TestCorpus.label(file)) { corpusModel(server, file) } })
+                    },
                 )
             }
         }
-        // the versions at the same time; the check over both afterwards
+        // the versions at the same time; the check over both afterwards (each version alone is checked in its own tests)
         val versions = DynamicContainer.dynamicContainer { c -> c.displayName("versions").childExecutionMode(ExecutionMode.CONCURRENT).children(perVersion) }
         val union = DynamicTest.dynamicTest("reserved words of the configuration are those of the servers together") {
             assertEquals(refused.values.flatten().toSortedSet(), config.identifiers.reserved.toSortedSet())
         }
-        return listOf(versions, union)
+        return listOfNotNull(versions, union.takeIf { DatabaseVersions.all })
     }
 
     // ------------------------------------------------------------ Sample model
 
-    private fun sample(server: Server) {
+    private fun sample(server: Server) = server.locked(listOf("shop")) {
         assertEquals(emptyList(), ModelCheck.check(OracleSamples.diagram).filter { it.isError }.map { it.message })
         val sql = OracleDdlGenerator.generate(OracleSamples.diagram, DdlOptions(dropTables = true))
         server.asUser(server.user("shop")) { c ->
@@ -279,7 +292,7 @@ class OracleDatabaseTest {
     }
 
     /** The session works in the schema of another user, where nothing may land. */
-    private fun defaultSchema(server: Server) {
+    private fun defaultSchema(server: Server) = server.locked(listOf("sales", "archive")) {
         val model = DefaultSchemaModel(Database.ORACLE, "number(10)", "varchar2(200 char)")
         val sql = OracleDdlGenerator.generate(model.diagram, DdlOptions(dropTables = true))
         val schemas = listOf(server.user("sales"), server.user("archive"))
@@ -297,7 +310,7 @@ class OracleDatabaseTest {
         }
     }
 
-    private fun japaneseNames(server: Server) {
+    private fun japaneseNames(server: Server) = server.locked(listOf("nihon")) {
         val diagram = japaneseNames(Database.ORACLE, "number(10)", "varchar2(50 char)")
         assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
         val sql = OracleDdlGenerator.generate(diagram, DdlOptions(dropTables = true))
@@ -544,11 +557,7 @@ class OracleDatabaseTest {
         // tables without a schema go into the user's own schema; the schemas of the model are users that must exist
         val schemas = diagram.tables.mapNotNull { diagram.schemaOf(it)?.takeIf(String::isNotBlank) }.distinct()
 
-        // locked in a fixed order, so that two models with the same schemas cannot wait for each other
-        fun locked(rest: List<String>, block: () -> Unit) {
-            if (rest.isEmpty()) block() else synchronized(server.schemaLocks.computeIfAbsent(rest.first().uppercase()) { Any() }) { locked(rest.drop(1), block) }
-        }
-        locked(schemas.map { it.uppercase() }.distinct().sorted()) {
+        server.locked(schemas) {
             schemas.forEach { server.user(config.naming.quote(it)) }
             corpusRun(server, file, diagram, schemas)
         }

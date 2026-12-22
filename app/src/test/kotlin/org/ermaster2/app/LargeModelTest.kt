@@ -31,6 +31,7 @@ import org.ermaster2.render.visibleArea
 import org.jetbrains.skia.Surface
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
+import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -70,16 +71,26 @@ class LargeModelTest {
     private val small = model(125)
     private val large = model(1000)
 
-    /** Best of three runs in milliseconds, after some to warm up. */
+    /**
+     * Computing time of one run in milliseconds, after some to warm up: the better of two averages. Time of this thread
+     * instead of the clock's: a busy machine takes the processor away from the test, and the large model, which runs
+     * longer, loses more by that (#144). Averages, because Windows counts this time in steps of 16 ms.
+     */
     private fun millis(run: () -> Any?): Double {
         val warm = System.nanoTime() + 150_000_000
         do run() while (System.nanoTime() < warm)
-        return (1..3).minOf {
-            val start = System.nanoTime()
-            run()
-            (System.nanoTime() - start) / 1e6
+        return (1..2).minOf {
+            val start = threads.currentThreadCpuTime
+            var runs = 0
+            do {
+                run()
+                runs++
+            } while (threads.currentThreadCpuTime - start < 100_000_000)
+            (threads.currentThreadCpuTime - start) / 1e6 / runs
         }
     }
+
+    private val threads = ManagementFactory.getThreadMXBean()
 
     /** [prepare] makes the input of [run] from the model; its time does not count. */
     private fun <T> grows(name: String, prepare: (Diagram) -> T, run: (T) -> Any?): DynamicTest = DynamicTest.dynamicTest(name) {

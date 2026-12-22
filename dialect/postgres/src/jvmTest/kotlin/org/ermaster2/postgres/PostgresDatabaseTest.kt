@@ -4,6 +4,7 @@ import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.PostgresImporter
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
@@ -22,7 +23,6 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
@@ -45,7 +45,7 @@ import kotlin.test.assertTrue
 /**
  * Runs the generated DDL in real PostgreSQL servers (Docker, current major versions) and then
  * checks the catalog: tables, columns, foreign keys, indexes and comments.
- * Without Docker the test is skipped; without corpus/ only the feature tests run.
+ * Without Docker the test fails; without corpus/ only the feature tests run.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PostgresDatabaseTest {
@@ -70,12 +70,11 @@ class PostgresDatabaseTest {
 
     @TestFactory
     fun `DDL of all test models runs in PostgreSQL`(): List<DynamicContainer> {
-        assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
-        // e.g. GitHub Windows runner: Docker only with Windows containers, the PostgreSQL image needs Linux
-        assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
+        check(DockerClientFactory.instance().isDockerAvailable) { "Docker is not available" }
+        check(DockerClientFactory.instance().info.osType == "linux") { "Docker runs no Linux containers" }
         val files = if (!Files.isDirectory(corpus)) emptyList()
         else TestCorpus.filesFor(Database.POSTGRESQL)
-        return images.map { image ->
+        return DatabaseVersions.of(images).map { image ->
             val db by lazy {
                 PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres")).also { it.start(); containers += it }
             }

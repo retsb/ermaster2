@@ -49,6 +49,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   A tutorial builds a model with it by hand and with an AI (#83) (#141).
 
 ### Changed
+- Import from Oracle is some seconds faster (#144) (#145).
 - Edit → Arrange all automatically, also after an import: no line runs behind a table it does not belong to any more. Tables
   stand closer to those they are connected with, lines cross less, and bendpoints lead a line around tables in its way
   (#143) (#141).

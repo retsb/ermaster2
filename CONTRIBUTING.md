@@ -18,11 +18,14 @@ For larger changes, please open an issue first, so we can agree on the approach 
 Requirement: JDK 25; Gradle comes with the wrapper.
 
 ```bash
-./gradlew build          # compile and run all tests
+./gradlew build          # compile and run the tests, except those in database servers
+./gradlew databaseTest   # those: PostgreSQL, MySQL, MariaDB, Oracle, SQL Server (needs Docker, several minutes)
 ./gradlew :app:run       # start the app
 ```
 
-- The database tests start PostgreSQL, MySQL and MariaDB in Docker (Testcontainers); without Docker they are skipped.
+- `databaseTest` starts the newest version of each database in Docker (Testcontainers), every supported one with
+  `-PdatabaseVersions=all`. You rarely need all: `sh .github/affected.sh` names the databases your change affects, and
+  `./gradlew :dialect:oracle:databaseTest` runs one of them.
   SQLite runs in-process.
 - UI tests run headless and write screenshots to `app/build/test-output/`.
 - Tests with real models use the test corpus in `corpus/` (see its `README.md`). `corpus/erm/` holds anonymized
@@ -70,7 +73,8 @@ IntelliJ IDEA and most editors read `.editorconfig` themselves. `git blame` skip
 ## Pull requests
 
 - Keep a pull request focused on one topic, with tests for the change.
-- `./gradlew build` passes locally (the CI runs it on Linux, Windows and macOS for every pull request).
+- `./gradlew build` passes locally. The CI runs it on Linux for every pull request, with the affected databases, and on
+  Windows where that matters; everything on all systems runs weekly and before a release.
 - Add a line to the unreleased section of [CHANGELOG.md](CHANGELOG.md) for user-visible changes.
 
 ## License
