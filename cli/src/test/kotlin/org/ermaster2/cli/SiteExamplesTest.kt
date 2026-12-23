@@ -46,7 +46,7 @@ class SiteExamplesTest {
     @Test
     fun `the screenshots on the website exist`() {
         for (page in PAGES) {
-            val images = Regex("assets/([a-z-]+\\.png)").findAll(text(SITE.resolve(page))).map { it.groupValues[1] }.toSet()
+            val images = Regex("assets/([a-z-]+\\.(?:png|gif))").findAll(text(SITE.resolve(page))).map { it.groupValues[1] }.toSet()
             assertTrue(images.size >= 4, "$page: $images")
             images.forEach { assertTrue(Files.exists(Path.of("../docs/images", it)), "$page: $it") }
         }

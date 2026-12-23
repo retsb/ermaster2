@@ -82,6 +82,10 @@ More in the manual: [files](docs/manual.en.md#files) and [how the database and i
 
 ### Designing with an AI
 
+![An AI adds a review table and two relationships, which appear highlighted in the diagram, then the missing indexes; a click on Keep accepts the change](docs/images/ai-clip-en.gif)
+
+*The tool calls, their answers and the app are real; the prompts and the choice of the calls are scripted.*
+
 - Ask an AI assistant such as Claude Code for "a review table linked to product and customer" or "indexes for all
   foreign keys", and watch the diagram change: new and changed tables and relationships are highlighted, a bar sums up
   the change, and all of the AI's steps form one undo step that you keep or discard.
