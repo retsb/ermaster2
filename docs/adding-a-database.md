@@ -247,5 +247,5 @@ The database test becomes an abstract base class with one subclass per member (`
 
 - [ ] `docs/manual.md` (German): section "Datenbank", export options table, model check tables; screenshots from the UI tests.
 - [ ] `docs/conversion.md` and `docs/conversion.en.md`: a column for the new database in every table.
-- [ ] `README.md` (modules, status), `CLAUDE.md` (module table, build and test notes), `docs/decisions.md` (known limitations of the database).
+- [ ] `README.md` (modules, status), `CLAUDE.md` (module table, build and test notes), `.claude/rules/database-tests.md` (the dialect in detail), `docs/decisions.md` (known limitations of the database).
 - [ ] GitHub project item to Done.

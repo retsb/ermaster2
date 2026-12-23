@@ -59,19 +59,14 @@ texts up to date while working on them (details, dated decisions, links to commi
 | `core/model` | immutable domain model, references by ID only; options of the SQL export (`DdlOptions`); UI language (`Texts`) and the text catalog (`src/commonMain/texts`, generated `Txt`) | free of UI and serialization |
 | `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`), saving for another database (`DatabaseConversion`: types through `types.portable`, report, choices per rule) | no UI; deleting cleans up dependents |
 | `core/erm-import` | `.erm` importer; `testFixtures`: parser for reference DDL | reads direct child elements only |
-| `core/db-import` | schema import from a database (`PostgresImporter`: system catalog; `MysqlImporter`: `information_schema` of MySQL and MariaDB, MariaDB Connector/J; `SqliteImporter`: pragmas plus the stored `CREATE` text via `SqlTokens`; `H2Importer`: `INFORMATION_SCHEMA` of a file (read-only) or server; `OracleImporter`: the `ALL_*` views of the data dictionary, the session's own schema, which becomes the model's default schema; both fold upper-case names back with `UpperCaseNames`; `SqlServerImporter`: the `sys.*` catalog views, the user's default schema becomes the model's default schema, SQL Server's spelling of defaults and checks mapped back) and from an SQL file (`DdlImporter`, own parser on `SqlTokens`, no database) | JVM only; never writes to the database; round trip tests against the dialect's export; JDBC drivers are not shipped: `JdbcDrivers` downloads them (pinned version and SHA-256) or loads a local jar, for the session only |
+| `core/db-import` | schema import from a database (one importer per database) and from an SQL file (`DdlImporter`); details: `.claude/rules/database-tests.md` | JVM only; never writes to the database; JDBC drivers are not shipped (`JdbcDrivers` downloads them) |
 | `core/ai-ops` | operations for an AI by name instead of ID (`ModelOps`: read, validate, DDL, tables, columns, relationships …); refusals throw `AiOpException` with an English message that names what exists | pure, no UI or network; the MCP tools (`mcp`) map onto it |
 | `core/format` | `.erm2` (JSON with `format`/`version`/`database`), own transfer classes | reflect every model change here; incompatible → raise `FORMAT_VERSION` (migration only if the user asks; version 1 was dropped without one) |
 | `core/dialect` | one configuration file per database (`src/commonMain/dialects/<id>.json`, schema `dialect.schema.json`; embedded as `DialectSources` at build time), `TypeSystem`, `Naming`, `ModelCheck`, `Dialect` interface; JVM: `ViewColumns` (view columns from the query, JSqlParser) | database knowledge that is data goes into the JSON, not into code; never hard-code PostgreSQL elsewhere, ask `DialectConfig.of(diagram.database)` |
-| `dialect/postgres` | DDL generator (`PostgresDialect`) | add every new SQL feature to the database test |
-| `dialect/sqlite` | DDL generator (`SqliteDialect`): foreign keys inside `CREATE TABLE`, comments as `--`, STRICT/WITHOUT ROWID | add every new SQL feature to the database test |
-| `dialect/mysql` | DDL generator for the MySQL family (`"family": "mysql"` in the configuration): `MysqlDialect` and `MariadbDialect` share `MysqlDdlGenerator`: backticks, `AUTO_INCREMENT`, comments as `COMMENT '…'`, foreign keys via `ALTER TABLE`, no schemas; differences come from the configuration | add every new SQL feature to the database test (`MysqlFamilyDatabaseTest` serves both) |
-| `dialect/h2` | DDL generator (`H2Dialect`): schemas before the drop section (H2 refuses `DROP … IF EXISTS` in a missing schema), identity, arrays as `type array`, HASH/SPATIAL indexes, `NULLS NOT DISTINCT`, materialized views as normal ones (they do not survive closing a database file), `COMMENT ON` | add every new SQL feature to the database test |
-| `dialect/oracle` | DDL generator (`OracleDialect`, 23ai and newer): schemas are users (qualified, not created), identity, `DROP … IF EXISTS … CASCADE CONSTRAINTS PURGE`, bitmap and function-based indexes, foreign keys via `ALTER TABLE` with ON DELETE only, `COMMENT ON` (index comments as `--`) | add every new SQL feature to the database test |
-| `dialect/sqlserver` | DDL generator (`SqlServerDialect`, 2019 and newer): `GO` batches (views in their own), schemas via `IF SCHEMA_ID(…) IS NULL EXEC(…)`, a drop section that first drops the referencing foreign keys (from `sys.foreign_keys`), `IDENTITY(1,1)`, clustered/filtered/INCLUDE indexes with options (the primary key becomes NONCLUSTERED next to a clustered index), foreign keys via `ALTER TABLE`, comments via `sp_addextendedproperty`, `N'…'` for text beyond ASCII | add every new SQL feature to the database test |
+| `dialect/postgres`, `sqlite`, `mysql` (MySQL and MariaDB), `h2`, `oracle`, `sqlserver` | one DDL generator per database (details: `.claude/rules/database-tests.md`) | add every new SQL feature to the database test |
 | `dialect/all` | `Dialects.of(database)` | knows every dialect module |
-| `mcp` | MCP tools (`McpTools`: names, schemas, mapping onto `ModelOps`; `ModelHost`) shared by both servers; standalone stdio server (`StdioServer`, `FileHost`: reads the `.erm2` file before every call, writes every change at once), started by the app's launcher with `--mcp-stdio` (for development: `./gradlew :app:createDistributable`, then `app/build/compose/binaries/main/app/ermaster2/bin/ermaster2 --mcp-stdio`) | JVM only; stdout belongs to the protocol; the app's HTTP server (`McpServer`, `McpService`, Ktor CIO on 127.0.0.1 with a bearer token) stays in `app` |
-| `cli` | command line `ermaster2-cli <file.erm2> <command>` (`Cli`: commands, arguments and help derived from `McpTools`; `ColumnText`: columns as in SQL; `Arguments`: read as Unicode from the system); second launcher of the packages (`app/launchers/`, set up in `app/build.gradle.kts`) | JVM only; a new MCP tool becomes a command by itself, a new kind of argument needs `Cli.item`; stdout holds only the result; try changes with the packaged program (`:app:createDistributable`), the launcher has its own pitfalls |
+| `mcp` | MCP tools (`McpTools`) shared by the app's HTTP server (in `app`) and the stdio server (`--mcp-stdio`); details: `.claude/rules/mcp-cli.md` | JVM only; stdout belongs to the protocol |
+| `cli` | command line `ermaster2-cli`, derived from `McpTools`; details: `.claude/rules/mcp-cli.md` | JVM only; stdout holds only the result |
 | `render` | layout, hit tests, handles, drawing on `org.jetbrains.skia.Canvas`; `AutoArrange` (placing imported tables) | editor and export share the same code |
 | `app` | Compose UI; `EditorState` holds history, selection, tool, clipboard | every diagram change goes through `EditorState.edit(mergeKey)` |
 | `web` | read-only web viewer (Kotlin/Wasm): open `.erm2`, view, PNG/SQL download | no editing yet (web editor is a backlog item) |
@@ -81,11 +76,6 @@ Adding a database: follow the checklist `docs/adding-a-database.md` and extend i
 `core/model`, `core/edit`, `core/ai-ops`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
 code goes to `commonMain` unless it needs the JDK (then `jvmMain`, e.g. file access, SVG export, `ViewColumns`
 with JSqlParser); tests live in `jvmTest`.
-
-Module details load by path from `.claude/rules/` (`app.md`, `web.md` (also `render`), `database-tests.md` (dialects,
-`core/dialect`, `core/db-import`), `erm-import.md`). Skills in `.claude/skills/`: `finish-feature` (definition of done
-before commit, push and pull request), `run-app` (the real app on a virtual screen).
-User interface rules: `docs/ux-guidelines.md`.
 
 ## Build and test
 
@@ -166,15 +156,8 @@ while working, and Oracle once at the end, in the background.
   existing issue, the description has `Closes #…`/`Part of #…`, every commit passes `.githooks/commit-msg`; Dependabot
   and `release/*` branches are exempt. Fix a refused commit message with a new commit only if history is not shared yet
   (`git rebase` with `reword`, then push with `--force-with-lease` on the feature branch).
-- CI (`.github/workflows/build.yml`, #144) tests what a change probably affects, and everything only weekly and for a release
-  (decided 2026-12-22, builds had become too slow): **pull request** Linux, the affected databases (one job each, newest version), Windows only
-  for `cli`, `mcp`, files, launchers and the build; **`develop`** Linux and Windows, no databases; **weekly** (Saturday), **by hand**
-  (`gh workflow run build.yml --ref <branch>`) and **release** Linux, Windows, macOS and every database in every version, without the build cache.
-  Documentation-only changes and pushes to `main` are skipped (the tag tests the release). The user works mostly on Linux, so faults on Windows show in CI first;
-  the Gradle build cache comes from the `develop` builds (pull requests only read it); packages and the web viewer only after merging, not in pull requests;
-  packages for Linux (`.deb`, `.rpm`),
-  Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts. The version lives in `gradle.properties` only;
+- CI (details: `.claude/rules/ci.md`): pull requests test what a change probably affects, `develop` Linux and Windows without databases,
+  everything runs weekly, by hand and for a release. Documentation-only changes are skipped. The version lives in `gradle.properties` only;
   the Windows `upgradeUuid` in `app/build.gradle.kts` must never change. Check results with `gh run list` / `gh run view <id> --log-failed`.
-- Release: add the version's section to `CHANGELOG.md`, push tag `v<version>` → `.github/workflows/release.yml` runs all tests, builds the packages (when only macOS got no runner: `gh run rerun <id> --failed`) and
-  creates a draft release (notes from `CHANGELOG.md` plus `.github/release-footer.md`, `SHA256SUMS.txt`); publishing stays manual.
+- Release: skill `release`; publishing stays manual.
 - Packages are built with Temurin 25 (`javaHome` in `app/build.gradle.kts`), not with whatever JDK is installed locally.
