@@ -74,6 +74,8 @@ More in the manual: [files](docs/manual.en.md#files) and [how the database and i
   extended properties.
 - Whatever a table definition can say beyond that (table options such as partitioning or engines, special
   constraints such as EXCLUDE) is written as SQL in its place and kept through import, saving and export.
+- Also for managed PostgreSQL and MySQL: Amazon RDS and Aurora, Azure Database for PostgreSQL and MySQL, Google Cloud
+  SQL, Neon and Supabase.
 - The model check knows the database: reserved words, type rules, length limits, missing foreign key indexes.
 - The generated DDL is tested against the real databases: PostgreSQL 18 and 19, MySQL 8.4 and 9.7, MariaDB 10.11 and
   13.1, SQLite, H2 2.3 and 2.5, Oracle Database Free 23ai and 26ai, SQL Server 2019 and 2025. Reading the schema back gives the same model.
