@@ -3,7 +3,7 @@ package org.ermaster2.app
 import java.awt.Desktop
 import java.awt.Dialog
 import java.awt.Window
-import java.awt.desktop.OpenFilesHandler
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -15,11 +15,11 @@ import java.nio.file.Path
 internal fun onSystemOpen(open: (Path) -> Unit) {
     if (!Desktop.isDesktopSupported()) return
     val desktop = Desktop.getDesktop()
-    if (desktop.isSupported(Desktop.Action.APP_OPEN_FILE)) desktop.setOpenFileHandler(openFilesHandler(open))
+    if (desktop.isSupported(Desktop.Action.APP_OPEN_FILE)) desktop.setOpenFileHandler { event -> fileToOpen(event.files)?.let(open) }
 }
 
-/** Opens the first of the files: the window shows one model. */
-internal fun openFilesHandler(open: (Path) -> Unit) = OpenFilesHandler { event -> event.files.firstOrNull()?.let { open(it.toPath()) } }
+/** The first of the [files]: the window shows one model. */
+internal fun fileToOpen(files: List<File>): Path? = files.firstOrNull()?.toPath()
 
 /** Whether [path] is the file that is [open] already: loading it again would lose the undo history. */
 internal fun isSameFile(open: Path?, path: Path): Boolean = open != null && runCatching { Files.isSameFile(open, path) }.getOrDefault(false)
