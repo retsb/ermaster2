@@ -6,8 +6,7 @@ description: Prepare a release of ERMaster2 (version, changelog section, merge i
 # Release
 
 Only when the user asks for it. `main` holds releases only; `develop` takes changes only through pull requests, also from
-admins. The route through `develop` is new since `develop` is protected (1.1.0 went from its branch straight into `main`):
-correct these steps when a release shows that something is different.
+admins. 1.2.0 was made this way; correct these steps when a release shows that something is different.
 
 1. Branch `release/<version>` from the current `develop` (such branches need no issue: the check `issue-links` exempts them).
 2. Raise `version` in `gradle.properties` (the only place; `release.yml` refuses a tag that differs from it).
@@ -15,7 +14,8 @@ correct these steps when a release shows that something is different.
    the release notes are the section whose heading contains `[<version>]`, and a missing one shows only in the last job,
    after all tests and packages. Check that `README.md` still fits.
 3. Run the full build. Check for names of the test corpus (CLAUDE.local.md) before every commit, push and tag.
-   Commit as `Release <version>`, push, pull request into `develop`.
+   Commit as `Release <version>`, push, pull request into `develop`. Start the full run on the branch
+   (`gh workflow run build.yml --ref release/<version>`), so that macOS and the older database versions fail before the tag, not after it.
 4. After the user has merged it: merge `develop` into `main` (`git merge --no-ff`, message `Merge release <version> into main`)
    and push `main`. This also publishes the website: landing page (`site/`) and web viewer under `/viewer/` (`pages.yml`).
 5. Tag that merge commit on `main` as `v<version>` and push the tag. `release.yml` runs all tests on every system and
