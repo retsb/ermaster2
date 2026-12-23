@@ -96,7 +96,7 @@ class SqlServerDatabaseTest {
         }
 
         /** A new database owned by `dev` (as a member of `db_owner`), so that the tests do not see each other's tables. */
-        fun database(name: String = "d${databases.incrementAndGet()}"): String {
+        fun database(name: String): String {
             sa().use { c ->
                 c.run("IF DB_ID('$name') IS NOT NULL BEGIN ALTER DATABASE $name SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE $name; END")
                 c.run("CREATE DATABASE $name")
@@ -105,7 +105,9 @@ class SqlServerDatabaseTest {
             return name
         }
 
-        fun <T> asDev(database: String = database(), block: (Connection) -> T): T = connect("dev", PASSWORD, database).use(block)
+        /** Runs [block] as `dev` in a new database; after a deadlock again ([retryDeadlock]), with the database created anew. */
+        fun <T> asDev(name: String = "d${databases.incrementAndGet()}", block: (Connection) -> T): T =
+            retryDeadlock { connect("dev", PASSWORD, database(name)).use(block) }
     }
 
     /** Runs [sql] and every result it gives, so that an error in a later statement of a batch is not lost. */
@@ -131,9 +133,11 @@ class SqlServerDatabaseTest {
         }
     }
 
+    /** Whether the server refuses the single statement [sql]; being the victim of a deadlock is no refusal. */
     private fun Connection.refuses(sql: String): Boolean = try {
-        run(sql); false
-    } catch (_: SQLException) {
+        retryDeadlock { run(sql) }; false
+    } catch (e: SQLException) {
+        if (e.isDeadlock()) throw e
         true
     }
 
@@ -157,6 +161,7 @@ class SqlServerDatabaseTest {
             DynamicContainer.dynamicContainer { c ->
                 c.displayName(image).childExecutionMode(ExecutionMode.SAME_THREAD).children(
                     listOf(
+                        DynamicTest.dynamicTest("start over after a deadlock") { startOver(server) },
                         DynamicTest.dynamicTest("sample model") { sample(server) },
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
                         DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
@@ -180,12 +185,22 @@ class SqlServerDatabaseTest {
         return listOfNotNull(versions, union.takeIf { DatabaseVersions.all })
     }
 
+    /** A pretended deadlock: the second attempt finds nothing of the first one. */
+    private fun startOver(server: Server) {
+        var attempts = 0
+        server.asDev { c ->
+            c.run("CREATE TABLE once (x int)")
+            if (++attempts == 1) throw SQLException("pretended deadlock", "40001", 1205)
+        }
+        assertEquals(2, attempts)
+    }
+
     // ------------------------------------------------------------ Sample model
 
     private fun sample(server: Server) {
         assertEquals(emptyList(), ModelCheck.check(SqlServerSamples.diagram).filter { it.isError }.map { it.message })
         val sql = SqlServerDdlGenerator.generate(SqlServerSamples.diagram, DdlOptions(dropTables = true))
-        server.asDev(server.database("shop")) { c ->
+        server.asDev("shop") { c ->
             // the drop section makes the script repeatable, also on an empty database
             c.script(sql, server.outDir.resolve("features.sql"))
             c.script(sql, server.outDir.resolve("features.sql"))
@@ -243,7 +258,7 @@ class SqlServerDatabaseTest {
             assertEquals(listOf("2"), c.lines("SELECT COUNT(*) FROM shop.customer WHERE nick IS NULL"))
         }
         // a script as SSMS writes it runs, and the SQL file import reads from it what the catalog import reads
-        server.asDev(server.database("ssms")) { c ->
+        server.asDev("ssms") { c ->
             val dump = javaClass.getResource("/ssms-script.sql")!!.readText()
             c.script(dump, server.outDir.resolve("ssms.sql"))
             val fromFile = DdlImporter.import(dump, Database.SQLSERVER)
@@ -272,7 +287,7 @@ class SqlServerDatabaseTest {
         assertEquals(emptyList(), ModelCheck.check(diagram).filter { it.isError }.map { it.message })
         val sql = SqlServerDdlGenerator.generate(diagram, DdlOptions(dropTables = true))
         assertTrue("CREATE TABLE 顧客\n" in sql && '"' !in sql, sql)
-        server.asDev(server.database("nihon")) { c ->
+        server.asDev("nihon") { c ->
             c.script(sql, server.outDir.resolve("japanese.sql"))
             c.script(sql, server.outDir.resolve("japanese.sql"))
             val back = SqlServerImporter.import(c)
@@ -335,9 +350,9 @@ class SqlServerDatabaseTest {
     private fun reservedWords(server: Server) {
         val candidates = (Database.entries.flatMap { DialectConfig.of(it).let { c -> c.identifiers.reserved + c.keywords } } + config.identifiers.reserved)
             .map { it.uppercase() }.filter { Regex("[A-Z_][A-Z0-9_]*").matches(it) }.distinct().sorted()
-        val database = server.database("words")
+        val database = retryDeadlock { server.database("words") }
         val words = server.inParallel(database, candidates) { c, i, word ->
-            fun refusedAs(create: String, table: String) = c.refuses(create).also { refused -> if (!refused) c.run("DROP TABLE [$table]") }
+            fun refusedAs(create: String, table: String) = c.refuses(create).also { refused -> if (!refused) retryDeadlock { c.run("DROP TABLE [$table]") } }
             word.takeIf { refusedAs("CREATE TABLE $it (x int)", it) || refusedAs("CREATE TABLE t_$i (x int, $it int)", "t_$i") }
         }.filterNotNull().toSet()
         assertTrue(config.identifiers.reserved.containsAll(words), "not in the configuration: ${words - config.identifiers.reserved}")
@@ -346,7 +361,7 @@ class SqlServerDatabaseTest {
         server.inParallel(database, config.identifiers.reserved.toList()) { c, _, w ->
             val name = config.naming.quote(w)
             assertTrue(!c.refuses("CREATE TABLE $name ($name int)"), w)
-            c.run("DROP TABLE $name")
+            retryDeadlock { c.run("DROP TABLE $name") }
         }
     }
 
@@ -355,7 +370,7 @@ class SqlServerDatabaseTest {
         val chunks = items.withIndex().groupBy { it.index % PARALLEL }.values
         val pool = Executors.newFixedThreadPool(chunks.size)
         try {
-            val parts = chunks.map { chunk -> pool.submit<List<Pair<Int, R>>> { asDev(database) { c -> chunk.map { (i, item) -> i to check(c, i, item) } } } }
+            val parts = chunks.map { chunk -> pool.submit<List<Pair<Int, R>>> { connect("dev", PASSWORD, database).use { c -> chunk.map { (i, item) -> i to check(c, i, item) } } } }
             return parts.flatMap { it.get() }.sortedBy { it.first }.map { it.second }
         } finally {
             pool.shutdownNow()

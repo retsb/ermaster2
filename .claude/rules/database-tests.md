@@ -49,7 +49,9 @@ test without Docker, which runs in every build.
 - `dialect/sqlserver`: SQL Server 2019 and 2025 via Testcontainers (`mcr.microsoft.com/mssql/server:<version>-latest`,
   Developer edition, driver mssql-jdbc, about 700 MB memory and 15 s start each), also the whole corpus translated to
   SQL Server on the newest version, four models at a time; every test gets a database of its own and works as the
-  login `dev` (`db_owner` there), not as `sa`. Scripts run batch by batch (split at `GO` lines). Checks the catalog
+  login `dev` (`db_owner` there), not as `sa`. Scripts run batch by batch (split at `GO` lines). SQL Server now and then
+  makes even the only user of a database the victim of a deadlock (#126): `asDev` then starts over in a new database,
+  `refuses` repeats its statement (`retryDeadlock`, the output says so). Checks the catalog
   (`sys.*`), the reserved words (the reserved words and keywords of every configuration as candidates) and the type,
   name, key and cascade rules of `sqlserver.json` against both versions; reads everything back with
   `SqlServerImporter` and the DDL import (the export and an SSMS-style script, `ssms-script.sql`).
