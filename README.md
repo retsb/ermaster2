@@ -27,7 +27,7 @@ It is built around three ideas:
 </picture>
 
 **[Download](https://github.com/retsb/ermaster2/releases)** for Linux, Windows and macOS (see [Installation](#installation)) ·
-[Try the web viewer](https://retsb.github.io/ermaster2/?file=shop.erm2) ·
+[Website](https://retsb.github.io/ermaster2/) · [Try the web viewer](https://retsb.github.io/ermaster2/viewer/?file=shop.erm2) ·
 User manual: [English](docs/manual.en.md), [German](docs/manual.md)
 
 > ERMaster2 is an independent project. It is not affiliated with, endorsed by or maintained by the authors of the
