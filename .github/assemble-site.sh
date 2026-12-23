@@ -7,7 +7,14 @@ cd "$(git rev-parse --show-toplevel)"
 out=build/site
 rm -rf "$out"
 mkdir -p "$out/assets" "$out/viewer"
-cp -r site/index.html site/app.js site/styles.css site/de "$out/"
+cp -r site/index.html site/app.js site/styles.css site/sitemap.xml site/de "$out/"
+version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
+[ -n "$version" ] || { echo "No version in gradle.properties" >&2; exit 1; }
+for page in "$out/index.html" "$out/de/index.html"; do
+    sed "s/\"@VERSION@\"/\"$version\"/" "$page" > "$page.new"
+    mv "$page.new" "$page"
+done
+cp .github/social-preview.png "$out/"
 cp app/icons/ermaster2.svg "$out/assets/logo.svg"
 for image in $(grep -oh 'assets/[a-z-]*\.png' site/index.html site/de/index.html | sort -u); do
     cp "docs/images/${image#assets/}" "$out/assets/"

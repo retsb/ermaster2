@@ -8,11 +8,17 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+    # Updated by hand:
+    # - H2 is in the version catalog twice, as the newest and as the oldest version tested; an update raises both
+    # - Ktor stays at the version the MCP SDK is built with
+    ignore:
+      - dependency-name: "com.h2database:h2"
+      - dependency-name: "io.ktor:*"
     groups:
       kotlin-and-compose:
         patterns: ["org.jetbrains.kotlin*", "org.jetbrains.compose*", "org.jetbrains.kotlinx*"]
       jdbc-drivers:
-        patterns: ["org.postgresql*", "org.xerial*", "org.mariadb*", "com.h2database*", "com.oracle.database*", "com.microsoft.sqlserver*"]
+        patterns: ["org.postgresql*", "org.xerial*", "org.mariadb*", "com.oracle.database*", "com.microsoft.sqlserver*"]
       test-libraries:
         patterns: ["org.testcontainers*", "org.junit*", "com.networknt*"]
       other:

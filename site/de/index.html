@@ -3,11 +3,50 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ERMaster2 — Moderner ER-Diagramm-Editor mit MCP</title>
-  <meta name="description" content="Schneller, aufgeräumter ER-Diagramm-Editor für PostgreSQL, MySQL, MariaDB, SQLite, H2, Oracle und SQL Server, mit eingebauter KI-Schnittstelle (MCP)." />
-    <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+  <title>ERMaster2 — ER-Diagramm-Editor für PostgreSQL, MySQL, Oracle und mehr</title>
+  <meta name="description" content="Kostenloser ER-Diagramm-Editor (Open Source) für PostgreSQL, MySQL, MariaDB, SQLite, H2, Oracle und SQL Server. Öffnet .erm-Dateien ohne Eclipse." />
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
   <link rel="alternate" hreflang="en" href="https://retsb.github.io/ermaster2/" />
   <link rel="alternate" hreflang="de" href="https://retsb.github.io/ermaster2/de/" />
+  <link rel="alternate" hreflang="x-default" href="https://retsb.github.io/ermaster2/" />
+  <link rel="canonical" href="https://retsb.github.io/ermaster2/de/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="ERMaster2" />
+  <meta property="og:url" content="https://retsb.github.io/ermaster2/de/" />
+  <meta property="og:title" content="ERMaster2 — ER-Diagramm-Editor für PostgreSQL, MySQL, Oracle und mehr" />
+  <meta property="og:description" content="Kostenloser ER-Diagramm-Editor (Open Source) für PostgreSQL, MySQL, MariaDB, SQLite, H2, Oracle und SQL Server. Öffnet .erm-Dateien ohne Eclipse." />
+  <meta property="og:image" content="https://retsb.github.io/ermaster2/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+  <meta property="og:image:alt" content="ERMaster2: ein ER-Diagramm mit Tabellen in drei Kategorien" />
+  <meta property="og:locale" content="de_DE" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <!-- @VERSION@: filled in by .github/assemble-site.sh -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "ERMaster2",
+    "url": "https://retsb.github.io/ermaster2/de/",
+    "description": "Kostenloser ER-Diagramm-Editor (Open Source) für PostgreSQL, MySQL, MariaDB, SQLite, H2, Oracle und SQL Server. Öffnet .erm-Dateien ohne Eclipse.",
+    "inLanguage": ["en", "de", "ja"],
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Linux, Windows, macOS",
+    "softwareVersion": "@VERSION@",
+    "downloadUrl": "https://github.com/retsb/ermaster2/releases/latest",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "isAccessibleForFree": true,
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "EUR"
+    },
+    "image": "https://retsb.github.io/ermaster2/social-preview.png",
+    "screenshot": "https://retsb.github.io/ermaster2/assets/readme-light.png",
+    "sameAs": "https://github.com/retsb/ermaster2"
+  }
+  </script>
   <script>
     // Before the first paint, so that the page does not flash in the other theme
     (() => {
@@ -104,6 +143,7 @@
           <span class="db-chip">Oracle</span>
           <span class="db-chip">SQL Server</span>
         </div>
+        <p class="db-note">Auch für PostgreSQL und MySQL als Cloud-Dienst: Amazon RDS und Aurora, Azure Database, Google Cloud SQL, Neon, Supabase.</p>
       </div>
 
       <!-- Interactive Draggable ER Canvas + MCP Simulator -->
@@ -135,7 +175,7 @@
               <div class="er-col"><span class="k fk">FK</span><span>customer_id</span><span class="t">bigint</span></div>
               <div class="er-col"><span class="k "></span><span>ordered_at</span><span class="t">timestamptz</span></div>
             </div>
-            <div class="er-table" id="tbl-item" style="left:438px;top:14px;width:156px" tabindex="0" role="group" aria-label="order_item">
+            <div class="er-table" id="tbl-item" style="left:438px;top:14px;width:164px" tabindex="0" role="group" aria-label="order_item">
               <div class="er-table-head head-slate">order_item</div>
               <div class="er-col"><span class="k pk">PK</span><span>order_id</span><span class="t">bigint</span></div>
               <div class="er-col"><span class="k pk">PK</span><span>position</span><span class="t">integer</span></div>
@@ -457,6 +497,31 @@ CREATE TABLE product
 CREATE INDEX product_active ON product (name) INCLUDE (sku) WHERE active = 1;</code></pre>
         </div>
       </div>
+    </section>
+
+    <!-- ERMaster users -->
+    <section id="ermaster" class="section container">
+      <div class="section-head">
+        <span class="eyebrow">Du kommst von ERMaster?</span>
+        <h2>Öffne deine .erm-Dateien ohne Eclipse</h2>
+        <p>Installiere ERMaster2, wähle <strong>Datei → Öffnen…</strong> und dann die Datei. Es ist eine Alternative zum Eclipse-Plugin, komplett neu geschrieben von einem eigenständigen Projekt.</p>
+      </div>
+
+      <div class="bento-grid">
+        <article class="card reveal">
+          <h3>Wird übernommen</h3>
+          <p>Tabellen, Spalten mit ihren Typen, Schlüssel und Indizes, Beziehungen, Views, Notizen und Kategorien, mit Positionen und Farben. Auch die Datenbank des Modells; kennt ERMaster2 sie nicht, wird daraus PostgreSQL.</p>
+        </article>
+        <article class="card reveal">
+          <h3>Wird geändert oder fehlt</h3>
+          <p>Abweichende logische Namen wandern in den Kommentar, Spaltengruppen werden zu normalen Spalten. Sequenzen, Trigger, Tablespaces, Testdaten, eingefügte Bilder und Beziehungen mit Views fallen weg; die Import-Hinweise nennen, was deine Datei betrifft.</p>
+        </article>
+        <article class="card reveal">
+          <h3>Deine Datei bleibt, wie sie ist</h3>
+          <p>ERMaster2 liest .erm nur und speichert das Modell als neue .erm2-Datei. Es kann .erm nicht schreiben und öffnet keine Dateien des Ablegers ERFlute.</p>
+        </article>
+      </div>
+      <p class="section-more"><a class="text-link" href="https://github.com/retsb/ermaster2/blob/develop/docs/manual.md#dateien" target="_blank" rel="noopener noreferrer">Mehr im Handbuch →</a></p>
     </section>
 
     <!-- Quickstart / Installation -->

@@ -85,7 +85,7 @@
   // narrow screens get a layout with two columns. The wide layout is also in the HTML, for pages without JavaScript.
   const LAYOUTS = {
     wide: { w: 614, h: 326, at: { customer: [12, 14], orders: [206, 14], item: [438, 14], product: [438, 196], review: [160, 186] } },
-    narrow: { w: 400, h: 432, at: { customer: [8, 10], orders: [204, 10], item: [236, 162], product: [228, 312], review: [8, 218] } }
+    narrow: { w: 400, h: 432, at: { customer: [8, 10], orders: [204, 10], item: [228, 162], product: [228, 312], review: [8, 218] } }
   };
   const EDGES = [
     { one: 'customer', many: 'orders' },
