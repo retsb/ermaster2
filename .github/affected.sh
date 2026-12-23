@@ -36,10 +36,10 @@ while IFS= read -r file; do
     esac
     case "$file" in
         # documentation, texts of the user interface, files on disk, unit tests: no database notices them
-        "" | *.md | docs/* | LICENSE | .gitignore | .editorconfig | .git-blame-ignore-revs | .githooks/* | .claude/* | samples/*) ;;
+        "" | *.md | docs/* | LICENSE | .gitignore | .editorconfig | .git-blame-ignore-revs | .githooks/* | .claude/* | samples/* | site/*) ;;
         core/model/src/commonMain/texts/* | core/format/src/jvmMain/* | core/*/src/jvmTest/* | core/*/src/test/*) ;;
         app/* | cli/* | mcp/* | web/* | render/* | core/ai-ops/* | dialect/all/* | dialect/h2/* | dialect/sqlite/*) ;;
-        .github/check-packages.sh | .github/workflows/release.yml | .github/workflows/pull-request.yml | .github/*.yml | .github/*.png | .github/ISSUE_TEMPLATE/*) ;;
+        .github/check-packages.sh | .github/assemble-site.sh | .github/workflows/release.yml | .github/workflows/pull-request.yml | .github/*.yml | .github/*.png | .github/ISSUE_TEMPLATE/*) ;;
         # one database
         dialect/postgres/* | corpus/public/postgresql/* | */PostgresImporter.kt) add postgres ;;
         dialect/mysql/* | corpus/public/mysql/* | corpus/public/mariadb/* | */MysqlImporter.kt) add mysql ;;

@@ -1,0 +1,67 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "sqlserver",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "product",
+        "bounds": {
+          "x": 40,
+          "y": 40
+        },
+        "columns": [
+          {
+            "id": "c1",
+            "name": "id",
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c2",
+            "name": "sku",
+            "type": "nvarchar(64)",
+            "notNull": true,
+            "unique": true
+          },
+          {
+            "id": "c3",
+            "name": "name",
+            "type": "nvarchar(200)",
+            "notNull": true
+          },
+          {
+            "id": "c4",
+            "name": "notes",
+            "type": "nvarchar(max)"
+          },
+          {
+            "id": "c5",
+            "name": "active",
+            "type": "bit",
+            "notNull": true,
+            "defaultSql": "1"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i1",
+            "name": "product_active",
+            "columns": [
+              {
+                "column": "c3"
+              }
+            ],
+            "include": [
+              "c2"
+            ],
+            "where": "active = 1"
+          }
+        ]
+      }
+    ]
+  }
+}

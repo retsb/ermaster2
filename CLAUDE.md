@@ -25,6 +25,9 @@ texts up to date while working on them (details, dated decisions, links to commi
     The same holds for the tutorial `docs/tutorial-cli.md`/`docs/tutorial-cli.en.md` (`TutorialTest` in `cli` runs its commands, also those of
     the recorded AI session, and writes its images; the title image comes from `TutorialShotTest` in `app`) and for its appendix `docs/conversion.md`/`docs/conversion.en.md` (what "save for another database"
     does per target database), which changes with `DatabaseConversion` and the dialect configurations.
+  - The **website** (`site/`, #94) also exists twice: `site/index.html` (English) and `site/de/index.html`; keep both in step, and their claims
+    in step with the README. Look at it after `./gradlew :web:wasmJsBrowserDistribution` and `sh .github/assemble-site.sh` in `build/site/`.
+    Its SQL examples are exports of the models in `site/examples/` (`SiteExamplesTest` in `cli` compares them).
   - Older commits (up to `06fcbc1`) have German messages; history is not rewritten for that.
 - Only newly created files go into the repository. `legacy/` and the old manual
   (`ER Master.html`, `ER Master_files/`) are local only and are never committed.
