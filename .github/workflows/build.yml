@@ -98,6 +98,10 @@ jobs:
       - name: Installer package for this operating system
         if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
         run: ./gradlew :app:packageDistributionForCurrentOS
+      - name: Packages open .erm2 files
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: sh .github/check-packages.sh
       - name: jpackage logs on failure
         if: failure() && github.event_name != 'pull_request'
         shell: bash

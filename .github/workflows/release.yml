@@ -47,6 +47,9 @@ jobs:
       # .deb/.rpm on Linux, .msi/.exe on Windows, .dmg on macOS (unsigned)
       - name: Installer packages
         run: ./gradlew :app:packageDistributionForCurrentOS
+      - name: Packages open .erm2 files
+        shell: bash
+        run: sh .github/check-packages.sh
       - name: Name the packages after system and architecture
         shell: bash
         env:

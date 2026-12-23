@@ -66,6 +66,7 @@ import org.ermaster2.render.AutoArrange
 import org.ermaster2.render.ImageExport
 import org.ermaster2.render.svg
 import java.awt.GraphicsEnvironment
+import java.awt.Toolkit
 import java.awt.Window
 import java.nio.file.Files
 import java.nio.file.Path
@@ -184,6 +185,16 @@ private fun app(args: Array<String>) = application {
             fun replace(next: () -> EditorState?) {
                 if (!window.confirmDiscard(editor)) return
                 load(next)
+            }
+
+            DisposableEffect(Unit) {
+                onSystemOpen { path ->
+                    window.window.toFront()
+                    // the menu is out of reach behind a modal dialog, this event is not
+                    if (modalDialogOpen()) Toolkit.getDefaultToolkit().beep()
+                    else if (!isSameFile(editor.path, path)) replace { open(path) }
+                }
+                onDispose { }
             }
 
             /** Asks for the JDBC driver unless this session has it already; [then] runs with it. */

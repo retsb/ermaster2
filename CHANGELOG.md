@@ -47,6 +47,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   assistants with a shell, with the same operations as the MCP tools (`ermaster2-cli shop.erm2 add-columns orders "note text"`),
   `--dry-run`, help per command and exit codes; `validate-model` fails when the model has errors.
   A tutorial builds a model with it by hand and with an AI (#83) (#141).
+- A double click on an `.erm2` file opens it in ERMaster2, on Linux, Windows and macOS; the macOS app has its own icon
+  (#5) (#150).
 
 ### Changed
 - The user interface is tidier and easier to read (#109) (#149):
