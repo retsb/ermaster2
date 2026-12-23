@@ -1,6 +1,6 @@
 name: Bug report
 description: Something does not work as described in the manual.
-labels: [bug]
+type: Bug
 body:
   - type: markdown
     attributes:
@@ -38,7 +38,7 @@ body:
     id: database
     attributes:
       label: Database of the model
-      options: [PostgreSQL, MySQL, MariaDB, SQLite, not related to a database]
+      options: [PostgreSQL, MySQL, MariaDB, SQLite, H2, Oracle, SQL Server, not related to a database]
   - type: textarea
     id: files
     attributes:
