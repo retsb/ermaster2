@@ -192,5 +192,4 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   partitioning and filegroups. The import cannot tell a nonclustered primary key on a heap (warning); `vector`
   refuses a DEFAULT.
 
-Moved to issues: code signing (#99), ProGuard with JDK 25 (#70), reading old `.erm2`
-files with integer anchors (#71).
+Moved to issues: code signing (#99), ProGuard with JDK 25 (#70).

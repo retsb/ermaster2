@@ -2,6 +2,7 @@ package org.ermaster2.format
 
 import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.erm.TestCorpus
+import org.ermaster2.model.Anchor
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -76,6 +77,22 @@ class NativeFormatTest {
         assertTrue("\"ownsColumns\": false" in text, text)
         assertEquals(diagram, NativeFormat.read(text))
         assertTrue(NativeFormat.read(text.replace("\"ownsColumns\": false", "\"name\": null")).relationships.single().ownsColumns)
+    }
+
+    /** Other programs write 100 for 100.0 (jq, JavaScript, an AI). */
+    @Test
+    fun `anchors may be whole numbers`() {
+        val child = Table("t2", "task", Bounds(300, 0), columns = listOf(Column("k1", "project_id", "bigint")))
+        val relationship = Relationship(
+            "r1", parentTableId = "t1", childTableId = "t2", columns = listOf(ColumnPair("k1", "c1")),
+            parentAnchor = Anchor(100.0, 50.0), childAnchor = Anchor(0.0, 33.5),
+        )
+        val diagram = sample.copy(tables = sample.tables + child, relationships = listOf(relationship))
+        val text = NativeFormat.write(diagram)
+        val whole = text.replace(Regex("""(\d)\.0\b"""), "$1")
+        assertTrue("\"x\": 100.0" in text && "\"x\": 100," in whole && "\"y\": 33.5" in whole, whole)
+        assertEquals(emptyList(), schemaErrors(whole))
+        assertEquals(diagram, NativeFormat.read(whole))
     }
 
     @Test
