@@ -2,9 +2,11 @@ package org.ermaster2.edit
 
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Index
+import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * Foreign keys without a supporting index. PostgreSQL and SQLite do not index FK columns by themselves; without an index,
@@ -14,14 +16,19 @@ import org.ermaster2.model.tr
 object ForeignKeyIndexes {
 
     /** Relationships whose FK columns are not the leading columns of an index, the primary key or a unique constraint. */
-    fun missing(d: Diagram): List<Relationship> = if (DialectConfig.of(d.database).features.foreignKeyIndexes) emptyList() else d.relationships.filter { r ->
+    fun missing(d: Diagram): List<Relationship> = missing(d, d.relationships)
+
+    private fun missing(d: Diagram, among: List<Relationship>): List<Relationship> = if (DialectConfig.of(d.database).features.foreignKeyIndexes) emptyList() else among.filter { r ->
         val child = d.table(r.childTableId) ?: return@filter false
         val columns = r.columns.map { it.childColumnId }.toSet()
         columns.isNotEmpty() && !child.isView && !covered(d, child, columns)
     }
 
     /** Missing indexes of the FKs in [tableId] (as child table). */
-    fun missing(d: Diagram, tableId: String): List<Relationship> = missing(d).filter { it.childTableId == tableId }
+    fun missing(d: Diagram, tableId: String): List<Relationship> = missing(d, setOf(tableId))
+
+    /** Missing indexes of the FKs in [tableIds] (as child tables). */
+    fun missing(d: Diagram, tableIds: Set<String>): List<Relationship> = missing(d, d.relationships.filter { it.childTableId in tableIds })
 
     /**
      * An index serves the FK if its first columns are exactly the FK columns (in any order). Partial indexes and
@@ -49,7 +56,7 @@ object ForeignKeyIndexes {
         val parent = d.table(r.parentTableId)
         val columns = r.columns.joinToString(", ") { p -> child?.column(p.childColumnId)?.name ?: "?" }
         val target = "${child?.name}($columns) → ${parent?.name}"
-        return tr("$target: kein Index auf den Fremdschlüsselspalten", "$target: no index on the foreign key columns")
+        return Txt.foreignKeyIndexes.noIndexForeignKeyColumns(target = target)
     }
 
     /** Adds a B-tree index on the FK columns of [relationshipId], named `<table>_<columns>_idx`; `null` if not found. */
@@ -58,12 +65,29 @@ object ForeignKeyIndexes {
         val child = d.table(r.childTableId) ?: return null
         val columns = r.columns.map { it.childColumnId }
         if (columns.isEmpty()) return null
-        val name = (listOf(child.name) + columns.mapNotNull { child.column(it)?.name } + "idx").joinToString("_")
-        return DiagramEdits.addIndex(d, child.id, columns, baseName = name)
+        return DiagramEdits.addIndex(d, child.id, columns, baseName = indexName(child, columns))
     }
 
+    private fun indexName(child: Table, columnIds: List<String>): String =
+        (listOf(child.name) + columnIds.mapNotNull { child.column(it)?.name } + "idx").joinToString("_")
+
     /** Adds the missing indexes of all foreign keys; FKs over the same columns get one index. */
-    fun addAll(d: Diagram): Diagram = missing(d).fold(d) { acc, r ->
-        if (missing(acc).any { it.id == r.id }) addIndex(acc, r.id)?.first ?: acc else acc
+    fun addAll(d: Diagram): Diagram = addAll(d, missing(d))
+
+    /** Adds the indexes of [missing]; FKs over the same columns get one index. */
+    fun addAll(d: Diagram, missing: List<Relationship>): Diagram {
+        val taken = d.tables.flatMapTo(mutableSetOf()) { t -> t.indexes.map { it.name.lowercase() } }
+        val byTable = missing.groupBy { it.childTableId }
+        return d.copy(
+            tables = d.tables.map { table ->
+                byTable[table.id].orEmpty().fold(table) { t, r ->
+                    val columns = r.columns.map { it.childColumnId }
+                    if (columns.isEmpty() || covered(d, t, columns.toSet())) return@fold t
+                    val name = DiagramEdits.uniqueName(indexName(t, columns), taken, firstPlain = true)
+                    taken += name.lowercase()
+                    t.copy(indexes = t.indexes + Index(DiagramEdits.newId("i"), name, columns = columns.map { IndexColumn(it) }))
+                }
+            },
+        )
     }
 }

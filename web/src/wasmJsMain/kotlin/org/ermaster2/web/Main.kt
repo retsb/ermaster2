@@ -20,9 +20,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -46,16 +47,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
+import org.ermaster2.dialects.Dialects
 import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
-import org.ermaster2.model.tr
-import org.ermaster2.dialects.Dialects
+import org.ermaster2.model.Txt
 import org.ermaster2.render.DiagramRenderer
 import org.ermaster2.render.DiagramStyle
 import org.ermaster2.render.ImageExport
 import org.ermaster2.web.resources.Res
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.FontMgr
+import kotlin.coroutines.cancellation.CancellationException
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
@@ -68,14 +70,18 @@ fun main() {
         fetchText(
             url,
             onText = { state.open(url.substringAfterLast('/').substringBefore('?'), it) },
-            onError = { state.message = tr("„$url“ lässt sich nicht laden: $it", "Cannot load “$url”: $it") },
+            onError = { state.message = Txt.webMain.cannotLoad(url = url, message = it) },
         )
     }
     ComposeViewport("viewer") { ViewerApp(state, appearance) }
 }
 
-/** The browser has no system fonts: text in the UI and in the diagram uses the bundled Noto Sans. */
-private class Fonts(val regular: ByteArray, val bold: ByteArray)
+/**
+ * The browser has no system fonts: text in the UI and in the diagram uses the bundled Noto Sans; Japanese text uses
+ * the bundled Noto Sans JP (a subset, still several MB), which is loaded only for the Japanese UI or a model with
+ * Japanese text.
+ */
+private data class Fonts(val regular: ByteArray, val bold: ByteArray, val japanese: ByteArray? = null)
 
 @Composable
 fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearance()) {
@@ -84,8 +90,25 @@ fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearanc
         fonts = Fonts(Res.readBytes("files/NotoSans-Regular.ttf"), Res.readBytes("files/NotoSans-Bold.ttf"))
         hideLoadingText()
     }
+    val needsJapanese = remember(state.diagram) { Texts.language == Language.JAPANESE || hasJapanese(state.diagram.toString()) }
+    val fontFamilyResolver = LocalFontFamilyResolver.current
+    LaunchedEffect(fonts != null, needsJapanese) {
+        val current = fonts ?: return@LaunchedEffect
+        if (!needsJapanese || current.japanese != null) return@LaunchedEffect
+        // without the font (e.g. a failed download) the viewer goes on; Japanese characters then show as boxes
+        val japanese = try {
+            Res.readBytes("files/NotoSansJP-Regular.ttf")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return@LaunchedEffect
+        }
+        // a preloaded font is the UI's fallback for characters that Noto Sans lacks
+        fontFamilyResolver.preload(FontFamily(Font("NotoSansJP-Regular", japanese, FontWeight.Normal)))
+        fonts = current.copy(japanese = japanese)
+    }
     val loaded = fonts ?: return
-    val family = remember(loaded) {
+    val family = remember(loaded.regular) {
         FontFamily(Font("NotoSans-Regular", loaded.regular, FontWeight.Normal), Font("NotoSans-Bold", loaded.bold, FontWeight.Bold))
     }
     // the light renderer draws the PNG download; the screen follows the theme
@@ -95,6 +118,8 @@ fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearanc
             DiagramStyle(
                 typeface = FontMgr.default.makeFromData(Data.makeFromBytes(loaded.regular)),
                 boldTypeface = FontMgr.default.makeFromData(Data.makeFromBytes(loaded.bold)),
+                fallbackTypefaces = listOfNotNull(loaded.japanese?.let { FontMgr.default.makeFromData(Data.makeFromBytes(it)) }),
+                systemFallback = false,
             ),
         )
     }
@@ -113,7 +138,7 @@ fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearanc
                             ViewerCanvas(state, renderer, Modifier.fillMaxSize())
                             if (state.fileName == null) {
                                 Text(
-                                    tr("Eine .erm2-Datei öffnen oder hierher ziehen.", "Open an .erm2 file or drop it here."),
+                                    Txt.webMain.openErm2FileDropHere,
                                     Modifier.align(Alignment.Center),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -146,20 +171,20 @@ private fun Toolbar(state: ViewerState, renderer: DiagramRenderer, appearance: V
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Button(onClick = { chooseFile { name, text -> state.open(name, text) } }) { Text(tr("Öffnen …", "Open …")) }
+        Button(onClick = { chooseFile { name, text -> state.open(name, text) } }) { Text(Txt.webMain.open) }
         Spacer(Modifier.width(8.dp))
         Text(
-            state.fileName ?: tr("ERMaster2 Viewer", "ERMaster2 Viewer"),
+            state.fileName ?: Txt.webMain.ermaster2Viewer,
             Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium,
         )
         val open = state.fileName != null
-        TextButton(onClick = state::fitAll, enabled = open) { Text(tr("Alles anzeigen", "Show everything")) }
-        TextButton(onClick = state::actualSize, enabled = open) { Text("100 %") }
+        TextButton(onClick = state::fitAll, enabled = open) { Text(Txt.common.showEverything) }
+        TextButton(onClick = state::actualSize, enabled = open) { Text(Txt.webMain.actualSize) }
         TextButton(
             enabled = open,
             onClick = { downloadBytes("${state.baseName}.png", ImageExport.png(state.shown, scale = 2f, renderer = renderer), "image/png") },
-        ) { Text(tr("Bild (PNG)", "Image (PNG)")) }
+        ) { Text(Txt.webMain.imagePng) }
         TextButton(
             enabled = open,
             onClick = { downloadText("${state.baseName}.sql", Dialects.of(state.diagram.database).generate(state.diagram)) },
@@ -173,13 +198,13 @@ private fun Toolbar(state: ViewerState, renderer: DiagramRenderer, appearance: V
 private fun AppearanceMenu(appearance: ViewerAppearance) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }, Modifier.testTag("appearance")) { Text(tr("Darstellung", "Appearance")) }
+        TextButton(onClick = { open = true }, Modifier.testTag("appearance")) { Text(Txt.common.appearance) }
         DropdownMenu(open, onDismissRequest = { open = false }) {
-            val browser = if (appearance.browserDark) tr("dunkel", "dark") else tr("hell", "light")
+            val browser = if (appearance.browserDark) Txt.common.darkNow else Txt.common.lightNow
             listOf(
-                ViewerTheme.SYSTEM to tr("Wie der Browser ($browser)", "Like the browser ($browser)"),
-                ViewerTheme.LIGHT to tr("Hell", "Light"),
-                ViewerTheme.DARK to tr("Dunkel", "Dark"),
+                ViewerTheme.SYSTEM to Txt.webMain.likeBrowser(browser = browser),
+                ViewerTheme.LIGHT to Txt.common.lightTheme,
+                ViewerTheme.DARK to Txt.common.darkTheme,
             ).forEach { (theme, label) ->
                 DropdownMenuItem(
                     text = { Text(label) },
@@ -196,7 +221,7 @@ private fun AppearanceMenu(appearance: ViewerAppearance) {
 @Composable
 private fun CategoryTabs(state: ViewerState) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Tab(tr("Alle", "All"), null, state.activeCategoryId == null) { state.showCategory(null) }
+        Tab(Txt.common.all, null, state.activeCategoryId == null) { state.showCategory(null) }
         state.diagram.categories.forEach { c ->
             Tab("${c.name} (${c.nodeIds.size})", c.color?.let { Color(it.r, it.g, it.b) }, state.activeCategoryId == c.id) { state.showCategory(c.id) }
         }
@@ -231,3 +256,7 @@ private fun typography(family: FontFamily): Typography {
         labelLarge = t.labelLarge.f(), labelMedium = t.labelMedium.f(), labelSmall = t.labelSmall.f(),
     )
 }
+
+/** Whether [text] has kana, kanji or full-width forms, which Noto Sans lacks. */
+internal fun hasJapanese(text: String): Boolean =
+    text.any { it.code in 0x3000..0x9FFF || it.code in 0xF900..0xFAFF || it.code in 0xFF00..0xFFEF }

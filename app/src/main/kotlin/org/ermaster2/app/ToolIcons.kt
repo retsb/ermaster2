@@ -38,10 +38,10 @@ private val PLUS = Color(0xFF2E9E4F)
 private val CATEGORY = Color(0xFF3FA34D)
 
 private class IconPainter(val s: DrawScope, val alpha: Float, colors: ExtraColors) {
-    private val INK = colors.iconInk
-    private val ROW_LINE = colors.iconRowLine
-    private val NOTE_FILL = colors.iconNoteFill
-    private val FILL = colors.iconFill
+    private val ink = colors.iconInk
+    private val rowLine = colors.iconRowLine
+    private val noteFill = colors.iconNoteFill
+    private val fill = colors.iconFill
 
     private val line = Stroke(width = 1f)
 
@@ -78,7 +78,7 @@ private class IconPainter(val s: DrawScope, val alpha: Float, colors: ExtraColor
                 cubicTo(16.5f, 11f, 16.5f, 1f, 10.5f, 1f)
                 cubicTo(7f, 1f, 5.5f, 2.5f, 5.5f, 5.5f)
             }
-            s.drawPath(loop, INK.a(), style = Stroke(1.1f))
+            s.drawPath(loop, ink.a(), style = Stroke(1.1f))
             crowsFoot(5.5f, 5.5f, horizontal = false)
         }
         Tool.NOTE -> note(2.5f, 0.5f, 11f, 15f)
@@ -86,7 +86,7 @@ private class IconPainter(val s: DrawScope, val alpha: Float, colors: ExtraColor
             note(0.5f, 0.5f, 6f, 7.5f, lines = 2)
             table(8.5f, 9f, 7f, 6.5f, TABLE_HEADER, rows = 1)
             s.drawPath(
-                Path().apply { moveTo(6.5f, 4.5f); lineTo(12f, 4.5f); lineTo(12f, 9f) }, INK.a(),
+                Path().apply { moveTo(6.5f, 4.5f); lineTo(12f, 4.5f); lineTo(12f, 9f) }, ink.a(),
                 style = Stroke(1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.5f, 1.2f))),
             )
         }
@@ -109,33 +109,33 @@ private class IconPainter(val s: DrawScope, val alpha: Float, colors: ExtraColor
             moveTo(3f, 0.8f); lineTo(3f, 13.2f); lineTo(6.1f, 10.3f); lineTo(8.4f, 15.2f)
             lineTo(10.4f, 14.3f); lineTo(8.2f, 9.6f); lineTo(12.4f, 9.6f); close()
         }
-        s.drawPath(p, FILL.a())
-        s.drawPath(p, INK.a(), style = line)
+        s.drawPath(p, fill.a())
+        s.drawPath(p, ink.a(), style = line)
     }
 
     /** Small table: colored header, light (dark theme: dark) body with row lines, dark border. */
     private fun table(x: Float, y: Float, w: Float, h: Float, header: Color, rows: Int) {
         val headerHeight = minOf(3f, h / 2.5f)
-        s.drawRect(FILL.a(), Offset(x, y), Size(w, h))
+        s.drawRect(fill.a(), Offset(x, y), Size(w, h))
         s.drawRect(header.a(), Offset(x, y), Size(w, headerHeight))
         val body = h - headerHeight
         for (i in 1..rows) {
             val ry = y + headerHeight + body * i / (rows + 1)
-            s.drawLine(ROW_LINE.a(), Offset(x + 1.2f, ry), Offset(x + w - 1.2f, ry), strokeWidth = 0.8f)
+            s.drawLine(rowLine.a(), Offset(x + 1.2f, ry), Offset(x + w - 1.2f, ry), strokeWidth = 0.8f)
         }
-        s.drawRoundRect(INK.a(), Offset(x, y), Size(w, h), CornerRadius(0.6f), style = line)
+        s.drawRoundRect(ink.a(), Offset(x, y), Size(w, h), CornerRadius(0.6f), style = line)
     }
 
     private fun plus(cx: Float, cy: Float) {
-        s.drawCircle(FILL.a(), 3f, Offset(cx, cy))
+        s.drawCircle(fill.a(), 3f, Offset(cx, cy))
         s.drawLine(PLUS.a(), Offset(cx - 2.2f, cy), Offset(cx + 2.2f, cy), strokeWidth = 1.6f)
         s.drawLine(PLUS.a(), Offset(cx, cy - 2.2f), Offset(cx, cy + 2.2f), strokeWidth = 1.6f)
     }
 
     private fun magnifier(cx: Float, cy: Float) {
-        s.drawCircle(FILL.copy(alpha = 0.85f * alpha), 3f, Offset(cx, cy))
-        s.drawCircle(INK.a(), 3f, Offset(cx, cy), style = Stroke(1.2f))
-        s.drawLine(INK.a(), Offset(cx + 2.2f, cy + 2.2f), Offset(cx + 4.4f, cy + 4.4f), strokeWidth = 1.8f)
+        s.drawCircle(fill.copy(alpha = 0.85f * alpha), 3f, Offset(cx, cy))
+        s.drawCircle(ink.a(), 3f, Offset(cx, cy), style = Stroke(1.2f))
+        s.drawLine(ink.a(), Offset(cx + 2.2f, cy + 2.2f), Offset(cx + 4.4f, cy + 4.4f), strokeWidth = 1.8f)
     }
 
     private fun key(x: Float, y: Float) {
@@ -149,18 +149,18 @@ private class IconPainter(val s: DrawScope, val alpha: Float, colors: ExtraColor
             moveTo(points[0].first, points[0].second)
             points.drop(1).forEach { lineTo(it.first, it.second) }
         }
-        s.drawPath(p, INK.a(), style = Stroke(1.1f))
+        s.drawPath(p, ink.a(), style = Stroke(1.1f))
     }
 
     /** "Many" end of a relationship at (x, y), the toes pointing at the table. */
     private fun crowsFoot(x: Float, y: Float, horizontal: Boolean, reversed: Boolean = false) {
         val d = if (reversed) 2f else -2f
         if (horizontal) {
-            s.drawLine(INK.a(), Offset(x + d, y), Offset(x, y - 1.8f), strokeWidth = 1f)
-            s.drawLine(INK.a(), Offset(x + d, y), Offset(x, y + 1.8f), strokeWidth = 1f)
+            s.drawLine(ink.a(), Offset(x + d, y), Offset(x, y - 1.8f), strokeWidth = 1f)
+            s.drawLine(ink.a(), Offset(x + d, y), Offset(x, y + 1.8f), strokeWidth = 1f)
         } else {
-            s.drawLine(INK.a(), Offset(x, y - 2f), Offset(x - 1.8f, y), strokeWidth = 1f)
-            s.drawLine(INK.a(), Offset(x, y - 2f), Offset(x + 1.8f, y), strokeWidth = 1f)
+            s.drawLine(ink.a(), Offset(x, y - 2f), Offset(x - 1.8f, y), strokeWidth = 1f)
+            s.drawLine(ink.a(), Offset(x, y - 2f), Offset(x + 1.8f, y), strokeWidth = 1f)
         }
     }
 
@@ -170,18 +170,18 @@ private class IconPainter(val s: DrawScope, val alpha: Float, colors: ExtraColor
         val p = Path().apply {
             moveTo(x, y); lineTo(x + w - fold, y); lineTo(x + w, y + fold); lineTo(x + w, y + h); lineTo(x, y + h); close()
         }
-        s.drawPath(p, NOTE_FILL.a())
-        s.drawPath(p, INK.a(), style = line)
+        s.drawPath(p, noteFill.a())
+        s.drawPath(p, ink.a(), style = line)
         s.drawPath(
             Path().apply { moveTo(x + w - fold, y); lineTo(x + w - fold, y + fold); lineTo(x + w, y + fold) },
-            INK.a(), style = Stroke(0.8f),
+            ink.a(), style = Stroke(0.8f),
         )
         val top = y + fold + 1.2f
         val step = (h - fold - 2.4f) / lines
         for (i in 0 until lines) {
             val ly = top + step * i + step / 2
             val end = if (i == lines - 1) x + w * 0.6f else x + w - 1.5f
-            s.drawLine(ROW_LINE.a(), Offset(x + 1.5f, ly), Offset(end, ly), strokeWidth = 0.9f)
+            s.drawLine(rowLine.a(), Offset(x + 1.5f, ly), Offset(end, ly), strokeWidth = 0.9f)
         }
     }
 }

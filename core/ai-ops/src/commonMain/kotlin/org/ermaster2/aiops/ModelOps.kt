@@ -1,6 +1,5 @@
 package org.ermaster2.aiops
 
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialects.Dialects
@@ -15,9 +14,11 @@ import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Language
 import org.ermaster2.model.Point
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
@@ -27,7 +28,7 @@ import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
 
 /** A request the model cannot carry out; [message] tells the AI what is wrong and what exists. */
-class AiOpException(message: String) : Exception(message)
+open class AiOpException(message: String) : Exception(message)
 
 /** Result of a changing operation: the new state and a short report for the AI. */
 data class OpResult(val diagram: Diagram, val message: String)
@@ -47,10 +48,10 @@ data class ColumnSpec(
     val comment: String = "",
 )
 
-/** Changes to a column; `null` leaves a property as it is. An empty [default] or [identity] `none` removes it. */
 /** Where an element goes: [element] is a table or view name, or `note <n>` (numbered as get_layout lists them). */
 data class Position(val element: String, val x: Int, val y: Int)
 
+/** Changes to a column; `null` leaves a property as it is. An empty [default] or [identity] `none` removes it. */
 data class ColumnChange(
     val newName: String? = null,
     val type: String? = null,
@@ -70,10 +71,25 @@ object ModelOps {
 
     // ------------------------------------------------------------ Reading
 
+    /** The stored export options that differ from the default and that the database offers, named as the arguments of the DDL tools. */
+    private fun exportOptions(d: Diagram): List<String> {
+        val o = DialectConfig.of(d.database).export.offered(d.exportOptions)
+        val default = DdlOptions()
+        return listOf<Pair<String, (DdlOptions) -> Boolean>>(
+            "drop_tables" to { it.dropTables }, "create_schemas" to { it.createSchemas }, "extensions" to { it.extensions },
+            "foreign_keys" to { it.foreignKeys }, "indexes" to { it.indexes }, "comments" to { it.comments },
+            "serial_as_identity" to { it.serialAsIdentity },
+        ).filter { (_, value) -> value(o) != value(default) }.map { (name, value) -> "$name ${if (value(o)) "on" else "off"}" }
+    }
+
     /** Compact overview: database, tables and views with their columns, relationships, categories, notes. */
     fun summary(d: Diagram): String = buildString {
         val config = DialectConfig.of(d.database)
         appendLine("Database: ${config.name}")
+        if (config.features.schemas) {
+            appendLine("Default schema: " + (d.defaultSchema?.ifBlank { null }?.let { "$it (of tables and views without a schema)" } ?: "none (tables without a schema go into the connection's current schema)"))
+        }
+        exportOptions(d).ifEmpty { null }?.let { appendLine("SQL export options stored in the model: " + it.joinToString(", ")) }
         val tables = d.tables.filter { !it.isView }
         val views = d.tables.filter { it.isView }
         appendLine("Tables (${tables.size}):")
@@ -135,15 +151,15 @@ object ModelOps {
     }
 
     /** DDL of the whole model for its database. */
-    fun ddl(d: Diagram): String = english { Dialects.of(d.database).generate(d, DdlOptions()) }
+    fun ddl(d: Diagram, options: DdlOptions = d.exportOptions): String = english { Dialects.of(d.database).generate(d, options) }
 
     // ------------------------------------------------------------ Tables
 
     fun addTable(d: Diagram, name: String, columns: List<ColumnSpec>, comment: String = "", schema: String? = null): OpResult {
         val clean = name.trim()
         require(clean.isNotEmpty()) { "The table name is empty." }
-        val schemaName = schema?.trim()?.ifEmpty { null }
-        if (d.tables.any { it.name.equals(clean, ignoreCase = true) && it.schema == schemaName }) {
+        val schemaName = d.ownSchema(schema)
+        if (d.tables.any { it.name.equals(clean, ignoreCase = true) && d.schemaOf(it) == (schemaName ?: d.defaultSchema) }) {
             fail("A table or view named \"$clean\" exists already.")
         }
         checkColumnNames(columns.map { it.name }, emptyList(), clean)
@@ -156,14 +172,31 @@ object ModelOps {
     fun updateTable(d: Diagram, name: String, newName: String? = null, comment: String? = null, schema: String? = null): OpResult {
         val t = d.findTable(name)
         val target = newName?.trim()
-        if (target != null) {
-            require(target.isNotEmpty()) { "The new name is empty." }
-            if (d.tables.any { it.id != t.id && it.name.equals(target, ignoreCase = true) && it.schema == t.schema }) fail("A table or view named \"$target\" exists already.")
+        if (target != null) require(target.isNotEmpty()) { "The new name is empty." }
+        val newSchema = if (schema != null) d.ownSchema(schema) else t.schema
+        if ((target != null || schema != null) && d.tables.any { it.id != t.id && it.name.equals(target ?: t.name, ignoreCase = true) && d.schemaOf(it) == (newSchema ?: d.defaultSchema) }) {
+            fail("A table or view named \"${target ?: t.name}\" exists already.")
         }
         val result = DiagramEdits.updateTable(d, t.id) {
-            it.copy(name = target ?: it.name, comment = comment ?: it.comment, schema = if (schema != null) schema.trim().ifEmpty { null } else it.schema)
+            it.copy(name = target ?: it.name, comment = comment ?: it.comment, schema = newSchema)
         }
         return OpResult(result, "Updated ${qualified(result.table(t.id)!!)}.")
+    }
+
+    /**
+     * Sets the diagram's default schema (empty = none). Tables and views without a schema of their own move along;
+     * those that name the new default lose their own schema.
+     */
+    fun setDefaultSchema(d: Diagram, schema: String): OpResult {
+        val config = DialectConfig.of(d.database)
+        if (!config.features.schemas) fail("${config.name} has no schemas.")
+        val name = schema.trim().ifEmpty { null }
+        val moved = d.tables.count { it.schema.isNullOrBlank() }
+        val (moving, fixed) = d.tables.partition { it.schema.isNullOrBlank() }
+        val clashes = moving.filter { t -> fixed.any { it.schema == name && it.name.equals(t.name, ignoreCase = true) } }
+        if (clashes.isNotEmpty()) fail("These names exist in $name already: " + clashes.joinToString(", ") { it.name } + ". Rename or move one of each first.")
+        val result = d.copy(defaultSchema = name, tables = d.tables.map { if (name != null && it.schema == name) it.copy(schema = null) else it })
+        return OpResult(result, (if (name == null) "The model has no default schema now" else "The default schema is $name") + "; it holds for $moved table(s) and view(s) without a schema of their own.")
     }
 
     /** Deletes tables and views with their relationships (FK columns the relationships created go along). */
@@ -179,8 +212,8 @@ object ModelOps {
         val clean = name.trim()
         require(clean.isNotEmpty()) { "The view name is empty." }
         if (query.isBlank()) fail("The query of view $clean is empty.")
-        val schemaName = schema?.trim()?.ifEmpty { null }
-        if (d.tables.any { it.name.equals(clean, ignoreCase = true) && it.schema == schemaName }) fail("A table or view named \"$clean\" exists already.")
+        val schemaName = d.ownSchema(schema)
+        if (d.tables.any { it.name.equals(clean, ignoreCase = true) && d.schemaOf(it) == (schemaName ?: d.defaultSchema) }) fail("A table or view named \"$clean\" exists already.")
         val view = Table(DiagramEdits.newId("t"), clean, Bounds(0, 0), schema = schemaName, comment = comment, view = ViewDefinition(query.trim(), materialized))
         val result = AutoPlacement.place(d.copy(tables = d.tables + view), setOf(view.id))
         return OpResult(result, "Created ${if (materialized) "materialized " else ""}view ${qualified(view)}; its columns follow from the query (describe_table shows them).")
@@ -438,7 +471,9 @@ object ModelOps {
                 columns = r.columns.map { ColumnPair(column(r.childTableId, it.childColumnId), column(r.parentTableId, it.parentColumnId)) },
             )
         }
-        val result = AutoPlacement.place(d.copy(tables = d.tables + tables, relationships = d.relationships + relationships), tables.map { it.id }.toSet())
+        // the first tables of a model bring its default schema along
+        val defaultSchema = d.defaultSchema ?: imported.defaultSchema.takeIf { d.tables.isEmpty() }
+        val result = AutoPlacement.place(d.copy(tables = d.tables + tables, relationships = d.relationships + relationships, defaultSchema = defaultSchema), tables.map { it.id }.toSet())
         val names = tables.joinToString(", ") { qualified(it) }.ifEmpty { "no tables" }
         return OpResult(result, "Added $names and ${relationships.size} relationship(s).$notes")
     }
@@ -486,20 +521,23 @@ object ModelOps {
     }
 
     /** Evaluates [block] with English texts (model check findings, SQL headings) without switching the UI. */
-    private fun <T> english(block: () -> T): T = Texts.inBothLanguages(block).second
+    private fun <T> english(block: () -> T): T = Texts.inLanguage(Language.ENGLISH, block)
+
+    /** [schema] as a table keeps it: `null` for the diagram's default. */
+    private fun Diagram.ownSchema(schema: String?): String? = schema?.trim()?.ifEmpty { null }?.takeIf { it != defaultSchema }
 
     private fun Diagram.findTable(name: String): Table {
         val wanted = name.trim()
         val (schema, plain) = if ('.' in wanted) wanted.substringBefore('.') to wanted.substringAfter('.') else null to wanted
-        val defaultSchema = DialectConfig.of(database).identifiers.defaultSchema
-        fun matches(t: Table, ignoreCase: Boolean) = t.name.equals(plain, ignoreCase) &&
-            (schema == null || (t.schema ?: defaultSchema).equals(schema, ignoreCase))
-        val exact = tables.filter { matches(it, false) }
-        val found = exact.ifEmpty { tables.filter { matches(it, true) } }
+        fun find(ignoreCase: Boolean) = DialectConfig.of(database).let { config ->
+            val named = tables.filter { it.name.equals(plain, ignoreCase) }
+            if (config.features.schemas) config.inSchema(this, named, schema, ignoreCase) else named.filter { schema == null || it.schema.equals(schema, ignoreCase) }
+        }
+        val found = find(false).ifEmpty { find(true) }
         return when (found.size) {
             1 -> found.single()
             0 -> fail("There is no table or view named \"$wanted\". Existing: " + tables.joinToString(", ") { qualified(it) }.ifEmpty { "none" } + ".")
-            else -> fail("\"$wanted\" is ambiguous; write it with the schema: " + found.joinToString(", ") { qualified(it) } + ".")
+            else -> fail("\"$wanted\" is ambiguous; write it with the schema: " + found.joinToString(", ") { t -> listOfNotNull(schemaOf(t), t.name).joinToString(".") } + ".")
         }
     }
 

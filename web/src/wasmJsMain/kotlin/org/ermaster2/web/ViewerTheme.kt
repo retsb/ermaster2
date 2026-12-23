@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import org.ermaster2.render.DiagramStyle
 
 /** The same calm colour scheme as the desktop app (app/…/Theme.kt): neutral grey surfaces, blue accent. */
 val ViewerColors = lightColorScheme(
@@ -85,8 +86,8 @@ val ViewerDarkColors = darkColorScheme(
 /** Key column colors and the drawing area's background per scheme. */
 class ViewerExtraColors(val primaryKey: Color, val foreignKey: Color, val canvas: Color)
 
-val LightViewerExtras = ViewerExtraColors(Color(0xFFC62828), Color(0xFF2E7D32), Color(0xFFF7F8FC))
-val DarkViewerExtras = ViewerExtraColors(Color(0xFFFF8A80), Color(0xFF81C784), Color(0xFF1B1D21))
+val LightViewerExtras = ViewerExtraColors(Color(DiagramStyle.Colors.LIGHT.primaryKeyText), Color(DiagramStyle.Colors.LIGHT.foreignKeyText), Color(0xFFF7F8FC))
+val DarkViewerExtras = ViewerExtraColors(Color(DiagramStyle.Colors.DARK.primaryKeyText), Color(DiagramStyle.Colors.DARK.foreignKeyText), Color(0xFF1B1D21))
 
 val LocalViewerExtras = staticCompositionLocalOf { LightViewerExtras }
 

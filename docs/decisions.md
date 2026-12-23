@@ -1,0 +1,195 @@
+# Decisions and known limitations
+
+Open work, its details and the decisions that belong to a single topic are tracked as issues in the
+[GitHub project](https://github.com/users/retsb/projects/2) (`gh issue list`); what was done is in the closed issues
+and in [CHANGELOG.md](../CHANGELOG.md). This file keeps what applies across the whole project: the basic decisions and
+the limitations that are known and accepted (or not worth an issue). Please keep it up to date.
+
+## Decisions
+
+- Standalone desktop app for Linux, Windows and macOS (packages for all three since 1.0.0; macOS unsigned, see #99).
+- Web (decision 2026-12-16): core modules are Kotlin Multiplatform (JVM + Wasm); a read-only web viewer (`web`,
+  Kotlin/Wasm) opens `.erm2` files in the browser. A web editor comes later (#10).
+- Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
+- Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
+- `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,
+  only name + comment. A differing logical name ends up in the comment on import.
+- Databases: PostgreSQL first, then SQLite (decision 2026-12-16, moved ahead), MySQL, MariaDB, H2, Oracle (#59, 23ai and
+  newer), SQL Server (#101, 2019 and newer); more on demand (#102, #103). Current versions only, with modern features. Each model is bound to one database (#23).
+- V1 scope: open and edit a model, export SQL and images.
+- Usability modeled on ERMaster (palette on the left, canvas), but a properties panel on the right instead of modal dialogs.
+- The user interface is German, English and Japanese (menu "Einstellungen → Sprache", default: system language, stored
+  in Java Preferences); everything on GitHub (code comments, docs, commits) is English. Japanese came with 2026-12-20
+  (#79), since the original ERMaster came from Japan: user interface only, no Japanese manual (the manuals note that
+  Japanese is supported, with one screenshot); translated with the help of an AI, terms fixed in
+  `texts/glossary-ja.md`, a native speaker's review is still open (an AI review on 2026-12-20 replaced it for now).
+  SQL keywords and abbreviations (PK, NN, UNIQUE) stay untranslated.
+- `Txt` answers in the one global UI language (`Texts.language`); `Texts.inLanguage`/`Translated.of` switch it for a
+  moment without locking. Read texts on the UI thread or in code that the UI thread waits for; an import on a
+  background thread may, in a rare race with `Translated.of`, give a warning in another language (accepted
+  2026-12-20, #79). Import notes and the notes shown after an external change are plain strings and stay in the
+  language they were made in.
+- Names with letters beyond ASCII (Japanese, umlauts) are written without quotes, as all supported databases take
+  them (probed 2026-12-20, #87); where a database stores unquoted names in upper case (H2, Oracle), only letters that
+  come back unchanged when lowered (`ä`, `顧`, not `Ä` or `ß`). Other characters beyond ASCII (`・`, full-width
+  digits) stay quoted, although some databases would take them.
+- Han characters in the diagram take the glyphs of the system's language, else Japanese ones (Chinese and Korean
+  systems keep their own), fixed for the session: a switch of the UI language does not change how a diagram looks or
+  how wide its tables are (2026-12-20, #79).
+- UI texts live in a catalog, one file per language (`core/model/src/commonMain/texts/<code>.properties`), turned
+  into the typed object `Txt` at build time; the build fails on a missing key or differing placeholders (2026-12-20,
+  #79; replaces the `tr("Deutsch", "English")` pairs in the code). A Gradle task as for the dialect files, not Compose
+  resources, because the texts are also produced in modules without Compose (`core/*`, dialects). Calls use named
+  arguments, so that a translation may reorder placeholders.
+- Imports create a new model and place the tables with `AutoArrange`; quick add from a spreadsheet goes into the
+  current model (decision 2026-12-17, #27).
+- Default schema per diagram (2026-12-22, #89): a table is in its own schema, else in `Diagram.defaultSchema`, else in the
+  connection's current schema, which the model does not know (`Diagram.schemaOf` answers `null`). Never equate "no schema"
+  with `public`; `identifiers.defaultSchema` of a dialect is only the usual schema, used to look up names written both ways.
+  The export qualifies names and writes no `SET search_path`. Imports from a database always record the schema the tables
+  come from, also `public`, `dbo` and Oracle's own user.
+- The options of the SQL export belong to the model (`Diagram.exportOptions`, 2026-12-22, #81), so that the app, the MCP
+  tools, the web viewer and other people generate the same SQL from a file. A model without them has the defaults, not
+  the user's last choice. Changing one marks the file as changed but does not lock the export. Target and choices of
+  "Save for another database" stay with the user: converting does not change the open model.
+- The command line `ermaster2-cli` (2026-12-22, #83) is a program of its own beside the app, because the app's launcher
+  prints nothing in a Windows terminal. Its commands, arguments and help come from the MCP tools' definitions; like them it
+  speaks English only (not in the text catalog). It works on files; talking to the running app is a task of its own. No
+  `--json`: the operations answer in text, and `.erm2` is JSON already.
+- `AutoArrange` guarantees that no line runs behind a foreign table (2026-12-22, #143): lines are straight where the way is
+  free and get bendpoints otherwise. Lines from the same table share a lane, and several relationships between the same
+  two tables lie on top of each other. All columns stay within the height of the tallest one; without that, a table with
+  many children makes the diagram drift down from column to column. Notes, categories and self relationships are not
+  considered.
+- An additional FK column to the same parent numbers the role, not the column: `parent2_id`, `project2_id`, one number
+  for all columns of a relationship (decision 2026-12-18, #31).
+
+## Known limitations
+
+### Test corpus and references
+
+- Tests in database servers run only for the databases a change probably affects (decision 2026-12-22, #144), everything
+  weekly and before a release; they had made up nearly all of the build's time. Accepted: a fault that shows only in an
+  older version of a database or only on macOS is found up to a week later.
+- Test corpus (decision 2026-12-21, #78): the tests use `corpus/`, which is checked in, so that CI runs them too.
+  `corpus/erm/` holds real ERMaster models, anonymized once: every word (run of letters) in names, comments, notes,
+  SQL fragments, file names and the reference DDL was replaced by a made-up word of the same length and case, the
+  same word always alike, so that names in views, checks and the reference DDL still match; SQL vocabulary, types,
+  the dialects' critical keywords and single letters stayed, and so did types, keys, layout and every ERMaster
+  setting. The replacements came from a counter, not from the words. A test checked that no original word was left
+  and that every model kept the structure of its original; then the anonymizer and the local originals were removed
+  (user decision 2026-12-21), so that the repository alone is enough on any machine. The files stay as they are. `corpus/showcase/` is a hand-made model with about every feature of the model, checked
+  against the PostgreSQL DDL it was imported from; it replaces public sample schemas (Chinook, Pagila), which cover
+  less.
+- Some reference SQL files of the corpus are older than their models; the expected differences are listed in
+  `corpus/known-differences-*.tsv` and skipped by the reference tests.
+- The corpus tests for other databases leave out what saving for that database lists for checking by hand: views and
+  free-text constraints (PostgreSQL SQL) and columns of types without a counterpart there (`TestCorpus.loadFor`).
+- `corpus/erm/datol3.erm` and `datol4.erm` (old versions of `datol.erm`) contain a broken free-text constraint
+  (`datol_sivu_id`). The database test expects exactly this error.
+
+### Desktop and packages
+
+- Linux: AWT opens the native GTK file dialog without a transient-for hint, so Cinnamon (muffin) may place it
+  behind the app windows. A Swing `JFileChooser` would stay in front, but the native dialog was preferred
+  (decision 2026-12-16). Dialogs start in the folder of the current file.
+- jpackage replaces the icon with its default when building `.deb`/`.rpm` from the app image; `app/build.gradle.kts`
+  therefore passes `app/icons` as `--resource-dir`.
+- A double click opens `.erm2` files (2026-12-23, #5), not `.erm`: that is import only and belongs to Eclipse for many
+  users. On Windows and Linux every file opens in a window of its own; on macOS the open window takes it over, after
+  asking about unsaved changes. The macOS part is checked in CI only by the content of the package, for lack of a Mac.
+- Dark appearance (#67): the menu bar and the Swing dialogs (file and color choosers, message boxes) stay light; they are
+  drawn by Swing, not by Compose. On Linux the system preference is read once at start (desktop portal); a change of the
+  desktop setting shows after a restart.
+- External changes of the open file are adopted at once as an undo step (not held as a read-only proposal), so
+  that editing goes on normally; macOS' WatchService polls, so changes may appear there only after a few seconds.
+
+### Diagram and editing
+
+- One font everywhere (2026-12-22, #89): Noto Sans Regular and Bold are shipped and used for the diagram, every export, the
+  web viewer and the app's user interface (`BundledFonts`), never a font of the system by family name: widths differed
+  between systems, and Windows has no `sans-serif`, so Skia drew there without metrics (text too high, headers not bold).
+  Only Regular and Bold: medium weights of the user interface show as Regular. An SVG names the font with `sans-serif` as
+  the substitute, it does not contain it. Still the system's: characters Noto Sans lacks, the monospaced font of SQL texts, native dialogs.
+- The font is slightly wider than in ERMaster, so some tables become wider than stored.
+- Characters the diagram font lacks (e.g. Japanese) are drawn with a fallback font run by run (`TextFont`, 2026-12-19): on the
+  desktop any system font that has them (without one they show as boxes), in the web viewer the bundled Noto Sans JP,
+  a JIS X 0208 subset in one weight (rarer kanji show as boxes; bold headers are emboldened by Skia). Skia's text
+  shaping would fall back by itself, but is far too slow for drawing on every frame; so there is no complex shaping
+  (e.g. Arabic or Indic scripts) and no kerning across runs.
+- Tables cannot be dragged narrower than their content (column texts are not clipped).
+- A table copied on its own loses its foreign key status (relationships are only copied when both
+  tables are copied); pasted tables belong to no category unless a category tab is open.
+- Category areas: new categories follow their members; imported ones keep their stored area until
+  "Bereich an Inhalt anpassen". Only the title strip selects a category, so marquee selection inside the area keeps working.
+- In a category tab, relationships to tables outside the category are not drawn, but their FK columns stay marked
+  (option to show them: #4).
+- Palette icons are own vector drawings in the spirit of ERMaster's (`ToolIcons.kt`, diagram colors); the original
+  icons are not taken over (rule: reference only; some come from third-party icon sets).
+
+### Model and SQL
+
+- Unqualified names in free text (view queries, checks, defaults) stay as written when the export qualifies tables with the
+  default schema (2026-12-20, #89). PostgreSQL gives view queries without the schema of tables on the `search_path`, so an
+  imported view may need the same `search_path` when its export runs.
+- H2 looks for an unqualified parent in the child's schema. Without a default schema of the diagram, a foreign key from a
+  table with a schema to one without therefore references `public`, which fails when the script runs in another current
+  schema; the model check warns, a default schema avoids it (#89).
+- Index columns have no collation and no `NULLS FIRST/LAST` of their own in the model; the imports from PostgreSQL, H2
+  and SQL files report where one is lost (2026-12-22, #118). SQLite keeps `name COLLATE NOCASE` as an index expression.
+  Fields for them were considered and not planned, since nobody has asked for them (#128).
+- Saving for another database keeps a few special types as they are, since the others have nothing like them: `oid`,
+  `regclass`, `pg_lsn`, `pg_snapshot`, `jsonpath`, `hierarchyid`, `geography`, `sql_variant`, `sysname`, `rowversion`,
+  `rowid`, `urowid`, `bfile`, `java_object`. They are listed under "Please check" (2026-12-22, #107).
+- Views are tables with a `ViewDefinition` in the model (shared namespace, same handling on the canvas). Their columns do
+  not go into the DDL (only their comments); the DDL keeps the diagram order of views (no dependency analysis).
+- View columns are derived offline from the query (`ViewColumns` in `core/dialect` (JVM), JSqlParser, Apache-2.0/LGPL):
+  `EditorState.edit` refreshes them after every change; IDs, comments and hand-entered types stay by name, and the state
+  before the current editing step is a fallback so that a comment survives typing. The database test compares derived
+  names and types with the PostgreSQL catalog. If the query cannot be analyzed, the columns stay manual.
+- The DDL writes indexes before foreign keys, because a foreign key may reference a unique index.
+  With the export option "Indizes" switched off, such a foreign key fails in the database.
+- Deferrable unique constraints are not offered as FK targets (PostgreSQL rejects them).
+- pgvector: the rule that hnsw's `ef_construction` must be at least twice `m` is not checked (a relation between two
+  options, not data of one option). Only pgvector is known as an extension; other extensions' types stay "unknown"
+  (warning) and the export does not create them.
+- MySQL: `SET DEFAULT` is accepted by MySQL but not applied, so it is not offered; a self-referencing `ON UPDATE CASCADE`
+  is refused by MySQL at run time; MySQL 9.7 does not check a foreign key whose supporting composite unique index has
+  a NULL in a later column (8.4 does). View comments cannot be stored in MySQL (dropped by the export); a primary key
+  name is kept in the model but not exported (always `PRIMARY`). Index prefix lengths (`name(10)`) are not modeled.
+- The primary key has no column order of its own: its columns have that of the table. The imports therefore put the key's
+  columns in the key's order where the two differ, among the places the key's columns have, and say so (2026-12-22, #130):
+  the diagram shows the key as it is, and the export writes it that way; the table's column order then differs from the
+  database's.
+- MariaDB: a missing ON DELETE/ON UPDATE is reported as `RESTRICT`, so an explicit `RESTRICT` is read back as unset
+  (same behavior in InnoDB). `SET DEFAULT` becomes `RESTRICT`. Sequences and `xmltype` (13.1) are not modeled; system
+  versioning is only a raw table option. MariaDB 10.11 accepts `uuid(5)` (13.1 refuses it, so does the type check).
+- H2: materialized views break database files (H2 2.3/2.4 cannot open the file again, 2.5 loses the view), so they are
+  exported as normal views; H2 does not give out the query of an existing materialized view. A name created in lower
+  case with quotes (`"customer"`) comes back as is but is exported unquoted, i.e. upper case; the import warns.
+  Sequences, domains, triggers, synonyms and constants are not modeled.
+- Oracle: 23ai and newer only (decision 2026-12-18; tested with Oracle Database Free 23.4 and 23.26.4). A schema is a
+  user, so the export qualifies names but does not create schemas; a foreign key into another schema gets a
+  `GRANT REFERENCES` before it (2026-12-21, #78; for one from the connection's schema (the diagram has no default schema)
+  into a named one, the user running the script needs that right already, since the script cannot name that user). Databases with `MAX_STRING_SIZE = EXTENDED` are not
+  modeled (`varchar2` up to 4000, no COLLATE). No ON UPDATE and no ON DELETE SET DEFAULT/RESTRICT; one identity column
+  per table. `time` becomes `interval day(0) to second` when saving for Oracle, `uuid` becomes `raw(16)`, and
+  `SYS_GUID()` stands for a random UUID (`uuid()` works only from 23.26). Partitioning, tablespaces, storage clauses,
+  sequences, synonyms, triggers, object and spatial types are not modeled. The import reads the session's own schema,
+  which becomes the default schema; `DEFAULT ON NULL` becomes a plain default; index comments do not survive the database (Oracle
+  has none; the export writes them as `--`, which only the SQL file import reads back). As with H2, a name created in
+  lower case with quotes comes back as is but is exported unquoted; the import warns.
+- SQL Server: 2019 and newer (decision 2026-12-21, #101; tested with 2019 and 2025, also as Azure SQL's dialect). The
+  export quotes names with double quotes (not brackets) and assumes `QUOTED_IDENTIFIER ON`, which it sets itself;
+  scripts are split into batches with `GO` (sqlcmd, SSMS). Names are taken as case-insensitive (the default
+  collation); a database with a case-sensitive collation is not modeled. `json` and `vector` need 2025 (warning).
+  A unique constraint admits one NULL: saving for SQL Server turns unique constraints over nullable columns into
+  filtered unique indexes (`WHERE … IS NOT NULL`), except where a foreign key references them. Cascade paths are
+  checked like SQL Server does (self reference, cycles, a second path); saving turns the refused actions into NO ACTION.
+  Not checked: IDENTITY on `decimal`/`numeric` with a scale (SQL Server refuses it), `float(n)` with n ≤ 24 against
+  `real` in foreign keys. Not modeled: IDENTITY seed and step (always `(1,1)`), computed columns (raw text in the
+  model, plain columns on import), sequences, synonyms, triggers, columnstore/XML/spatial/full-text indexes,
+  partitioning and filegroups. The import cannot tell a nonclustered primary key on a heap (warning); `vector`
+  refuses a DEFAULT.
+
+Moved to issues: code signing (#99), ProGuard with JDK 25 (#70).

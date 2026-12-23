@@ -21,13 +21,21 @@ structure is in the JSON Schema [`erm2.schema.json`](erm2.schema.json); this pag
 }
 ```
 
-Every model is built for one database, named in `database` (required): `postgresql`, `sqlite`, `mysql` or `mariadb`. It decides which column
+Every model is built for one database, named in `database` (required): `postgresql`, `sqlite`, `mysql`, `mariadb`, `h2`, `oracle` or `sqlserver`. It decides which column
 types, names and features the app offers and checks, and which SQL it exports.
+
+`diagram.defaultSchema` (optional; PostgreSQL, H2, Oracle, SQL Server) is the schema of all tables and views without a
+`schema` of their own; the SQL export qualifies them with it. Without it they are written unqualified and go into the
+current schema of the connection. Versions before 1.2.0 ignore it.
+
+`diagram.exportOptions` (optional) holds the options of the SQL export: `dropTables` and `serialAsIdentity` (default
+`false`), `extensions`, `createSchemas`, `foreignKeys`, `indexes` and `comments` (default `true`). Only options that
+differ from the default are written. Versions before 1.2.0 ignore it.
 
 | Element | Required | Notes |
 |---|---|---|
 | table | `id`, `name` | `columns`, `indexes`, `uniqueConstraints`, `checkConstraints`, `comment`, `schema` (not in SQLite, MySQL and MariaDB), `color` (`#rrggbb`), `bounds`; SQLite: `strict`, `withoutRowid`. With `view` it is a view. |
-| column | `id`, `name`, `type` | `type` as in the DDL of the model's database, e.g. for PostgreSQL (`bigint`, `varchar(64)`, `timestamptz`, `numeric(10,2)`, `text[]` …). Flags `primaryKey`, `notNull`, `unique`; `identity` (PostgreSQL `ALWAYS`/`BY_DEFAULT`, SQLite `AUTOINCREMENT`, MySQL and MariaDB `AUTOINCREMENT` for `AUTO_INCREMENT`); `defaultValue` (literal) or `defaultSql` (expression such as `now()`); `comment`. |
+| column | `id`, `name`, `type` | `type` as in the DDL of the model's database, e.g. for PostgreSQL (`bigint`, `varchar(64)`, `timestamptz`, `numeric(10,2)`, `text[]` …; H2 writes arrays as `integer array`). Flags `primaryKey`, `notNull`, `unique`; `identity` (PostgreSQL and H2 `ALWAYS`/`BY_DEFAULT`, SQLite `AUTOINCREMENT`, MySQL and MariaDB `AUTOINCREMENT` for `AUTO_INCREMENT`); `defaultValue` (literal) or `defaultSql` (expression such as `now()`); `comment`. |
 | index | `id`, `name` | `columns` (each a `column` ID or an `expression`, with `operatorClass`, `descending`), `unique`, `method` (PostgreSQL `btree` (default), `hash`, `gin`, `gist`, `brin`, `spgist`; with pgvector `hnsw`, `ivfflat`), `include` (column IDs), `where`, `nullsNotDistinct`, `options` (storage parameters written as `WITH (…)`, e.g. `m = 16, ef_construction = 64`), `comment`. |
 | relationship | `id`, `parent`, `child`, `columns` | A foreign key from the **child** table to the **parent** table. `columns` pairs a child column ID with a parent column ID (`{"child": …, "parent": …}`); the child's FK columns must exist in the child table, the parent columns should be its primary key or unique. `onDelete`/`onUpdate`: `NO_ACTION`, `RESTRICT`, `CASCADE`, `SET_NULL`, `SET_DEFAULT`. Cardinalities: `ONE`, `ZERO_OR_ONE`, `ZERO_OR_MANY`, `ONE_OR_MANY` (defaults: parent `ONE`, child `ZERO_OR_MANY`). |
 | view | `view.sql` | A table with `"view": {"sql": "SELECT …", "materialized": false}`. Its columns are derived from the query by the app; no keys or constraints. Views take part in no relationship. |
@@ -45,7 +53,7 @@ types, names and features the app offers and checks, and which SQL it exports.
   `c_order_id`).
 - **Positions are optional.** A table or note without `bounds` is placed automatically below the existing content.
   `width`/`height` are usually omitted (automatic size).
-- **Names**: table names are unique per schema, column names unique per table (case-insensitive, as PostgreSQL
+- **Names**: table names are unique per schema (`schema`, else `defaultSchema`), column names unique per table (case-insensitive, as PostgreSQL
   folds unquoted names).
 - A primary key over several columns: set `primaryKey` on each of them.
 - Unknown properties are ignored when reading, but the schema rejects them, which helps to find typos.

@@ -1,0 +1,54 @@
+package org.ermaster2.mcp
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import org.ermaster2.format.NativeFormat
+import org.ermaster2.format.read
+import org.ermaster2.format.write
+import org.ermaster2.model.Bounds
+import org.ermaster2.model.Column
+import org.ermaster2.model.DdlOptions
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Table
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class DefaultSchemaToolTest {
+
+    @TempDir
+    lateinit var dir: Path
+
+    @Test
+    fun `the default schema is set, used by a script and removed again`() {
+        val file = dir.resolve("shop.erm2")
+        NativeFormat.write(Diagram(), file)
+        val host = FileHost(file)
+        fun call(name: String, json: String) = runBlocking {
+            McpTools.tools.single { it.name == name }.run(host, McpTools.Args(Json.parseToJsonElement(json) as JsonObject))
+        }
+        call("set_default_schema", """{"schema": "sales"}""")
+        call("import_ddl", """{"sql": "CREATE TABLE sales.customer (id int); CREATE TABLE public.log (id int);"}""")
+        val d = NativeFormat.read(file)
+        assertEquals("sales" to listOf(null, "public"), d.defaultSchema to d.tables.map { it.schema })
+        call("set_default_schema", """{"schema": ""}""")
+        assertEquals(null, NativeFormat.read(file).defaultSchema)
+    }
+
+    @Test
+    fun `DDL uses the options stored in the model, those of the call come on top and are not stored`() {
+        val file = dir.resolve("shop.erm2")
+        val stored = DdlOptions(dropTables = true, comments = false)
+        val table = Table("t1", "customer", Bounds(0, 0), comment = "Buyers", columns = listOf(Column("c1", "id", "int")))
+        NativeFormat.write(Diagram(tables = listOf(table), exportOptions = stored), file)
+        val host = FileHost(file)
+        fun ddl(json: String) = runBlocking {
+            McpTools.tools.single { it.name == "generate_ddl" }.run(host, McpTools.Args(Json.parseToJsonElement(json) as JsonObject)).toString()
+        }
+        assertEquals(true to false, ddl("{}").let { ("DROP TABLE" in it) to ("Buyers" in it) })
+        assertEquals(false to false, ddl("""{"drop_tables": false}""").let { ("DROP TABLE" in it) to ("Buyers" in it) })
+        assertEquals(stored, NativeFormat.read(file).exportOptions)
+    }
+}

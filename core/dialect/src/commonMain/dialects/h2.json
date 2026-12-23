@@ -1,0 +1,146 @@
+{
+  "$schema": "./dialect.schema.json",
+  "id": "h2",
+  "name": "H2",
+  "identifiers": {
+    "maxChars": 256,
+    "constraintNamesPerSchema": true,
+    "plain": "[a-z_][a-z0-9_$]*",
+    "quote": "\"",
+    "defaultSchema": "public",
+    "unquotedCase": "upper",
+    "reserved": [
+      "ALL", "AND", "ANY", "ARRAY", "AS", "ASYMMETRIC", "AUTHORIZATION", "BETWEEN", "CASE", "CAST", "CHECK",
+      "CONSTRAINT", "CROSS", "CURRENT_CATALOG", "CURRENT_DATE", "CURRENT_PATH", "CURRENT_ROLE", "CURRENT_SCHEMA",
+      "CURRENT_TIME", "CURRENT_TIMESTAMP", "CURRENT_USER", "DAY", "DEFAULT", "DISTINCT", "ELSE", "END", "EXCEPT",
+      "EXISTS", "FALSE", "FETCH", "FOR", "FOREIGN", "FROM", "FULL", "GROUP", "HAVING", "HOUR", "IF", "IN", "INNER",
+      "INTERSECT", "INTERVAL", "IS", "JOIN", "KEY", "LEFT", "LIKE", "LIMIT", "LOCALTIME", "LOCALTIMESTAMP", "MINUS",
+      "MINUTE", "MONTH", "NATURAL", "NOT", "NULL", "OFFSET", "ON", "OR", "ORDER", "PRIMARY", "QUALIFY", "RIGHT",
+      "ROW", "ROWNUM", "SECOND", "SELECT", "SESSION_USER", "SET", "SOME", "SYMMETRIC", "SYSTEM_USER", "TABLE", "TO",
+      "TOP", "TRUE", "UESCAPE", "UNION", "UNIQUE", "UNKNOWN", "USER", "USING", "VALUE", "VALUES", "WHEN", "WHERE",
+      "WINDOW", "WITH", "YEAR", "_ROWID_"
+    ]
+  },
+  "sql": { "charLength": ["char_length", "length", "character_length"], "regexMatch": "REGEXP_LIKE({0}, {1})" },
+  "types": {
+    "builtIn": [
+      "bigint", "integer", "varchar", "boolean", "numeric", "date", "timestamp", "timestamp with time zone", "uuid", "json",
+      "smallint", "tinyint", "char", "clob", "double precision", "real", "decfloat", "time", "time with time zone",
+      "binary", "varbinary", "blob", "varchar_ignorecase", "enum", "geometry", "java_object"
+    ],
+    "aliases": {
+      "int": "integer", "int4": "integer", "mediumint": "integer", "signed": "integer", "int2": "smallint", "int8": "bigint",
+      "character": "char", "nchar": "char", "national char": "char", "national character": "char",
+      "character varying": "varchar", "char varying": "varchar", "varchar2": "varchar", "nvarchar": "varchar",
+      "nvarchar2": "varchar", "national character varying": "varchar", "national char varying": "varchar",
+      "longvarchar": "varchar", "text": "varchar", "tinytext": "varchar", "mediumtext": "varchar", "longtext": "varchar",
+      "character large object": "clob", "char large object": "clob", "nclob": "clob",
+      "national character large object": "clob",
+      "binary varying": "varbinary", "bytea": "varbinary", "raw": "varbinary", "longvarbinary": "varbinary",
+      "binary large object": "blob", "image": "blob", "tinyblob": "blob", "mediumblob": "blob", "longblob": "blob",
+      "bool": "boolean", "bit": "boolean", "decimal": "numeric", "dec": "numeric",
+      "float4": "real", "float8": "double precision", "double": "double precision", "float": "double precision",
+      "timestamp without time zone": "timestamp", "time without time zone": "time",
+      "other": "java_object", "object": "java_object"
+    },
+    "patterns": {
+      "interval": "interval (year|month|day|hour|minute|second)( to (month|hour|minute|second))?"
+    },
+    "arrays": true,
+    "arraySuffix": " array",
+    "stringArguments": ["enum"],
+    "freeArguments": ["geometry"],
+    "noArguments": ["tinyint", "smallint", "integer", "bigint", "boolean", "real", "double precision", "date", "uuid"],
+    "notInKeys": ["clob", "blob"],
+    "identityTypes": ["tinyint", "smallint", "integer", "bigint"],
+    "compatible": [
+      ["tinyint", "smallint", "integer", "bigint", "numeric"],
+      ["char", "varchar", "varchar_ignorecase"]
+    ],
+    "portable": {
+      "from": {"enum": {"kind": "varchar", "values": "longest", "loss": "values"}, "geometry": "geometry", "tinyint": "int16", "smallint": "int16", "integer": "int32", "bigint": "int64", "numeric": "decimal", "decfloat": "decimal", "real": "float32", "double precision": "float64", "boolean": "boolean", "char": "char", "varchar": "varchar", "varchar_ignorecase": "varchar", "clob": "text", "binary": "binary", "varbinary": "varbinary", "blob": "blob", "date": "date", "time": "time", "time with time zone": {"kind": "time", "loss": "timeZone"}, "timestamp": "timestamp", "timestamp with time zone": "timestamptz", "interval": "interval", "uuid": "uuid", "json": "json"},
+      "to": {
+        "inet": {"type": "varchar(43)", "arguments": false, "loss": "text"},
+        "geometry": {"type": "geometry", "arguments": false},
+        "vector": {"type": "json", "arguments": false, "loss": "text"},
+        "int16": "smallint",
+        "int32": "integer",
+        "int64": "bigint",
+        "decimal": "numeric",
+        "float32": "real",
+        "float64": "double precision",
+        "boolean": "boolean",
+        "char": "char",
+        "varchar": "varchar",
+        "text": {"type": "clob", "arguments": false, "alternatives": [{"type": "varchar", "arguments": false}]},
+        "binary": "binary",
+        "varbinary": "varbinary",
+        "blob": {"type": "blob", "arguments": false, "alternatives": [{"type": "varbinary", "arguments": false}]},
+        "date": "date",
+        "time": "time",
+        "timestamp": "timestamp",
+        "timestamptz": "timestamp with time zone",
+        "interval": {"type": "interval day to second", "arguments": false, "loss": "intervalDayToSecond", "alternatives": [{"type": "interval year to month", "arguments": false, "loss": "intervalYearToMonth"}]},
+        "uuid": "uuid",
+        "json": "json",
+        "xml": {"type": "clob", "arguments": false, "loss": "text"},
+        "array": {"type": "json", "arguments": false, "loss": "arrayAsJson"}
+      },
+      "expressions": {
+        "currentTimestamp": ["CURRENT_TIMESTAMP", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()"],
+        "currentDate": ["CURRENT_DATE", "curdate()", "current_date()"],
+        "currentTime": ["CURRENT_TIME", "curtime()", "current_time()"],
+        "randomUuid": ["RANDOM_UUID()", "gen_random_uuid()", "uuid()", "uuidv4()"],
+        "epochSeconds": ["EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)"],
+        "randomUuidBytes": ["CAST(RANDOM_UUID() AS BINARY(16))"],
+        "currentTimestampTz": ["CURRENT_TIMESTAMP"]
+      },
+      "withoutEquivalent": ["java_object"]
+    }
+  },
+  "keyGeneration": ["BY_DEFAULT", "ALWAYS"],
+  "features": {
+    "schemas": true,
+    "comments": true,
+    "nullsNotDistinct": true,
+    "foreignKeyIndexes": true,
+    "indexNamesApartFromTables": true,
+    "expressionIndexes": false,
+    "parentInChildSchema": true,
+    "referentialActions": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL", "SET_DEFAULT"]
+  },
+  "indexMethods": {
+    "default": "btree",
+    "all": ["btree", "hash", "spatial"],
+    "foreignKey": { "btree": "any", "hash": "any" },
+    "rules": {
+      "spatial": {
+        "unique": false, "multiColumn": false, "order": false,
+        "types": { "geometry": {} }
+      }
+    }
+  },
+  "newTable": {
+    "primaryKey": { "name": "id", "type": "bigint", "keyGeneration": "BY_DEFAULT" }
+  },
+  "export": {
+    "options": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments"],
+    "hints": {
+      "dropTables": "DROP TABLE IF EXISTS … CASCADE",
+      "createSchemas": "CREATE SCHEMA IF NOT EXISTS",
+      "foreignKeys": "ALTER TABLE … FOREIGN KEY",
+      "indexes": "CREATE INDEX",
+      "comments": "COMMENT ON"
+    }
+  },
+  "examples": {
+    "freeConstraint": "CHECK (start_date <= end_date)"
+  },
+  "keywords": [
+    "ACTION", "ADD", "ALTER", "ALWAYS", "ARRAY", "AS", "ASC", "BY", "CASCADE", "CHECK", "COMMENT", "CONSTRAINT", "CREATE",
+    "DEFAULT", "DESC", "DISTINCT", "DROP", "EXISTS", "FOREIGN", "GENERATED", "HASH", "IDENTITY", "IF", "INDEX", "IS", "KEY",
+    "MATERIALIZED", "NO", "NOT", "NULL", "NULLS", "ON", "PRIMARY", "REFERENCES", "RESTRICT", "SCHEMA", "SET", "SPATIAL",
+    "TABLE", "UNIQUE", "UPDATE", "VIEW"
+  ],
+  "ddlMarkers": ["\\bRANDOM_UUID\\(", "\\bVARCHAR_IGNORECASE\\b", "\\bCREATE (CACHED |MEMORY )TABLE\\b", "\\bDECFLOAT\\b", "\\bJAVA_OBJECT\\b", "\\bCHARACTER LARGE OBJECT\\b", "\\b\\w+ ARRAY\\b", "\\bCREATE (UNIQUE )?(HASH|SPATIAL) INDEX\\b", "\\bSET DB_CLOSE_DELAY\\b", "\\bAS IDENTITY\\b", "\\bNOCHECK\\b", "\\bCREATE FORCE (MATERIALIZED )?VIEW\\b", "^-- H2 \\d", "\\bCREATE (UNIQUE )?NULLS (NOT )?DISTINCT\\b", "\\bclob\\b", "(?m-i)^\\s+\"[A-Z_][A-Z0-9_$]*\" (?!NUMBER|VARCHAR2|NVARCHAR2|RAW\\(|BINARY_|NCLOB|XMLTYPE|VECTOR)[A-Z]"]
+}

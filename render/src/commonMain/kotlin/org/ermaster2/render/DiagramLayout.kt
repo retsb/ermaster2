@@ -9,7 +9,6 @@ import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
-import org.jetbrains.skia.Font
 import org.jetbrains.skia.Point
 import org.jetbrains.skia.Rect
 import kotlin.math.abs
@@ -22,7 +21,8 @@ enum class ColumnRole { PRIMARY_KEY, FOREIGN_KEY, PRIMARY_AND_FOREIGN_KEY, NORMA
 
 class RowBox(val column: Column, val role: ColumnRole, val text: String, val rect: Rect)
 
-class TableBox(val table: Table, val rect: Rect, val header: Rect, val rows: List<RowBox>)
+/** [title]: the name in the header, with the schema if it differs from the diagram's default. */
+class TableBox(val table: Table, val title: String, val rect: Rect, val header: Rect, val rows: List<RowBox>)
 
 class NoteBox(val note: Note, val rect: Rect, val lines: List<String>)
 
@@ -33,10 +33,13 @@ class CategoryBox(val category: Category, val rect: Rect, val title: Rect = Rect
 sealed interface Handle {
     /** Right edge of a table: change the width. */
     data class TableWidth(val tableId: String) : Handle
+
     /** Bottom-right corner of a note: change the size. */
     data class NoteSize(val noteId: String) : Handle
+
     /** Existing bendpoint [index] of a relationship. */
     data class Bendpoint(val relationshipId: String, val index: Int) : Handle
+
     /** Segment midpoint: dragging creates a new bendpoint at position [index] of the bendpoint list. */
     data class NewBendpoint(val relationshipId: String, val index: Int) : Handle
 }
@@ -258,7 +261,7 @@ class DiagramLayout(
 
         fun compute(diagram: Diagram, style: DiagramStyle): DiagramLayout {
             val fkColumnIds = diagram.relationships.flatMap { r -> r.columns.map { it.childColumnId } }.toSet()
-            val tables = diagram.tables.associate { it.id to tableBox(it, fkColumnIds, style) }
+            val tables = diagram.tables.associate { it.id to tableBox(it, diagram.displayName(it), fkColumnIds, style) }
             val notes = diagram.notes.map { noteBox(it, style) }
             // several self relationships of one table are nested: the n-th lies further out
             val selfCount = mutableMapOf<String, Int>()
@@ -295,7 +298,7 @@ class DiagramLayout(
             )
         }
 
-        private fun tableBox(table: Table, fkColumnIds: Set<String>, style: DiagramStyle): TableBox {
+        private fun tableBox(table: Table, title: String, fkColumnIds: Set<String>, style: DiagramStyle): TableBox {
             val rows = table.columns.map { c ->
                 val fk = c.id in fkColumnIds
                 val role = when {
@@ -309,7 +312,7 @@ class DiagramLayout(
             // a view's header also carries the marker "view" on the right
             val marker = if (table.isView) style.font.textWidth(VIEW_MARKER) + style.padding else 0f
             val contentWidth = max(
-                style.headerFont.textWidth(table.name) + 2 * style.padding + marker,
+                style.headerFont.textWidth(title) + 2 * style.padding + marker,
                 (rows.maxOfOrNull { style.font.textWidth(it.second) } ?: 0f) + style.rowIndent + style.padding,
             )
             val width = max(table.bounds.width?.toFloat() ?: 0f, max(contentWidth, style.minTableWidth))
@@ -322,7 +325,7 @@ class DiagramLayout(
             val rowBoxes = table.columns.zip(rows).mapIndexed { i, (c, r) ->
                 RowBox(c, r.first, r.second, Rect.makeXYWH(x, y + style.headerHeight + i * style.rowHeight, width, style.rowHeight))
             }
-            return TableBox(table, rect, header, rowBoxes)
+            return TableBox(table, title, rect, header, rowBoxes)
         }
 
         /** Marker in the header of a view. */
@@ -350,18 +353,62 @@ class DiagramLayout(
             return NoteBox(note, Rect.makeXYWH(x, y, width, height), lines)
         }
 
-        private fun wrap(line: String, font: Font, maxWidth: Float): List<String> {
+        /**
+         * Breaks [line] into lines no wider than [maxWidth]: at spaces, and inside a word that does not fit on its
+         * own line (Japanese and Chinese text has no spaces) between characters.
+         */
+        private fun wrap(line: String, font: TextFont, maxWidth: Float): List<String> {
             if (line.isEmpty() || font.textWidth(line) <= maxWidth) return listOf(line)
             val result = mutableListOf<String>()
             var current = ""
             for (word in line.split(' ')) {
                 val candidate = if (current.isEmpty()) word else "$current $word"
-                if (font.textWidth(candidate) <= maxWidth || current.isEmpty()) current = candidate
-                else { result += current; current = word }
+                when {
+                    font.textWidth(candidate) <= maxWidth -> current = candidate
+                    current.isNotEmpty() && font.textWidth(word) <= maxWidth -> { result += current; current = word }
+                    else -> {
+                        // the word does not fit on a line of its own: fill the line up character by character
+                        var rest = candidate
+                        while (font.textWidth(rest) > maxWidth) {
+                            val cut = fittingPrefix(rest, font, maxWidth)
+                            result += rest.substring(0, cut).trimEnd()
+                            rest = rest.substring(cut).trimStart()
+                        }
+                        current = rest
+                    }
+                }
             }
             result += current
             return result
         }
+
+        /**
+         * Length of the longest start of [text] that fits into [maxWidth], at least one character; never splits a
+         * surrogate pair, keeps closing punctuation (、。」…) with the character before it and opening brackets (「（…)
+         * with the character after it. Measures piece by piece, so that a long line without spaces stays linear.
+         */
+        private fun fittingPrefix(text: String, font: TextFont, maxWidth: Float): Int {
+            var end = 0
+            var width = 0f
+            while (end < text.length) {
+                var next = end + 1
+                if (text[end].isHighSurrogate() && next < text.length) next++
+                while (next < text.length && text[next] in CLOSING_PUNCTUATION) next++
+                val pieceWidth = font.textWidth(text.substring(end, next))
+                if (end > 0 && width + pieceWidth > maxWidth) break
+                width += pieceWidth
+                end = next
+            }
+            var cut = end
+            while (cut > 1 && cut < text.length && text[cut - 1] in OPENING_BRACKETS) cut--
+            return if (cut > 0 && text[cut - 1] !in OPENING_BRACKETS) cut else end
+        }
+
+        /** Characters that must not start a line in Japanese text (kinsoku). */
+        private const val CLOSING_PUNCTUATION = "、。，．,.!?！？:;：；・’”)）」』】〕〉》］｝ー々ゝゞヽヾぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ"
+
+        /** Characters that must not end a line in Japanese text (kinsoku). */
+        private const val OPENING_BRACKETS = "(（「『【〔〈《［｛‘“"
 
         /**
          * Routing as in ERMaster: from anchor to anchor, via bendpoints. Without a fixed

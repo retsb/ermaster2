@@ -1,7 +1,7 @@
 package org.ermaster2.render
 
-import org.ermaster2.model.tr
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Txt
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Color
 import org.jetbrains.skia.EncodedImageFormat
@@ -25,7 +25,7 @@ object ImageExport {
         surface.canvas.scale(scale, scale)
         draw(layout, area, surface.canvas, renderer)
         val data = surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)
-            ?: error(tr("PNG-Kodierung fehlgeschlagen", "PNG encoding failed"))
+            ?: error(Txt.imageExport.pngEncodingFailed)
         return data.bytes
     }
 

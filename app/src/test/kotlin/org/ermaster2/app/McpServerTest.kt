@@ -1,7 +1,5 @@
 package org.ermaster2.app
 
-import org.ermaster2.mcp.ModelHost
-import org.ermaster2.mcp.McpTools
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -11,6 +9,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.ermaster2.aiops.OpResult
+import org.ermaster2.mcp.McpTools
+import org.ermaster2.mcp.ModelHost
 import org.ermaster2.model.Diagram
 import java.net.ServerSocket
 import java.net.URI
@@ -90,6 +90,17 @@ class McpServerTest {
         val tools = rpc("tools/list")["result"]!!.jsonObject["tools"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content }
         assertEquals(McpTools.tools.map { it.name }, tools)
         assertTrue("add_relationship" in tools && "generate_ddl" in tools)
+    }
+
+    @Test
+    fun `exports of a model without a file need a path, and the diagram comes back as an image`() {
+        initialize()
+        call("add_table", """{"name":"customer","columns":[{"name":"id","type":"bigint","primary_key":true}]}""")
+        assertEquals("The model has no file yet; give path for the file." to true, call("export_ddl"))
+        assertEquals("The model has no file yet; give path for the file." to true, call("export_image"))
+        val content = rpc("tools/call", """{"name":"show_diagram","arguments":{"scale":0.5}}""")["result"]!!.jsonObject["content"]!!.jsonArray
+        assertEquals("The diagram at scale 0.50.", content[0].jsonObject["text"]!!.jsonPrimitive.content)
+        assertEquals("image/png", content[1].jsonObject["mimeType"]!!.jsonPrimitive.content)
     }
 
     @Test

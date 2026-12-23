@@ -4,6 +4,7 @@ import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.Category
 import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
@@ -13,6 +14,7 @@ import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Point
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 import org.junit.jupiter.api.Test
@@ -173,6 +175,48 @@ class DiagramEditsTest {
     }
 
     @Test
+    fun `deleting several tables keeps the foreign key columns another relationship still uses`() {
+        fun table(id: String, vararg columns: String) = Table(id, id, Bounds(0, 0), columns = columns.map { Column("$id.$it", it, "integer") })
+        fun relationship(id: String, parent: String, column: String, owns: Boolean = true) =
+            Relationship(id, id, parent, "child", listOf(ColumnPair("child.$column", "$parent.id")), ownsColumns = owns)
+        val d = Diagram(
+            listOf(table("a", "id"), table("b", "id"), table("c", "id"), table("child", "x", "y", "z")),
+            listOf(relationship("r1", "a", "x"), relationship("r2", "b", "y"), relationship("r3", "c", "y"), relationship("r4", "b", "z", owns = false)),
+        )
+        val result = DiagramEdits.delete(d, setOf("a", "b"))
+        assertEquals(listOf("c", "child"), result.tables.map { it.id })
+        assertEquals(listOf("y", "z"), result.table("child")!!.columns.map { it.name })
+        assertEquals(listOf("r3"), result.relationships.map { it.id })
+    }
+
+    @Test
+    fun `deleting a table in a chain of foreign keys leaves no orphaned columns`() {
+        fun table(id: String, vararg columns: String) = Table(id, id, Bounds(0, 0), columns = columns.map { Column("$id.$it", it, "integer") })
+        // b's key is its foreign key to a, and c refers to it
+        val chain = Diagram(
+            listOf(table("a", "id"), table("b", "a_id"), table("c", "id", "a_id")),
+            listOf(
+                Relationship("r1", null, "a", "b", listOf(ColumnPair("b.a_id", "a.id"))),
+                Relationship("r2", null, "b", "c", listOf(ColumnPair("c.a_id", "b.a_id"))),
+            ),
+        )
+        assertEquals(listOf("id"), DiagramEdits.delete(chain, setOf("a", "b")).table("c")!!.columns.map { it.name })
+
+        // the composite key K keeps a pair, but no longer uses c.x
+        val composite = Diagram(
+            listOf(table("a", "id"), table("a2", "id"), table("b", "id", "a_id"), table("c", "x", "y")),
+            listOf(
+                Relationship("r1", null, "a", "b", listOf(ColumnPair("b.a_id", "a.id"))),
+                Relationship("r2", null, "a2", "c", listOf(ColumnPair("c.x", "a2.id"))),
+                Relationship("K", null, "b", "c", listOf(ColumnPair("c.x", "b.a_id"), ColumnPair("c.y", "b.id")), ownsColumns = false),
+            ),
+        )
+        val result = DiagramEdits.delete(composite, setOf("a", "a2"))
+        assertEquals(listOf("y"), result.table("c")!!.columns.map { it.name })
+        assertEquals(listOf(ColumnPair("c.y", "b.id")), result.relationships.single().columns)
+    }
+
+    @Test
     fun `deleting a relationship removes its FK columns including index`() {
         val (d, rid) = withFk()
         val fkId = d.table("t2")!!.columns[1].id
@@ -260,5 +304,14 @@ class DiagramEditsTest {
         val fitted = DiagramEdits.fitToContent(d, setOf("t1", "n1"))
         assertEquals(listOf(Bounds(10, 20), Bounds(0, 0, 250)), fitted.tables.map { it.bounds })
         assertEquals(Bounds(5, 5), fitted.notes.single().bounds)
+    }
+
+    @Test
+    fun `several tables change their schema together`() {
+        val d = DiagramEdits.setSchema(base, setOf("t1", "t2"), "sales")
+        assertEquals(listOf("sales", "sales"), d.tables.map { it.schema })
+        assertEquals(listOf(null, "sales"), DiagramEdits.setSchema(d, setOf("t1"), "").tables.map { it.schema })
+        // a category tab shows the same names as the whole diagram
+        assertEquals("sales", CategoryEdits.view(base.copy(defaultSchema = "sales"), "cat").defaultSchema)
     }
 }

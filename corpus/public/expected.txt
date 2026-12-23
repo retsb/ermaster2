@@ -1,0 +1,109 @@
+h2/camunda.sql: 49 tables, 0 views, 681 columns, 49 primary keys, 42 foreign keys, 7 unique, 0 checks, 197 indexes
+  taken for h2
+  data not taken over (8 statement(s) such as INSERT or COPY).
+
+h2/quartz.sql: 11 tables, 0 views, 79 columns, 10 primary keys, 4 foreign keys, 0 unique, 0 checks, 0 indexes
+  taken for null
+
+h2/spring-batch.sql: 6 tables, 0 views, 44 columns, 5 primary keys, 5 foreign keys, 1 unique, 0 checks, 0 indexes
+  taken for postgresql
+  3 standalone sequence(s) not taken over: batch_step_execution_seq, batch_job_execution_seq, batch_job_instance_seq
+
+mariadb/spring-batch.sql: 6 tables, 0 views, 44 columns, 5 primary keys, 5 foreign keys, 1 unique, 0 checks, 0 indexes
+  taken for mysql
+  3 standalone sequence(s) not taken over: BATCH_STEP_EXECUTION_SEQ, BATCH_JOB_EXECUTION_SEQ, BATCH_JOB_INSTANCE_SEQ
+
+mysql/camunda.sql: 49 tables, 0 views, 682 columns, 49 primary keys, 42 foreign keys, 7 unique, 0 checks, 199 indexes
+  taken for mysql
+  Line 388: “ACT_RU_JOB”: prefix length of “HANDLER_TYPE_” not taken over.
+  Line 388: “ACT_RU_JOB”: prefix length of “HANDLER_CFG_” not taken over.
+  data not taken over (8 statement(s) such as INSERT or COPY).
+
+mysql/sakila.sql: 16 tables, 7 views, 89 columns, 16 primary keys, 22 foreign keys, 2 unique, 0 checks, 21 indexes
+  taken for mysql
+  3 trigger(s) not taken over: ins_film (film), upd_film (film), del_film (film)
+  6 function(s)/procedure(s) not taken over: rewards_report, get_customer_balance, film_in_stock, film_not_in_stock, inventory_held_by_customer, inventory_in_stock
+
+oracle/camunda.sql: 49 tables, 0 views, 681 columns, 49 primary keys, 42 foreign keys, 3 unique, 0 checks, 229 indexes
+  taken for oracle
+  data not taken over (8 statement(s) such as INSERT or COPY).
+
+oracle/co.sql: 7 tables, 4 views, 43 columns, 7 primary keys, 9 foreign keys, 4 unique, 4 checks, 7 indexes
+  taken for oracle
+
+oracle/hr.sql: 7 tables, 1 views, 35 columns, 7 primary keys, 10 foreign keys, 1 unique, 2 checks, 11 indexes
+  taken for oracle
+  3 standalone sequence(s) not taken over: locations_seq, departments_seq, employees_seq
+
+oracle/sakila.sql: 16 tables, 5 views, 89 columns, 16 primary keys, 22 foreign keys, 0 unique, 2 checks, 24 indexes
+  taken for h2
+  30 trigger(s) not taken over: actor_before_trigger (actor), actor_before_update (actor), country_before_trigger (country), country_before_update (country), city_before_trigger (city), city_before_update (city), address_before_trigger (address), address_before_update (address), language_before_trigger (language), language_before_update (language), category_before_trigger (category), category_before_update (category), customer_before_trigger (customer), customer_before_update (customer), film_before_trigger (film), film_before_update (film), film_actor_before_trigger (film_actor), film_actor_before_update (film_actor), film_category_before_trigger (film_category), film_category_before_update (film_category), inventory_before_trigger (inventory), inventory_before_update (inventory), staff_before_trigger (staff), staff_before_update (staff), store_before_trigger (store), store_before_update (store), payment_before_trigger (payment), payment_before_update (payment), rental_before_trigger (rental), rental_before_update (rental)
+  13 standalone sequence(s) not taken over: actor_sequence, country_sequence, city_sequence, address_sequence, language_sequence, category_sequence, customer_sequence, film_sequence, inventory_sequence, staff_sequence, store_sequence, payment_sequence, rental_sequence
+
+oracle/sh.sql: 9 tables, 3 views, 136 columns, 7 primary keys, 10 foreign keys, 0 unique, 0 checks, 0 indexes
+  taken for oracle
+  2 partitioning(s) (only the table) not taken over: sales, costs
+
+postgresql/hive.sql: 84 tables, 0 views, 546 columns, 74 primary keys, 55 foreign keys, 16 unique, 1 checks, 51 indexes
+  taken for postgresql
+  default schema public
+  Line 415: Table “MV_TABLES_USED”: the columns of the primary key are placed in the order of the key (TBL_ID, MV_CREATION_METADATA_ID), which differs from the column order of the database.
+  Line 642: Table “KEY_CONSTRAINTS”: the columns of the primary key are placed in the order of the key (PARENT_TBL_ID, CONSTRAINT_NAME, POSITION), which differs from the column order of the database.
+  data not taken over (9 statement(s) such as INSERT or COPY).
+
+postgresql/pagila.sql: 16 tables, 8 views, 94 columns, 16 primary keys, 19 foreign keys, 0 unique, 0 checks, 19 indexes
+  taken for postgresql
+  default schema public
+  Line 766: Table “payment”: the columns of the primary key are placed in the order of the key (payment_date, payment_id), which differs from the column order of the database.
+  Line 2592: index “rental_category” skipped: table “rental_by_category” not found (the model has no indexes on views).
+  55 partition(s) (only the partitioned table) not taken over: payment_p2022_01, payment_p2022_02, payment_p2022_03, payment_p2022_04, payment_p2022_05, payment_p2022_06, payment_p2022_07, payment_p2022_08, payment_p2022_09, payment_p2022_10, payment_p2022_11, payment_p2022_12, payment_p2023_01, payment_p2023_02, payment_p2023_03, payment_p2023_04, payment_p2023_05, payment_p2023_06, payment_p2023_07, payment_p2023_08, payment_p2023_09, payment_p2023_10, payment_p2023_11, payment_p2023_12, payment_p2024_01, payment_p2024_02, payment_p2024_03, payment_p2024_04, payment_p2024_05, payment_p2024_06, payment_p2024_07, payment_p2024_08, payment_p2024_09, payment_p2024_10, payment_p2024_11, payment_p2024_12, payment_p2025_01, payment_p2025_02, payment_p2025_03, payment_p2025_04, payment_p2025_05, payment_p2025_06, payment_p2025_07, payment_p2025_08, payment_p2025_09, payment_p2025_10, payment_p2025_11, payment_p2025_12, payment_p2026_01, payment_p2026_02, payment_p2026_03, payment_p2026_04, payment_p2026_05, payment_p2026_06, payment_p2026_07
+  16 trigger(s) not taken over: film_fulltext_trigger (film), last_updated (actor), last_updated (address), last_updated (category), last_updated (city), last_updated (country), last_updated (customer), last_updated (film), last_updated (film_actor), last_updated (film_category), last_updated (film_embedding), last_updated (inventory), last_updated (language), last_updated (rental), last_updated (staff), last_updated (store)
+  10 function(s)/procedure(s) not taken over: _group_concat, film_in_stock, film_not_in_stock, get_customer_balance, inventory_held_by_customer, inventory_in_stock, last_day, last_updated, rewards_report, group_concat
+  3 own type(s) (columns keep the type name) not taken over: bıgınt, mpaa_rating, year
+
+postgresql/sakila.sql: 21 tables, 7 views, 123 columns, 15 primary keys, 40 foreign keys, 0 unique, 6 checks, 29 indexes
+  taken for postgresql
+  default schema public
+  15 trigger(s) not taken over: film_fulltext_trigger (film), last_updated (actor), last_updated (address), last_updated (category), last_updated (city), last_updated (country), last_updated (customer), last_updated (film), last_updated (film_actor), last_updated (film_category), last_updated (inventory), last_updated (language), last_updated (rental), last_updated (staff), last_updated (store)
+  10 function(s)/procedure(s) not taken over: _group_concat, group_concat, film_in_stock, film_not_in_stock, get_customer_balance, inventory_held_by_customer, inventory_in_stock, last_day, last_updated, rewards_report
+  2 own type(s) (columns keep the type name) not taken over: mpaa_rating, year
+  7 other statement(s) not taken over: CREATE OR REPLACE PROCEDURAL LANGUAGE plpgsql (line 22), CREATE RULE payment_insert_p2007_01 AS ON INSERT TO payment  … (line 1191), CREATE RULE payment_insert_p2007_02 AS ON INSERT TO payment  … (line 1198), CREATE RULE payment_insert_p2007_03 AS ON INSERT TO payment  … (line 1205), CREATE RULE payment_insert_p2007_04 AS ON INSERT TO payment  … (line 1212), CREATE RULE payment_insert_p2007_05 AS ON INSERT TO payment  … (line 1219), CREATE RULE payment_insert_p2007_06 AS ON INSERT TO payment  … (line 1226)
+
+sqlite/sakila.sql: 16 tables, 5 views, 89 columns, 16 primary keys, 22 foreign keys, 0 unique, 2 checks, 24 indexes
+  taken for null
+  30 trigger(s) not taken over: actor_trigger_ai (actor), actor_trigger_au (actor), country_trigger_ai (country), country_trigger_au (country), city_trigger_ai (city), city_trigger_au (city), address_trigger_ai (address), address_trigger_au (address), language_trigger_ai (language), language_trigger_au (language), category_trigger_ai (category), category_trigger_au (category), customer_trigger_ai (customer), customer_trigger_au (customer), film_trigger_ai (film), film_trigger_au (film), film_actor_trigger_ai (film_actor), film_actor_trigger_au (film_actor), film_category_trigger_ai (film_category), film_category_trigger_au (film_category), inventory_trigger_ai (inventory), inventory_trigger_au (inventory), staff_trigger_ai (staff), staff_trigger_au (staff), store_trigger_ai (store), store_trigger_au (store), payment_trigger_ai (payment), payment_trigger_au (payment), rental_trigger_ai (rental), rental_trigger_au (rental)
+
+sqlite/spring-batch.sql: 9 tables, 0 views, 47 columns, 8 primary keys, 5 foreign keys, 1 unique, 0 checks, 0 indexes
+  taken for sqlite
+
+sqlserver/adventureworks.sql: 71 tables, 20 views, 486 columns, 71 primary keys, 90 foreign keys, 1 unique, 89 checks, 93 indexes
+  taken for sqlserver
+  default schema dbo
+  Line 2861: Table “EmployeeDepartmentHistory”: the columns of the primary key are placed in the order of the key (BusinessEntityID, StartDate, DepartmentID, ShiftID), which differs from the column order of the database.
+  Line 3127: Table “SalesTerritoryHistory”: the columns of the primary key are placed in the order of the key (BusinessEntityID, StartDate, TerritoryID), which differs from the column order of the database.
+  Line 5058: index “IX_vProductAndDescription” skipped: table “Production.vProductAndDescription” not found (the model has no indexes on views).
+  Line 5246: index “IX_vStateProvinceCountryRegion” skipped: table “Person.vStateProvinceCountryRegion” not found (the model has no indexes on views).
+  IDENTITY with another start or step than (1,1) taken over as IDENTITY(1,1): Production.TransactionHistory.TransactionID
+  11 trigger(s) not taken over: ddlDatabaseTriggerLog (DATABASE), HumanResources.dEmployee (Employee), Person.iuPerson (Person), Purchasing.iPurchaseOrderDetail (PurchaseOrderDetail), Purchasing.uPurchaseOrderDetail (PurchaseOrderDetail), Purchasing.uPurchaseOrderHeader (PurchaseOrderHeader), Sales.iduSalesOrderDetail (SalesOrderDetail), Sales.uSalesOrderHeader (SalesOrderHeader), Purchasing.dVendor (Vendor), Production.iWorkOrder (WorkOrder), Production.uWorkOrder (WorkOrder)
+  21 function(s)/procedure(s) not taken over: uspPrintError, uspLogError, ufnLeadingZeros, ufnGetAccountingStartDate, ufnGetAccountingEndDate, ufnGetContactInformation, ufnGetProductDealerPrice, ufnGetProductListPrice, ufnGetProductStandardCost, ufnGetStock, ufnGetDocumentStatusText, ufnGetPurchaseOrderStatusText, ufnGetSalesOrderStatusText, uspGetBillOfMaterials, uspGetEmployeeManagers, uspGetManagerEmployees, uspGetWhereUsedProductID, HumanResources.uspUpdateEmployeeHireInfo, HumanResources.uspUpdateEmployeeLogin, HumanResources.uspUpdateEmployeePersonalInfo, uspSearchCandidateResumes
+  6 own type(s) (columns keep the type name) not taken over: AccountNumber, Flag, NameStyle, Name, OrderNumber, Phone
+  18 other statement(s) not taken over: CREATE XML SCHEMA COLLECTION [Person].[AdditionalContactInfo … (line 396), CREATE XML SCHEMA COLLECTION [Person].[IndividualSurveySchem … (line 506), CREATE XML SCHEMA COLLECTION [HumanResources].[HRResumeSchem … (line 562), CREATE XML SCHEMA COLLECTION [Production].[ProductDescriptio … (line 709), CREATE XML SCHEMA COLLECTION [Production].[ManuInstructionsS … (line 837), CREATE XML SCHEMA COLLECTION [Sales].[StoreSurveySchemaColle … (line 890), CREATE PRIMARY XML INDEX [PXML_Person_AddContact] ON [Person … (line 3456), CREATE PRIMARY XML INDEX [PXML_Person_Demographics] ON [Pers … (line 3459), CREATE XML INDEX [XMLPATH_Person_Demographics] ON [Person].[ … (line 3462), CREATE XML INDEX [XMLPROPERTY_Person_Demographics] ON [Perso … (line 3466), CREATE XML INDEX [XMLVALUE_Person_Demographics] ON [Person]. … (line 3470), CREATE PRIMARY XML INDEX [PXML_Store_Demographics] ON [Sales … (line 3474), CREATE PRIMARY XML INDEX [PXML_ProductModel_CatalogDescripti … (line 3477), CREATE PRIMARY XML INDEX [PXML_ProductModel_Instructions] ON … (line 3480), CREATE FULLTEXT CATALOG AW2025FullTextCatalog AS DEFAULT (line 3492), CREATE FULLTEXT INDEX ON Production.ProductReview(Comments)  … (line 3497), CREATE FULLTEXT INDEX ON HumanResources.JobCandidate(Resume) … (line 3504), CREATE FULLTEXT INDEX ON Production.Document(Document TYPE C … (line 3511)
+  data not taken over (69 statement(s) such as INSERT or COPY).
+
+sqlserver/northwind.sql: 13 tables, 16 views, 88 columns, 13 primary keys, 13 foreign keys, 0 unique, 8 checks, 26 indexes
+  taken for sqlserver
+  7 function(s)/procedure(s) not taken over: Ten Most Expensive Products, Employee Sales by Country, Sales by Year, CustOrdersDetail, CustOrdersOrders, CustOrderHist, SalesByCategory
+  data not taken over (4 statement(s) such as INSERT or COPY).
+
+sqlserver/pubs.sql: 11 tables, 1 views, 64 columns, 9 primary keys, 10 foreign keys, 0 unique, 6 checks, 7 indexes
+  taken for sqlserver
+  1 trigger(s) not taken over: employee_insupd (employee)
+  4 function(s)/procedure(s) not taken over: byroyalty, reptq1, reptq2, reptq3
+  3 other statement(s) not taken over: execute sp_addtype id ,'varchar(11)' ,'NOT NULL' (line 60), execute sp_addtype tid ,'varchar(6)' ,'NOT NULL' (line 61), execute sp_addtype empid ,'char(9)' ,'NOT NULL' (line 62)
+
+sqlserver/quartz.sql: 11 tables, 0 views, 79 columns, 10 primary keys, 5 foreign keys, 0 unique, 0 checks, 4 indexes
+  taken for sqlserver
+  default schema dbo
+
+sqlserver/sakila.sql: 16 tables, 5 views, 89 columns, 16 primary keys, 22 foreign keys, 0 unique, 2 checks, 24 indexes
+  taken for sqlserver

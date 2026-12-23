@@ -15,6 +15,7 @@ import org.ermaster2.format.write
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
@@ -102,5 +103,33 @@ class ExternalChangeTest {
             NativeFormat.write(start, file) // temp file + atomic move
             assertEquals(NativeFormat.write(start), seen.poll(30, TimeUnit.SECONDS))
         }
+    }
+
+    @Test
+    fun `a file that differs only in the default schema or the export options is taken over`(@TempDir dir: Path) {
+        val editor = EditorState(start, path = dir.resolve("model.erm2"))
+        val file = start.copy(defaultSchema = "sales", exportOptions = DdlOptions(dropTables = true))
+        editor.onFileChanged(file)
+        assertEquals(file, editor.diagram)
+        assertFalse(editor.dirty)
+        assertEquals("Standardschema geändert, Optionen des SQL-Exports geändert", assertNotNull(editor.externalChange).diff.summary)
+        editor.discardExternalChange()
+        assertEquals(start, editor.diagram)
+    }
+
+    @Test
+    fun `changed export options mark the model as changed, but do not hold up the export`(@TempDir dir: Path) {
+        val editor = EditorState(start, path = dir.resolve("model.erm2"))
+        editor.edit { it.copy(exportOptions = DdlOptions(comments = false)) }
+        assertTrue(editor.dirty)
+        assertFalse(editor.unsavedContent)
+        editor.edit { it.copy(defaultSchema = "sales") }
+        assertTrue(editor.unsavedContent)
+        editor.undo()
+        assertFalse(editor.unsavedContent)
+        editor.undo()
+        assertFalse(editor.dirty)
+        // an import that was never saved has to be saved first
+        assertTrue(EditorState(start, importedName = "shop").unsavedContent)
     }
 }

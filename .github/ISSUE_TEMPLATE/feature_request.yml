@@ -1,6 +1,6 @@
 name: Feature request
 description: Suggest an idea or a database feature ERMaster2 does not support yet.
-labels: [enhancement]
+type: Feature
 body:
   - type: markdown
     attributes:
@@ -22,4 +22,4 @@ body:
     attributes:
       label: Database
       multiple: true
-      options: [PostgreSQL, MySQL, MariaDB, SQLite, Another database, Independent of the database]
+      options: [PostgreSQL, MySQL, MariaDB, SQLite, H2, Oracle, SQL Server, Another database, Independent of the database]

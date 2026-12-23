@@ -1,15 +1,15 @@
 package org.ermaster2.postgres
 
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
-import org.ermaster2.model.Database
-import org.ermaster2.model.tr
 import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 
 /**
  * Generates PostgreSQL DDL from the model.
@@ -21,44 +21,62 @@ import org.ermaster2.model.Table
  */
 object PostgresDdlGenerator {
 
-    fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram, options).write()
+    fun generate(diagram: Diagram, options: DdlOptions = diagram.exportOptions): String = Writer(diagram.withSchemasResolved(), options).write()
 
     private val config = DialectConfig.of(Database.POSTGRESQL)
 
+    private val INHERITS = Regex("""\bINHERITS\s*\(([^)]*)\)""", RegexOption.IGNORE_CASE)
+
     private class Writer(val diagram: Diagram, val o: DdlOptions) {
-        private val tables = diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name }))
+        private val tables = parentsFirst(diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name })))
+
+        /** A table with the option `INHERITS (parent, …)` stands behind its parents; otherwise the order stays. */
+        private fun parentsFirst(sorted: List<Table>): List<Table> {
+            val result = LinkedHashSet<Table>()
+            val visiting = HashSet<String>()
+            fun add(t: Table) {
+                if (t in result || !visiting.add(t.id)) return
+                val parents = INHERITS.find(t.rawOptions)?.groupValues?.get(1)?.split(',').orEmpty()
+                    .map { name -> name.split('.').map { part -> part.trim().let { if (it.startsWith("\"")) it.removeSurrounding("\"") else it.lowercase() } } }
+                for (name in parents) sorted.firstOrNull { it.name == name.last() && (name.size == 1 || (it.schema ?: "public") == name[name.size - 2]) }?.let(::add)
+                result += t
+            }
+            sorted.forEach(::add)
+            return result.toList()
+        }
+
         /** In diagram order, since a view may use another view. */
         private val views = diagram.tables.filter { it.isView }
         private val tablesById = diagram.tables.filter { !it.isView }.associateBy { it.id }
         private val out = StringBuilder()
 
         fun write(): String {
-            if (o.dropTables) section(tr("Tabellen löschen", "Drop tables")) {
+            if (o.dropTables) section(Txt.common.dropTables) {
                 views.asReversed().forEach { line("DROP ${it.viewKind()} IF EXISTS ${it.qualifiedName()} CASCADE;") }
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()} CASCADE;") }
             }
             val extensions = config.extensionsUsed(diagram)
-            if (o.extensions && extensions.isNotEmpty()) section(tr("Erweiterungen", "Extensions")) {
+            if (o.extensions && extensions.isNotEmpty()) section(Txt.postgresDdlGenerator.extensions) {
                 extensions.forEach { line("CREATE EXTENSION IF NOT EXISTS ${quoteIdentifier(it.name)};") }
             }
-            val schemas = (tables + views).mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
-            if (o.createSchemas && schemas.isNotEmpty()) section("Schemas") {
+            val schemas = config.schemasToCreate(tables + views)
+            if (o.createSchemas && schemas.isNotEmpty()) section(Txt.common.schemasSection) {
                 schemas.forEach { line("CREATE SCHEMA IF NOT EXISTS ${quoteIdentifier(it)};") }
             }
-            section(tr("Tabellen", "Tables")) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
 
             // indexes first: a foreign key may reference a unique index
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
-            if (o.indexes && indexes.isNotEmpty()) section(tr("Indizes", "Indexes")) { indexes.forEach(::line) }
+            if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
             val relationships = diagram.relationships.mapNotNull { r -> foreignKey(r)?.let { r to it } }
                 .sortedWith(compareBy({ tablesById.getValue(it.first.childTableId).name }, { it.first.name.orEmpty() }))
-            if (o.foreignKeys && relationships.isNotEmpty()) section(tr("Fremdschlüssel", "Foreign keys")) {
+            if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
-            if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
+            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
             if (o.comments) {
                 val comments = tables.flatMap(::comments) + views.filter { it.view!!.sql.isNotBlank() }.flatMap(::comments)
-                if (comments.isNotEmpty()) section(tr("Kommentare", "Comments")) { comments.forEach(::line) }
+                if (comments.isNotEmpty()) section(Txt.common.comments) { comments.forEach(::line) }
             }
             return out.toString()
         }
@@ -124,7 +142,7 @@ object PostgresDdlGenerator {
         private fun createView(v: Table) {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
             if (sql.isEmpty()) {
-                line(tr("/* View ${v.qualifiedName()}: keine Abfrage, übersprungen */", "/* View ${v.qualifiedName()}: no query, skipped */"))
+                line(Txt.common.viewNoQuerySkipped(qualifiedName = v.qualifiedName()))
             } else {
                 line("CREATE ${v.viewKind()} ${v.qualifiedName()} AS")
                 line("$sql;")

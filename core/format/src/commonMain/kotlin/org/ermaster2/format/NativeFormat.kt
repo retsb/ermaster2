@@ -1,6 +1,5 @@
 package org.ermaster2.format
 
-import org.ermaster2.model.tr
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -15,6 +14,7 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -26,6 +26,7 @@ import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
 
@@ -69,19 +70,19 @@ object NativeFormat {
         val file = try {
             json.decodeFromString(FileDto.serializer(), text)
         } catch (e: SerializationException) {
-            throw NativeFormatException(tr("Keine gültige ERMaster2-Datei: ${e.message}", "Not a valid ERMaster2 file: ${e.message}"), e)
+            throw NativeFormatException(Txt.nativeFormat.notValidErmaster2File(message = e.message), e)
         } catch (e: IllegalArgumentException) {
-            throw NativeFormatException(tr("Keine gültige ERMaster2-Datei: ${e.message}", "Not a valid ERMaster2 file: ${e.message}"), e)
+            throw NativeFormatException(Txt.nativeFormat.notValidErmaster2File(message = e.message), e)
         }
-        if (file.format != FORMAT) throw NativeFormatException(tr("Unbekanntes Format „${file.format}“", "Unknown format “${file.format}”"))
+        if (file.format != FORMAT) throw NativeFormatException(Txt.nativeFormat.unknownFormat(format = file.format))
         if (file.version > FORMAT_VERSION) {
-            throw NativeFormatException(tr("Die Datei stammt aus einer neueren Version (Format ${file.version}); bitte ERMaster2 aktualisieren.", "The file comes from a newer version (format ${file.version}); please update ERMaster2."))
+            throw NativeFormatException(Txt.nativeFormat.fileComesNewerVersionFormat(version = file.version))
         }
         if (file.version < FORMAT_VERSION) {
-            throw NativeFormatException(tr("Die Datei hat ein veraltetes Format (Version ${file.version}); bitte aus der .erm-Quelle neu importieren.", "The file has an outdated format (version ${file.version}); please import it again from its .erm source."))
+            throw NativeFormatException(Txt.nativeFormat.fileHasOutdatedFormatVersion(version = file.version))
         }
-        val database = file.database?.let { Database.ofId(it) ?: throw NativeFormatException(tr("Unbekannte Datenbank „$it“", "Unknown database “$it”")) }
-            ?: throw NativeFormatException(tr("Die Datei gibt keine Datenbank an („database“ fehlt)", "The file names no database (“database” is missing)"))
+        val database = file.database?.let { Database.ofId(it) ?: throw NativeFormatException(Txt.nativeFormat.unknownDatabase(database = it)) }
+            ?: throw NativeFormatException(Txt.nativeFormat.fileNamesNoDatabaseDatabase)
         // tables and notes without "bounds" (written by hand or by an AI) are placed below the others
         val unplaced = (file.diagram.tables.filter { it.bounds == null }.map { it.id } + file.diagram.notes.filter { it.bounds == null }.map { it.id }).toSet()
         return AutoPlacement.place(file.diagram.toModel(database), unplaced)
@@ -106,6 +107,20 @@ private data class DiagramDto(
     val notes: List<NoteDto> = emptyList(),
     val categories: List<CategoryDto> = emptyList(),
     val noteConnections: List<NoteConnectionDto> = emptyList(),
+    val defaultSchema: String? = null,
+    val exportOptions: ExportOptionsDto? = null,
+)
+
+/** Options of the SQL export; only those that differ from the default are written. */
+@Serializable
+private data class ExportOptionsDto(
+    val dropTables: Boolean = false,
+    val extensions: Boolean = true,
+    val createSchemas: Boolean = true,
+    val foreignKeys: Boolean = true,
+    val indexes: Boolean = true,
+    val comments: Boolean = true,
+    val serialAsIdentity: Boolean = false,
 )
 
 @Serializable
@@ -238,12 +253,18 @@ private data class AnchorDto(@SerialName("x") val xPercent: Double, @SerialName(
 
 private fun Diagram.toDto() = DiagramDto(
     tables.map { it.toDto() }, relationships.map { it.toDto() }, notes.map { it.toDto() }, categories.map { it.toDto() },
-    noteConnections.map { NoteConnectionDto(it.id, it.noteId, it.targetId) },
+    noteConnections.map { NoteConnectionDto(it.id, it.noteId, it.targetId) }, defaultSchema,
+    exportOptions.takeIf { it != DdlOptions() }?.toDto(),
 )
+
+private fun DdlOptions.toDto() = ExportOptionsDto(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity)
+
+private fun ExportOptionsDto.toModel() = DdlOptions(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity)
 
 private fun DiagramDto.toModel(database: Database) = Diagram(
     tables.map { it.toModel() }, relationships.map { it.toModel() }, notes.map { it.toModel() }, categories.map { it.toModel() },
-    noteConnections.map { NoteConnection(it.id, it.note, it.target) }, database,
+    noteConnections.map { NoteConnection(it.id, it.note, it.target) }, database, defaultSchema?.ifBlank { null },
+    exportOptions?.toModel() ?: DdlOptions(),
 )
 
 private fun Table.toDto() = TableDto(
@@ -317,6 +338,6 @@ private fun Rgb.toHex() = "#" + listOf(r, g, b).joinToString("") { it.toString(1
 
 private fun parseHex(text: String): Rgb {
     val m = Regex("#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})").matchEntire(text.trim())
-        ?: throw NativeFormatException(tr("Ungültige Farbe „$text“ (erwartet #rrggbb)", "Invalid color “$text” (expected #rrggbb)"))
+        ?: throw NativeFormatException(Txt.nativeFormat.invalidColorExpectedRrggbb(text = text))
     return Rgb(m.groupValues[1].toInt(16), m.groupValues[2].toInt(16), m.groupValues[3].toInt(16))
 }

@@ -1,6 +1,5 @@
 package org.ermaster2.dialect
 
-import org.ermaster2.model.tr
 import net.sf.jsqlparser.JSQLParserException
 import net.sf.jsqlparser.expression.CastExpression
 import net.sf.jsqlparser.expression.DoubleValue
@@ -9,8 +8,6 @@ import net.sf.jsqlparser.expression.Function
 import net.sf.jsqlparser.expression.LongValue
 import net.sf.jsqlparser.expression.StringValue
 import net.sf.jsqlparser.parser.CCJSqlParserUtil
-import net.sf.jsqlparser.schema.Column as SqlColumn
-import net.sf.jsqlparser.schema.Table as SqlTable
 import net.sf.jsqlparser.statement.select.AllColumns
 import net.sf.jsqlparser.statement.select.AllTableColumns
 import net.sf.jsqlparser.statement.select.FromItem
@@ -23,7 +20,10 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import java.util.UUID
+import net.sf.jsqlparser.schema.Column as SqlColumn
+import net.sf.jsqlparser.schema.Table as SqlTable
 
 /** Column of a view as derived from its query; [type] `null` = not derivable (e.g. a computed expression). */
 data class DerivedColumn(val name: String, val type: String?)
@@ -41,9 +41,10 @@ sealed interface ViewAnalysis {
  * Derives the columns of a view from its query, without a database: the parser splits the SELECT list, and types
  * come from the tables and views of the diagram the query reads from (FROM, JOIN, subqueries, WITH).
  * Names follow the rules of the model's database: PostgreSQL uses alias, column name, function name, otherwise
- * `?column?`, and folds unquoted names to lower case; SQLite and MySQL use alias, column name, otherwise the expression
- * text, and compare names case-insensitively. Computed expressions get a type only in obvious cases: in PostgreSQL casts,
- * `count`, literals, `coalesce` …; in SQLite only casts (other expressions have no declared type there); in MySQL `count`.
+ * `?column?`, and folds unquoted names to lower case; SQLite, MySQL and H2 use alias, column name, otherwise the
+ * expression text (SQLite and MySQL compare names case-insensitively). Computed expressions get a type only in obvious
+ * cases: in PostgreSQL casts, `count`, literals, `coalesce` …; in SQLite only casts (other expressions have no declared
+ * type there); in MySQL `count`; in H2, Oracle and SQL Server casts and `count` (Oracle: `number`, SQL Server: `int`).
  */
 object ViewColumns {
 
@@ -56,7 +57,9 @@ object ViewColumns {
      * that a comment survives when typing in the query drops a column for a moment.
      */
     fun refresh(d: Diagram, before: Diagram? = null): Diagram {
-        if (d.tables.none { it.isView }) return d
+        val views = d.tables.count { it.isView }
+        if (views == 0) return d
+        synchronized(cache) { maxCached = maxOf(maxCached, views * 2) }
         var changed = false
         val tables = d.tables.map { t ->
             if (!t.isView || t.view!!.sql.isBlank()) return@map t
@@ -84,8 +87,8 @@ object ViewColumns {
     // ------------------------------------------------------------ Analysis
 
     private fun analyze(d: Diagram, sql: String, visiting: Set<String>): ViewAnalysis {
-        if (sql.isBlank()) return ViewAnalysis.Failed("Keine Abfrage.")
-        val select = parse(sql) ?: return ViewAnalysis.Failed(tr("Die Abfrage lässt sich nicht auswerten (Syntax).", "The query cannot be analyzed (syntax)."))
+        if (sql.isBlank()) return ViewAnalysis.Failed(Txt.viewColumns.noQuery)
+        val select = parse(sql) ?: return ViewAnalysis.Failed(Txt.viewColumns.queryCannotAnalyzedSyntax)
         val hints = mutableListOf<String>()
         return try {
             val columns = Analyzer(d, visiting, hints).select(select, emptyMap())
@@ -93,7 +96,7 @@ object ViewColumns {
             // SQLite renames duplicates itself (x, x:1); PostgreSQL and MySQL reject the view
             if (d.database != Database.SQLITE) {
                 val db = DialectConfig.of(d.database).name
-                duplicates.forEach { hints += tr("Spalte $it kommt mehrfach vor; $db lehnt die View so ab.", "Column $it occurs more than once; $db rejects the view like this.") }
+                duplicates.forEach { hints += Txt.viewColumns.columnOccursMoreThanOnce(column = it, db = db) }
             }
             ViewAnalysis.Columns(columns, hints.distinct())
         } catch (e: Unresolvable) {
@@ -110,12 +113,23 @@ object ViewColumns {
         private val sqlite = d.database == Database.SQLITE
         private val mysql = config.family == "mysql"
         private val postgres = d.database == Database.POSTGRESQL
+        private val h2 = d.database == Database.H2
 
-        /** Unquoted identifiers fold to lower case in PostgreSQL; quoted ones keep their spelling. SQLite and MySQL keep both. */
+        // what count() returns where the PostgreSQL rules do not hold (Oracle: number, SQL Server: int)
+        private val countType = when (d.database) {
+            Database.ORACLE -> "number"
+            Database.SQLSERVER -> "int"
+            else -> "bigint"
+        }
+
+        /**
+         * Unquoted identifiers fold to lower case in PostgreSQL (ASCII letters only: `Äpfel` stays); quoted ones keep
+         * their spelling. SQLite and MySQL keep both.
+         */
         fun identifier(name: String): String {
             val q = name.firstOrNull()
             return if (name.length >= 2 && (q == '"' || q == '`') && name.endsWith(q)) name.substring(1, name.length - 1).replace("$q$q", "$q")
-            else if (config.identifiers.unquotedCase == "lower") name.lowercase() else name
+            else if (config.identifiers.unquotedCase == "lower") name.lowercaseAscii() else name
         }
 
         fun same(a: String, b: String) = if (config.identifiers.caseInsensitive) a.equals(b, ignoreCase = true) else a == b
@@ -135,7 +149,7 @@ object ViewColumns {
                 // UNION etc.: names and types come from the first branch
                 is SetOperationList -> select(s.selects.first(), ctes)
                 is ParenthesedSelect -> select(s.select, ctes)
-                else -> throw Unresolvable(tr("Diese Art von Abfrage wird nicht ausgewertet.", "This kind of query is not analyzed."))
+                else -> throw Unresolvable(Txt.viewColumns.kindQueryNotAnalyzed)
             }
         }
 
@@ -148,10 +162,10 @@ object ViewColumns {
                 when (val e = item.expression) {
                     is AllTableColumns -> {
                         val name = identifier(e.table.name)
-                        val source = sources.firstOrNull { same(it.alias, name) } ?: throw Unresolvable(tr("$name.* bezieht sich auf keine Quelle der Abfrage.", "$name.* refers to no source of the query."))
-                        source.columns ?: throw Unresolvable(tr("$name.*: Tabelle nicht im Diagramm, Spalten unbekannt.", "$name.*: table not in the diagram, columns unknown."))
+                        val source = sources.firstOrNull { same(it.alias, name) } ?: throw Unresolvable(Txt.viewColumns.refersNoSourceQuery(name = name))
+                        source.columns ?: throw Unresolvable(Txt.viewColumns.tableNotDiagramColumnsUnknown(name = name))
                     }
-                    is AllColumns -> sources.flatMap { it.columns ?: throw Unresolvable(tr("*: Tabelle ${it.alias} nicht im Diagramm, Spalten unbekannt.", "*: table ${it.alias} not in the diagram, columns unknown.")) }
+                    is AllColumns -> sources.flatMap { it.columns ?: throw Unresolvable(Txt.viewColumns.starTableNotDiagramColumnsUnknown(alias = it.alias)) }
                     else -> listOf(DerivedColumn(item.alias?.name?.let(::identifier) ?: defaultName(e), type(e, sources)))
                 }
             }
@@ -172,9 +186,9 @@ object ViewColumns {
         private fun table(t: SqlTable): List<DerivedColumn>? {
             val name = identifier(t.name)
             val schema = t.schemaName?.let(::identifier)
-            val match = d.tables.firstOrNull { same(it.name, name) && (!config.features.schemas || schema == null || (it.schema ?: config.identifiers.defaultSchema) == schema) }
+            val match = config.inSchema(d, d.tables.filter { same(it.name, name) }, schema).firstOrNull()
             if (match == null) {
-                hints += tr("Tabelle ${listOfNotNull(schema, name).joinToString(".")} ist nicht im Diagramm; Typen unbekannt.", "Table ${listOfNotNull(schema, name).joinToString(".")} is not in the diagram; types unknown.")
+                hints += Txt.viewColumns.tableNotDiagramTypesUnknown(table = listOfNotNull(schema, name).joinToString("."))
                 return null
             }
             if (match.isView && match.id !in visiting) {
@@ -203,6 +217,14 @@ object ViewColumns {
             when (e) {
                 is SqlColumn -> column(e, sources)
                 is Function -> if (e.name.equals("count", ignoreCase = true)) "bigint" else null
+                else -> null
+            }
+        } else if (!postgres) {
+            // H2, Oracle, SQL Server
+            when (e) {
+                is SqlColumn -> column(e, sources)
+                is CastExpression -> e.colDataType.toString().lowercase()
+                is Function -> if (e.name.equals("count", ignoreCase = true)) countType else null
                 else -> null
             }
         } else when (e) {
@@ -248,8 +270,12 @@ object ViewColumns {
 
     // ------------------------------------------------------------ Parsing (cached: refresh runs after every edit)
 
+    // every edit analyzes all views of the model: with a smaller cache each edit would parse them all again
+    private const val MIN_CACHED = 200
+    private var maxCached = MIN_CACHED
+
     private val cache = object : LinkedHashMap<String, Select?>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Select?>) = size > 200
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Select?>) = size > maxCached
     }
 
     private fun parse(sql: String): Select? = synchronized(cache) {

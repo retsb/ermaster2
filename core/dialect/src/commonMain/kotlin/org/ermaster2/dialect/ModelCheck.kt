@@ -1,12 +1,14 @@
 package org.ermaster2.dialect
 
 import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * Checks the input of a diagram against its database ([DialectConfig] of [Diagram.database]); with errors, saving and
@@ -19,11 +21,12 @@ object ModelCheck {
 
     enum class Severity { ERROR, WARNING }
 
-    /** Input field of a column that a finding refers to. */
+    /** Input field of a column or of the element itself that a finding refers to. */
     enum class Field { NAME, TYPE }
 
     /**
-     * A finding. [elementId] is the table/view or relationship; [columnId] and [field] are set for findings in a column.
+     * A finding. [elementId] is the table/view or relationship; [columnId] is set for findings in a column,
+     * [field] when they are about its name or type, or without a column about the name of the table or view.
      */
     data class Issue(val severity: Severity, val elementId: String, val message: String, val columnId: String? = null, val field: Field? = null) {
         val isError: Boolean get() = severity == Severity.ERROR
@@ -35,161 +38,193 @@ object ModelCheck {
         val maxBytes = config.identifiers.maxBytes
         val maxChars = config.identifiers.maxChars
         fun keyLabel(kind: Identity) = keyLabel(kind, config)
-        val defaultSchema = config.identifiers.defaultSchema.orEmpty()
         val issues = mutableListOf<Issue>()
         fun error(id: String, message: String, column: String? = null, field: Field? = null) { issues += Issue(Severity.ERROR, id, message, column, field) }
         fun warning(id: String, message: String, column: String? = null, field: Field? = null) { issues += Issue(Severity.WARNING, id, message, column, field) }
 
         /** Checks a name; [what] is e.g. "Tabelle customer" or "Spalte customer.id". */
-        fun name(id: String, name: String, what: String, column: String? = null) {
-            val field = column?.let { Field.NAME }
+        fun name(id: String, name: String, what: String, column: String? = null, field: Field? = column?.let { Field.NAME }) {
             fun error(id: String, message: String, column: String?) = error(id, message, column, field)
             fun warning(id: String, message: String, column: String?) = warning(id, message, column, field)
             when {
-                name.isBlank() -> error(id, tr("$what: Name fehlt", "$what: name missing"), column)
-                name != name.trim() -> error(id, tr("$what: Leerzeichen am Anfang oder Ende des Namens", "$what: space at the start or end of the name"), column)
-                name.any { it.isISOControl() } -> error(id, tr("$what: Steuerzeichen im Namen", "$what: control character in the name"), column)
+                name.isBlank() -> error(id, Txt.modelCheck.nameMissing(what = what), column)
+                name != name.trim() -> error(id, Txt.modelCheck.spaceStartEndName(what = what), column)
+                name.any { it.isISOControl() } -> error(id, Txt.modelCheck.controlCharacterName(what = what), column)
                 maxChars != null && name.count { !it.isLowSurrogate() } > maxChars ->
-                    error(id, tr("$what: Name länger als $maxChars Zeichen, ${config.name} lehnt ihn ab", "$what: name longer than $maxChars characters, ${config.name} refuses it"), column)
+                    error(id, Txt.modelCheck.nameLongerThanCharactersRefuses(what = what, maxChars = maxChars, database = config.name), column)
                 maxBytes != null && name.encodeToByteArray().size > maxBytes ->
-                    warning(id, tr("$what: Name länger als $maxBytes Byte, ${config.name} kürzt ihn", "$what: name longer than $maxBytes bytes, ${config.name} truncates it"), column)
+                    if (config.identifiers.maxBytesRefused) error(id, Txt.modelCheck.nameLongerThanBytesRefuses(what = what, maxBytes = maxBytes, database = config.name), column)
+                    else warning(id, Txt.modelCheck.nameLongerThanBytesTruncates(what = what, maxBytes = maxBytes, database = config.name), column)
                 config.naming.quote(name) != name ->
-                    warning(id, tr("$what: Name muss in SQL in Anführungszeichen stehen (Großbuchstaben, Sonderzeichen oder reserviertes Wort)",
-                        "$what: name needs quotes in SQL (upper case, special characters or reserved word)"), column)
+                    warning(id, Txt.modelCheck.nameNeedsQuotesSqlUpper(what = what), column)
             }
         }
 
-        fun Table.label() = (if (isView) "View " else tr("Tabelle ", "Table ")) + name.ifBlank { "?" }
+        fun Table.label() = name.ifBlank { "?" }.let { if (isView) Txt.common.viewNamed(name = it) else Txt.common.tableNamed(name = it) }
         val features = config.features
+
         /** Something the model holds but the database cannot do; the export leaves it out. */
         fun unsupported(id: String, what: String, feature: String, column: String? = null) =
-            warning(id, tr("$what: $feature gibt es in ${config.name} nicht, wird beim Export ignoriert", "$what: ${config.name} has no $feature, ignored on export"), column)
+            warning(id, Txt.modelCheck.hasNoIgnoredExport(what = what, feature = feature, database = config.name), column)
         fun key(name: String) = if (config.identifiers.caseInsensitive) name.lowercase() else name
-        fun Table.namespace() = if (features.schemas) schema?.ifBlank { null } ?: defaultSchema else ""
+
+        // "" without a default schema: the connection's current schema, which nobody knows here
+        fun Table.namespace() = if (features.schemas) d.schemaOf(this)?.let(::key).orEmpty() else ""
+        if (features.schemas) d.defaultSchema?.takeIf { it.isNotBlank() }?.let { name("", it, Txt.modelCheck.defaultSchema) }
 
         // tables and views share the namespace of their schema; indexes too
         val relations = d.tables.groupBy { it.namespace() to key(it.name) }
         relations.values.filter { it.size > 1 && it.first().name.isNotBlank() }.forEach { same ->
-            same.forEach { t -> error(t.id, tr("${t.label()}: Name kommt ${same.size}-mal vor", "${t.label()}: name occurs ${same.size} times")) }
+            same.forEach { t -> error(t.id, Txt.modelCheck.nameOccursTimes(label = t.label(), sameCount = same.size), field = Field.NAME) }
+        }
+        // the current schema may be the usual one: `customer` and `public.customer` are then the same table
+        config.identifiers.defaultSchema?.let { usual ->
+            relations.filterKeys { it.first.isEmpty() && it.second.isNotBlank() }.forEach { (k, same) ->
+                if ((key(usual) to k.second) in relations) same.forEach { t ->
+                    warning(t.id, Txt.modelCheck.maybeSameAsQualified(label = t.label(), qualified = "$usual.${t.name}"))
+                }
+            }
         }
         val indexNames = d.tables.flatMap { t -> t.indexes.map { t.namespace() to key(it.name) } }
-        val takenNames = indexNames + relations.keys
+        val takenNames = if (features.indexNamesApartFromTables) indexNames else indexNames + relations.keys
+        val takenCount = takenNames.groupingBy { it }.eachCount()
 
         for (t in d.tables) {
-            name(t.id, t.name, t.label())
+            name(t.id, t.name, t.label(), field = Field.NAME)
             t.schema?.takeIf { it.isNotBlank() }?.let {
-                if (features.schemas) name(t.id, it, tr("Schema von ${t.label()}", "Schema of ${t.label()}")) else unsupported(t.id, t.label(), tr("Schemas", "schemas"))
+                if (features.schemas) name(t.id, it, Txt.modelCheck.schema(label = t.label())) else unsupported(t.id, t.label(), Txt.modelCheck.schemas)
             }
             t.columns.groupBy { key(it.name) }.filter { it.value.size > 1 && it.key.isNotBlank() }.forEach { (_, same) ->
-                same.forEach { c -> error(t.id, tr("Spalte ${t.name}.${c.name} kommt ${same.size}-mal vor", "Column ${t.name}.${c.name} occurs ${same.size} times"), c.id, Field.NAME) }
+                same.forEach { c -> error(t.id, Txt.modelCheck.columnOccursTimes(table = t.name, column = c.name, sameCount = same.size), c.id, Field.NAME) }
             }
             for (c in t.columns) {
-                val what = tr("Spalte ${t.name}.${c.name.ifBlank { "?" }}", "Column ${t.name}.${c.name.ifBlank { "?" }}")
+                val what = Txt.modelCheck.column(table = t.name, column = c.name.ifBlank { "?" })
                 name(t.id, c.name, what, c.id)
                 if (t.isView) continue // view columns are documentation only, not part of the DDL
                 // SQLite takes `[…]` as a quoted name: `bigint[]` passes there by chance, `varchar(32)[]` fails
                 if (!config.types.arrays && types.isArray(c.type)) {
-                    error(t.id, tr("$what: Array-Typen gibt es in ${config.name} nicht", "$what: ${config.name} has no array types"), c.id, Field.TYPE)
-                }
-                else when (types.classify(c.type)) {
-                    TypeCheck.Missing -> error(t.id, tr("$what: Typ fehlt", "$what: type missing"), c.id, Field.TYPE)
-                    TypeCheck.Invalid -> error(t.id, tr("$what: ungültiger Typ „${c.type}“", "$what: invalid type “${c.type}”"), c.id, Field.TYPE)
+                    error(t.id, Txt.modelCheck.hasNoArrayTypes(what = what, database = config.name), c.id, Field.TYPE)
+                } else when (types.classify(c.type)) {
+                    TypeCheck.Missing -> error(t.id, Txt.modelCheck.typeMissing(what = what), c.id, Field.TYPE)
+                    TypeCheck.Invalid -> error(t.id, Txt.modelCheck.invalidType(what = what, type = c.type), c.id, Field.TYPE)
                     TypeCheck.Unknown -> when {
-                        config.types.onlyBuiltIn -> error(t.id, tr("$what: unbekannter Typ „${c.type.trim()}“ (${config.name} hat keine eigenen Typen)",
-                            "$what: unknown type “${c.type.trim()}” (${config.name} has no own types)"), c.id, Field.TYPE)
-                        !config.types.freeNames -> warning(t.id, tr("$what: unbekannter Typ „${c.type.trim()}“ (eigener Typ oder Erweiterung?)",
-                            "$what: unknown type “${c.type.trim()}” (own type or extension?)"), c.id, Field.TYPE)
+                        config.types.onlyBuiltIn -> error(t.id, Txt.modelCheck.unknownTypeHasNoOwn(what = what, type = c.type.trim(), database = config.name), c.id, Field.TYPE)
+                        !config.types.freeNames -> warning(t.id, Txt.modelCheck.unknownTypeOwnTypeExtension(what = what, type = c.type.trim()), c.id, Field.TYPE)
                     }
                     is TypeCheck.Known -> when {
                         c.identity != null && c.identity in config.keyGeneration && !types.identityAllowed(c.type) ->
-                            error(t.id, tr("$what: ${keyLabel(c.identity!!)} nur bei ${identityTypes(config, "oder")}", "$what: ${keyLabel(c.identity!!)} only with ${identityTypes(config, "or")}"), c.id, Field.TYPE)
-                        types.missingLength(c.type) -> error(t.id, tr("$what: ${c.type.trim()} braucht eine Länge, z. B. ${c.type.trim()}(255)",
-                            "$what: ${c.type.trim()} needs a length, e.g. ${c.type.trim()}(255)"), c.id, Field.TYPE)
+                            error(t.id, Txt.modelCheck.identityOnlyWith(what = what, key = keyLabel(c.identity!!), types = identityTypes(config, Txt.common.or)), c.id, Field.TYPE)
+                        types.missingLength(c.type) -> error(t.id, Txt.modelCheck.needsLengthEG255(what = what, type = c.type.trim()), c.id, Field.TYPE)
+                        else -> types.minimumVersion(c.type)?.let { version ->
+                            warning(t.id, Txt.modelCheck.typeNeedsVersion(what = what, type = c.type.trim(), database = config.name, version = version), c.id, Field.TYPE)
+                        }
                     }
+                }
+                // a database without TRUE and FALSE (SQL Server) writes booleans as values
+                config.types.portable?.booleans?.takeIf { it.size == 2 }?.let { (yes, no) ->
+                    val sql = (c.default as? ColumnDefault.Expression)?.sql?.trim()?.uppercase()
+                    if (sql == "TRUE" || sql == "FALSE") error(t.id, Txt.modelCheck.useInsteadOf(what = what, database = config.name, keyword = sql, replacement = if (sql == "TRUE") yes else no), c.id)
                 }
                 c.identity?.let { kind ->
                     when {
                         kind !in config.keyGeneration -> unsupported(t.id, what, keyLabel(kind), c.id)
                         features.keyGenerationOnPrimaryKeyOnly && !(c.primaryKey && t.primaryKey.size == 1) -> error(t.id,
-                            tr("$what: ${keyLabel(kind)} nur beim einzigen Primärschlüssel", "$what: ${keyLabel(kind)} only on the single primary key"), c.id)
+                            Txt.modelCheck.onlySinglePrimaryKey(what = what, key = keyLabel(kind)), c.id)
                         features.withoutRowid && t.withoutRowid -> error(t.id,
-                            tr("$what: ${keyLabel(kind)} nicht in WITHOUT-ROWID-Tabellen", "$what: ${keyLabel(kind)} not in WITHOUT ROWID tables"), c.id)
+                            Txt.modelCheck.notWithoutRowidTables(what = what, key = keyLabel(kind)), c.id)
                         features.keyGenerationStartsKey && t.columns.count { it.identity in config.keyGeneration } > 1 -> error(t.id,
-                            tr("$what: ${keyLabel(kind)} nur bei einer Spalte je Tabelle", "$what: ${keyLabel(kind)} only on one column per table"), c.id)
+                            Txt.modelCheck.onlyOneColumnPerTable(what = what, key = keyLabel(kind)), c.id)
                         features.keyGenerationStartsKey && !startsKey(t, c.id) -> error(t.id,
-                            tr("$what: ${keyLabel(kind)} nur bei der ersten Spalte des Primärschlüssels, eines Unique-Constraints oder eines Index",
-                                "$what: ${keyLabel(kind)} only on the first column of the primary key, a unique constraint or an index"), c.id)
-                        features.keyGenerationStartsKey && c.default != null -> error(t.id,
-                            tr("$what: ${keyLabel(kind)} und Default schließen sich aus", "$what: ${keyLabel(kind)} and a default exclude each other"), c.id)
+                            Txt.modelCheck.onlyFirstColumnPrimaryKey(what = what, key = keyLabel(kind)), c.id)
+                        (features.keyGenerationStartsKey || features.singleKeyGeneration) && c.default != null -> error(t.id,
+                            Txt.modelCheck.defaultExcludeEachOther(what = what, key = keyLabel(kind)), c.id)
+                        features.singleKeyGeneration && t.columns.count { it.identity in config.keyGeneration } > 1 -> error(t.id,
+                            Txt.modelCheck.onlyOneColumnPerTable(what = what, key = keyLabel(kind)), c.id)
                     }
                 }
                 if (!c.collation.isNullOrBlank() && !features.collation) unsupported(t.id, what, "COLLATE", c.id)
+                if (features.emptyStringIsNull && c.default == ColumnDefault.Literal("")) {
+                    if (c.notNull) error(t.id, Txt.modelCheck.defaultNullViolatesNotNull(what = what, database = config.name), c.id)
+                    else warning(t.id, Txt.modelCheck.defaultNull(what = what, database = config.name), c.id)
+                }
                 if (t.strict && features.strictTables && types.classify(c.type) != TypeCheck.Missing && !types.allowedInStrictTable(c.type)) {
-                    error(t.id, tr("$what: in STRICT-Tabellen nur ${config.types.strictTypes.joinToString()}", "$what: STRICT tables allow only ${config.types.strictTypes.joinToString()}"), c.id, Field.TYPE)
+                    error(t.id, Txt.modelCheck.strictTablesAllowOnly(what = what, list = config.types.strictTypes.joinToString()), c.id, Field.TYPE)
                 }
             }
             if (t.isView && t.view!!.materialized && !features.materializedViews) {
-                warning(t.id, tr("${t.label()}: materialisierte Views gibt es in ${config.name} nicht, wird als normale View exportiert",
-                    "${t.label()}: ${config.name} has no materialized views, exported as a normal view"))
+                warning(t.id, Txt.modelCheck.hasNoMaterializedViewsExported(label = t.label(), database = config.name))
             }
             if (!t.isView) {
                 if (!t.primaryKeyName.isNullOrBlank() && !features.namedPrimaryKey) {
-                    unsupported(t.id, t.label(), tr("einen Namen für den Primärschlüssel (${t.primaryKeyName})", "name for the primary key (${t.primaryKeyName})"))
+                    unsupported(t.id, t.label(), Txt.modelCheck.namePrimaryKey(primaryKeyName = t.primaryKeyName))
                 }
-                keyColumns(d, t, config.indexMethods.default, features.longTypeIndexes).filter { types.notInKeys(it.type) }.forEach { c ->
+                keyColumns(d, t, config, features.longTypeIndexes).filter { types.notInKeys(it.type) }.forEach { c ->
                     val type = c.type.trim()
-                    if (features.longTypeIndexes) error(t.id, tr("Spalte ${t.name}.${c.name}: Typ $type geht in ${config.name} nicht in Primär- und Fremdschlüssel (varchar verwenden)",
-                        "Column ${t.name}.${c.name}: type $type cannot be part of primary and foreign keys in ${config.name} (use varchar)"), c.id, Field.TYPE)
-                    else error(t.id, tr("Spalte ${t.name}.${c.name}: Typ $type geht in ${config.name} nicht in Schlüssel, Unique-Constraints, Indizes und Fremdschlüssel (varchar verwenden oder einen Index über einen Ausdruck)",
-                        "Column ${t.name}.${c.name}: type $type cannot be part of keys, unique constraints, indexes and foreign keys in ${config.name} (use varchar or an index on an expression)"), c.id, Field.TYPE)
+                    if (features.longTypeIndexes) error(t.id, Txt.modelCheck.columnTypeCannotPartPrimary(table = t.name, column = c.name, type = type, database = config.name), c.id, Field.TYPE)
+                    else if (!features.expressionIndexes) error(t.id, Txt.modelCheck.columnTypeCannotPartKeysUseLength(table = t.name, column = c.name, type = type, database = config.name), c.id, Field.TYPE)
+                    else error(t.id, Txt.modelCheck.columnTypeCannotPartKeys(table = t.name, column = c.name, type = type, database = config.name), c.id, Field.TYPE)
+                }
+                uniqueKeyColumns(d, t).forEach { c ->
+                    val instead = types.inUniqueKey(c.type) ?: return@forEach
+                    error(t.id, Txt.modelCheck.columnTypeCannotPartUniqueKeys(table = t.name, column = c.name, type = c.type.trim(), database = config.name, instead = instead), c.id, Field.TYPE)
                 }
                 if (t.strict && !features.strictTables) unsupported(t.id, t.label(), "STRICT")
                 if (t.withoutRowid && !features.withoutRowid) unsupported(t.id, t.label(), "WITHOUT ROWID")
                 if (t.withoutRowid && features.withoutRowid && t.primaryKey.isEmpty()) {
-                    error(t.id, tr("${t.label()}: WITHOUT ROWID braucht einen Primärschlüssel", "${t.label()}: WITHOUT ROWID needs a primary key"))
+                    error(t.id, Txt.modelCheck.withoutRowidNeedsPrimaryKey(label = t.label()))
                 }
             }
             if (t.isView) {
-                if (t.view!!.sql.isBlank()) warning(t.id, tr("${t.label()}: keine Abfrage, wird beim Export übersprungen", "${t.label()}: no query, skipped on export"))
+                if (t.view!!.sql.isBlank()) warning(t.id, Txt.modelCheck.noQuerySkippedExport(label = t.label()))
                 continue
             }
             for (i in t.indexes) {
-                val what = "Index ${i.name.ifBlank { "?" }} (${t.name})"
+                val what = Txt.common.indexOfTable(name = i.name.ifBlank { "?" }, table = t.name)
                 name(t.id, i.name, what)
                 if (features.indexNamesPerTable) {
                     val same = t.indexes.count { key(it.name) == key(i.name) } + t.uniqueConstraints.count { u -> u.name?.let { key(it) } == key(i.name) }
-                    if (i.name.isNotBlank() && (same > 1 || key(i.name) == "primary")) {
-                        error(t.id, tr("$what: Name schon vergeben (Indizes und Unique-Constraints einer Tabelle teilen sich die Namen)",
-                            "$what: name already taken (indexes and unique constraints of a table share the names)"))
+                    if (i.name.isNotBlank() && (same > 1 || (!features.namedPrimaryKey && key(i.name) == "primary"))) {
+                        error(t.id, Txt.modelCheck.nameAlreadyTakenIndexesUnique(what = what))
                     }
-                } else if (i.name.isNotBlank() && takenNames.count { it == ((t.schema?.ifBlank { null } ?: defaultSchema) to i.name) } > 1) {
-                    error(t.id, tr("$what: Name schon vergeben (Indizes, Tabellen und Views teilen sich die Namen eines Schemas)",
-                        "$what: name already taken (indexes, tables and views share the names of a schema)"))
+                } else if (i.name.isNotBlank() && (takenCount[t.namespace() to key(i.name)] ?: 0) > 1) {
+                    if (features.indexNamesApartFromTables) error(t.id, Txt.modelCheck.nameAlreadyTakenIndexesSchema(what = what))
+                    else error(t.id, Txt.modelCheck.nameAlreadyTakenIndexesTables(what = what))
                 }
                 val empty = i.columns.none { ic -> !ic.expression.isNullOrBlank() || ic.columnId?.let { t.column(it) } != null }
-                if (empty) warning(t.id, tr("$what: keine Spalten, wird beim Export übersprungen", "$what: no columns, skipped on export"))
+                if (empty) warning(t.id, Txt.modelCheck.noColumnsSkippedExport(what = what))
                 val method = i.method?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != config.indexMethods.default }
-                if (method != null && method !in config.indexMethods.all) unsupported(t.id, what, tr("die Methode $method", "the method $method"))
-                if (i.columns.any { !it.operatorClass.isNullOrBlank() } && !features.operatorClasses) unsupported(t.id, what, tr("Operator-Klassen", "operator classes"))
-                if (i.columns.any { !it.expression.isNullOrBlank() } && !features.expressionIndexes) unsupported(t.id, what, tr("Ausdrücke im Index", "expressions in an index"))
+                if (method != null && method !in config.indexMethods.all) unsupported(t.id, what, Txt.modelCheck.method(method = method))
+                if (i.columns.any { !it.operatorClass.isNullOrBlank() } && !features.operatorClasses) unsupported(t.id, what, Txt.modelCheck.operatorClasses)
+                if (i.columns.any { !it.expression.isNullOrBlank() } && !features.expressionIndexes) unsupported(t.id, what, Txt.modelCheck.expressionsIndex)
                 if (i.includeColumnIds.isNotEmpty() && !features.indexInclude) unsupported(t.id, what, "INCLUDE")
                 if (!i.where.isNullOrBlank() && !features.partialIndexes) unsupported(t.id, what, "WHERE")
                 if (i.unique && i.nullsNotDistinct && !features.nullsNotDistinct) unsupported(t.id, what, "NULLS NOT DISTINCT")
-                if (i.options.isNotBlank() && !features.indexOptions) unsupported(t.id, what, tr("Index-Optionen (WITH)", "index options (WITH)"))
+                if (i.options.isNotBlank() && !features.indexOptions) unsupported(t.id, what, Txt.modelCheck.indexOptions)
                 if (method == null || method in config.indexMethods.all) config.indexMethods.rulesOf(method)?.let { rules ->
                     methodRules(t, i, method ?: config.indexMethods.default.orEmpty(), rules, what, types, features.indexOptions).forEach { error(t.id, it) }
                 }
             }
+            config.indexMethods.rules.forEach { (method, rules) ->
+                val max = rules.perTable ?: return@forEach
+                val same = t.indexes.filter { (it.method?.trim()?.lowercase()?.ifEmpty { null } ?: config.indexMethods.default) == method }
+                if (same.size > max) same.forEach { i ->
+                    error(t.id, Txt.modelCheck.subjectProblem(what = Txt.common.indexOfTable(name = i.name.ifBlank { "?" }, table = t.name), text = Txt.modelCheck.methodAtMostPerTable(method = method, count = max)))
+                }
+            }
+            if (features.uniqueNullsEqual) uniqueOverNulls(t).forEach { (label, column) -> warning(t.id, Txt.modelCheck.uniqueAdmitsOneNull(what = label, database = config.name), column) }
+            if (!features.sameColumnIndexes) sameColumns(t).forEach { same ->
+                error(t.id, Txt.modelCheck.sameColumnsRefuses(label = same.label, other = same.other, database = config.name))
+            }
             t.uniqueConstraints.forEach { u ->
-                val what = tr("Unique-Constraint ${u.name ?: ""} in ${t.name}", "Unique constraint ${u.name ?: ""} in ${t.name}").replace("  ", " ")
+                val what = Txt.modelCheck.uniqueConstraint(name = u.name ?: "", table = t.name).replace("  ", " ")
                 if (u.nullsNotDistinct && !features.nullsNotDistinct) unsupported(t.id, what, "NULLS NOT DISTINCT")
                 if (u.deferrable && !features.deferrableUnique) unsupported(t.id, what, "DEFERRABLE")
             }
             t.uniqueConstraints.filter { u -> u.columnIds.none { t.column(it) != null } }.forEach {
-                warning(t.id, tr("Unique-Constraint in ${t.name} ohne Spalten, wird beim Export übersprungen", "Unique constraint in ${t.name} without columns, skipped on export"))
+                warning(t.id, Txt.modelCheck.uniqueConstraintWithoutColumnsSkipped(table = t.name))
             }
             t.checkConstraints.filter { it.expression.isBlank() }.forEach {
-                warning(t.id, tr("Check-Constraint in ${t.name} ohne Bedingung, wird beim Export übersprungen", "Check constraint in ${t.name} without condition, skipped on export"))
+                warning(t.id, Txt.modelCheck.checkConstraintWithoutConditionSkipped(table = t.name))
             }
         }
 
@@ -198,13 +233,13 @@ object ModelCheck {
         for (r in d.relationships) {
             val parent = d.table(r.parentTableId) ?: continue
             val child = d.table(r.childTableId) ?: continue
-            val what = tr("Beziehung ${child.name} → ${parent.name}", "Relationship ${child.name} → ${parent.name}")
+            val what = Txt.modelCheck.relationship(childName = child.name, parentName = parent.name)
             if (r.columns.isEmpty()) {
-                warning(r.id, tr("$what: keine Spalten, wird beim Export übersprungen", "$what: no columns, skipped on export"))
+                warning(r.id, Txt.modelCheck.noColumnsSkippedExport(what = what))
                 continue
             }
-            listOfNotNull(r.onDelete?.let { "ON DELETE ${it.sql}" to it }, r.onUpdate?.let { "ON UPDATE ${it.sql}" to it })
-                .filter { it.second !in features.referentialActions }.forEach { unsupported(r.id, what, it.first) }
+            listOfNotNull(r.onDelete?.let { "ON DELETE ${it.sql}" to (it in features.referentialActions) }, r.onUpdate?.let { "ON UPDATE ${it.sql}" to (it in features.onUpdateActions) })
+                .filter { !it.second }.forEach { unsupported(r.id, what, it.first) }
             if (features.checksExcludeForeignKeyActions) {
                 // the foreign key changes these columns itself; MySQL and MariaDB refuse CHECK constraints on them
                 val changing = listOfNotNull(
@@ -213,20 +248,117 @@ object ModelCheck {
                 )
                 val checks = child.checkConstraints.map { it.expression } + (child.rawConstraints + child.columns.map { it.rawConstraint }).filter { CHECK.containsMatchIn(it) }
                 if (changing.isNotEmpty()) r.columns.mapNotNull { child.column(it.childColumnId) }.filter { c -> checks.any { mentions(it, c.name) } }.forEach { c ->
-                    error(r.id, tr("$what: ${child.name}.${c.name} kommt in einem Check-Constraint vor; das erlaubt ${config.name} bei ${changing.joinToString(" und ")} nicht",
-                        "$what: ${child.name}.${c.name} appears in a check constraint; ${config.name} does not allow that with ${changing.joinToString(" and ")}"))
+                    error(r.id, Txt.modelCheck.columnInCheckConstraint(what = what, table = child.name, column = c.name, database = config.name, actions = changing.joinToString(" ${Txt.common.and} ")))
                 }
             }
             for (p in r.columns) {
                 val c = child.column(p.childColumnId) ?: continue
                 val pc = parent.column(p.parentColumnId) ?: continue
+                if (features.foreignKeyTypesIdentical) {
+                    val problem = when {
+                        !types.identical(c.type, pc.type) -> Txt.modelCheck.typeMismatch(what = what, table = child.name, column = c.name, type = c.type, parentTable = parent.name, parentColumn = pc.name, parentType = pc.type)
+                        !c.collation.isNullOrBlank() || !pc.collation.isNullOrBlank() -> Txt.modelCheck.collationMismatch(what = what, table = child.name, column = c.name, parentTable = parent.name, parentColumn = pc.name)
+                            .takeIf { !c.collation.orEmpty().trim().equals(pc.collation.orEmpty().trim(), ignoreCase = true) }
+                        else -> null
+                    }
+                    problem?.let { error(r.id, Txt.modelCheck.refusesForeignKey(problem = it, database = config.name)) }
+                    continue
+                }
                 if (!types.compatible(c.type, pc.type)) {
-                    warning(r.id, tr("$what: ${child.name}.${c.name} (${c.type}) passt nicht zu ${parent.name}.${pc.name} (${pc.type})",
-                        "$what: ${child.name}.${c.name} (${c.type}) does not match ${parent.name}.${pc.name} (${pc.type})"))
+                    val mismatch = Txt.modelCheck.typeMismatch(what = what, table = child.name, column = c.name, type = c.type, parentTable = parent.name, parentColumn = pc.name, parentType = pc.type)
+                    if (features.foreignKeyTypesMatch) error(r.id, Txt.modelCheck.refusesForeignKey(problem = mismatch, database = config.name))
+                    else warning(r.id, mismatch)
                 }
             }
         }
+        if (features.setDefaultNeedsDefault) setDefaultsWithoutDefault(d).forEach { (r, update, column) ->
+            val what = Txt.modelCheck.relationship(childName = d.table(r.childTableId)!!.name, parentName = d.table(r.parentTableId)!!.name)
+            error(r.id, Txt.modelCheck.setDefaultNeedsDefault(what = what, event = if (update) "UPDATE" else "DELETE", column = column.name, database = config.name))
+        }
+        if (features.parentInChildSchema) for (r in d.relationships) {
+            val parent = d.table(r.parentTableId) ?: continue
+            val child = d.table(r.childTableId) ?: continue
+            val usual = config.identifiers.defaultSchema ?: continue
+            if (r.columns.isEmpty() || !d.schemaOf(parent).isNullOrBlank() || d.schemaOf(child).isNullOrBlank()) continue
+            warning(r.id, Txt.modelCheck.parentWithoutSchema(what = Txt.modelCheck.relationship(childName = child.name, parentName = parent.name), parent = parent.name, schema = usual, database = config.name))
+        }
+        if (features.singleCascadePaths) cascadeConflicts(d).forEach { (r, update) ->
+            val parent = d.table(r.parentTableId)!!
+            val child = d.table(r.childTableId)!!
+            val what = Txt.modelCheck.relationship(childName = child.name, parentName = parent.name)
+            val event = if (update) "UPDATE" else "DELETE"
+            val action = (if (update) r.onUpdate else r.onDelete)!!.sql
+            if (r.parentTableId == r.childTableId) error(r.id, Txt.modelCheck.cascadeOwnTable(what = what, event = event, action = action, database = config.name))
+            else error(r.id, Txt.modelCheck.cascadeCycleOrSecondPath(what = what, event = event, action = action, database = config.name))
+        }
         return issues
+    }
+
+    /**
+     * Foreign keys with ON UPDATE (`true`) or ON DELETE (`false`) SET DEFAULT and the first NOT NULL column of theirs
+     * without a default: [DialectConfig.Features.setDefaultNeedsDefault] (SQL Server) refuses them.
+     */
+    fun setDefaultsWithoutDefault(d: Diagram): List<Triple<Relationship, Boolean, Column>> = d.relationships.flatMap { r ->
+        val child = d.table(r.childTableId) ?: return@flatMap emptyList()
+        val missing = r.columns.mapNotNull { child.column(it.childColumnId) }.firstOrNull { (it.notNull || it.primaryKey) && it.default == null }
+            ?: return@flatMap emptyList()
+        listOfNotNull(Triple(r, true, missing).takeIf { r.onUpdate == ReferentialAction.SET_DEFAULT }, Triple(r, false, missing).takeIf { r.onDelete == ReferentialAction.SET_DEFAULT })
+    }
+
+    /** Actions that change the child row; [DialectConfig.Features.singleCascadePaths] limits them. */
+    private val CHANGING = setOf(ReferentialAction.CASCADE, ReferentialAction.SET_NULL, ReferentialAction.SET_DEFAULT)
+
+    /**
+     * Foreign keys the database refuses with [DialectConfig.Features.singleCascadePaths] (SQL Server), with `true` for
+     * their ON UPDATE action and `false` for ON DELETE. The keys are added in the order of the export (child table,
+     * then name); one whose changing action references its own table, closes a cycle or opens a second path between
+     * two tables of the keys added before is refused, as the database refuses it when it is created.
+     */
+    fun cascadeConflicts(d: Diagram): List<Pair<Relationship, Boolean>> {
+        val tables = d.tables.filter { !it.isView }.associateBy { it.id }
+        val ordered = d.relationships.filter { it.parentTableId in tables && it.childTableId in tables && it.columns.isNotEmpty() }
+            .sortedWith(compareBy({ tables.getValue(it.childTableId).let { t -> d.schemaOf(t).orEmpty() + "." + t.name } }, { it.name.orEmpty() }))
+        val position = d.relationships.withIndex().associate { (i, r) -> r.id to i }
+        return listOf(false, true).flatMap { update ->
+            val children = mutableMapOf<String, MutableSet<String>>()
+            val parents = mutableMapOf<String, MutableSet<String>>()
+            fun reach(from: Set<String>, edges: Map<String, Set<String>>): Set<String> {
+                val seen = from.toMutableSet()
+                val todo = ArrayDeque(from)
+                while (todo.isNotEmpty()) edges[todo.removeFirst()]?.forEach { if (seen.add(it)) todo.add(it) }
+                return seen
+            }
+            ordered.mapNotNull { r ->
+                val action = if (update) r.onUpdate else r.onDelete
+                if (action !in CHANGING) return@mapNotNull null
+                val (p, c) = r.parentTableId to r.childTableId
+                val below = reach(setOf(c), children)
+                // whatever a table above p reaches must not lie at or below c
+                val refused = p == c || p in below || reach(reach(setOf(p), parents), children).any { it in below }
+                if (refused) return@mapNotNull r to update
+                children.getOrPut(p) { mutableSetOf() } += c
+                parents.getOrPut(c) { mutableSetOf() } += p
+                null
+            }
+        }.sortedBy { position.getValue(it.first.id) }
+    }
+
+    /**
+     * Unique columns, unique constraints and unique indexes without WHERE of [t] over a column that may be NULL and
+     * without NULLS NOT DISTINCT: label and column (for a unique column) of each. The database admits one NULL there
+     * ([DialectConfig.Features.uniqueNullsEqual]).
+     */
+    fun uniqueOverNulls(t: Table): List<Pair<String, String?>> {
+        fun nullable(ids: List<String>) = ids.mapNotNull { t.column(it) }.any { !it.notNull && !it.primaryKey }
+        return buildList {
+            t.columns.filter { it.unique && !it.notNull && !it.primaryKey }.forEach { add(Txt.modelCheck.uniqueConstraintOfColumn(table = t.name, name = it.name) to it.id) }
+            t.uniqueConstraints.filter { !it.nullsNotDistinct && nullable(it.columnIds) }.forEach {
+                add(Txt.modelCheck.uniqueConstraint(name = it.name ?: "", table = t.name).replace("  ", " ") to null)
+            }
+            t.indexes.filter { it.unique && !it.nullsNotDistinct && it.where.isNullOrBlank() && nullable(it.columns.mapNotNull { c -> c.columnId }) }.forEach {
+                add(Txt.common.indexOfTable(name = it.name, table = t.name) to null)
+            }
+        }
     }
 
     private val CHECK = Regex("""(?i)\bCHECK\b""")
@@ -240,28 +372,35 @@ object ModelCheck {
      */
     data class Named(val kind: NameKind, val name: String, val table: Table, val id: String, val label: String, val elementId: String)
 
-    /** The tables and views, named constraints and indexes of [d]. */
-    fun named(d: Diagram, config: DialectConfig): List<Named> = buildList {
-        d.tables.filter { it.name.isNotBlank() }.forEach { add(Named(NameKind.TABLE, it.name, it, it.id, (if (it.isView) "View " else tr("Tabelle ", "Table ")) + it.name, it.id)) }
+    /** The tables and views, named constraints and indexes of [diagram]; the tables carry the schema they are in. */
+    fun named(diagram: Diagram, config: DialectConfig): List<Named> = buildList {
+        val d = diagram.withSchemasResolved()
+        d.tables.filter { it.name.isNotBlank() }.forEach { add(Named(NameKind.TABLE, it.name, it, it.id, (if (it.isView) Txt.common.viewNamed(name = it.name) else Txt.common.tableNamed(name = it.name)), it.id)) }
         for (t in d.tables.filter { !it.isView }) {
             if (config.features.namedPrimaryKey) t.primaryKeyName?.takeIf { it.isNotBlank() }?.let {
-                add(Named(NameKind.PRIMARY_KEY, it, t, t.id, tr("Primärschlüssel $it (${t.name})", "Primary key $it (${t.name})"), t.id))
+                add(Named(NameKind.PRIMARY_KEY, it, t, t.id, Txt.modelCheck.primaryKeyNamed(name = it, table = t.name), t.id))
             }
-            t.columns.forEach { c -> c.uniqueName?.takeIf { c.unique && it.isNotBlank() }?.let {
-                add(Named(NameKind.UNIQUE, it, t, t.id, tr("Unique-Constraint $it (${t.name})", "Unique constraint $it (${t.name})"), c.id))
-            } }
-            t.uniqueConstraints.forEach { u -> u.name?.takeIf { it.isNotBlank() }?.let {
-                add(Named(NameKind.UNIQUE, it, t, t.id, tr("Unique-Constraint $it (${t.name})", "Unique constraint $it (${t.name})"), u.id))
-            } }
-            t.indexes.filter { it.name.isNotBlank() }.forEach { add(Named(NameKind.INDEX, it.name, t, t.id, "Index ${it.name} (${t.name})", it.id)) }
-            t.checkConstraints.forEach { k -> k.name?.takeIf { it.isNotBlank() }?.let {
-                add(Named(NameKind.CHECK, it, t, t.id, tr("Check-Constraint $it (${t.name})", "Check constraint $it (${t.name})"), k.id))
-            } }
+            t.columns.forEach { c ->
+                c.uniqueName?.takeIf { c.unique && it.isNotBlank() }?.let {
+                    add(Named(NameKind.UNIQUE, it, t, t.id, Txt.modelCheck.uniqueConstraintNamed(name = it, table = t.name), c.id))
+                }
+            }
+            t.uniqueConstraints.forEach { u ->
+                u.name?.takeIf { it.isNotBlank() }?.let {
+                    add(Named(NameKind.UNIQUE, it, t, t.id, Txt.modelCheck.uniqueConstraintNamed(name = it, table = t.name), u.id))
+                }
+            }
+            t.indexes.filter { it.name.isNotBlank() }.forEach { add(Named(NameKind.INDEX, it.name, t, t.id, Txt.common.indexOfTable(name = it.name, table = t.name), it.id)) }
+            t.checkConstraints.forEach { k ->
+                k.name?.takeIf { it.isNotBlank() }?.let {
+                    add(Named(NameKind.CHECK, it, t, t.id, Txt.modelCheck.checkConstraint(name = it, table = t.name), k.id))
+                }
+            }
         }
         for (r in d.relationships) {
             val child = d.table(r.childTableId) ?: continue
             r.name?.takeIf { it.isNotBlank() }?.let {
-                add(Named(NameKind.FOREIGN_KEY, it, child, r.id, tr("Fremdschlüssel $it (${child.name})", "Foreign key $it (${child.name})"), r.id))
+                add(Named(NameKind.FOREIGN_KEY, it, child, r.id, Txt.modelCheck.foreignKey(name = it, childName = child.name), r.id))
             }
         }
     }
@@ -277,17 +416,23 @@ object ModelCheck {
         val ids = config.identifiers
         val features = config.features
         val key = if (ids.caseInsensitive) n.name.lowercase() else n.name
-        val namespace = if (features.schemas) n.table.schema?.ifBlank { null } ?: ids.defaultSchema.orEmpty() else ""
+        val namespace = if (features.schemas) n.table.schema.orEmpty() else ""
         val constraint = n.kind !in setOf(NameKind.TABLE, NameKind.INDEX)
         return buildList {
             if (n.kind == NameKind.FOREIGN_KEY && ids.foreignKeyNamesPerDatabase) add("fk:$namespace:$key")
             if (n.kind == NameKind.CHECK && ids.checkNamesPerDatabase) add("check:$namespace:$key")
             if (ids.constraintNamesPerTable && constraint) add("table:${n.table.id}:$key")
+            if (ids.constraintNamesPerSchema && constraint) add("schema:$namespace:$key")
             if (ids.checkNamesApartFromConstraints) {
                 if (n.kind == NameKind.CHECK || n.kind == NameKind.FOREIGN_KEY) add("checkfk:${n.table.id}:$key")
                 if (n.kind == NameKind.CHECK || n.kind == NameKind.UNIQUE) add("checkunique:${n.table.id}:$key")
             }
             if (ids.keyNamesPerSchema && n.kind != NameKind.CHECK && n.kind != NameKind.FOREIGN_KEY) add("relation:$namespace:$key")
+            if (ids.constraintNamesAmongTables && n.kind != NameKind.INDEX) add("object:$namespace:$key")
+            if (ids.keyNamesAreIndexNames && n.kind in setOf(NameKind.PRIMARY_KEY, NameKind.UNIQUE, NameKind.INDEX)) {
+                // per table where index names are (SQL Server), otherwise per schema (Oracle)
+                if (features.indexNamesPerTable) add("keyindextable:${n.table.id}:$key") else add("keyindex:$namespace:$key")
+            }
             // the database names the index it creates for a foreign key after it
             if (features.foreignKeyIndexes && features.indexNamesPerTable && n.kind in setOf(NameKind.FOREIGN_KEY, NameKind.INDEX, NameKind.UNIQUE)) {
                 add("index:${n.table.id}:$key")
@@ -303,9 +448,10 @@ object ModelCheck {
         for (n in sets.keys.filter { it.kind != NameKind.INDEX && it.kind != NameKind.TABLE }) {
             when {
                 maxChars != null && n.name.count { !it.isLowSurrogate() } > maxChars ->
-                    error(n.id, tr("${n.label}: Name länger als $maxChars Zeichen, ${config.name} lehnt ihn ab", "${n.label}: name longer than $maxChars characters, ${config.name} refuses it"), null, null)
+                    error(n.id, Txt.modelCheck.nameLongerThanCharactersRefuses(what = n.label, maxChars = maxChars, database = config.name), null, null)
                 maxBytes != null && n.name.encodeToByteArray().size > maxBytes ->
-                    warning(n.id, tr("${n.label}: Name länger als $maxBytes Byte, ${config.name} kürzt ihn", "${n.label}: name longer than $maxBytes bytes, ${config.name} truncates it"), null, null)
+                    if (config.identifiers.maxBytesRefused) error(n.id, Txt.modelCheck.nameLongerThanBytesRefuses(what = n.label, maxBytes = maxBytes, database = config.name), null, null)
+                    else warning(n.id, Txt.modelCheck.nameLongerThanBytesTruncates(what = n.label, maxBytes = maxBytes, database = config.name), null, null)
             }
         }
         val bySet = sets.entries.flatMap { (n, keys) -> keys.map { it to n } }.groupBy({ it.first }, { it.second })
@@ -318,46 +464,49 @@ object ModelCheck {
             if (members.all { it.kind in checkedElsewhere }) continue
             for (n in members) {
                 val others = members.filter { it !== n }.joinToString { it.label }
-                val (de, en) = when (kind) {
-                    "fk" -> "in ${config.name} gelten die Namen von Fremdschlüsseln in der ganzen Datenbank" to "in ${config.name} foreign key names apply to the whole database"
-                    "check" -> "in ${config.name} gelten die Namen von Check-Constraints in der ganzen Datenbank" to "in ${config.name} check constraint names apply to the whole database"
-                    "table" -> "in ${config.name} teilen sich die Constraints einer Tabelle die Namen" to "in ${config.name} the constraints of a table share their names"
-                    "checkfk", "checkunique" -> "in ${config.name} unterscheidet sich der Name eines Check-Constraints von den anderen Constraints der Tabelle" to
-                        "in ${config.name} a check constraint's name differs from the table's other constraints"
-                    "relation" -> "in ${config.name} sind Primärschlüssel und Unique-Constraints Indizes und teilen sich die Namen eines Schemas mit Tabellen, Views und Indizes" to
-                        "in ${config.name} primary keys and unique constraints are indexes and share the names of a schema with tables, views and indexes"
+                val why = when (kind) {
+                    "fk" -> Txt.modelCheck.foreignKeyNamesWholeDatabase(database = config.name)
+                    "check" -> Txt.modelCheck.checkNamesWholeDatabase(database = config.name)
+                    "table" -> Txt.modelCheck.constraintsShareTableNames(database = config.name)
+                    "schema" -> Txt.modelCheck.constraintsShareSchemaNames(database = config.name)
+                    "checkfk", "checkunique" -> Txt.modelCheck.checkNameDiffers(database = config.name)
+                    "relation" -> Txt.modelCheck.keysAreIndexes(database = config.name)
+                    "keyindex" -> Txt.modelCheck.keyIndexNamedLikeKey(database = config.name)
+                    "keyindextable" -> Txt.modelCheck.keyIndexNamedLikeKeyTable(database = config.name)
+                    "object" -> Txt.modelCheck.constraintsShareObjectNames(database = config.name)
                     else -> {
-                        if (n.kind == NameKind.FOREIGN_KEY && reported.add(Triple(n.table.id, n.elementId, kind))) warning(n.id, tr("${n.label}: heißt wie $others; ${config.name} legt für einen Fremdschlüssel ohne passenden Index einen Index mit seinem Namen an",
-                            "${n.label}: same name as $others; ${config.name} creates an index named after a foreign key that has no fitting index"), null, null)
+                        if (n.kind == NameKind.FOREIGN_KEY && reported.add(Triple(n.table.id, n.elementId, kind))) warning(n.id, Txt.modelCheck.sameNameCreatesIndexNamed(label = n.label, others = others, database = config.name), null, null)
                         continue
                     }
                 }
                 // tables and indexes clash with keys, but their own findings come from the table and index checks
                 if (n.kind == NameKind.TABLE || n.kind == NameKind.INDEX) continue
-                if (reported.add(Triple(n.table.id, n.elementId, de))) error(n.id, tr("${n.label}: Name schon vergeben ($others); $de", "${n.label}: name already taken ($others); $en"), null, null)
+                if (reported.add(Triple(n.table.id, n.elementId, why))) error(n.id, Txt.modelCheck.nameTaken(name = n.label, others = others, why = why), null, null)
             }
         }
     }
 
     /** What [i] asks of its method [method] beyond [rules]: one message per problem. */
     private fun methodRules(t: Table, i: Index, method: String, rules: DialectConfig.MethodRules, what: String, types: TypeSystem, options: Boolean): List<String> = buildList {
-        fun add(de: String, en: String) = add(tr("$what: $de", "$what: $en"))
+        fun problem(text: String) = add(Txt.modelCheck.subjectProblem(what = what, text = text))
         val elements = i.columns.filter { ic -> !ic.expression.isNullOrBlank() || ic.columnId?.let { t.column(it) } != null }
-        if (i.unique && !rules.unique) add("Methode $method kann keine Unique-Indizes", "method $method cannot build unique indexes")
-        if (elements.size > 1 && !rules.multiColumn) add("Methode $method kann nur ein Element indizieren", "method $method can index only one element")
-        if (i.includeColumnIds.isNotEmpty() && !rules.include) add("Methode $method kann kein INCLUDE", "method $method cannot INCLUDE columns")
-        if (elements.any { it.descending } && !rules.order) add("Methode $method kennt kein DESC", "method $method has no DESC")
+        if (i.unique && !rules.unique) problem(Txt.modelCheck.methodCannotBuildUniqueIndexes(method = method))
+        if (elements.size > 1 && !rules.multiColumn) problem(Txt.modelCheck.methodCanIndexOnlyOne(method = method))
+        if (i.includeColumnIds.isNotEmpty() && !rules.include) problem(Txt.modelCheck.methodCannotIncludeColumns(method = method))
+        if (elements.any { it.descending } && !rules.order) problem(Txt.modelCheck.methodHasNoDesc(method = method))
+        if (rules.notNull) elements.mapNotNull { ic -> ic.columnId?.let { t.column(it) } }.filter { !it.notNull && !it.primaryKey }.forEach {
+            problem(Txt.modelCheck.methodNeedsNotNull(method = method, column = it.name))
+        }
         if (options) rules.options?.let { known ->
             for (option in i.options.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
                 val name = option.substringBefore('=').trim().lowercase()
                 val value = option.substringAfter('=', "").trim().removeSurrounding("'")
                 when {
                     '=' !in option || name.isEmpty() || value.isEmpty() ->
-                        add("Option „$option“ nicht in der Form name = Wert", "option “$option” is not of the form name = value")
-                    name !in known -> add("Methode $method kennt die Option $name nicht (${known.keys.joinToString()})",
-                        "method $method has no option $name (${known.keys.joinToString()})")
+                        problem(Txt.modelCheck.optionNotFormNameValue(option = option))
+                    name !in known -> problem(Txt.modelCheck.methodHasNoOption(method = method, name = name, list = known.keys.joinToString()))
                     else -> known[name]?.let { (min, max) ->
-                        if (value.toLongOrNull()?.let { it in min..max } != true) add("Option $name: Wert von $min bis $max", "option $name: value from $min to $max")
+                        if (value.toLongOrNull()?.let { it in min..max } != true) problem(Txt.modelCheck.optionValue(name = name, min = min, max = max))
                     }
                 }
             }
@@ -370,31 +519,25 @@ object ModelCheck {
             if (column == null || !ic.expression.isNullOrBlank()) {
                 // the type of an expression is unknown: only the operator class can be checked
                 when {
-                    opclass == null && typeRules.values.none { it.defaultOperatorClass != null } ->
-                        add("Methode $method braucht eine Operator-Klasse (${allClasses.joinToString()})", "method $method needs an operator class (${allClasses.joinToString()})")
+                    opclass == null && allClasses.isNotEmpty() && typeRules.values.none { it.defaultOperatorClass != null } ->
+                        problem(Txt.modelCheck.methodNeedsOperatorClass(method = method, list = allClasses.joinToString()))
                     opclass != null && opclass.lowercase() !in allClasses ->
-                        add("Operator-Klasse $opclass gibt es für $method nicht (${allClasses.joinToString()})", "method $method has no operator class $opclass (${allClasses.joinToString()})")
+                        problem(Txt.modelCheck.methodHasNoOperatorClass(opclass = opclass, method = method, list = allClasses.joinToString()))
                 }
                 continue
             }
             val base = (types.classify(column.type) as? TypeCheck.Known)?.base
             val rule = base?.let { typeRules[it] }
             if (rule == null || types.isArray(column.type)) {
-                add("Spalte ${column.name} (${column.type.trim()}): Methode $method indiziert nur ${typeRules.keys.joinToString()}",
-                    "column ${column.name} (${column.type.trim()}): method $method indexes only ${typeRules.keys.joinToString()}")
+                problem(Txt.modelCheck.columnMethodIndexesOnly(columnName = column.name, type = column.type.trim(), method = method, list = typeRules.keys.joinToString()))
                 continue
             }
             val dimensions = types.dimensions(column.type)
-            if (rule.needsDimensions && dimensions == null) add("Spalte ${column.name}: $base braucht für $method eine Dimension, z. B. $base(1536)",
-                "column ${column.name}: $base needs a dimension for $method, e.g. $base(1536)")
-            if (rule.maxDimensions != null && dimensions != null && dimensions > rule.maxDimensions) add(
-                "Spalte ${column.name}: $method indiziert $base nur bis ${rule.maxDimensions} Dimensionen",
-                "column ${column.name}: $method indexes $base only up to ${rule.maxDimensions} dimensions")
+            if (rule.needsDimensions && dimensions == null) problem(Txt.modelCheck.columnNeedsDimensionEG(columnName = column.name, base = base, method = method))
+            if (rule.maxDimensions != null && dimensions != null && dimensions > rule.maxDimensions) problem(Txt.modelCheck.columnIndexesOnlyUpDimensions(columnName = column.name, method = method, base = base, maxDimensions = rule.maxDimensions))
             when {
-                opclass == null && rule.defaultOperatorClass == null -> add("Spalte ${column.name}: Methode $method braucht eine Operator-Klasse (${rule.operatorClasses.joinToString()})",
-                    "column ${column.name}: method $method needs an operator class (${rule.operatorClasses.joinToString()})")
-                opclass != null && opclass.lowercase() !in rule.operatorClasses -> add("Spalte ${column.name}: Operator-Klasse $opclass passt nicht zu $base und $method (${rule.operatorClasses.joinToString()})",
-                    "column ${column.name}: operator class $opclass does not fit $base and $method (${rule.operatorClasses.joinToString()})")
+                opclass == null && rule.defaultOperatorClass == null && rule.operatorClasses.isNotEmpty() -> problem(Txt.modelCheck.columnMethodNeedsOperatorClass(columnName = column.name, method = method, list = rule.operatorClasses.joinToString()))
+                opclass != null && opclass.lowercase() !in rule.operatorClasses -> problem(Txt.modelCheck.columnOperatorClassDoesNot(columnName = column.name, opclass = opclass, base = base, method = method, list = rule.operatorClasses.joinToString()))
             }
         }
     }
@@ -402,6 +545,43 @@ object ModelCheck {
     /** [sql] names the column [name] (plain or quoted, case ignored); words inside strings count too. */
     private fun mentions(sql: String, name: String): Boolean =
         Regex("""(?i)(?<![A-Za-z0-9_$])[`"\[]?${Regex.escape(name)}[`"\]]?(?![A-Za-z0-9_$])""").containsMatchIn(sql)
+
+    /**
+     * A unique constraint or index of a table whose columns (in order, with their direction) an element before it
+     * already has: [kind] is [NameKind.UNIQUE] (a unique column, then [elementId] is the column, or a unique constraint)
+     * or [NameKind.INDEX]; [label] names it, [other] the element with the same columns.
+     */
+    data class SameColumns(val kind: NameKind, val elementId: String, val label: String, val other: String)
+
+    /**
+     * Unique constraints and indexes of [t] with the columns of the primary key, a unique constraint or another index
+     * (Oracle refuses them). Keys come first, then unique indexes, then the others, so that the weaker one of two is
+     * reported. Expressions count with their text; bitmap and B-tree indexes are compared alike.
+     */
+    fun sameColumns(t: Table): List<SameColumns> {
+        fun columns(ids: List<String>) = ids.mapNotNull { t.column(it)?.name?.let { n -> "c:$n:false" } }
+        val seen = mutableListOf<Pair<List<String>, String>>()
+        return buildList {
+            fun visit(elements: List<String>, kind: NameKind, id: String, label: String) {
+                if (elements.isEmpty()) return
+                seen.firstOrNull { it.first == elements }?.let { add(SameColumns(kind, id, label, it.second)) } ?: seen.add(elements to label)
+            }
+            if (t.primaryKey.isNotEmpty()) seen += columns(t.primaryKey.map { it.id }) to Txt.modelCheck.thePrimaryKey
+            t.columns.filter { it.unique }.forEach {
+                visit(columns(listOf(it.id)), NameKind.UNIQUE, it.id, Txt.modelCheck.uniqueConstraintOfColumn(table = t.name, name = it.name))
+            }
+            t.uniqueConstraints.forEach { u ->
+                visit(columns(u.columnIds), NameKind.UNIQUE, u.id, Txt.modelCheck.uniqueConstraintNamed(name = u.name.orEmpty(), table = t.name).replace("  ", " "))
+            }
+            for (i in t.indexes.sortedByDescending { it.unique }) {
+                val elements = i.columns.mapNotNull { ic ->
+                    if (!ic.expression.isNullOrBlank()) "e:${ic.expression!!.trim().lowercase()}:${ic.descending}"
+                    else ic.columnId?.let { t.column(it) }?.let { "c:${it.name}:${ic.descending}" }
+                }
+                visit(elements, NameKind.INDEX, i.id, Txt.common.indexOfTable(name = i.name, table = t.name))
+            }
+        }
+    }
 
     /** Name of a kind of generated key in messages: "Identity" or the database's word for AUTOINCREMENT. */
     fun keyLabel(kind: Identity, config: DialectConfig): String = if (kind == Identity.AUTOINCREMENT) config.autoIncrementKeyword else "Identity"
@@ -414,15 +594,19 @@ object ModelCheck {
             t.indexes.any { it.columns.firstOrNull()?.columnId == columnId }
 
     /**
-     * Columns of [t] in a key: primary key, unique columns and constraints, plain indexes (not full-text or spatial ones,
-     * not expressions) and both sides of foreign keys; with [primaryAndForeignOnly] the primary key and foreign keys only.
+     * Columns of [t] in a key: primary key, unique columns and constraints, indexes with one of the [config]'s methods
+     * for plain values (those that can carry a foreign key: B-tree, and hash or bitmap where they can; not full-text,
+     * spatial or GIN ones, not expressions) and both sides of foreign keys; with [primaryAndForeignOnly] the primary
+     * key and foreign keys only.
      */
-    fun keyColumns(d: Diagram, t: Table, plainMethod: String?, primaryAndForeignOnly: Boolean = false): List<Column> {
+    fun keyColumns(d: Diagram, t: Table, config: DialectConfig, primaryAndForeignOnly: Boolean = false): List<Column> {
+        val plainMethods = config.indexMethods.foreignKey.keys + listOfNotNull(config.indexMethods.default)
         val ids = buildSet {
             t.columns.filter { it.primaryKey || (it.unique && !primaryAndForeignOnly) }.forEach { add(it.id) }
             if (!primaryAndForeignOnly) {
                 t.uniqueConstraints.forEach { addAll(it.columnIds) }
-                t.indexes.filter { it.method.isNullOrBlank() || it.method.equals(plainMethod, ignoreCase = true) }.forEach { i -> i.columns.mapNotNullTo(this) { it.columnId } }
+                t.indexes.filter { i -> i.method.isNullOrBlank() || plainMethods.any { it.equals(i.method?.trim(), ignoreCase = true) } }
+                    .forEach { i -> i.columns.mapNotNullTo(this) { it.columnId } }
             }
             d.relationships.forEach { r ->
                 if (r.childTableId == t.id) r.columns.forEach { add(it.childColumnId) }
@@ -432,7 +616,21 @@ object ModelCheck {
         return t.columns.filter { it.id in ids }
     }
 
-    /** Base types that allow identity, e.g. "smallint, integer oder bigint" with [and] = "oder". */
+    /** Columns of [t] in a primary key, a unique column, constraint or index, or on either side of a foreign key. */
+    fun uniqueKeyColumns(d: Diagram, t: Table): List<Column> {
+        val ids = buildSet {
+            t.columns.filter { it.primaryKey || it.unique }.forEach { add(it.id) }
+            t.uniqueConstraints.forEach { addAll(it.columnIds) }
+            t.indexes.filter { it.unique }.forEach { i -> i.columns.mapNotNullTo(this) { it.columnId } }
+            d.relationships.forEach { r ->
+                if (r.childTableId == t.id) r.columns.forEach { add(it.childColumnId) }
+                if (r.parentTableId == t.id) r.columns.forEach { add(it.parentColumnId) }
+            }
+        }
+        return t.columns.filter { it.id in ids }
+    }
+
+    /** Base types that allow identity, e.g. "smallint, integer or bigint" with [and] = "or". */
     fun identityTypes(config: DialectConfig, and: String): String {
         val all = config.types.identityTypes
         return if (all.size < 2) all.joinToString() else all.dropLast(1).joinToString(", ") + " $and " + all.last()

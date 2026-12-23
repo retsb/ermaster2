@@ -1,9 +1,8 @@
 package org.ermaster2.app
 
-import org.ermaster2.model.Language
-import org.ermaster2.dialect.DdlOptions
-import org.ermaster2.model.Database
 import org.ermaster2.dbimport.ServerConnection
+import org.ermaster2.model.Database
+import org.ermaster2.model.Language
 import java.util.Locale
 import java.util.prefs.Preferences
 
@@ -12,20 +11,19 @@ enum class LanguageSetting(val key: String) {
     SYSTEM("system"),
     GERMAN("de"),
     ENGLISH("en"),
+    JAPANESE("ja"),
     ;
 
     fun resolve(locale: Locale = Locale.getDefault()): Language = when (this) {
         SYSTEM -> Language.of(locale.language)
         GERMAN -> Language.GERMAN
         ENGLISH -> Language.ENGLISH
+        JAPANESE -> Language.JAPANESE
     }
 }
 
 /** User-wide app settings (Java Preferences: ~/.java on Linux, the registry on Windows). */
 object AppSettings {
-    /** Export options per database; PostgreSQL keeps the node of earlier versions. */
-    private fun sqlExport(database: Database): Preferences =
-        Preferences.userRoot().node(if (database == Database.POSTGRESQL) "org/ermaster2/sql-export" else "org/ermaster2/sql-export/${database.id}")
     private val ui: Preferences by lazy { Preferences.userRoot().node("org/ermaster2/ui") }
 
     fun loadLanguage(): LanguageSetting = runCatching {
@@ -56,6 +54,40 @@ object AppSettings {
 
     fun saveSnapping(on: Boolean) {
         runCatching { ui.putBoolean("snapping", on); ui.flush() }
+    }
+
+    fun loadPanelWidths(): PanelWidths = runCatching {
+        PanelWidths(ui.getFloat("palette-width", PanelWidths.PALETTE), ui.getFloat("properties-width", PanelWidths.PROPERTIES))
+    }.getOrDefault(PanelWidths())
+
+    fun savePanelWidths(widths: PanelWidths) {
+        runCatching { ui.putFloat("palette-width", widths.palette); ui.putFloat("properties-width", widths.properties); ui.flush() }
+    }
+
+    /** Size of the main window in dp (when it is not maximized) and whether it is maximized. */
+    data class WindowSize(val width: Float = 1400f, val height: Float = 860f, val maximized: Boolean = false) {
+
+        /** Fits on a screen with room for [maxWidth] × [maxHeight]: the size may come from a larger one. */
+        fun fitted(maxWidth: Float, maxHeight: Float) =
+            copy(width = minOf(maxOf(width, 600f), maxWidth), height = minOf(maxOf(height, 400f), maxHeight))
+
+        /** After a change: the size of a maximized window is the screen's, so the one to go back to is kept. */
+        fun changed(width: Float, height: Float, maximized: Boolean) =
+            if (maximized) copy(maximized = true) else WindowSize(width, height)
+    }
+
+    fun loadWindowSize(): WindowSize = runCatching {
+        val d = WindowSize()
+        WindowSize(ui.getFloat("window-width", d.width), ui.getFloat("window-height", d.height), ui.getBoolean("window-maximized", d.maximized))
+    }.getOrDefault(WindowSize())
+
+    fun saveWindowSize(size: WindowSize) {
+        runCatching {
+            ui.putFloat("window-width", size.width)
+            ui.putFloat("window-height", size.height)
+            ui.putBoolean("window-maximized", size.maximized)
+            ui.flush()
+        }
     }
 
     private val mcp: Preferences by lazy { Preferences.userRoot().node("org/ermaster2/mcp") }
@@ -89,8 +121,9 @@ object AppSettings {
     fun loadServerImport(database: Database): Pair<ServerConnection, String> = runCatching {
         val p = serverImport(database)
         ServerConnection(
-            host = p.get("host", "localhost"), port = p.getInt("port", defaultPort(database)),
-            database = p.get("database", ""), user = p.get("user", System.getProperty("user.name").orEmpty()),
+            // H2: an empty host means a database file, the usual case; its usual user is sa
+            host = p.get("host", if (database == Database.H2) "" else "localhost"), port = p.getInt("port", defaultPort(database)),
+            database = p.get("database", ""), user = p.get("user", if (database == Database.H2) "sa" else System.getProperty("user.name").orEmpty()),
         ) to p.get("schemas", "")
     }.getOrDefault(ServerConnection(port = defaultPort(database)) to "")
 
@@ -127,38 +160,6 @@ object AppSettings {
             p.clear()
             choices.forEach { (key, option) -> p.putInt(key, option) }
             p.flush()
-        } catch (_: Exception) {
-        }
-    }
-
-    fun loadDdlOptions(database: Database): DdlOptions {
-        val d = DdlOptions()
-        return runCatching {
-            val sqlExport = sqlExport(database)
-            DdlOptions(
-                dropTables = sqlExport.getBoolean("dropTables", d.dropTables),
-                extensions = sqlExport.getBoolean("extensions", d.extensions),
-                createSchemas = sqlExport.getBoolean("createSchemas", d.createSchemas),
-                foreignKeys = sqlExport.getBoolean("foreignKeys", d.foreignKeys),
-                indexes = sqlExport.getBoolean("indexes", d.indexes),
-                comments = sqlExport.getBoolean("comments", d.comments),
-                serialAsIdentity = sqlExport.getBoolean("serialAsIdentity", d.serialAsIdentity),
-            )
-        }.getOrDefault(d)
-    }
-
-    /** Errors while saving (e.g. read-only profile) are harmless and ignored. */
-    fun saveDdlOptions(database: Database, o: DdlOptions) {
-        try {
-            val sqlExport = sqlExport(database)
-            sqlExport.putBoolean("dropTables", o.dropTables)
-            sqlExport.putBoolean("extensions", o.extensions)
-            sqlExport.putBoolean("createSchemas", o.createSchemas)
-            sqlExport.putBoolean("foreignKeys", o.foreignKeys)
-            sqlExport.putBoolean("indexes", o.indexes)
-            sqlExport.putBoolean("comments", o.comments)
-            sqlExport.putBoolean("serialAsIdentity", o.serialAsIdentity)
-            sqlExport.flush()
         } catch (_: Exception) {
         }
     }

@@ -1,0 +1,4 @@
+# Expected differences between a model in erm/ and its reference SQL (KnownDifferences): <file.sql><TAB><difference>
+gile.sql	kobufi_sanod.tuli_kok_peto_zizezuvedov_sivu_bep: comment: expected <null>, actual <tuli_kok_lemam_peto_zizezuvedov_bep>
+pul.sql	Index missing: SqlIndex(name=sj_peto_1, table=peto, unique=false, columns=[pul_bebusonas_id], method=null)
+pul.sql	Index extra: SqlIndex(name=peto_pul_bebusonas_id_buzopafu_busaropar_tuz, table=peto, unique=true, columns=[pul_bebusonas_id, buzopafu_busaropar], method=null)

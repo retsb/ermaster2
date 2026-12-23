@@ -1,11 +1,11 @@
 package org.ermaster2.postgres
 
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -53,6 +53,14 @@ class PostgresDdlGeneratorTest {
         columns = listOf(ColumnPair("c2", "p1")), onUpdate = ReferentialAction.CASCADE, onDelete = ReferentialAction.SET_NULL,
     )
     private val diagram = Diagram(tables = listOf(child, parent), relationships = listOf(fk))
+
+    @Test
+    fun `a table that inherits is created after its parents`() {
+        fun table(name: String, options: String = "") = Table(name, name, Bounds(0, 0), columns = listOf(Column("$name-id", "id", "integer")), rawOptions = options)
+        val tables = listOf(table("b", "INHERITS (public.C, \"Z\")"), table("a", "INHERITS (b)"), table("c"), table("Z"))
+        val sql = PostgresDdlGenerator.generate(Diagram(tables = tables))
+        assertEquals(listOf("\"Z\"", "c", "b", "a"), Regex("CREATE TABLE (\\S+)").findAll(sql).map { it.groupValues[1] }.toList())
+    }
 
     @Test
     fun `pgvector extension, operator classes and index options`() {

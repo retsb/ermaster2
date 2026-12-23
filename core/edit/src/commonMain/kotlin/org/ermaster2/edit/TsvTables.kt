@@ -7,50 +7,56 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * Tables and columns from tab-separated text, as copied from a spreadsheet: one row per column. New tables are created,
  * rows for existing tables add columns to them; existing columns stay unchanged.
  *
- * The first row is a header if it names at least two known fields (German or English, any order, see [Field]);
+ * The first row is a header if it names at least two known fields (German, English or Japanese, any order, see [Field]);
  * otherwise the fields are in the order [DEFAULT_ORDER]. An empty table cell means the table of the row above;
  * rows before the first table name go to the table given as default (e.g. the selected one).
  */
 object TsvTables {
 
     enum class Field(vararg val names: String) {
-        SCHEMA("schema"),
-        TABLE("tabelle", "table", "tabellenname", "table name", "tablename", "entität", "entity"),
-        COLUMN("spalte", "column", "spaltenname", "column name", "columnname", "name", "feld", "field", "physischer name", "physical name", "attribut", "attribute"),
-        LOGICAL_NAME("logischer name", "logical name", "bezeichnung", "label"),
-        TYPE("typ", "type", "datentyp", "data type", "datatype", "sql-typ", "sql type"),
-        LENGTH("länge", "length", "größe", "size", "len"),
-        SCALE("nachkommastellen", "dezimalstellen", "scale", "decimal", "decimals"),
-        NOT_NULL("nn", "not null", "notnull", "pflicht", "pflichtfeld", "required", "mandatory"),
-        NULLABLE("nullable", "null", "null erlaubt", "optional"),
-        PRIMARY_KEY("pk", "primärschlüssel", "primary key", "primarykey", "schlüssel", "key"),
-        UNIQUE("unique", "eindeutig", "uq", "uk"),
-        DEFAULT("default", "standardwert", "vorgabe", "vorgabewert", "default value"),
-        COMMENT("kommentar", "comment", "beschreibung", "description", "bemerkung", "remarks", "remark", "notiz", "note"),
+        SCHEMA("schema", "スキーマ"),
+        TABLE("tabelle", "table", "tabellenname", "table name", "tablename", "entität", "entity", "テーブル", "テーブル名", "エンティティ"),
+        COLUMN(
+            "spalte", "column", "spaltenname", "column name", "columnname", "name", "feld", "field", "physischer name", "physical name", "attribut", "attribute",
+            "カラム", "カラム名", "列", "列名", "物理名", "項目名", "フィールド",
+        ),
+        LOGICAL_NAME("logischer name", "logical name", "bezeichnung", "label", "論理名", "論理名称"),
+        TYPE("typ", "type", "datentyp", "data type", "datatype", "sql-typ", "sql type", "型", "データ型"),
+        LENGTH("länge", "length", "größe", "size", "len", "長さ", "桁数", "サイズ"),
+        SCALE("nachkommastellen", "dezimalstellen", "scale", "decimal", "decimals", "小数桁数", "小数桁", "小数点以下桁数"),
+        NOT_NULL("nn", "not null", "notnull", "pflicht", "pflichtfeld", "required", "mandatory", "必須", "非null"),
+        NULLABLE("nullable", "null", "null erlaubt", "optional", "null許可", "null 許可"),
+        PRIMARY_KEY("pk", "primärschlüssel", "primary key", "primarykey", "schlüssel", "key", "主キー", "キー"),
+        UNIQUE("unique", "eindeutig", "uq", "uk", "ユニーク", "一意"),
+        DEFAULT("default", "standardwert", "vorgabe", "vorgabewert", "default value", "デフォルト", "デフォルト値", "初期値", "既定値"),
+        COMMENT(
+            "kommentar", "comment", "beschreibung", "description", "bemerkung", "remarks", "remark", "notiz", "note",
+            "コメント", "備考", "説明",
+        ),
         ;
 
         /** Column heading in the preview. */
         val label: String
             get() = when (this) {
-                SCHEMA -> "Schema"
-                TABLE -> tr("Tabelle", "Table")
-                COLUMN -> tr("Spalte", "Column")
-                LOGICAL_NAME -> tr("Logischer Name", "Logical name")
-                TYPE -> tr("Typ", "Type")
-                LENGTH -> tr("Länge", "Length")
-                SCALE -> tr("Nachkommastellen", "Scale")
+                SCHEMA -> Txt.propertiesPanel.schema
+                TABLE -> Txt.common.table
+                COLUMN -> Txt.tsvTables.column
+                LOGICAL_NAME -> Txt.tsvTables.logicalName
+                TYPE -> Txt.common.type
+                LENGTH -> Txt.tsvTables.length
+                SCALE -> Txt.tsvTables.scale
                 NOT_NULL -> "NOT NULL"
-                NULLABLE -> "Nullable"
-                PRIMARY_KEY -> tr("Primärschlüssel", "Primary key")
-                UNIQUE -> "Unique"
-                DEFAULT -> "Default"
-                COMMENT -> tr("Kommentar", "Comment")
+                NULLABLE -> Txt.tsvTables.nullable
+                PRIMARY_KEY -> Txt.common.primaryKey
+                UNIQUE -> Txt.tsvTables.unique
+                DEFAULT -> Txt.propertiesPanel.defaultValue
+                COMMENT -> Txt.common.comment
             }
     }
 
@@ -81,55 +87,64 @@ object TsvTables {
         if (numbered.isEmpty()) return Plan(emptyList(), false, emptyList(), emptyList())
         val rows = numbered.map { it.value }
         val recognized = rows.first().map(::field)
-        val header = recognized.count { it != null } >= 2 || rows.first().size == 1 && recognized.single() != null
+        val header = recognized.count { it != null } >= 2 || (rows.first().size == 1 && recognized.single() != null)
         val fields = if (header) recognized.mapIndexed { i, f -> f.takeIf { recognized.indexOf(f) == i } } else DEFAULT_ORDER
         val messages = mutableListOf<String>()
         val tables = LinkedHashMap<String, PlannedTable>()
         fun key(schema: String?, name: String) = "${schema.orEmpty()}.$name".let { if (config.identifiers.caseInsensitive) it.lowercase() else it }
-        val existing = diagram.tables.associateBy { key(it.schema, it.name) }
+
+        val default = diagram.defaultSchema?.ifBlank { null }
+        fun isDefault(schema: String?) = schema.equals(default, ignoreCase = config.identifiers.caseInsensitive)
+        val existing = diagram.tables.groupBy { key(null, it.name) }
+
+        /** The table the text means: the one in the schema; `public.a` also finds `a` where the diagram has no default schema. */
+        fun existing(schema: String?, name: String): Table? {
+            val found = config.inSchema(diagram, existing[key(null, name)].orEmpty(), schema)
+            return if (schema != null || !config.features.schemas) found.firstOrNull() else found.firstOrNull { isDefault(diagram.schemaOf(it)) }
+        }
 
         var current = defaultTable.trim()
         rows.forEachIndexed { index, row ->
             if (header && index == 0) return@forEachIndexed
             val line = numbered[index].index + 1
-            fun note(de: String, en: String) { messages += tr("Zeile $line: $de", "Row $line: $en") }
+            fun note(text: String) { messages += Txt.tsvTables.atRow(line = line, text = text) }
             fun cell(f: Field) = fields.indexOf(f).takeIf { it >= 0 }?.let { row.getOrNull(it) }?.trim().orEmpty()
             fun flag(f: Field): Boolean? {
                 val value = cell(f)
                 if (value.isEmpty()) return null
                 return yesNo(value) ?: run {
-                    note("„$value“ unter ${f.label} als ja/nein nicht verstanden, gilt als nein.", "“$value” under ${f.label} not understood as yes/no, taken as no.")
+                    note(Txt.tsvTables.underNotUnderstoodYesNo(text = value, label = f.label))
                     false
                 }
             }
 
             cell(Field.TABLE).takeIf { it.isNotEmpty() }?.let { current = it }
             val columnName = cell(Field.COLUMN)
-            if (current.isEmpty()) return@forEachIndexed note("keine Tabelle angegeben, übersprungen.", "no table given, skipped.")
+            if (current.isEmpty()) return@forEachIndexed note(Txt.tsvTables.noTableGivenSkipped)
 
             var schema = cell(Field.SCHEMA).ifEmpty { null }
             var tableName = current
-            if (schema == null && config.identifiers.defaultSchema != null && tableName.count { it == '.' } == 1) {
+            if (schema == null && config.features.schemas && tableName.count { it == '.' } == 1) {
                 schema = tableName.substringBefore('.')
                 tableName = tableName.substringAfter('.')
             }
-            if (config.identifiers.defaultSchema == null || schema == config.identifiers.defaultSchema) schema = null
-            val tableKey = key(schema, tableName)
-            val target = existing[tableKey]
-            if (target?.isView == true) return@forEachIndexed note("„$tableName“ ist eine View, übersprungen.", "“$tableName” is a view, skipped.")
+            if (!config.features.schemas || isDefault(schema)) schema = null
+            val target = existing(schema, tableName)
+            val tableKey = target?.id ?: key(schema, tableName)
+            if (target?.isView == true) return@forEachIndexed note(Txt.tsvTables.viewSkipped(tableName = tableName))
             val planned = tables.getOrPut(tableKey) { PlannedTable(target?.id, schema, target?.name ?: tableName, emptyList()) }
             if (columnName.isEmpty()) {
                 // a row with a table name only creates the table
-                if (cell(Field.TYPE).isNotEmpty()) note("kein Spaltenname, übersprungen.", "no column name, skipped.")
+                if (cell(Field.TYPE).isNotEmpty()) note(Txt.tsvTables.noColumnNameSkipped)
                 return@forEachIndexed
             }
 
             fun sameName(a: String) = if (config.identifiers.caseInsensitive) a.equals(columnName, ignoreCase = true) else a == columnName
             if (target?.columns?.any { sameName(it.name) } == true) {
-                return@forEachIndexed note("„${planned.name}.$columnName“ gibt es schon, bleibt unverändert.", "“${planned.name}.$columnName” exists already and stays unchanged.")
+                return@forEachIndexed note(Txt.tsvTables.existsAlreadyStaysUnchanged(plannedName = planned.name, columnName = columnName))
             }
             if (planned.columns.any { sameName(it.name) }) {
-                return@forEachIndexed note("„${planned.name}.$columnName“ ist doppelt, übersprungen.", "“${planned.name}.$columnName” appears twice, skipped.")
+                return@forEachIndexed note(Txt.tsvTables.appearsTwiceSkipped(plannedName = planned.name, columnName = columnName))
             }
             val primaryKey = flag(Field.PRIMARY_KEY) == true
             val notNull = flag(Field.NOT_NULL) ?: flag(Field.NULLABLE)?.not() ?: false
@@ -173,10 +188,11 @@ object TsvTables {
         return Field.entries.firstOrNull { name in it.names }
     }
 
-    /** `x`, `ja`, `yes`, `1`, `✓` … and `nein`, `no`, `0`, `-` …; `null` = neither. */
+    /** `x`, `ja`, `yes`, `1`, `✓`, `○` … and `nein`, `no`, `0`, `-`, `×` …; `null` = neither. */
     fun yesNo(value: String): Boolean? = when (value.trim().lowercase()) {
-        "x", "✓", "✔", "ja", "j", "yes", "y", "true", "wahr", "1", "nn", "not null", "pk", "p", "primary key", "u", "uq", "unique", "*" -> true
-        "nein", "n", "no", "false", "falsch", "0", "-", "null" -> false
+        "x", "✓", "✔", "ja", "j", "yes", "y", "true", "wahr", "1", "nn", "not null", "pk", "p", "primary key", "u", "uq", "unique", "*",
+        "○", "◯", "〇", "●", "◎", "はい", "有", "あり", "必須" -> true
+        "nein", "n", "no", "false", "falsch", "0", "-", "null", "×", "✕", "いいえ", "無", "なし", "－", "ー" -> false
         else -> null
     }
 

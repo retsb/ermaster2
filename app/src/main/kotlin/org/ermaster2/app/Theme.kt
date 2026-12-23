@@ -1,7 +1,10 @@
 package org.ermaster2.app
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -12,9 +15,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.Font
 import org.ermaster2.model.Language
 import org.ermaster2.model.LanguageStore
 import org.ermaster2.model.Texts
+import org.ermaster2.render.BundledFonts
 import org.ermaster2.render.DiagramStyle
 import java.util.concurrent.TimeUnit
 
@@ -95,12 +103,33 @@ val AppDarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF353940),
 )
 
+/** Material typography in the shipped Noto Sans, the font of the diagram; the system's fonts for characters it lacks. */
+internal val AppTypography: Typography by lazy {
+    val family = FontFamily(
+        Font("NotoSans-Regular", BundledFonts.regular, FontWeight.Normal),
+        Font("NotoSans-Bold", BundledFonts.bold, FontWeight.Bold),
+    )
+    fun TextStyle.f() = copy(fontFamily = family)
+    val t = Typography()
+    Typography(
+        displayLarge = t.displayLarge.f(), displayMedium = t.displayMedium.f(), displaySmall = t.displaySmall.f(),
+        headlineLarge = t.headlineLarge.f(), headlineMedium = t.headlineMedium.f(), headlineSmall = t.headlineSmall.f(),
+        titleLarge = t.titleLarge.f(), titleMedium = t.titleMedium.f(), titleSmall = t.titleSmall.f(),
+        bodyLarge = t.bodyLarge.f(), bodyMedium = t.bodyMedium.f(), bodySmall = t.bodySmall.f(),
+        labelLarge = t.labelLarge.f(), labelMedium = t.labelMedium.f(), labelSmall = t.labelSmall.f(),
+    )
+}
+
 /** Colors outside the Material scheme: key columns, warnings, SQL highlighting, tool icons and the diagram. */
 @Immutable
 data class ExtraColors(
+    /** Key columns, as in the diagram; gold and teal, since red means an error. */
     val primaryKey: Color,
     val foreignKey: Color,
+    /** Only for warnings; errors have the scheme's `error`. */
     val warning: Color,
+    /** Text in an empty field: weaker than a value, but readable. */
+    val placeholder: Color,
     /** Background of the drawing area. */
     val canvas: Color,
     val sqlKeyword: Color,
@@ -119,9 +148,10 @@ data class ExtraColors(
 )
 
 val LightExtraColors = ExtraColors(
-    primaryKey = Color(0xFFC62828),
-    foreignKey = Color(0xFF2E7D32),
-    warning = Color(0xFFB26A00),
+    primaryKey = Color(DiagramStyle.Colors.LIGHT.primaryKeyText),
+    foreignKey = Color(DiagramStyle.Colors.LIGHT.foreignKeyText),
+    warning = Color(0xFFA64B00),
+    placeholder = Color(0xFF6B737B),
     canvas = Color(0xFFF7F8FC),
     sqlKeyword = Color(0xFF1A4FA0),
     sqlString = Color(0xFF2E7D32),
@@ -136,9 +166,10 @@ val LightExtraColors = ExtraColors(
 )
 
 val DarkExtraColors = ExtraColors(
-    primaryKey = Color(0xFFFF8A80),
-    foreignKey = Color(0xFF81C784),
-    warning = Color(0xFFFFB74D),
+    primaryKey = Color(DiagramStyle.Colors.DARK.primaryKeyText),
+    foreignKey = Color(DiagramStyle.Colors.DARK.foreignKeyText),
+    warning = Color(0xFFFFA04D),
+    placeholder = Color(0xFF8E969F),
     canvas = Color(0xFF1B1D21),
     sqlKeyword = Color(0xFF8AB8F2),
     sqlString = Color(0xFF9CD69F),
@@ -177,12 +208,17 @@ object Appearance {
 fun AppTheme(dark: Boolean = Appearance.dark, content: @Composable () -> Unit) {
     ObservableLanguage.install()
     CompositionLocalProvider(LocalExtraColors provides if (dark) DarkExtraColors else LightExtraColors) {
-        MaterialTheme(colorScheme = if (dark) AppDarkColors else AppColors, content = content)
+        MaterialTheme(colorScheme = if (dark) AppDarkColors else AppColors, typography = AppTypography) {
+            // no drag handles at marked text: Compose shows those meant for touch until the mouse has been over a field,
+            // so also where a new name is marked for typing over it
+            val selection = TextSelectionColors(handleColor = Color.Transparent, backgroundColor = LocalTextSelectionColors.current.backgroundColor)
+            CompositionLocalProvider(LocalTextSelectionColors provides selection, content = content)
+        }
     }
 }
 
 /**
- * The UI language as Compose state: composables that call `tr` recompose when it changes, and keep their state
+ * The UI language as Compose state: composables that read `Txt` recompose when it changes, and keep their state
  * (expanded rows, open menus). Installed by [AppTheme], so it is in place before any text is read.
  */
 internal object ObservableLanguage : LanguageStore {

@@ -14,9 +14,9 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
-import org.ermaster2.model.tr
 import java.sql.Connection
 import java.sql.Driver
 import java.sql.ResultSet
@@ -69,8 +69,8 @@ object PostgresImporter {
         private val warnings = mutableListOf<String>()
         private var nextId = 0
         private fun id(prefix: String) = prefix + ++nextId
-        private fun warn(de: String, en: String) {
-            warnings += tr(de, en)
+        private fun warn(text: String) {
+            warnings += text
         }
 
         private fun <T> query(sql: String, vararg args: Any?, row: (ResultSet) -> T): List<T> =
@@ -96,12 +96,12 @@ object PostgresImporter {
         fun read(): DbImportResult {
             val version = query("SELECT current_setting('server_version_num')::int") { it.getInt(1) }.single()
             require(version >= 120000) {
-                tr("PostgreSQL ${version / 10000} wird nicht unterstützt (ab Version 12).", "PostgreSQL ${version / 10000} is not supported (version 12 or later).")
+                Txt.postgresImporter.postgresqlNotSupportedVersion12(version = version / 10000)
             }
             if (schemas.isNotEmpty()) {
                 val existing = query("SELECT nspname FROM pg_namespace n WHERE $schemaFilter", *schemaArgs) { it.getString(1) }.toSet()
                 (schemas - existing).takeIf { it.isNotEmpty() }?.let {
-                    warn("Schema nicht gefunden: ${it.joinToString(", ")}", "Schema not found: ${it.joinToString(", ")}")
+                    warn(Txt.common.schemaNotFound(schemas = it.joinToString(", ")))
                 }
             }
             val relations = query(
@@ -117,23 +117,19 @@ object PostgresImporter {
             ) { Relation(it.getLong(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getBoolean(6), it.getString(7), it.getString(8), it.getString(9), it.getBoolean(10)) }
 
             val partitions = relations.filter { it.isPartition }
-            if (partitions.isNotEmpty()) warn(
-                "${partitions.size} Partition(en) nicht übernommen (nur die partitionierte Tabelle): ${partitions.joinToString(", ") { it.qualified }}",
-                "${partitions.size} partition(s) not taken over (only the partitioned table): ${partitions.joinToString(", ") { it.qualified }}",
-            )
+            if (partitions.isNotEmpty()) warn(Txt.postgresImporter.partitionNotTakenOverOnly(partitionsCount = partitions.size, names = partitions.joinToString(", ") { it.qualified }),)
             relations.filter { it.inherits && !it.isPartition }.forEach {
-                warn("Tabelle „${it.qualified}“ erbt von einer anderen Tabelle (INHERITS); das wird nicht übernommen.",
-                    "Table “${it.qualified}” inherits from another table (INHERITS); this is not taken over.")
+                warn(Txt.postgresImporter.tableInheritsAnotherTableInherits(qualified = it.qualified))
             }
             relations.filter { it.persistence == "u" }.forEach {
-                warn("Tabelle „${it.qualified}“ ist UNLOGGED; das wird nicht übernommen.", "Table “${it.qualified}” is UNLOGGED; this is not taken over.")
+                warn(Txt.postgresImporter.tableUnloggedNotTakenOver(qualified = it.qualified))
             }
 
             val read = relations.filter { !it.isPartition }.map { r -> if (r.kind == "v" || r.kind == "m") ReadRelation(r, view(r)) else table(r) }
             val byOid = read.associateBy { it.relation.oid }
             val relationships = read.filter { !it.table.isView }.flatMap { foreignKeys(it, byOid) }
             reportOtherObjects()
-            return DbImportResult(Diagram(tables = read.map { it.table }, relationships = relationships, database = Database.POSTGRESQL), warnings)
+            return DbImportResult(Diagram(tables = read.map { it.table }, relationships = relationships, database = Database.POSTGRESQL).withDefaultSchemaOfTables(searchPath.firstOrNull()), warnings)
         }
 
         // ------------------------------------------------------------ Tables
@@ -163,7 +159,8 @@ object PostgresImporter {
                     default = null
                 }
                 // serial: integer with a default from a sequence that belongs to the column
-                rs.getBoolean(10) && default?.startsWith("nextval(") == true && type in SERIAL -> {
+                // or one named as `serial` names it
+                default?.startsWith("nextval(") == true && type in SERIAL && (rs.getBoolean(10) || namedAsSerial(r, rs.getString(2), default)) -> {
                     type = SERIAL.getValue(type)
                     default = null
                 }
@@ -180,6 +177,21 @@ object PostgresImporter {
                     else -> null
                 },
             )
+        }
+
+        /** Sequences without an owner that became part of a `serial` column (`schema.name`). */
+        private val adoptedSequences = mutableSetOf<String>()
+
+        /** Schemas PostgreSQL finds without a qualifier; the first one is the current schema. */
+        private val searchPath: List<String> by lazy { query("SELECT unnest(current_schemas(false))") { it.getString(1) } }
+
+        private fun namedAsSerial(r: Relation, column: String, default: String): Boolean {
+            val sequence = NEXTVAL.matchEntire(default)?.groupValues?.get(1)?.replace("\"", "") ?: return false
+            val name = serialSequence(r.name, column)
+            // without a schema it is the one of the search path
+            if (sequence != "${r.schema}.$name" && !(sequence == name && r.schema in searchPath)) return false
+            adoptedSequences += "${r.schema}.$name"
+            return true
         }
 
         private fun table(r: Relation): ReadRelation {
@@ -212,7 +224,7 @@ object PostgresImporter {
                 when (c.type) {
                     "p" -> {
                         val pk = ids(c.columns).toSet()
-                        columns = columns.map { if (it.id in pk) it.copy(primaryKey = true) else it }
+                        columns = inKeyOrder(r.name, columns, ids(c.columns), ::warn)
                         primaryKeyName = c.name.takeUnless { it == "${r.name}_pkey" }
                         uniqueSets += pk
                     }
@@ -235,7 +247,7 @@ object PostgresImporter {
                 }
             }
             val table = Table(
-                id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = r.schema.takeUnless { it == "public" },
+                id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = r.schema,
                 comment = r.comment, columns = columns, primaryKeyName = primaryKeyName,
                 indexes = indexes(r, byNumber), uniqueConstraints = uniqueConstraints, checkConstraints = checks,
                 rawConstraints = raw,
@@ -261,8 +273,10 @@ object PostgresImporter {
                 val oid = rs.getLong(1)
                 val keys = numbers(rs, 7)
                 val options = numbers(rs, 8)
+
                 @Suppress("UNCHECKED_CAST")
                 val ownClass = (rs.getArray(9)?.array as Array<Any?>?).orEmpty().map { it == true }
+
                 @Suppress("UNCHECKED_CAST")
                 val classNames = (rs.getArray(10)?.array as Array<Any?>?).orEmpty().map { it as String }
                 val keyCount = rs.getInt(6)
@@ -272,6 +286,17 @@ object PostgresImporter {
                     val descending = (options.getOrElse(k) { 0 } and 1) != 0
                     if (attnum != 0) IndexColumn(columns[attnum]?.id, descending, operatorClass = opclass)
                     else IndexColumn(null, descending, expression = indexElement(oid, k + 1), operatorClass = opclass)
+                }
+                // PostgreSQL writes COLLATE and NULLS FIRST/LAST only where they differ from the usual ones
+                val definition = rs.getString(13)
+                val code = SqlTokens.tokenize(definition)
+                val open = (code.indexOfFirst { it.isWord("USING") } until code.size).first { code[it].isSymbol("(") }
+                val lost = SqlTokens.splitTopLevel(code.subList(open + 1, SqlTokens.closing(code, open)))
+                    .filter { DdlImporter.losesOrdering(it, usualCollation = null, nullsHigh = true) }
+                if (lost.isNotEmpty()) {
+                    warn(Txt.common.indexOrderingNotTakenOver(
+                        index = rs.getString(2), table = r.qualified, columns = lost.joinToString(", ") { SqlTokens.text(definition, it) },
+                    ))
                 }
                 Index(
                     id = id("i"), name = rs.getString(2), unique = rs.getBoolean(3),
@@ -296,7 +321,7 @@ object PostgresImporter {
         private fun view(r: Relation): Table {
             val sql = query("SELECT pg_get_viewdef(?::oid, true)", r.oid) { it.getString(1) }.single().trim().removeSuffix(";").trimEnd()
             return Table(
-                id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = r.schema.takeUnless { it == "public" }, comment = r.comment,
+                id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = r.schema, comment = r.comment,
                 columns = columns(r).map { it.second.copy(notNull = false, default = null) },
                 view = ViewDefinition(sql, materialized = r.kind == "m"),
             )
@@ -307,8 +332,7 @@ object PostgresImporter {
         private fun foreignKeys(child: ReadRelation, tables: Map<Long, ReadRelation>): List<Relationship> = child.foreignKeys.mapNotNull { fk ->
             val parent = tables[fk.parent]
             if (parent == null || parent.table.isView) {
-                warn("Fremdschlüssel „${fk.name}“ von „${child.relation.qualified}“ nicht übernommen: Die referenzierte Tabelle wird nicht importiert (anderes Schema?).",
-                    "Foreign key “${fk.name}” of “${child.relation.qualified}” not taken over: the referenced table is not imported (other schema?).")
+                warn(Txt.common.foreignKeyNotTakenOver(fkName = fk.name, qualified = child.relation.qualified))
                 return@mapNotNull null
             }
             val childColumns = fk.columns.map { child.columns.getValue(it) }
@@ -330,16 +354,14 @@ object PostgresImporter {
 
         private fun reportOtherObjects() {
             fun names(sql: String) = query(sql, *schemaArgs) { it.getString(1) }
-            fun report(found: List<String>, de: String, en: String) {
-                if (found.isNotEmpty()) warn("${found.size} $de nicht übernommen: ${found.joinToString(", ")}", "${found.size} $en not taken over: ${found.joinToString(", ")}")
+            fun report(found: List<String>, what: String) {
+                if (found.isNotEmpty()) warn(Txt.common.notTakenOver(count = found.size, what = what, names = found.joinToString(", ")))
             }
             report(
-                names("SELECT n.nspname || '.' || t.tgname || ' (' || c.relname || ')' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT t.tgisinternal AND $schemaFilter ORDER BY 1"),
-                "Trigger", "trigger(s)",
+                names("SELECT n.nspname || '.' || t.tgname || ' (' || c.relname || ')' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT t.tgisinternal AND $schemaFilter ORDER BY 1"), Txt.common.trigger,
             )
             report(
-                names("SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE $schemaFilter AND ${notExtension("p.oid", "pg_proc")} ORDER BY 1"),
-                "Funktion(en)/Prozedur(en)", "function(s)/procedure(s)",
+                names("SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE $schemaFilter AND ${notExtension("p.oid", "pg_proc")} ORDER BY 1"), Txt.common.functionProcedure,
             )
             report(
                 names(
@@ -348,8 +370,7 @@ object PostgresImporter {
                     WHERE t.typtype IN ('e', 'd', 'c', 'r') AND (t.typtype <> 'c' OR (SELECT relkind FROM pg_class WHERE oid = t.typrelid) = 'c')
                       AND $schemaFilter AND ${notExtension("t.oid", "pg_type")} ORDER BY 1
                     """.trimIndent(),
-                ),
-                "eigene(r) Typ(en) (Spalten behalten den Typnamen)", "own type(s) (columns keep the type name)",
+                ), Txt.common.ownTypeColumnsKeepType,
             )
             report(
                 names(
@@ -359,8 +380,7 @@ object PostgresImporter {
                       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.classid = 'pg_class'::regclass AND d.deptype IN ('a', 'i'))
                     ORDER BY 1
                     """.trimIndent(),
-                ),
-                "eigenständige Sequenz(en)", "standalone sequence(s)",
+                ) - adoptedSequences, Txt.common.standaloneSequence,
             )
         }
 
@@ -386,6 +406,10 @@ object PostgresImporter {
         return Regex("${stem}_$suffix\\d*").matches(name)
     }
 
+    /** Name PostgreSQL gives the sequence of a `serial` column. */
+    internal fun serialSequence(table: String, column: String) = "${table}_${column}_seq"
+
+    private val NEXTVAL = Regex("""nextval\('([^']+)'::regclass\)""")
     private val SERIAL = mapOf("smallint" to "smallserial", "integer" to "serial", "bigint" to "bigserial")
 
     /** The usual short spelling of what `format_type` writes out, e.g. `character varying(32)` → `varchar(32)`. */

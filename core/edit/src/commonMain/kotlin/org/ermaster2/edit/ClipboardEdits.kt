@@ -1,7 +1,9 @@
 package org.ermaster2.edit
 
+import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Point
+import org.ermaster2.model.Table
 
 /**
  * Copy and paste. A fragment is itself a [Diagram] (and can thus be exchanged via the
@@ -20,7 +22,23 @@ object ClipboardEdits {
             notes = notes,
             relationships = d.relationships.filter { it.parentTableId in tableIds && it.childTableId in tableIds },
             noteConnections = d.noteConnections.filter { it.noteId in nodeIds && it.targetId in nodeIds },
+            // what the names without a schema mean
+            database = d.database, defaultSchema = d.defaultSchema,
         )
+    }
+
+    /**
+     * The schema a table of [fragment] gets in [d], so that it stays in the schema it was in: its own or the
+     * fragment's default one, `null` where that is the default of [d]. Between databases, the usual schema of one
+     * (`public`, `dbo`) becomes that of the other, as in [DatabaseConversion]; as a default one it says nothing there.
+     */
+    private fun pastedSchema(d: Diagram, fragment: Diagram, t: Table): String? {
+        val config = DialectConfig.of(d.database)
+        if (!config.features.schemas) return t.schema
+        val usual = DialectConfig.of(fragment.database).identifiers.defaultSchema
+        var schema = fragment.schemaOf(t)?.ifBlank { null }
+        if (d.database != fragment.database && schema == usual) schema = if (t.schema.isNullOrBlank()) null else config.identifiers.defaultSchema
+        return schema?.takeUnless { it.equals(d.defaultSchema, ignoreCase = config.identifiers.caseInsensitive) }
     }
 
     /** Pastes [fragment] so that its top left element lies at ([x], [y]). */
@@ -58,6 +76,7 @@ object ClipboardEdits {
             t.copy(
                 id = tableIds.getValue(t.id),
                 name = unique(t.name, tableNames),
+                schema = pastedSchema(d, fragment, t),
                 bounds = t.bounds.copy(x = t.bounds.x + dx, y = t.bounds.y + dy),
                 columns = t.columns.map { c -> c.copy(id = cols.getValue(c.id), uniqueName = uniqueOrNull(c.uniqueName)) },
                 primaryKeyName = uniqueOrNull(t.primaryKeyName),

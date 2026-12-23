@@ -4,20 +4,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -25,12 +25,12 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Note
 import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
 import org.ermaster2.postgres.PostgresDdlGenerator
-import org.ermaster2.dialect.DdlOptions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -244,7 +244,7 @@ class EditorUiTest {
         assertEquals(listOf("t1", "t2"), category.nodeIds)
         assertEquals(setOf(category.id), editor.selection)
         onNodeWithText("Enthält 2 Element(e)").assertExists()
-        manualShot("category-all") { onRoot().captureToImage().toAwtImage() }
+        manualShot("category-all") { layeredCapture() }
 
         // dragging the title strip moves the members, not the other table
         val title = sharedRenderer.layout(editor.diagram).categories.single().title
@@ -276,7 +276,7 @@ class EditorUiTest {
         waitForIdle()
         assertEquals(3, editor.diagram.categories.single().nodeIds.size)
         assertEquals(3, editor.visibleDiagram.tables.size)
-        manualShot("category-tab") { onRoot().captureToImage().toAwtImage() }
+        manualShot("category-tab") { layeredCapture() }
 
         // undo removes the table and its membership in one step; back to "Alle"
         editor.undo()
@@ -313,7 +313,7 @@ class EditorUiTest {
         assertEquals("Anzahl Aufgaben", v.columns[1].comment)
         onNodeWithText("+ Spalte").assertDoesNotExist()
         onNodeWithText("Aus der Abfrage ermittelt. Typ nur änderbar, wo er sich nicht ergibt.").assertExists()
-        onNodeWithText("Materialisierte View").assertExists()
+        onNodeWithText("Materialisierte View", substring = true).assertExists()
         assertTrue("CREATE MATERIALIZED VIEW view1 AS\nSELECT p.id AS project_id" in PostgresDdlGenerator.generate(editor.diagram))
         manualShot("view") { onRoot().captureToImage().toAwtImage() }
 
@@ -336,15 +336,13 @@ class EditorUiTest {
         assertEquals(setOf("t1", "t2"), editor.selection)
     }
 
-    /** Screenshot for viewing: build/test-output/editor.png (selected table, expanded column). */
     @Test
-    fun `screenshot with properties panel`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+    fun `a click on a column expands it in the properties panel`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = editor()
         setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         onNodeWithTag("diagram").performMouseInput { click(screen(20, 40)) }
         waitForIdle()
         assertEquals("c1", editor.focusedColumnId)
-        manualShot("editor") { onRoot().captureToImage().toAwtImage() }
     }
 
     @Test
@@ -384,7 +382,7 @@ class EditorUiTest {
         var options by mutableStateOf(DdlOptions())
         var saved: String? = null
         val diagram = editor().diagram
-        setContent { AppTheme { Surface { SqlExportPanel(diagram, options, { options = it }, { saved = it }, {}) } } }
+        setContent { AppTheme { Surface { SqlExportPanel(diagram.copy(exportOptions = options), { options = it }, { saved = it }, {}) } } }
 
         onNodeWithText("CREATE TABLE project", substring = true).assertExists()
         onNodeWithText("DROP TABLE IF EXISTS project", substring = true).assertDoesNotExist()

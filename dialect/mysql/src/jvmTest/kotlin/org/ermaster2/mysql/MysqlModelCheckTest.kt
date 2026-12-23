@@ -4,13 +4,13 @@ import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.model.Bounds
+import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
-import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
@@ -224,5 +224,21 @@ class MysqlModelCheckTest {
             messages(p, fine, relationships = listOf(Relationship("r_a", "fk_u", "t_p", "t_a", listOf(ColumnPair("c_a", "p1")))), database = Database.MARIADB)
                 .filter { it.startsWith("ERROR") },
         )
+    }
+
+    @Test
+    fun `a spatial index needs NOT NULL columns`() {
+        val index = listOf(Index("i", "place_location", method = "spatial", columns = listOf(IndexColumn("l"))))
+        assertEquals(
+            listOf("ERROR Index place_location (place): Methode spatial braucht NOT NULL, Spalte location kann NULL sein"),
+            messages(table("place", Column("l", "location", "geometry"), indexes = index)),
+        )
+        assertEquals(emptyList(), messages(table("place", Column("l", "location", "geometry", notNull = true), indexes = index)))
+    }
+
+    @Test
+    fun `vector needs MariaDB 11_7`() {
+        assertEquals("11.7", DialectConfig.of(Database.MARIADB).typeSystem.minimumVersion("vector(3)"))
+        assertEquals(1, messages(table("item", Column("v", "embedding", "vector(3)", notNull = true)), database = Database.MARIADB).count { it.startsWith("WARNING") && "11.7" in it })
     }
 }

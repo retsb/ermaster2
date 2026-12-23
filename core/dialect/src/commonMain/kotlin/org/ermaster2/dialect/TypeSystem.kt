@@ -7,6 +7,7 @@ sealed interface TypeCheck {
     data object Missing : TypeCheck
     data object Invalid : TypeCheck
     data object Unknown : TypeCheck
+
     /** [base] is the canonical name without modifiers and array brackets, e.g. `varchar` for `character varying(20)[]`. */
     data class Known(val base: String) : TypeCheck
 }
@@ -14,6 +15,7 @@ sealed interface TypeCheck {
 /** Column types of one database, driven by [DialectConfig.types]. */
 class TypeSystem(private val config: DialectConfig) {
     private val rules = config.types
+
     /** Built-in types and those of the known extensions. */
     private val builtIn = (rules.builtIn + config.extensions.flatMap { it.types }).map { it.lowercase() }.toSet()
     private val argumentRanges = rules.argumentRanges.entries.associate { it.key.lowercase() to it.value }
@@ -26,13 +28,19 @@ class TypeSystem(private val config: DialectConfig) {
     private val suffixes = rules.suffixes.map { r -> Suffix(Regex("(?:${r.pattern})$"), r.types.map { it.lowercase() }.toSet(), r.significant) }
     private val lengthRequired = rules.lengthRequired.map { it.lowercase() }.toSet()
     private val stringArguments = rules.stringArguments.map { it.lowercase() }.toSet()
+    private val freeArguments = rules.freeArguments.map { it.lowercase() }.toSet()
+    private val lengthUnits = rules.lengthUnits.entries.associate { (type, units) -> type.lowercase() to units.map { it.lowercase() }.toSet() }
     private val noArguments = rules.noArguments.map { it.lowercase() }.toSet()
     private val notInKeys = rules.notInKeys.map { it.lowercase() }.toSet()
+    private val notNullByDefault = rules.notNullByDefault.map { it.lowercase() }.toSet()
+    private val notInChecks = rules.notInChecks.map { it.lowercase() }.toSet()
+    private val wordArguments = rules.wordArguments.entries.associate { (type, words) -> type.lowercase() to words.map { it.lowercase() }.toSet() }
+    private val defaultArguments = rules.defaultArguments.entries.associate { it.key.lowercase() to it.value.replace(" ", "") }
 
     private class Suffix(val regex: Regex, val types: Set<String>, val significant: Boolean)
 
     /** A type split into base name, modifier arguments and suffix words (`int(10) unsigned` → `int`, `[10]`, ` unsigned`). */
-    private class Parts(val base: String, val argumentText: String?, val suffix: Suffix?, val suffixText: String) {
+    private class Parts(val base: String, val argumentText: String?, val suffix: Suffix?, val suffixText: String, val modifiers: Int = 1) {
         val args: List<String>? get() = argumentText?.split(",")?.map { it.trim() }
     }
 
@@ -41,16 +49,17 @@ class TypeSystem(private val config: DialectConfig) {
         var t = type.trim().lowercase().replace(WHITESPACE, " ")
         if (rules.arrays) t = t.replace(ARRAY_SUFFIX, "").trim()
         val modifiers = MODIFIER.findAll(t).toList()
-        if (modifiers.size > 1) return null
-        val args = modifiers.firstOrNull()?.groupValues?.get(1)
         var base = t.replace(MODIFIER, " ").replace(WHITESPACE, " ").trim()
+        // several modifiers only in types with extra words, e.g. interval day(3) to second(2) (Oracle)
+        if (modifiers.size > 1 && patterns.values.none { it.matches(aliases[base] ?: base) }) return null
+        val args = modifiers.takeIf { it.isNotEmpty() }?.joinToString(",") { it.groupValues[1] }
         for (s in suffixes) {
             val m = s.regex.find(base) ?: continue
             if (m.value.isBlank()) continue
             base = base.substring(0, m.range.first).trim()
-            return Parts(base, args, s, m.value.trim())
+            return Parts(base, args, s, m.value.trim(), modifiers.size)
         }
-        return Parts(base, args, null, "")
+        return Parts(base, args, null, "", modifiers.size)
     }
 
     /**
@@ -85,6 +94,12 @@ class TypeSystem(private val config: DialectConfig) {
                 if (parts.argumentText == null || !STRING_ARGUMENTS.matches(parts.argumentText.trim())) return TypeCheck.Invalid
                 return TypeCheck.Known(known)
             }
+            if (known in freeArguments) return TypeCheck.Known(known)
+            // a word instead of the length, e.g. varchar(max) (SQL Server)
+            if (args?.size == 1 && args[0] in wordArguments[known].orEmpty()) return TypeCheck.Known(known)
+            // a length with its unit, e.g. varchar2(10 char) (Oracle)
+            val units = lengthUnits[known]
+            val args = if (units != null && args?.size == 1) listOf(args[0].substringBefore(' ').takeIf { args[0].substringAfter(' ', "byte") in units } ?: args[0]) else args
             // built-in types take numbers only, e.g. varchar(128), numeric(10, 2), timestamp(3)
             if (args != null && (known in noArguments || args.any { !it.matches(NUMBER) })) return TypeCheck.Invalid
             // one number in a range, e.g. vector(3)
@@ -120,6 +135,10 @@ class TypeSystem(private val config: DialectConfig) {
         val at = t.indexOfAny(charArrayOf('(', '['))
         val base = (if (at < 0) t else t.substring(0, at)).trim()
         val rest = if (at < 0) "" else t.substring(at).replace(" ", "")
+        // arguments inside an alias, as PostgreSQL writes them: timestamp(3) with time zone is timestamptz(3)
+        Regex("""^([a-z_ ]+?) ?(\([0-9, ]+\)) ?([a-z_ ]+)$""").find(t)?.let { m ->
+            aliases["${m.groupValues[1]} ${m.groupValues[3]}"]?.let { return it + m.groupValues[2].replace(" ", "") }
+        }
         return (aliases[base] ?: base) + rest
     }
 
@@ -149,8 +168,67 @@ class TypeSystem(private val config: DialectConfig) {
     /** The single numeric modifier of a type, e.g. 3 for `vector(3)` or `bit(3)`; `null` without one. */
     fun dimensions(type: String): Int? = parts(type)?.args?.singleOrNull()?.toIntOrNull()
 
+    /** The oldest version of the database with the type of [type] ([DialectConfig.TypeRules.minimumVersions]); `null` = every version. */
+    fun minimumVersion(type: String): String? = (classify(type) as? TypeCheck.Known)?.base?.let { base -> rules.minimumVersions.entries.firstOrNull { it.key.lowercase() == base }?.value }
+
+    /** A column of the type is NOT NULL unless the script says `NULL` ([DialectConfig.TypeRules.notNullByDefault]). */
+    fun notNullByDefault(type: String): Boolean = (classify(type) as? TypeCheck.Known)?.base in notNullByDefault
+
     /** The type cannot be part of keys, unique constraints, plain indexes and foreign keys ([DialectConfig.TypeRules.notInKeys]). */
-    fun notInKeys(type: String): Boolean = (classify(type) as? TypeCheck.Known)?.base in notInKeys
+    fun notInKeys(type: String): Boolean {
+        val base = (classify(type) as? TypeCheck.Known)?.base ?: return false
+        return base in notInKeys || spelled(type, base) in notInKeys
+    }
+
+    /** The values a type such as `enum('a', 'b')` lists, unquoted; `null` for a type without them. */
+    fun values(type: String): List<String>? {
+        val base = (classify(type) as? TypeCheck.Known)?.base ?: return null
+        if (base !in stringArguments) return null
+        val inner = type.substringAfter('(', "").substringBeforeLast(')', "")
+        return QUOTED.findAll(inner).map { it.groupValues[1].replace("''", "'") }.toList().ifEmpty { null }
+    }
+
+    /** The values of [type] become a check constraint when it is saved for another database (`enum`, not `set`). */
+    fun valuesAsCheck(type: String): List<String>? {
+        val base = (classify(type) as? TypeCheck.Known)?.base ?: return null
+        return values(type)?.takeIf { rules.portable?.from?.get(base)?.values == "longest" }
+    }
+
+    /**
+     * The type that replaces [type] in a primary or unique key ([DialectConfig.TypeRules.notInUniqueKeys]), with the
+     * arguments of [type]: `timestamp(6) with local time zone` for `timestamp(6) with time zone` (Oracle); `null` if
+     * [type] may be in one.
+     */
+    fun inUniqueKey(type: String): String? {
+        val base = (classify(type) as? TypeCheck.Known)?.base ?: return null
+        val replacement = rules.notInUniqueKeys.entries.firstOrNull { it.key.lowercase() == base }?.value ?: return null
+        val args = parts(type)?.argumentText
+        return if (args == null) replacement else withArguments(replacement, "($args)")
+    }
+
+    /** [base] with the word argument of [type], e.g. `varchar(max)`; `null` without one. */
+    private fun spelled(type: String, base: String): String? =
+        parts(type)?.args?.singleOrNull()?.takeIf { it in wordArguments[base].orEmpty() }?.let { "$base($it)" }
+
+    /**
+     * The database takes [child] for a foreign key column of a [parent] column only when both are the same type
+     * ([DialectConfig.Features.foreignKeyTypesIdentical], SQL Server): the same built-in type (aliases count as their
+     * type) with the same arguments, where a missing argument counts as its default ([DialectConfig.TypeRules.defaultArguments]).
+     * Unknown types are not compared.
+     */
+    fun identical(child: String, parent: String): Boolean {
+        fun canonical(type: String): String? {
+            val base = (classify(type) as? TypeCheck.Known)?.base ?: return null
+            val args = parts(type)?.args?.joinToString(",") ?: defaultArguments[base]
+            return if (args == null) base else "$base($args)"
+        }
+        val a = canonical(child) ?: return true
+        val b = canonical(parent) ?: return true
+        return a == b
+    }
+
+    /** A check constraint cannot compare the type ([DialectConfig.TypeRules.notInChecks]). */
+    fun notInChecks(type: String): Boolean = (classify(type) as? TypeCheck.Known)?.base in notInChecks
 
     /** Suffix words that foreign key columns must share with their parent column, e.g. `unsigned`; empty = none. */
     private fun significantSuffix(type: String): String = parts(type)?.takeIf { it.suffix?.significant == true }?.suffixText.orEmpty()
@@ -164,20 +242,51 @@ class TypeSystem(private val config: DialectConfig) {
     fun portable(type: String, widen: Boolean = true): PortableType? {
         val base = (classify(type) as? TypeCheck.Known)?.base ?: return null
         val portable = rules.portable ?: return null
-        val source = portable.from[base] ?: return null
+        // a type with a word argument may have a kind of its own: varchar(max) is text (SQL Server)
+        val spelled = spelled(type, base)
+        val source = spelled?.let { portable.from[it] } ?: portable.from[base] ?: return null
         val kind = source.kind
-        val parts = parts(type)
+        val parts = parts(type)?.takeIf { spelled == null }
         val array = rules.arrays && isArray(type)
         // integer display widths such as int(11) and float precisions such as double(10, 2) mean nothing elsewhere
         val wide = hasWideningSuffix(type)
         val wider = wide && widen
         val loss = source.loss ?: TypeLoss.RANGE.takeIf { wide && !widen }
+        // a length without its unit (varchar2(10 char) → 10); the fields of an interval (day(3) to second(2)) mean nothing elsewhere
+        val written = if (parts == null || parts.modifiers > 1) null
+        else parts.args?.map { a -> if (lengthUnits[base]?.contains(a.substringAfter(' ', "")) == true) a.substringBefore(' ') else a }
+        val args = when {
+            source.values != null -> values(type)?.let { v ->
+                val length = if (source.values == "all") v.sumOf { it.length } + v.size - 1 else v.maxOf { it.length }
+                listOf(maxOf(length, 1).toString())
+            }
+            // the subtype and SRID of a geometry (geometry(point, 4326)) and the element format of a vector (vector(3, float32)) stay behind
+            kind == PortableKind.GEOMETRY -> null
+            kind == PortableKind.VECTOR -> written?.firstOrNull()?.takeIf { a -> a.all { it.isDigit() } }?.let { listOf(it) }
+            else -> written ?: source.arguments
+        }
         return when (kind) {
             PortableKind.INT16 -> PortableType(if (wider) PortableKind.INT32 else kind, null, array, loss)
             PortableKind.INT32 -> PortableType(if (wider) PortableKind.INT64 else kind, null, array, loss)
             PortableKind.INT64 -> if (wider) PortableType(PortableKind.DECIMAL, listOf("20"), array, loss) else PortableType(kind, null, array, loss)
             PortableKind.FLOAT32, PortableKind.FLOAT64 -> PortableType(kind, null, array, loss)
-            else -> PortableType(kind, parts?.args, array, loss)
+            PortableKind.DECIMAL -> PortableType(integerKind(args) ?: kind, args.takeIf { integerKind(it) == null }, array, loss)
+            else -> PortableType(kind, args, array, loss)
+        }
+    }
+
+    /**
+     * With [DialectConfig.PortableRules.decimalIntegers], the smallest integer kind that holds every value of a decimal
+     * with these arguments: scale 0 and up to 4, 9 or 18 digits (Oracle `number(10)` → int64); otherwise `null`.
+     */
+    private fun integerKind(args: List<String>?): PortableKind? {
+        if (rules.portable?.decimalIntegers != true || args == null || args.size > 2 || args.getOrNull(1)?.let { it == "0" } == false) return null
+        val digits = args[0].toIntOrNull() ?: return null
+        return when {
+            digits <= 4 -> PortableKind.INT16
+            digits <= 9 -> PortableKind.INT32
+            digits <= 18 -> PortableKind.INT64
+            else -> null
         }
     }
 
@@ -206,11 +315,22 @@ class TypeSystem(private val config: DialectConfig) {
         val without = target.arguments && type.arguments == null && target.withoutArguments != null
         val spelled = when {
             !target.arguments -> target.type
-            type.arguments != null -> target.type + "(" + type.arguments.joinToString(",") + ")"
+            type.arguments != null -> withArguments(target.type, "(" + arguments(target.type, type.arguments).joinToString(",") + ")")
             else -> target.withoutArguments ?: target.type
         }
         val loss = target.loss ?: target.withoutArgumentsLoss?.takeIf { without } ?: type.loss
-        return TargetType(if (type.array) "$spelled[]" else spelled, loss)
+        return TargetType(if (type.array) spelled + rules.arraySuffix else spelled, loss)
+    }
+
+    /**
+     * [args] for the type [base] of this database: a length beyond the type's range becomes its word argument where it
+     * has one (`varchar(10000)` → `varchar(max)` in SQL Server); otherwise unchanged.
+     */
+    private fun arguments(base: String, args: List<String>): List<String> {
+        val key = base.lowercase()
+        val word = wordArguments[key]?.firstOrNull() ?: return args
+        val max = argumentRanges[key]?.get(1) ?: return args
+        return if (args.size == 1 && (args[0].toLongOrNull() ?: return args) > max) listOf(word) else args
     }
 
     /**
@@ -236,14 +356,23 @@ class TypeSystem(private val config: DialectConfig) {
         return "$spelled($precision)"
     }
 
+    /** [type] with its [arguments]: after the name, but before ` with time zone` (`timestamp(3) with time zone`). */
+    private fun withArguments(type: String, arguments: String): String {
+        val with = type.indexOf(" with ")
+        return if (with < 0) type + arguments else type.substring(0, with) + arguments + type.substring(with)
+    }
+
     /** The type is allowed in a STRICT table (base name without modifiers, any case). */
     fun allowedInStrictTable(type: String): Boolean = type.trim().lowercase() in strictTypes
 
     private companion object {
+        val QUOTED = Regex("""'((?:[^']|'')*)'""")
         val INTEGER_KINDS = setOf(PortableKind.INT16, PortableKind.INT32, PortableKind.INT64)
         val WHITESPACE = Regex("""\s+""")
+
         /** A precision after an expression, as in `current_timestamp(6)`. */
         val PRECISION = Regex("""\(\d+\)$""")
+
         /** The single modifier of a type, as in `datetime(6)`. */
         val PRECISION_OF = Regex("""\(\s*(\d+)\s*\)$""")
         val NUMBER = Regex("-?\\d+")
@@ -264,15 +393,35 @@ class Naming(config: DialectConfig) {
 
     /** Quotes [name] only when needed: for upper-case letters, special characters and reserved words. */
     fun quote(name: String): String =
-        if (name.matches(plain) && name.uppercase() !in rules.reserved) name
-        else rules.quote + name.replace(rules.quote, rules.quote + rules.quote) + rules.quote
+        if (isPlain(name)) name else rules.quote + name.replace(rules.quote, rules.quote + rules.quote) + rules.quote
+
+    /**
+     * [name] needs no quotes: it matches [DialectConfig.Identifiers.plain] and is no reserved word. Letters beyond ASCII
+     * (Japanese, umlauts …) count like plain letters, since every supported database takes them unquoted; where the
+     * database stores unquoted names in upper case, only those that come back unchanged when lowered again (`ä`,
+     * `顧`, but not `Ä` or `ß`). Other characters beyond ASCII (`・`, full-width digits) are quoted.
+     */
+    fun isPlain(name: String): Boolean =
+        name.map { if (it.code < 0x80 || !plainLetter(it)) it else 'a' }.joinToString("").matches(plain) &&
+            name.uppercase() !in rules.reserved
+
+    private fun plainLetter(c: Char): Boolean =
+        c.isLetter() && (rules.unquotedCase != "upper" || c.toString().uppercase().lowercase() == c.toString())
 
     /** `schema.name` with both parts quoted as needed; without schema just the name. */
     fun qualify(schema: String?, name: String): String = if (schema.isNullOrBlank()) quote(name) else quote(schema) + "." + quote(name)
 
     private val backslashEscapes = config.strings.backslashEscapes
+    private val nationalPrefix = config.strings.nationalPrefix
 
-    /** SQL string literal; quotes doubled, and backslashes where they start escape sequences (MySQL). */
+    /**
+     * SQL string literal; quotes doubled, and backslashes where they start escape sequences (MySQL). With characters
+     * beyond ASCII it gets the national prefix where the database needs one to keep them (SQL Server `N'…'`).
+     */
     fun literal(text: String): String =
-        "'" + (if (backslashEscapes) text.replace("\\", "\\\\") else text).replace("'", "''") + "'"
+        (nationalPrefix?.takeIf { text.any { it.code >= 0x80 } } ?: "") +
+            "'" + (if (backslashEscapes) text.replace("\\", "\\\\") else text).replace("'", "''") + "'"
 }
+
+/** Lower case for ASCII letters only, as PostgreSQL folds unquoted names in UTF-8 databases. */
+fun String.lowercaseAscii(): String = CharArray(length) { this[it].let { c -> if (c in 'A'..'Z') c + 32 else c } }.concatToString()

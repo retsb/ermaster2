@@ -1,7 +1,11 @@
 package org.ermaster2.app
 
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -9,7 +13,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
-import org.ermaster2.dialect.DdlOptions
+import androidx.compose.ui.text.TextStyle
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Category
@@ -28,6 +32,8 @@ import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class ThemeUiTest {
@@ -66,11 +72,41 @@ class ThemeUiTest {
     private val dir: Path = Files.createDirectories(Path.of("build/test-output"))
 
     @Test
+    fun `the user interface is written in the shipped font`() = runDesktopComposeUiTest {
+        var styles = emptyList<TextStyle>()
+        setContent {
+            AppTheme { styles = listOf(LocalTextStyle.current, MaterialTheme.typography.bodyMedium, MaterialTheme.typography.labelLarge, MaterialTheme.typography.titleMedium) }
+        }
+        waitForIdle()
+        assertEquals(setOf(AppTypography.bodyMedium.fontFamily), styles.map { it.fontFamily }.toSet())
+        assertNotNull(AppTypography.bodyMedium.fontFamily)
+    }
+
+    @Test
     fun `theme setting keys are stable`() {
         assertEquals(listOf("system", "light", "dark"), ThemeSetting.entries.map { it.key })
     }
 
-    /** Screenshot for the manual: build/test-output/editor-dark.png. */
+    @Test
+    fun `hints, key names and placeholders are readable in both schemes`() {
+        fun contrast(a: Color, b: Color) = (maxOf(a.luminance(), b.luminance()) + 0.05f) / (minOf(a.luminance(), b.luminance()) + 0.05f)
+        for ((name, scheme, extra) in listOf(Triple("light", AppColors, LightExtraColors), Triple("dark", AppDarkColors, DarkExtraColors))) {
+            fun check(what: String, color: Color, background: Color) =
+                assertTrue(contrast(color, background) >= 4.5f, "$name: $what has contrast ${contrast(color, background)}")
+            // fields lie on the surface, also in the grey box of an opened column
+            check("primary key", extra.primaryKey, scheme.surface)
+            check("foreign key", extra.foreignKey, scheme.surface)
+            check("foreign key in an opened column", extra.foreignKey, scheme.surfaceVariant)
+            check("placeholder", extra.placeholder, scheme.surface)
+            for ((kind, color) in listOf("error" to scheme.error, "warning" to extra.warning)) {
+                check(kind, color, scheme.surface)
+                check("$kind in its box", color, color.copy(alpha = HINT_BACKGROUND).compositeOver(scheme.surface))
+                check("$kind in an opened index", color, scheme.surfaceVariant)
+            }
+            check("warning in the bar of an external change", extra.warning, scheme.tertiaryContainer)
+        }
+    }
+
     @Test
     fun `dark editor`() = runDesktopComposeUiTest(width = 1400, height = 800) {
         val editor = EditorState(diagram())
@@ -79,7 +115,6 @@ class ThemeUiTest {
         // select the table "task": its column list shows the key colors of the dark scheme
         editor.selection = setOf("t2")
         waitForIdle()
-        manualShot("editor-dark") { onRoot().captureToImage().toAwtImage() }
         val image = onRoot().captureToImage().toAwtImage()
         // the same model for looking at the web viewer (?file=theme-sample.erm2)
         Files.writeString(dir.resolve("theme-sample.erm2"), NativeFormat.write(editor.diagram))
@@ -95,7 +130,7 @@ class ThemeUiTest {
         setContent {
             AppTheme {
                 background = MaterialTheme.colorScheme.surface.toArgb()
-                Surface { SqlExportPanel(diagram(), DdlOptions(), {}, {}, {}) }
+                Surface { SqlExportPanel(diagram(), {}, {}, {}) }
             }
         }
         waitForIdle()

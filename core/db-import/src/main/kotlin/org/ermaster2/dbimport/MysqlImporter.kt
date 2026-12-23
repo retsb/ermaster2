@@ -15,9 +15,9 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
-import org.ermaster2.model.tr
 import java.sql.Connection
 import java.sql.Driver
 import java.sql.ResultSet
@@ -76,7 +76,7 @@ object MysqlImporter {
         connection.isReadOnly = true
         try {
             val schema = database.ifBlank { connection.catalog.orEmpty() }
-            require(schema.isNotBlank()) { tr("Keine Datenbank angegeben.", "No database given.") }
+            require(schema.isNotBlank()) { Txt.mysqlImporter.noDatabaseGiven }
             return Reader(connection, schema, expected).read()
         } finally {
             connection.isReadOnly = readOnly
@@ -90,8 +90,8 @@ object MysqlImporter {
         private val warnings = mutableListOf<String>()
         private var nextId = 0
         private fun id(prefix: String) = prefix + ++nextId
-        private fun warn(de: String, en: String) {
-            warnings += tr(de, en)
+        private fun warn(text: String) {
+            warnings += text
         }
 
         private fun <T> query(sql: String, vararg args: Any?, row: (ResultSet) -> T): List<T> =
@@ -107,15 +107,12 @@ object MysqlImporter {
             val version = query("SELECT VERSION()") { it.getString(1) }.single()
             val (major, minor) = version.split('.').let { (it.getOrNull(0)?.toIntOrNull() ?: 0) to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
             mariadb = "mariadb" in version.lowercase()
-            if (mariadb) require(major > 10 || major == 10 && minor >= 11) {
-                tr("MariaDB $version wird nicht unterstützt (ab Version 10.11).", "MariaDB $version is not supported (version 10.11 or later).")
-            } else require(major >= 8) { tr("MySQL $version wird nicht unterstützt (ab Version 8.0).", "MySQL $version is not supported (version 8.0 or later).") }
-            if (expected != null && expected != database) warn(
-                "Der Server ist ${config.name} ($version); das Modell ist deshalb für ${config.name}.",
-                "The server is ${config.name} ($version); the model is for ${config.name} therefore.",
-            )
+            if (mariadb) require(major > 10 || (major == 10 && minor >= 11)) {
+                Txt.mysqlImporter.mariadbNotSupportedVersion10(version = version)
+            } else require(major >= 8) { Txt.mysqlImporter.mysqlNotSupportedVersion8(version = version) }
+            if (expected != null && expected != database) warn(Txt.mysqlImporter.serverModelTherefore(database = config.name, version = version),)
             val schemaCollation = query("SELECT DEFAULT_COLLATION_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?", schema) { it.getString(1) }
-                .singleOrNull() ?: throw IllegalArgumentException(tr("Datenbank „$schema“ nicht gefunden.", "Database “$schema” not found."))
+                .singleOrNull() ?: throw IllegalArgumentException(Txt.mysqlImporter.databaseNotFound(schema = schema))
 
             val relations = query(
                 """
@@ -127,12 +124,12 @@ object MysqlImporter {
             val columns = grouped(
                 """
                 SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_COMMENT, COLLATION_NAME,
-                       GENERATION_EXPRESSION, DATA_TYPE
+                       GENERATION_EXPRESSION, DATA_TYPE, ${if (mariadb) "NULL" else "SRS_ID"}
                 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION
                 """.trimIndent(),
             ) {
                 ColumnRow(it.getString(2), it.getString(3), it.getString(4) == "YES", it.getString(5), it.getString(6).orEmpty(),
-                    it.getString(7).orEmpty(), it.getString(8), it.getString(9).orEmpty(), it.getString(10))
+                    it.getString(7).orEmpty(), it.getString(8), it.getString(9).orEmpty(), it.getString(10), it.getString(11))
             }
             val keys = grouped(
                 """
@@ -141,7 +138,8 @@ object MysqlImporter {
                 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX
                 """.trimIndent(),
             ) {
-                KeyRow(it.getString(2), it.getInt(3) == 0, it.getString(5), it.getString(6) == "D", it.getObject(7) != null,
+                // MySQL reports a SUB_PART of 32 for every SPATIAL index: that is no prefix the user chose
+                KeyRow(it.getString(2), it.getInt(3) == 0, it.getString(5), it.getString(6) == "D", it.getObject(7) != null && it.getString(8) != "SPATIAL",
                     it.getString(8), it.getString(9).orEmpty(), it.getString(10))
             }
             val checks = if (mariadb) grouped(
@@ -182,7 +180,7 @@ object MysqlImporter {
             val relationships = read.flatMap { foreignKeys(it, byName) }
             reportOtherObjects()
             relations.filter { it.type == "SEQUENCE" }.map { it.name }.takeIf { it.isNotEmpty() }?.let {
-                warn("${it.size} Sequenz(en) nicht übernommen: ${it.joinToString(", ")}", "${it.size} sequence(s) not taken over: ${it.joinToString(", ")}")
+                warn(Txt.mysqlImporter.sequenceNotTakenOver(count = it.size, names = it.joinToString(", ")))
             }
             return DbImportResult(Diagram(tables = read.map { it.table }, relationships = relationships, database = database), warnings)
         }
@@ -209,6 +207,8 @@ object MysqlImporter {
             }
             Regex("""on update (current_timestamp(\(\d*\))?)""").find(extra)?.let { raw += "ON UPDATE ${it.groupValues[1].uppercase()}" }
             if ("invisible" in extra) raw += "INVISIBLE"
+            // MySQL: the spatial reference system of a geometry column (point SRID 4326)
+            c.srid?.let { raw += "SRID $it" }
             return Column(
                 id = id("c"), name = c.name, type = type, notNull = !c.nullable,
                 default = default, rawConstraint = raw.joinToString(" "),
@@ -232,23 +232,15 @@ object MysqlImporter {
                 // MariaDB indexes TEXT and BLOB over a prefix of its own choice
                 val ownPrefix = mariadb && parts.all { p -> !p.prefix || columns.any { it.name.equals(p.column, ignoreCase = true) && config.typeSystem.notInKeys(it.type) } }
                 val plain = parts.all { it.column != null && !it.descending && (!it.prefix || ownPrefix) }
-                if (parts.any { it.prefix } && !ownPrefix) warn(
-                    "„${r.name}“: Index „$name“ hat eine Präfixlänge; sie wird nicht übernommen.",
-                    "“${r.name}”: index “$name” has a prefix length; it is not taken over.",
-                )
+                if (parts.any { it.prefix } && !ownPrefix) warn(Txt.mysqlImporter.indexHasPrefixLengthNot(table = r.name, name = name),)
                 when {
                     name == "PRIMARY" -> {
                         val pk = parts.mapNotNull { columnId(it.column) }.toSet()
-                        columns = columns.map { if (it.id in pk) it.copy(primaryKey = true) else it }
+                        columns = inKeyOrder(r.name, columns, parts.mapNotNull { columnId(it.column) }, ::warn)
                         uniqueSets += pk
-                        val order = columns.filter { it.primaryKey }.map { it.id }
-                        if (order != parts.mapNotNull { columnId(it.column) }) warn(
-                            "„${r.name}“: Der Primärschlüssel hat eine andere Spaltenreihenfolge als die Tabelle; übernommen wird die der Tabelle.",
-                            "“${r.name}”: the primary key has another column order than the table; the table's order is used.",
-                        )
                     }
                     // MariaDB keeps a unique key over TEXT as a hash
-                    parts.first().unique && plain && (parts.first().type == "BTREE" || mariadb && parts.first().type == "HASH") && parts.first().comment.isEmpty() -> {
+                    parts.first().unique && plain && (parts.first().type == "BTREE" || (mariadb && parts.first().type == "HASH")) && parts.first().comment.isEmpty() -> {
                         val ids = parts.mapNotNull { columnId(it.column) }
                         val constraintName = name.takeUnless { generatedKeyName(it, parts.first().column!!) }
                         val single = ids.singleOrNull()?.let { id -> columns.first { it.id == id } }
@@ -286,7 +278,7 @@ object MysqlImporter {
             val raw = mutableListOf<String>()
             for (c in checkRows.filter { !it.columnLevel }) {
                 val clause = SqliteImporter.stripParentheses(expression(unescape(c.clause)))
-                val name = c.name.takeUnless { Regex("${Regex.escape(r.name)}_chk_\\d+").matches(it) || mariadb && Regex("CONSTRAINT_\\d+").matches(it) }
+                val name = c.name.takeUnless { Regex("${Regex.escape(r.name)}_chk_\\d+").matches(it) || (mariadb && Regex("CONSTRAINT_\\d+").matches(it)) }
                 if (c.enforced) checks += CheckConstraint(id("k"), name, clause)
                 else raw += "CONSTRAINT ${config.naming.quote(c.name)} CHECK ($clause) NOT ENFORCED"
             }
@@ -296,8 +288,7 @@ object MysqlImporter {
                 r.createOptions.split(' ').filter { it.isNotBlank() && it != "partitioned" }.forEach { add(it.replace("=", " = ").uppercase()) }
             }
             if (r.type == "SYSTEM VERSIONED") options.add("WITH SYSTEM VERSIONING")
-            if ("partitioned" in r.createOptions) warn("Tabelle „${r.name}“ ist partitioniert; die Partitionierung wird nicht übernommen.",
-                "Table “${r.name}” is partitioned; the partitioning is not taken over.")
+            if ("partitioned" in r.createOptions) warn(Txt.mysqlImporter.tablePartitionedPartitioningNotTaken(table = r.name))
             val table = Table(
                 id = id("t"), name = r.name, bounds = Bounds(0, 0), comment = r.comment, columns = columns,
                 indexes = indexes, uniqueConstraints = uniqueConstraints, checkConstraints = checks, rawConstraints = raw,
@@ -305,7 +296,6 @@ object MysqlImporter {
             )
             return ReadTable(table, fks, uniqueSets)
         }
-
 
         /** A default given as expression: a string alone (`_utf8mb4'x'`) is a value. */
         private fun generatedDefault(sql: String): ColumnDefault {
@@ -332,8 +322,7 @@ object MysqlImporter {
             val first = fk.rows.first()
             val parent = tables[first.parentTable]?.takeIf { first.parentSchema == schema && !it.table.isView }
             if (parent == null) {
-                warn("Fremdschlüssel „${fk.name}“ von „${child.table.name}“ nicht übernommen: Die referenzierte Tabelle ${first.parentSchema}.${first.parentTable} wird nicht importiert.",
-                    "Foreign key “${fk.name}” of “${child.table.name}” not taken over: the referenced table ${first.parentSchema}.${first.parentTable} is not imported.")
+                warn(Txt.mysqlImporter.foreignKeyNotTakenOver(fkName = fk.name, tableName = child.table.name, parentSchema = first.parentSchema, parentTable = first.parentTable))
                 return@mapNotNull null
             }
             fun Table.col(name: String) = columns.first { it.name.equals(name, ignoreCase = true) }
@@ -342,7 +331,7 @@ object MysqlImporter {
             Relationship(
                 id = id("r"),
                 // MySQL and MariaDB 10.11 call them <table>_ibfk_1 …, newer MariaDB 1, 2 …
-                name = fk.name.takeUnless { Regex("${Regex.escape(child.table.name)}_ibfk_\\d+").matches(it) || mariadb && Regex("\\d+").matches(it) },
+                name = fk.name.takeUnless { Regex("${Regex.escape(child.table.name)}_ibfk_\\d+").matches(it) || (mariadb && Regex("\\d+").matches(it)) },
                 parentTableId = parent.table.id,
                 childTableId = child.table.id,
                 columns = childColumns.zip(parentColumns) { c, p -> ColumnPair(c.id, p.id) },
@@ -356,13 +345,13 @@ object MysqlImporter {
         // ------------------------------------------------------------ What is not taken over
 
         private fun reportOtherObjects() {
-            fun report(sql: String, de: String, en: String) {
+            fun report(sql: String, what: String) {
                 val found = query(sql, schema) { it.getString(1) }
-                if (found.isNotEmpty()) warn("${found.size} $de nicht übernommen: ${found.joinToString(", ")}", "${found.size} $en not taken over: ${found.joinToString(", ")}")
+                if (found.isNotEmpty()) warn(Txt.common.notTakenOver(count = found.size, what = what, names = found.joinToString(", ")))
             }
-            report("SELECT CONCAT(TRIGGER_NAME, ' (', EVENT_OBJECT_TABLE, ')') FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? ORDER BY 1", "Trigger", "trigger(s)")
-            report("SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? ORDER BY 1", "Funktion(en)/Prozedur(en)", "function(s)/procedure(s)")
-            report("SELECT EVENT_NAME FROM information_schema.EVENTS WHERE EVENT_SCHEMA = ? ORDER BY 1", "Event(s)", "event(s)")
+            report("SELECT CONCAT(TRIGGER_NAME, ' (', EVENT_OBJECT_TABLE, ')') FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? ORDER BY 1", Txt.common.trigger)
+            report("SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? ORDER BY 1", Txt.common.functionProcedure)
+            report("SELECT EVENT_NAME FROM information_schema.EVENTS WHERE EVENT_SCHEMA = ? ORDER BY 1", Txt.mysqlImporter.event)
         }
     }
 
@@ -443,7 +432,7 @@ object MysqlImporter {
 
     private data class ColumnRow(
         val name: String, val type: String, val nullable: Boolean, val default: String?, val extra: String, val comment: String,
-        val collation: String?, val generation: String, val dataType: String,
+        val collation: String?, val generation: String, val dataType: String, val srid: String?,
     )
 
     private data class KeyRow(

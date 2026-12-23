@@ -1,0 +1,1033 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "postgresql",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "branch",
+        "bounds": {
+          "x": 640,
+          "y": 220
+        },
+        "comment": "A library branch",
+        "color": "#d6eaf8",
+        "columns": [
+          {
+            "id": "c2",
+            "name": "id",
+            "type": "smallint",
+            "primaryKey": true,
+            "identity": "ALWAYS"
+          },
+          {
+            "id": "c3",
+            "name": "code",
+            "type": "char(4)",
+            "notNull": true,
+            "comment": "Four letters, upper case"
+          },
+          {
+            "id": "c4",
+            "name": "name",
+            "type": "varchar(100)",
+            "notNull": true,
+            "collation": "C"
+          },
+          {
+            "id": "c5",
+            "name": "city",
+            "type": "text"
+          },
+          {
+            "id": "c6",
+            "name": "opened",
+            "type": "date",
+            "defaultSql": "CURRENT_DATE"
+          },
+          {
+            "id": "c7",
+            "name": "opening_hours",
+            "type": "jsonb",
+            "defaultValue": "{}"
+          },
+          {
+            "id": "c8",
+            "name": "location",
+            "type": "point"
+          },
+          {
+            "id": "c9",
+            "name": "network",
+            "type": "cidr"
+          },
+          {
+            "id": "c900",
+            "name": "wifi_mac",
+            "type": "macaddr"
+          }
+        ],
+        "primaryKeyName": "branch_pk",
+        "indexes": [
+          {
+            "id": "i89",
+            "name": "branch_location_idx",
+            "method": "gist",
+            "columns": [
+              {
+                "column": "c8"
+              }
+            ]
+          },
+          {
+            "id": "i90",
+            "name": "branch_name_idx",
+            "method": "spgist",
+            "columns": [
+              {
+                "column": "c4"
+              }
+            ]
+          }
+        ],
+        "uniqueConstraints": [
+          {
+            "id": "u10",
+            "name": "branch_code_uq",
+            "columns": [
+              "c3"
+            ]
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k11",
+            "name": "branch_code_upper",
+            "expression": "code = upper(code)"
+          },
+          {
+            "id": "k901",
+            "name": "branch_code_letters",
+            "expression": "code ~ '^[A-Z]{4}$'"
+          }
+        ],
+        "rawOptions": "WITH (fillfactor = 90)"
+      },
+      {
+        "id": "t12",
+        "name": "member",
+        "bounds": {
+          "x": 1500,
+          "y": 220
+        },
+        "comment": "Someone who may borrow books.\nTwo lines of comment.",
+        "columns": [
+          {
+            "id": "c13",
+            "name": "id",
+            "type": "bigint",
+            "primaryKey": true,
+            "identity": "BY_DEFAULT"
+          },
+          {
+            "id": "c14",
+            "name": "public_id",
+            "type": "uuid",
+            "notNull": true,
+            "defaultSql": "gen_random_uuid()"
+          },
+          {
+            "id": "c15",
+            "name": "email",
+            "type": "varchar(254)",
+            "notNull": true,
+            "unique": true,
+            "uniqueName": "member_email_uq"
+          },
+          {
+            "id": "c16",
+            "name": "display_name",
+            "type": "text",
+            "notNull": true
+          },
+          {
+            "id": "c17",
+            "name": "birthday",
+            "type": "date"
+          },
+          {
+            "id": "c18",
+            "name": "home_branch_id",
+            "type": "smallint"
+          },
+          {
+            "id": "c19",
+            "name": "status",
+            "type": "text",
+            "notNull": true,
+            "defaultValue": "active",
+            "rawConstraint": "CHECK (status IN ('active', 'blocked', 'left'))"
+          },
+          {
+            "id": "c20",
+            "name": "balance",
+            "type": "numeric(10,2)",
+            "notNull": true,
+            "defaultSql": "0",
+            "comment": "Fees owed (negative: credit)"
+          },
+          {
+            "id": "c21",
+            "name": "tags",
+            "type": "text[]"
+          },
+          {
+            "id": "c22",
+            "name": "sponsor_id",
+            "type": "bigint",
+            "comment": "Member who vouches for this one"
+          },
+          {
+            "id": "c23",
+            "name": "created_at",
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "defaultSql": "CURRENT_TIMESTAMP"
+          },
+          {
+            "id": "c24",
+            "name": "last_login",
+            "type": "timestamp"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i80",
+            "name": "member_email_idx",
+            "unique": true,
+            "columns": [
+              {
+                "expression": "lower(email)"
+              }
+            ]
+          },
+          {
+            "id": "i81",
+            "name": "member_tags_idx",
+            "method": "gin",
+            "columns": [
+              {
+                "column": "c21"
+              }
+            ]
+          },
+          {
+            "id": "i82",
+            "name": "member_branch_idx",
+            "columns": [
+              {
+                "column": "c18",
+                "descending": true
+              },
+              {
+                "column": "c23"
+              }
+            ],
+            "include": [
+              "c16"
+            ],
+            "where": "status <> 'left'"
+          },
+          {
+            "id": "i83",
+            "name": "member_sponsor_idx",
+            "unique": true,
+            "columns": [
+              {
+                "column": "c22"
+              }
+            ],
+            "nullsNotDistinct": true
+          }
+        ],
+        "uniqueConstraints": [
+          {
+            "id": "u25",
+            "columns": [
+              "c14"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t26",
+        "name": "book",
+        "bounds": {
+          "x": 40,
+          "y": 360
+        },
+        "color": "#fcf3cf",
+        "columns": [
+          {
+            "id": "c27",
+            "name": "isbn",
+            "type": "char(13)",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c28",
+            "name": "title",
+            "type": "text",
+            "notNull": true
+          },
+          {
+            "id": "c29",
+            "name": "subtitle",
+            "type": "text"
+          },
+          {
+            "id": "c30",
+            "name": "year",
+            "type": "smallint"
+          },
+          {
+            "id": "c31",
+            "name": "pages",
+            "type": "integer"
+          },
+          {
+            "id": "c32",
+            "name": "price",
+            "type": "money"
+          },
+          {
+            "id": "c33",
+            "name": "weight",
+            "type": "real"
+          },
+          {
+            "id": "c34",
+            "name": "rating",
+            "type": "double precision"
+          },
+          {
+            "id": "c35",
+            "name": "summary",
+            "type": "text"
+          },
+          {
+            "id": "c36",
+            "name": "summary_embedding",
+            "type": "vector(3)",
+            "comment": "pgvector, reduced to 3 dimensions"
+          },
+          {
+            "id": "c37",
+            "name": "search",
+            "type": "tsvector"
+          },
+          {
+            "id": "c38",
+            "name": "cover",
+            "type": "bytea"
+          },
+          {
+            "id": "c39",
+            "name": "metadata",
+            "type": "json"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i84",
+            "name": "book_title_idx",
+            "method": "hash",
+            "columns": [
+              {
+                "column": "c28"
+              }
+            ]
+          },
+          {
+            "id": "i85",
+            "name": "book_search_idx",
+            "method": "gin",
+            "columns": [
+              {
+                "column": "c37"
+              }
+            ]
+          },
+          {
+            "id": "i86",
+            "name": "book_metadata_idx",
+            "method": "gin",
+            "columns": [
+              {
+                "expression": "metadata::jsonb",
+                "operatorClass": "jsonb_path_ops"
+              }
+            ]
+          },
+          {
+            "id": "i87",
+            "name": "book_summary_embedding_idx",
+            "method": "hnsw",
+            "columns": [
+              {
+                "column": "c36",
+                "operatorClass": "vector_cosine_ops"
+              }
+            ],
+            "comment": "similarity search",
+            "options": "m = 16, ef_construction = 64"
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k40",
+            "name": "book_pages_positive",
+            "expression": "pages > 0"
+          },
+          {
+            "id": "k41",
+            "name": "book_year_range",
+            "expression": "\"year\" BETWEEN 1450 AND 2100"
+          },
+          {
+            "id": "k902",
+            "name": "book_title_length",
+            "expression": "length(title) <= 500"
+          }
+        ]
+      },
+      {
+        "id": "t42",
+        "name": "author",
+        "bounds": {
+          "x": 40,
+          "y": 220
+        },
+        "columns": [
+          {
+            "id": "c43",
+            "name": "id",
+            "type": "serial",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c44",
+            "name": "Name",
+            "type": "varchar(200)",
+            "notNull": true
+          },
+          {
+            "id": "c45",
+            "name": "born",
+            "type": "smallint"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i903",
+            "name": "author_label_idx",
+            "columns": [
+              {
+                "expression": "lower(\"Name\") || '.'"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t46",
+        "name": "book_author",
+        "bounds": {
+          "x": 330,
+          "y": 220
+        },
+        "columns": [
+          {
+            "id": "c47",
+            "name": "isbn",
+            "type": "char(13)",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c48",
+            "name": "author_id",
+            "type": "integer",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c49",
+            "name": "position",
+            "type": "smallint",
+            "notNull": true,
+            "defaultSql": "1"
+          }
+        ],
+        "uniqueConstraints": [
+          {
+            "id": "u50",
+            "name": "book_author_position_uq",
+            "columns": [
+              "c47",
+              "c49"
+            ],
+            "deferrable": true,
+            "initiallyDeferred": true
+          }
+        ]
+      },
+      {
+        "id": "t51",
+        "name": "copy",
+        "bounds": {
+          "x": 640,
+          "y": 480
+        },
+        "schema": "lending",
+        "columns": [
+          {
+            "id": "c52",
+            "name": "branch_id",
+            "type": "smallint",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c53",
+            "name": "copy_number",
+            "type": "integer",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c54",
+            "name": "isbn",
+            "type": "char(13)",
+            "notNull": true
+          },
+          {
+            "id": "c55",
+            "name": "shelf",
+            "type": "varchar(20)"
+          },
+          {
+            "id": "c56",
+            "name": "barcode",
+            "type": "varchar(32)"
+          },
+          {
+            "id": "c57",
+            "name": "acquired",
+            "type": "timestamp(0) with time zone"
+          },
+          {
+            "id": "c58",
+            "name": "condition",
+            "type": "varchar(10)",
+            "defaultValue": "good"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i88",
+            "name": "copy_acquired_idx",
+            "method": "brin",
+            "columns": [
+              {
+                "column": "c57"
+              }
+            ],
+            "options": "pages_per_range = 32"
+          }
+        ],
+        "uniqueConstraints": [
+          {
+            "id": "u59",
+            "columns": [
+              "c52",
+              "c55",
+              "c56"
+            ],
+            "nullsNotDistinct": true
+          }
+        ]
+      },
+      {
+        "id": "t60",
+        "name": "loan",
+        "bounds": {
+          "x": 960,
+          "y": 480
+        },
+        "schema": "lending",
+        "comment": "One copy lent to one member",
+        "columns": [
+          {
+            "id": "c61",
+            "name": "id",
+            "type": "bigserial",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c62",
+            "name": "branch_id",
+            "type": "smallint",
+            "notNull": true
+          },
+          {
+            "id": "c63",
+            "name": "copy_number",
+            "type": "integer",
+            "notNull": true
+          },
+          {
+            "id": "c64",
+            "name": "member_id",
+            "type": "bigint"
+          },
+          {
+            "id": "c65",
+            "name": "loan_period",
+            "type": "tstzrange",
+            "notNull": true
+          },
+          {
+            "id": "c66",
+            "name": "due",
+            "type": "interval",
+            "notNull": true,
+            "defaultValue": "14 days"
+          },
+          {
+            "id": "c67",
+            "name": "returned",
+            "type": "time with time zone"
+          },
+          {
+            "id": "c68",
+            "name": "order",
+            "type": "integer"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i91",
+            "name": "loan_member_idx",
+            "columns": [
+              {
+                "column": "c64"
+              }
+            ],
+            "options": "fillfactor = 80"
+          }
+        ],
+        "rawConstraints": [
+          "EXCLUDE USING gist (loan_period WITH &&) WHERE (\"order\" IS NOT NULL)"
+        ]
+      },
+      {
+        "id": "t69",
+        "name": "reservation",
+        "bounds": {
+          "x": 940,
+          "y": 220
+        },
+        "schema": "lending",
+        "columns": [
+          {
+            "id": "c70",
+            "name": "id",
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c71",
+            "name": "isbn",
+            "type": "char(13)",
+            "notNull": true
+          },
+          {
+            "id": "c72",
+            "name": "member_email",
+            "type": "varchar(254)"
+          },
+          {
+            "id": "c73",
+            "name": "queue_position",
+            "type": "integer",
+            "notNull": true
+          }
+        ]
+      },
+      {
+        "id": "t74",
+        "name": "ausleihe_näher",
+        "bounds": {
+          "x": 40,
+          "y": 820
+        },
+        "columns": [
+          {
+            "id": "c75",
+            "name": "schlüssel",
+            "type": "integer",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c76",
+            "name": "größe",
+            "type": "numeric"
+          }
+        ]
+      },
+      {
+        "id": "t77",
+        "name": "蔵書",
+        "bounds": {
+          "x": 330,
+          "y": 820
+        },
+        "comment": "Japanese names",
+        "columns": [
+          {
+            "id": "c78",
+            "name": "番号",
+            "type": "integer",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c79",
+            "name": "題名",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "t92",
+        "name": "open_loans",
+        "bounds": {
+          "x": 1240,
+          "y": 480
+        },
+        "schema": "lending",
+        "comment": "Loans not yet returned",
+        "columns": [
+          {
+            "id": "c9950573a86d8",
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "id": "cadaa446d5aa4",
+            "name": "display_name",
+            "type": "text"
+          },
+          {
+            "id": "cca602c9e6de1",
+            "name": "title",
+            "type": "text"
+          },
+          {
+            "id": "c9ed1799eb907",
+            "name": "due_at",
+            "type": "text"
+          }
+        ],
+        "view": {
+          "sql": "SELECT l.id, m.display_name, b.title, upper(l.loan_period) AS due_at\nFROM lending.loan l\nJOIN member m ON m.id = l.member_id\nJOIN lending.copy c ON c.branch_id = l.branch_id AND c.copy_number = l.copy_number\nJOIN book b ON b.isbn = c.isbn\nWHERE l.returned IS NULL"
+        }
+      },
+      {
+        "id": "t93",
+        "name": "popular_books",
+        "bounds": {
+          "x": 330,
+          "y": 400
+        },
+        "comment": "Refreshed nightly",
+        "columns": [
+          {
+            "id": "c44f81d7025f7",
+            "name": "isbn",
+            "type": "char(13)"
+          },
+          {
+            "id": "cafe5ca26295f",
+            "name": "title",
+            "type": "text"
+          },
+          {
+            "id": "c462b87e81c34",
+            "name": "loans",
+            "type": "bigint"
+          }
+        ],
+        "view": {
+          "sql": "SELECT b.isbn, b.title, count(*) AS loans\nFROM book b\nJOIN lending.copy c ON c.isbn = b.isbn\nJOIN lending.loan l ON l.branch_id = c.branch_id AND l.copy_number = c.copy_number\nGROUP BY b.isbn, b.title",
+          "materialized": true
+        }
+      },
+      {
+        "id": "t94",
+        "name": "top_ten",
+        "bounds": {
+          "x": 330,
+          "y": 560
+        },
+        "columns": [
+          {
+            "id": "cd34f29f3f0fd",
+            "name": "isbn",
+            "type": "char(13)"
+          },
+          {
+            "id": "c4e51f347e0fd",
+            "name": "title",
+            "type": "text"
+          }
+        ],
+        "view": {
+          "sql": "SELECT isbn, title FROM popular_books ORDER BY loans DESC LIMIT 10"
+        }
+      }
+    ],
+    "relationships": [
+      {
+        "id": "r95",
+        "name": "member_home_branch_fk",
+        "parent": "t1",
+        "child": "t12",
+        "columns": [
+          {
+            "child": "c18",
+            "parent": "c2"
+          }
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET_NULL",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r96",
+        "parent": "t12",
+        "child": "t12",
+        "columns": [
+          {
+            "child": "c22",
+            "parent": "c13"
+          }
+        ],
+        "onDelete": "SET_NULL",
+        "parentCardinality": "ZERO_OR_ONE",
+        "childCardinality": "ZERO_OR_ONE",
+        "bendpoints": [
+          {
+            "x": 1460,
+            "y": 190
+          },
+          {
+            "x": 1560,
+            "y": 190
+          }
+        ]
+      },
+      {
+        "id": "r97",
+        "parent": "t26",
+        "child": "t46",
+        "columns": [
+          {
+            "child": "c47",
+            "parent": "c27"
+          }
+        ],
+        "onDelete": "CASCADE",
+        "childCardinality": "ONE_OR_MANY"
+      },
+      {
+        "id": "r98",
+        "parent": "t42",
+        "child": "t46",
+        "columns": [
+          {
+            "child": "c48",
+            "parent": "c43"
+          }
+        ],
+        "onDelete": "RESTRICT"
+      },
+      {
+        "id": "r99",
+        "parent": "t1",
+        "child": "t51",
+        "columns": [
+          {
+            "child": "c52",
+            "parent": "c2"
+          }
+        ]
+      },
+      {
+        "id": "r100",
+        "parent": "t26",
+        "child": "t51",
+        "columns": [
+          {
+            "child": "c54",
+            "parent": "c27"
+          }
+        ]
+      },
+      {
+        "id": "r101",
+        "name": "loan_copy_fk",
+        "parent": "t51",
+        "child": "t60",
+        "columns": [
+          {
+            "child": "c62",
+            "parent": "c52"
+          },
+          {
+            "child": "c63",
+            "parent": "c53"
+          }
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "parentAnchor": {
+          "x": 100.0,
+          "y": 50.0
+        },
+        "childAnchor": {
+          "x": 0.0,
+          "y": 50.0
+        }
+      },
+      {
+        "id": "r102",
+        "parent": "t12",
+        "child": "t60",
+        "columns": [
+          {
+            "child": "c64",
+            "parent": "c13"
+          }
+        ],
+        "onDelete": "SET_DEFAULT",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r103",
+        "parent": "t26",
+        "child": "t69",
+        "columns": [
+          {
+            "child": "c71",
+            "parent": "c27"
+          }
+        ]
+      },
+      {
+        "id": "r104",
+        "parent": "t12",
+        "child": "t69",
+        "columns": [
+          {
+            "child": "c72",
+            "parent": "c15"
+          }
+        ],
+        "onUpdate": "CASCADE",
+        "parentCardinality": "ZERO_OR_ONE"
+      }
+    ],
+    "notes": [
+      {
+        "id": "n_about",
+        "text": "Showcase of ERMaster2's model:\nabout every column type, key, index and view kind\nthe PostgreSQL dialect offers.",
+        "bounds": {
+          "x": 40,
+          "y": 40,
+          "width": 340,
+          "height": 90
+        },
+        "color": "#fff5d6"
+      },
+      {
+        "id": "n_loan",
+        "text": "A copy cannot be lent twice at the same time\n(exclusion constraint, free text).",
+        "bounds": {
+          "x": 960,
+          "y": 760
+        }
+      },
+      {
+        "id": "n_more",
+        "text": "Notes may point to notes.",
+        "bounds": {
+          "x": 440,
+          "y": 70
+        }
+      }
+    ],
+    "categories": [
+      {
+        "id": "g_catalog",
+        "name": "Catalog",
+        "nodes": [
+          "t26",
+          "t42",
+          "t46",
+          "t93",
+          "t94"
+        ],
+        "color": "#fcf3cf"
+      },
+      {
+        "id": "g_lending",
+        "name": "Lending",
+        "nodes": [
+          "t1",
+          "t51",
+          "t60",
+          "t69",
+          "t92",
+          "n_loan"
+        ]
+      },
+      {
+        "id": "g_people",
+        "name": "People",
+        "nodes": [
+          "t12"
+        ]
+      }
+    ],
+    "noteConnections": [
+      {
+        "id": "nc_loan",
+        "note": "n_loan",
+        "target": "t60"
+      },
+      {
+        "id": "nc_more",
+        "note": "n_more",
+        "target": "n_about"
+      }
+    ]
+  }
+}

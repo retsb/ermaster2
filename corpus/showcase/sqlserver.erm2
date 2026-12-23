@@ -1,0 +1,652 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "sqlserver",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "patient",
+        "bounds": {
+          "x": 40,
+          "y": 200
+        },
+        "comment": "Patients of the practice",
+        "columns": [
+          {
+            "id": "c2",
+            "name": "id",
+            "type": "int",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c3",
+            "name": "insurance_no",
+            "type": "char(10)",
+            "comment": "health insurance number"
+          },
+          {
+            "id": "c4",
+            "name": "last_name",
+            "type": "nvarchar(80)",
+            "notNull": true
+          },
+          {
+            "id": "c5",
+            "name": "first_name",
+            "type": "nvarchar(80)",
+            "notNull": true
+          },
+          {
+            "id": "c6",
+            "name": "born",
+            "type": "date",
+            "notNull": true
+          },
+          {
+            "id": "c7",
+            "name": "email",
+            "type": "varchar(254)",
+            "collation": "Latin1_General_CI_AS"
+          },
+          {
+            "id": "c8",
+            "name": "phone",
+            "type": "varchar(30)"
+          },
+          {
+            "id": "c9",
+            "name": "consent",
+            "type": "bit",
+            "notNull": true,
+            "defaultSql": "0"
+          },
+          {
+            "id": "c10",
+            "name": "history",
+            "type": "nvarchar(max)"
+          },
+          {
+            "id": "c11",
+            "name": "public_id",
+            "type": "uniqueidentifier",
+            "notNull": true,
+            "unique": true,
+            "uniqueName": "patient_public_id",
+            "defaultSql": "NEWID()"
+          }
+        ],
+        "primaryKeyName": "patient_pk",
+        "indexes": [
+          {
+            "id": "i56",
+            "name": "patient_name",
+            "method": "clustered",
+            "columns": [
+              {
+                "column": "c4"
+              },
+              {
+                "column": "c5"
+              }
+            ]
+          },
+          {
+            "id": "i57",
+            "name": "patient_insurance",
+            "unique": true,
+            "columns": [
+              {
+                "column": "c3"
+              }
+            ],
+            "where": "insurance_no IS NOT NULL"
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k13",
+            "name": "patient_born",
+            "expression": "born >= '1900-01-01'"
+          }
+        ]
+      },
+      {
+        "id": "t14",
+        "name": "doctor",
+        "bounds": {
+          "x": 940,
+          "y": 200
+        },
+        "columns": [
+          {
+            "id": "c15",
+            "name": "id",
+            "type": "smallint",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c16",
+            "name": "name",
+            "type": "nvarchar(120)",
+            "notNull": true
+          },
+          {
+            "id": "c17",
+            "name": "speciality",
+            "type": "nvarchar(60)",
+            "notNull": true,
+            "defaultValue": "Allgemeinmedizin"
+          },
+          {
+            "id": "c18",
+            "name": "room",
+            "type": "tinyint"
+          },
+          {
+            "id": "c19",
+            "name": "signature",
+            "type": "varbinary(max)"
+          }
+        ]
+      },
+      {
+        "id": "t20",
+        "name": "appointment",
+        "bounds": {
+          "x": 500,
+          "y": 200
+        },
+        "comment": "Appointments, also cancelled ones",
+        "color": "#dbe9ff",
+        "columns": [
+          {
+            "id": "c21",
+            "name": "id",
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c22",
+            "name": "patient_id",
+            "type": "int",
+            "notNull": true
+          },
+          {
+            "id": "c23",
+            "name": "doctor_id",
+            "type": "smallint",
+            "notNull": true
+          },
+          {
+            "id": "c24",
+            "name": "starts",
+            "type": "datetime2(0)",
+            "notNull": true
+          },
+          {
+            "id": "c25",
+            "name": "minutes",
+            "type": "smallint",
+            "notNull": true,
+            "defaultSql": "15"
+          },
+          {
+            "id": "c27",
+            "name": "booked",
+            "type": "datetimeoffset(3)",
+            "notNull": true,
+            "defaultSql": "SYSDATETIMEOFFSET()"
+          },
+          {
+            "id": "c28",
+            "name": "cancelled",
+            "type": "bit",
+            "notNull": true,
+            "defaultSql": "0"
+          },
+          {
+            "id": "c29",
+            "name": "reason",
+            "type": "nvarchar(400)"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i58",
+            "name": "appointment_day",
+            "columns": [
+              {
+                "column": "c23"
+              },
+              {
+                "column": "c24",
+                "descending": true
+              }
+            ],
+            "include": [
+              "c25",
+              "c22"
+            ],
+            "where": "cancelled = 0",
+            "comment": "the day view of a doctor",
+            "options": "fillfactor = 80"
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k26",
+            "expression": "minutes BETWEEN 5 AND 240"
+          }
+        ]
+      },
+      {
+        "id": "t30",
+        "name": "treatment",
+        "bounds": {
+          "x": 940,
+          "y": 780
+        },
+        "columns": [
+          {
+            "id": "c31",
+            "name": "code",
+            "type": "varchar(10)",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c32",
+            "name": "title",
+            "type": "nvarchar(200)",
+            "notNull": true
+          },
+          {
+            "id": "c33",
+            "name": "points",
+            "type": "decimal(7,2)",
+            "notNull": true
+          }
+        ]
+      },
+      {
+        "id": "t34",
+        "name": "invoice",
+        "bounds": {
+          "x": 40,
+          "y": 780
+        },
+        "schema": "billing",
+        "comment": "Rechnungen – one per patient and quarter",
+        "color": "#ffe3d6",
+        "columns": [
+          {
+            "id": "c35",
+            "name": "id",
+            "type": "int",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c36",
+            "name": "patient_id",
+            "type": "int",
+            "notNull": true
+          },
+          {
+            "id": "c37",
+            "name": "issued",
+            "type": "date",
+            "notNull": true,
+            "defaultSql": "CAST(GETDATE() AS date)"
+          },
+          {
+            "id": "c38",
+            "name": "due",
+            "type": "date"
+          },
+          {
+            "id": "c39",
+            "name": "total",
+            "type": "money"
+          },
+          {
+            "id": "c40",
+            "name": "paid",
+            "type": "smallmoney"
+          },
+          {
+            "id": "c41",
+            "name": "status",
+            "type": "varchar(10)",
+            "notNull": true,
+            "defaultValue": "open"
+          },
+          {
+            "id": "c42",
+            "name": "document",
+            "type": "xml"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i59",
+            "name": "invoice_open",
+            "columns": [
+              {
+                "column": "c38"
+              }
+            ],
+            "include": [
+              "c39"
+            ],
+            "where": "\"status\" = 'open'"
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k43",
+            "name": "invoice_status",
+            "expression": "\"status\" IN ('open', 'paid', 'reminded', 'cancelled')"
+          }
+        ]
+      },
+      {
+        "id": "t44",
+        "name": "invoice_line",
+        "bounds": {
+          "x": 500,
+          "y": 780
+        },
+        "schema": "billing",
+        "columns": [
+          {
+            "id": "c45",
+            "name": "invoice_id",
+            "type": "int",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c46",
+            "name": "line_no",
+            "type": "smallint",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c47",
+            "name": "appointment_id",
+            "type": "bigint"
+          },
+          {
+            "id": "c48",
+            "name": "treatment_code",
+            "type": "varchar(10)",
+            "notNull": true
+          },
+          {
+            "id": "c49",
+            "name": "factor",
+            "type": "real",
+            "defaultSql": "1.0"
+          },
+          {
+            "id": "c50",
+            "name": "amount",
+            "type": "decimal(9,2)",
+            "notNull": true
+          }
+        ]
+      },
+      {
+        "id": "t51",
+        "name": "Mahnung",
+        "bounds": {
+          "x": 40,
+          "y": 1120
+        },
+        "schema": "billing",
+        "columns": [
+          {
+            "id": "c52",
+            "name": "invoice_id",
+            "type": "int",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c53",
+            "name": "Stufe",
+            "type": "tinyint",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c54",
+            "name": "sent",
+            "type": "datetime",
+            "defaultSql": "CURRENT_TIMESTAMP"
+          },
+          {
+            "id": "c55",
+            "name": "fee",
+            "type": "smallmoney",
+            "defaultSql": "5"
+          }
+        ]
+      },
+      {
+        "id": "t60",
+        "name": "todays_appointments",
+        "bounds": {
+          "x": 940,
+          "y": 480
+        },
+        "columns": [
+          {
+            "id": "c664560db920d",
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "id": "cbbb7fdcdda6c",
+            "name": "starts",
+            "type": "datetime2(0)"
+          },
+          {
+            "id": "c108d4f1042ba",
+            "name": "doctor",
+            "type": "nvarchar(120)"
+          },
+          {
+            "id": "c1baf9b2508da",
+            "name": "last_name",
+            "type": "nvarchar(80)"
+          },
+          {
+            "id": "c96fc32409bed",
+            "name": "first_name",
+            "type": "nvarchar(80)"
+          }
+        ],
+        "view": {
+          "sql": "SELECT a.id, a.starts, d.name AS doctor, p.last_name, p.first_name\nFROM appointment a\nJOIN doctor d ON d.id = a.doctor_id\nJOIN patient p ON p.id = a.patient_id\nWHERE a.cancelled = 0 AND CAST(a.starts AS date) = CAST(GETDATE() AS date)"
+        }
+      },
+      {
+        "id": "t61",
+        "name": "open_amounts",
+        "bounds": {
+          "x": 500,
+          "y": 1120
+        },
+        "schema": "billing",
+        "comment": "What the patients still owe",
+        "columns": [
+          {
+            "id": "c6dbd9889efc0",
+            "name": "patient_id",
+            "type": "int"
+          },
+          {
+            "id": "c905c1e0482a0",
+            "name": "open_amount",
+            "type": ""
+          }
+        ],
+        "view": {
+          "sql": "SELECT i.patient_id, SUM(i.total - COALESCE(i.paid, 0)) AS open_amount\nFROM billing.invoice i\nWHERE i.\"status\" <> 'paid'\nGROUP BY i.patient_id"
+        }
+      }
+    ],
+    "relationships": [
+      {
+        "id": "r62",
+        "name": "appointment_patient",
+        "parent": "t1",
+        "child": "t20",
+        "columns": [
+          {
+            "child": "c22",
+            "parent": "c2"
+          }
+        ],
+        "onDelete": "CASCADE"
+      },
+      {
+        "id": "r63",
+        "parent": "t14",
+        "child": "t20",
+        "columns": [
+          {
+            "child": "c23",
+            "parent": "c15"
+          }
+        ]
+      },
+      {
+        "id": "r64",
+        "name": "invoice_patient",
+        "parent": "t1",
+        "child": "t34",
+        "columns": [
+          {
+            "child": "c36",
+            "parent": "c2"
+          }
+        ]
+      },
+      {
+        "id": "r65",
+        "name": "invoice_line_invoice",
+        "parent": "t34",
+        "child": "t44",
+        "columns": [
+          {
+            "child": "c45",
+            "parent": "c35"
+          }
+        ],
+        "onDelete": "CASCADE",
+        "childCardinality": "ONE_OR_MANY"
+      },
+      {
+        "id": "r66",
+        "parent": "t20",
+        "child": "t44",
+        "columns": [
+          {
+            "child": "c47",
+            "parent": "c21"
+          }
+        ],
+        "onDelete": "SET_NULL",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r67",
+        "parent": "t30",
+        "child": "t44",
+        "columns": [
+          {
+            "child": "c48",
+            "parent": "c31"
+          }
+        ],
+        "onUpdate": "CASCADE"
+      },
+      {
+        "id": "r68",
+        "parent": "t34",
+        "child": "t51",
+        "columns": [
+          {
+            "child": "c52",
+            "parent": "c35"
+          }
+        ],
+        "onDelete": "CASCADE"
+      }
+    ],
+    "notes": [
+      {
+        "id": "n_about",
+        "text": "Showcase of ERMaster2's model for SQL Server:\nIDENTITY, schemas, clustered, filtered and INCLUDE indexes\nwith options, a NONCLUSTERED primary key, extended properties.",
+        "bounds": {
+          "x": 40,
+          "y": 40,
+          "width": 460,
+          "height": 90
+        },
+        "color": "#fff5d6"
+      },
+      {
+        "id": "n_clustered",
+        "text": "patient is clustered by name:\nthe primary key stays NONCLUSTERED.",
+        "bounds": {
+          "x": 290,
+          "y": 470
+        }
+      }
+    ],
+    "categories": [
+      {
+        "id": "g_practice",
+        "name": "Practice",
+        "nodes": [
+          "t1",
+          "t20",
+          "t14",
+          "t60"
+        ],
+        "color": "#eef4ff"
+      },
+      {
+        "id": "g_billing",
+        "name": "Billing",
+        "nodes": [
+          "t34",
+          "t44",
+          "t51",
+          "t61",
+          "t30"
+        ]
+      }
+    ],
+    "noteConnections": [
+      {
+        "id": "nc1",
+        "note": "n_clustered",
+        "target": "t1"
+      }
+    ]
+  }
+}

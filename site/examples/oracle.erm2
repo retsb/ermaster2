@@ -1,0 +1,58 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "oracle",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "product",
+        "bounds": {
+          "x": 40,
+          "y": 40
+        },
+        "columns": [
+          {
+            "id": "c1",
+            "name": "id",
+            "type": "number(19)",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "ALWAYS"
+          },
+          {
+            "id": "c2",
+            "name": "sku",
+            "type": "varchar2(64 char)",
+            "notNull": true,
+            "unique": true
+          },
+          {
+            "id": "c3",
+            "name": "active",
+            "type": "number(1)",
+            "notNull": true,
+            "defaultSql": "1"
+          },
+          {
+            "id": "c4",
+            "name": "embedding",
+            "type": "vector(1536, float32)"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i1",
+            "name": "product_active",
+            "method": "bitmap",
+            "columns": [
+              {
+                "column": "c3"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

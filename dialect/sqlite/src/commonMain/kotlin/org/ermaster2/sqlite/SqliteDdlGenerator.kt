@@ -1,16 +1,16 @@
 package org.ermaster2.sqlite
 
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * Generates SQLite DDL from the model.
@@ -26,30 +26,31 @@ object SqliteDdlGenerator {
     private val config = DialectConfig.of(Database.SQLITE)
     private val naming = config.naming
 
-    fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram, options).write()
+    fun generate(diagram: Diagram, options: DdlOptions = diagram.exportOptions): String = Writer(diagram, options).write()
 
     private class Writer(val diagram: Diagram, val o: DdlOptions) {
         private val tables = diagram.tables.filter { !it.isView }.sortedBy { it.name.lowercase() }
+
         /** In diagram order, since a view may use another view. */
         private val views = diagram.tables.filter { it.isView }
         private val tablesById = tables.associateBy { it.id }
+        private val foreignKeys = diagram.relationships.groupBy { it.childTableId }
         private val out = StringBuilder()
 
         fun write(): String {
             if (o.foreignKeys && diagram.relationships.any { foreignKey(it) != null }) {
-                line(tr("/* Fremdschlüssel prüft SQLite nur mit PRAGMA foreign_keys = ON (je Verbindung) */",
-                    "/* SQLite checks foreign keys only with PRAGMA foreign_keys = ON (per connection) */"))
+                line(Txt.sqliteDdlGenerator.sqliteChecksForeignKeysOnly)
                 line("PRAGMA foreign_keys = ON;")
                 line()
             }
-            if (o.dropTables) section(tr("Tabellen löschen", "Drop tables")) {
+            if (o.dropTables) section(Txt.common.dropTables) {
                 views.asReversed().forEach { line("DROP VIEW IF EXISTS ${q(it.name)};") }
                 dropOrder().forEach { line("DROP TABLE IF EXISTS ${q(it.name)};") }
             }
-            section(tr("Tabellen", "Tables")) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
-            if (o.indexes && indexes.isNotEmpty()) section(tr("Indizes", "Indexes")) { indexes.forEach(::line) }
-            if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
+            if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
+            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
             return out.toString()
         }
 
@@ -107,7 +108,7 @@ object SqliteDdlGenerator {
             }
             items += t.rawConstraints.map { it.trim() }.filter { it.isNotEmpty() }.map { it to "" }
             if (o.foreignKeys) {
-                diagram.relationships.filter { it.childTableId == t.id }.sortedBy { it.name.orEmpty() }
+                foreignKeys[t.id].orEmpty().sortedBy { it.name.orEmpty() }
                     .mapNotNull { foreignKey(it) }.forEach { items += it to "" }
             }
 
@@ -130,7 +131,7 @@ object SqliteDdlGenerator {
         private fun createView(v: Table) {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
             if (sql.isEmpty()) {
-                line(tr("/* View ${q(v.name)}: keine Abfrage, übersprungen */", "/* View ${q(v.name)}: no query, skipped */"))
+                line(Txt.common.viewNoQuerySkipped(qualifiedName = q(v.name)))
             } else {
                 if (o.comments && v.comment.isNotBlank()) line(comment(v.comment))
                 line("CREATE VIEW ${q(v.name)} AS")

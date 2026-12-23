@@ -1,6 +1,6 @@
 package org.ermaster2.dbimport
 
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 import java.io.IOException
 import java.net.URI
 import java.net.URLClassLoader
@@ -28,11 +28,23 @@ enum class JdbcDriver(
     val driverClass: String,
     /** Approximate size of the download, for the question to the user. */
     val megabytes: Int,
+    /** License of the driver, shown before the download. */
+    val license: String,
 ) {
-    POSTGRESQL("PostgreSQL", "org.postgresql", "postgresql", "42.7.15", "9776fca62dfc84f312d5c1aff9791f6f3cf56d518a8eca4a3a8dca7a95ef8881", "org.postgresql.Driver", 1),
-    SQLITE("SQLite", "org.xerial", "sqlite-jdbc", "3.55.0.0", "e3c658125a6faf6399baa84bb4418c739f4eab8266be9648c0c1a0df97ec2c0f", "org.sqlite.JDBC", 12),
+    POSTGRESQL("PostgreSQL", "org.postgresql", "postgresql", "42.7.15", "9776fca62dfc84f312d5c1aff9791f6f3cf56d518a8eca4a3a8dca7a95ef8881", "org.postgresql.Driver", 1, "BSD-2-Clause"),
+    SQLITE("SQLite", "org.xerial", "sqlite-jdbc", "3.55.0.0", "e3c658125a6faf6399baa84bb4418c739f4eab8266be9648c0c1a0df97ec2c0f", "org.sqlite.JDBC", 12, "Apache-2.0"),
+
     /** For MySQL: the MariaDB connector (LGPL) speaks to MySQL too; MySQL's own Connector/J is GPL. */
-    MARIADB("MariaDB", "org.mariadb.jdbc", "mariadb-java-client", "4.0.0", "bb1211dac59ef4c54b7a8ad4755a913d36d2e81b34ca1d4cb9ffa9d5633df01f", "org.mariadb.jdbc.Driver", 1),
+    MARIADB("MariaDB", "org.mariadb.jdbc", "mariadb-java-client", "4.0.0", "bb1211dac59ef4c54b7a8ad4755a913d36d2e81b34ca1d4cb9ffa9d5633df01f", "org.mariadb.jdbc.Driver", 1, "LGPL-2.1"),
+
+    /** H2's driver is the database itself: it reads files of H2 2.3 and later read-only, and speaks to their servers. */
+    H2("H2", "com.h2database", "h2", "2.5.252", "90b11dc413da82070ef15fc943282c1408e6ffd34fa68998335fea8603b5ff20", "org.h2.Driver", 3, "MPL-2.0 / EPL-1.0"),
+
+    /** Oracle's thin driver (Oracle Free Use Terms and Conditions): Oracle Database 23ai and later. */
+    ORACLE("Oracle", "com.oracle.database.jdbc", "ojdbc17", "23.26.4.0.0", "2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e", "oracle.jdbc.OracleDriver", 9, "Oracle Free Use Terms and Conditions"),
+
+    /** Microsoft's driver (MIT): SQL Server 2019 and later; its dependencies are optional, the jar works alone. */
+    SQLSERVER("SQL Server", "com.microsoft.sqlserver", "mssql-jdbc", "13.6.3.jre11", "68d62bf746aebd53379d85d98dcf52f71c1ea959341f3e649bd15eedd43964a6", "com.microsoft.sqlserver.jdbc.SQLServerDriver", 2, "MIT"),
     ;
 
     val fileName: String get() = "$artifact-$version.jar"
@@ -64,7 +76,7 @@ object JdbcDrivers {
         val response = client.send(request, HttpResponse.BodyHandlers.ofInputStream())
         if (response.statusCode() != 200) {
             response.body().close()
-            throw IOException(tr("Download von ${driver.fileName} fehlgeschlagen (HTTP ${response.statusCode()}).", "Download of ${driver.fileName} failed (HTTP ${response.statusCode()})."))
+            throw IOException(Txt.jdbcDrivers.downloadFailedHttp(fileName = driver.fileName, statusCode = response.statusCode()))
         }
         val total = response.headers().firstValueAsLong("Content-Length").orElse(-1)
         removeLeftovers()
@@ -87,10 +99,7 @@ object JdbcDrivers {
         val sha = digest.digest().joinToString("") { "%02x".format(it) }
         if (sha != driver.sha256) {
             Files.deleteIfExists(file)
-            throw IOException(tr(
-                "${driver.fileName}: Die Prüfsumme stimmt nicht; der Treiber wird nicht verwendet.",
-                "${driver.fileName}: the checksum does not match; the driver is not used.",
-            ))
+            throw IOException(Txt.jdbcDrivers.checksumDoesNotMatchDriver(fileName = driver.fileName))
         }
         return load(driver, file)
     }
@@ -124,13 +133,10 @@ object JdbcDrivers {
             Class.forName(driver.driverClass, true, loader).getDeclaredConstructor().newInstance() as Driver
         } catch (e: ReflectiveOperationException) {
             loader.close()
-            throw IOException(tr(
-                "„${jar.fileName}“ enthält keinen ${driver.title}-JDBC-Treiber (${driver.driverClass}).",
-                "“${jar.fileName}” contains no ${driver.title} JDBC driver (${driver.driverClass}).",
-            ))
+            throw IOException(Txt.jdbcDrivers.containsNoJdbcDriver(fileName = jar.fileName, title = driver.title, driverClass = driver.driverClass))
         } catch (e: LinkageError) {
             loader.close()
-            throw IOException(tr("„${jar.fileName}“: Treiber nicht ladbar (${e.message}).", "“${jar.fileName}”: driver cannot be loaded (${e.message})."))
+            throw IOException(Txt.jdbcDrivers.driverCannotLoaded(fileName = jar.fileName, message = e.message))
         }
         loaded[driver] = instance
         return instance

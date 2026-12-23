@@ -26,7 +26,7 @@ import org.ermaster2.edit.CategoryEdits
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.ForeignKeyIndexes
 import org.ermaster2.model.Point
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 import kotlin.math.roundToInt
 
 // more compact than the Material default (48 dp), as usual for desktop menus
@@ -51,35 +51,35 @@ fun DiagramContextMenu(editor: EditorState, request: ContextMenuRequest, onDismi
             target == null -> {
                 val x = request.at.x.roundToInt()
                 val y = request.at.y.roundToInt()
-                Entry(tr("Hier einfügen", "Paste here"), "Strg+V", enabled = editor.canPaste, onClick = run { editor.paste(Point(x, y)) })
+                Entry(Txt.contextMenu.pasteHere, "Strg+V", enabled = editor.canPaste, onClick = run { editor.paste(Point(x, y)) })
                 HorizontalDivider()
-                Entry(tr("Neue Tabelle hier", "New table here"), onClick = run { create(editor) { DiagramEdits.addTable(it, x, y) } })
-                Entry(tr("Neuer View hier", "New view here"), onClick = run { create(editor) { DiagramEdits.addView(it, x, y) } })
-                Entry(tr("Neue Notiz hier", "New note here"), onClick = run { create(editor) { DiagramEdits.addNote(it, x, y) } })
+                Entry(Txt.contextMenu.newTableHere, onClick = run { create(editor) { DiagramEdits.addTable(it, x, y) } })
+                Entry(Txt.contextMenu.newViewHere, onClick = run { create(editor) { DiagramEdits.addView(it, x, y) } })
+                Entry(Txt.contextMenu.newNoteHere, onClick = run { create(editor) { DiagramEdits.addNote(it, x, y) } })
                 HorizontalDivider()
-                Entry(tr("Alles auswählen", "Select all"), "Strg+A", onClick = run { editor.selectAll() })
-                Entry(tr("Alles anzeigen", "Show everything"), "Strg+0", onClick = run { editor.view(ViewCommand.FIT_ALL) })
+                Entry(Txt.contextMenu.selectAll, "Strg+A", onClick = run { editor.selectAll() })
+                Entry(Txt.common.showEverything, "Strg+0", onClick = run { editor.view(ViewCommand.FIT_ALL) })
             }
 
             d.relationships.any { it.id == target } -> {
                 val r = d.relationships.first { it.id == target }
-                Entry(tr("Rechtwinklig", "Orthogonal"), enabled = r.parentTableId != r.childTableId, onClick = run { editor.orthogonalize(r.id) })
-                Entry(tr("Linie zurücksetzen", "Reset line"), onClick = run { editor.edit { DiagramEdits.resetRoute(it, r.id) } })
+                Entry(Txt.common.orthogonal, enabled = r.parentTableId != r.childTableId, onClick = run { editor.orthogonalize(r.id) })
+                Entry(Txt.contextMenu.resetLine, onClick = run { editor.edit { DiagramEdits.resetRoute(it, r.id) } })
                 if (r in ForeignKeyIndexes.missing(d)) {
-                    Entry(tr("Index anlegen", "Create index"), onClick = run { editor.edit { ForeignKeyIndexes.addIndex(it, r.id)?.first ?: it } })
+                    Entry(Txt.common.createIndex, onClick = run { editor.edit { ForeignKeyIndexes.addIndex(it, r.id)?.first ?: it } })
                 }
                 HorizontalDivider()
-                Entry(tr("Löschen", "Delete"), "Entf", onClick = run { editor.deleteSelection() })
+                Entry(Txt.common.delete, "Entf", onClick = run { editor.deleteSelection() })
             }
 
             d.tables.any { it.id == target } || d.notes.any { it.id == target } -> NodeEntries(editor, ::run)
 
             // note connection or category title
-            else -> Entry(tr("Löschen", "Delete"), "Entf", onClick = run { editor.deleteSelection() })
+            else -> Entry(Txt.common.delete, "Entf", onClick = run { editor.deleteSelection() })
         }
         HorizontalDivider()
-        Entry(tr("Rückgängig", "Undo"), "Strg+Z", enabled = editor.history.canUndo, onClick = run { editor.undo() })
-        Entry(tr("Wiederholen", "Redo"), "Strg+Y", enabled = editor.history.canRedo, onClick = run { editor.redo() })
+        Entry(Txt.common.undo, "Strg+Z", enabled = editor.history.canUndo, onClick = run { editor.undo() })
+        Entry(Txt.common.redo, "Strg+Y", enabled = editor.history.canRedo, onClick = run { editor.redo() })
     }
 }
 
@@ -88,30 +88,30 @@ fun DiagramContextMenu(editor: EditorState, request: ContextMenuRequest, onDismi
 private fun NodeEntries(editor: EditorState, run: (() -> Unit) -> () -> Unit) {
     val d = editor.diagram
     val nodes = editor.selection.filter { id -> d.tables.any { it.id == id } || d.notes.any { it.id == id } }.toSet()
-    Entry(tr("Ausschneiden", "Cut"), "Strg+X", onClick = run { editor.cutSelection() })
-    Entry(tr("Kopieren", "Copy"), "Strg+C", onClick = run { editor.copySelection() })
-    Entry(tr("Duplizieren", "Duplicate"), "Strg+D", onClick = run { editor.duplicateSelection() })
-    Entry(tr("Löschen", "Delete"), "Entf", onClick = run { editor.deleteSelection() })
+    Entry(Txt.contextMenu.cut, "Strg+X", onClick = run { editor.cutSelection() })
+    Entry(Txt.contextMenu.copy, "Strg+C", onClick = run { editor.copySelection() })
+    Entry(Txt.contextMenu.duplicate, "Strg+D", onClick = run { editor.duplicateSelection() })
+    Entry(Txt.common.delete, "Entf", onClick = run { editor.deleteSelection() })
     HorizontalDivider()
     if (editor.alignableCount >= 2) {
-        SubMenu(tr("Ausrichten", "Align")) { close ->
+        SubMenu(Txt.common.align) { close ->
             fun align(a: AlignEdits.Alignment): () -> Unit = run { close(); editor.align(a) }
-            Entry(tr("Links", "Left"), onClick = align(AlignEdits.Alignment.LEFT))
-            Entry(tr("Zentriert", "Center"), onClick = align(AlignEdits.Alignment.CENTER))
-            Entry(tr("Rechts", "Right"), onClick = align(AlignEdits.Alignment.RIGHT))
+            Entry(Txt.common.left, onClick = align(AlignEdits.Alignment.LEFT))
+            Entry(Txt.common.center, onClick = align(AlignEdits.Alignment.CENTER))
+            Entry(Txt.common.right, onClick = align(AlignEdits.Alignment.RIGHT))
             HorizontalDivider()
-            Entry(tr("Oben", "Top"), onClick = align(AlignEdits.Alignment.TOP))
-            Entry(tr("Mittig", "Middle"), onClick = align(AlignEdits.Alignment.MIDDLE))
-            Entry(tr("Unten", "Bottom"), onClick = align(AlignEdits.Alignment.BOTTOM))
+            Entry(Txt.common.top, onClick = align(AlignEdits.Alignment.TOP))
+            Entry(Txt.common.middle, onClick = align(AlignEdits.Alignment.MIDDLE))
+            Entry(Txt.common.bottom, onClick = align(AlignEdits.Alignment.BOTTOM))
             HorizontalDivider()
-            Entry(tr("Gleiche Breite", "Same width"), onClick = run { close(); editor.sameWidth() })
-            Entry(tr("Waagerecht verteilen", "Distribute horizontally"), enabled = editor.alignableCount >= 3, onClick = run { close(); editor.distribute(horizontal = true) })
-            Entry(tr("Senkrecht verteilen", "Distribute vertically"), enabled = editor.alignableCount >= 3, onClick = run { close(); editor.distribute(horizontal = false) })
+            Entry(Txt.common.sameWidth, onClick = run { close(); editor.sameWidth() })
+            Entry(Txt.common.distributeHorizontally, enabled = editor.alignableCount >= 3, onClick = run { close(); editor.distribute(horizontal = true) })
+            Entry(Txt.common.distributeVertically, enabled = editor.alignableCount >= 3, onClick = run { close(); editor.distribute(horizontal = false) })
         }
     }
-    Entry(tr("Größe an Inhalt anpassen", "Fit size to content"), onClick = run { editor.edit { DiagramEdits.fitToContent(it, nodes) } })
+    Entry(Txt.contextMenu.fitSizeContent, onClick = run { editor.edit { DiagramEdits.fitToContent(it, nodes) } })
     if (d.categories.isNotEmpty()) {
-        SubMenu(tr("Kategorien", "Categories")) { close ->
+        SubMenu(Txt.common.categoriesLabel) { close ->
             d.categories.forEach { c ->
                 // checked when all selected elements belong to the category; a click sets the membership for all of them
                 val member = nodes.all { it in c.nodeIds }
@@ -119,11 +119,11 @@ private fun NodeEntries(editor: EditorState, run: (() -> Unit) -> () -> Unit) {
             }
         }
     }
-    val missing = nodes.flatMap { ForeignKeyIndexes.missing(d, it) }
+    val missing = ForeignKeyIndexes.missing(d, nodes)
     if (missing.isNotEmpty()) {
         Entry(
-            tr("Fehlende FK-Indizes anlegen (${missing.size})", "Create missing FK indexes (${missing.size})"),
-            onClick = run { editor.edit { missing.fold(it) { acc, r -> ForeignKeyIndexes.addIndex(acc, r.id)?.first ?: acc } } },
+            Txt.contextMenu.createMissingFkIndexes(missingCount = missing.size),
+            onClick = run { editor.edit { ForeignKeyIndexes.addAll(it, missing) } },
         )
     }
 }
@@ -132,6 +132,7 @@ private fun create(editor: EditorState, add: (org.ermaster2.model.Diagram) -> Pa
     var id: String? = null
     editor.edit { d -> add(d).also { id = it.second }.first }
     editor.selection = setOfNotNull(id)
+    id?.let { editor.editName(it) }
     editor.tool = Tool.SELECT
 }
 
@@ -144,7 +145,7 @@ private fun Entry(label: String, shortcut: String? = null, enabled: Boolean = tr
         modifier = Modifier.height(ENTRY_HEIGHT),
         contentPadding = ENTRY_PADDING,
         trailingIcon = shortcut?.let {
-            { Text(tr(it, it.replace("Strg", "Ctrl").replace("Entf", "Del")), style = MaterialTheme.typography.bodySmall) }
+            { Text(it.replace("Strg", Txt.common.ctrlKey).replace("Entf", Txt.common.deleteKey), style = MaterialTheme.typography.bodySmall) }
         },
     )
 }

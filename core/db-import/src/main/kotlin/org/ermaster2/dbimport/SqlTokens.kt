@@ -15,16 +15,21 @@ internal data class Token(
 
     fun isSymbol(symbol: String) = kind == Kind.SYMBOL && text == symbol
 
-    /** Name of an identifier: unquoted word or quoted with `"…"`, `` `…` `` or `[…]`. */
+    /** Name of an identifier: unquoted word or quoted with `"…"`, `U&"…"`, `` `…` `` or `[…]`. */
     val name: String
         get() = when (kind) {
             Kind.QUOTED -> when (text[0]) {
-                '[' -> text.substring(1, text.length - 1)
+                // SQL standard Unicode escapes, as H2 writes names beyond ASCII: U&"\9867\5ba2"
+                'U', 'u' -> unicodeUnescape(text.substring(3, text.length - 1).replace("\"\"", "\""))
+                '[' -> text.substring(1, text.length - 1).replace("]]", "]")
                 else -> text.substring(1, text.length - 1).replace("${text[0]}${text[0]}", "${text[0]}")
             }
             Kind.STRING -> when {
+                text.startsWith("U&'", ignoreCase = true) -> unicodeUnescape(text.substring(3, text.length - 1).replace("''", "'"))
                 // PostgreSQL dollar quoting: $$…$$ or $tag$…$tag$
                 text.startsWith("$") -> text.indexOf('$', 1).let { tag -> text.substring(tag + 1, text.length - tag - 1) }
+                // national string N'…'
+                text[0] == 'N' || text[0] == 'n' -> text.substring(2, text.length - 1).replace("''", "'")
                 // PostgreSQL escape string E'…'
                 text[0] == 'E' || text[0] == 'e' -> unescape(text.substring(2, text.length - 1))
                 escapes -> unescape(text.substring(1, text.length - 1))
@@ -32,6 +37,21 @@ internal data class Token(
             }
             else -> text
         }
+
+    /** `\XXXX` and `\+XXXXXX` as code points, `\\` as a backslash (SQL standard, without UESCAPE). */
+    private fun unicodeUnescape(s: String): String = buildString {
+        var k = 0
+        while (k < s.length) {
+            val c = s[k]
+            when {
+                c != '\\' || k + 1 >= s.length -> { append(c); k++ }
+                s[k + 1] == '\\' -> { append('\\'); k += 2 }
+                s[k + 1] == '+' && k + 8 <= s.length -> { appendCodePoint(s.substring(k + 2, k + 8).toInt(16)); k += 8 }
+                k + 5 <= s.length -> { append(s.substring(k + 1, k + 5).toInt(16).toChar()); k += 5 }
+                else -> { append(c); k++ }
+            }
+        }
+    }
 
     private fun unescape(s: String): String = buildString {
         var k = 0
@@ -68,6 +88,7 @@ internal object SqlTokens {
             line += sql.substring(i, end).count { it == '\n' }
             i = end
         }
+
         /** End of a quoted text starting at [from] with [close]; doubled [close] characters do not end it. */
         fun quoted(from: Int, close: Char, doubling: Boolean = true): Int {
             var j = from + 1
@@ -99,6 +120,8 @@ internal object SqlTokens {
                     add(Token.Kind.STRING, minOf(j, sql.length), escapes = true)
                 }
                 c == '\'' -> add(Token.Kind.STRING, quoted(i, '\''))
+                // national strings N'…' (SQL Server writes text beyond ASCII so; standard SQL)
+                !mysql && (c == 'N' || c == 'n') && i + 1 < sql.length && sql[i + 1] == '\'' -> add(Token.Kind.STRING, quoted(i + 1, '\''))
                 !mysql && (c == 'E' || c == 'e') && i + 1 < sql.length && sql[i + 1] == '\'' -> {
                     var j = i + 2
                     while (j < sql.length) {
@@ -116,12 +139,18 @@ internal object SqlTokens {
                     add(Token.Kind.STRING, sql.indexOf(tag, i + tag.length).let { if (it < 0) sql.length else it + tag.length })
                 }
                 c == '"' -> add(Token.Kind.QUOTED, quoted(i, '"'))
+                // U&"…" and U&'…': SQL standard Unicode escapes (H2's SCRIPT writes names and comments beyond ASCII so)
+                !mysql && (c == 'U' || c == 'u') && sql.startsWith("&\"", i + 1) -> add(Token.Kind.QUOTED, quoted(i + 2, '"'))
+                !mysql && (c == 'U' || c == 'u') && sql.startsWith("&'", i + 1) -> add(Token.Kind.STRING, quoted(i + 2, '\''))
                 c == '`' -> add(Token.Kind.QUOTED, quoted(i, '`'))
-                c == '[' -> add(Token.Kind.QUOTED, quoted(i, ']', doubling = false))
-                c.isDigit() || c == '.' && i + 1 < sql.length && sql[i + 1].isDigit() -> {
+                // SQL Server: [name], a ] inside doubled
+                c == '[' -> add(Token.Kind.QUOTED, quoted(i, ']'))
+                c.isDigit() || (c == '.' && i + 1 < sql.length && sql[i + 1].isDigit()) -> {
                     var j = i + 1
                     while (j < sql.length && (sql[j].isLetterOrDigit() || sql[j] == '.' ||
-                            (sql[j] == '+' || sql[j] == '-') && sql[j - 1].lowercaseChar() == 'e')) j++
+                            ((sql[j] == '+' || sql[j] == '-') && sql[j - 1].lowercaseChar() == 'e'))) {
+                        j++
+                    }
                     add(Token.Kind.NUMBER, j)
                 }
                 c.isLetter() || c == '_' -> {

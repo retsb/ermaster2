@@ -18,25 +18,46 @@
       "properties": {
         "maxBytes": { "description": "Longer names are truncated by the database (UTF-8 bytes). Missing = no limit.", "type": "integer", "minimum": 1 },
         "maxChars": { "description": "Longer names are refused by the database (characters). Missing = no limit.", "type": "integer", "minimum": 1 },
+        "maxBytesRefused": { "description": "Names longer than maxBytes are refused, not truncated (Oracle).", "type": "boolean" },
         "plain": { "description": "Regular expression for names that need no quotes (reserved words aside).", "type": "string" },
         "quote": { "description": "Quote character for identifiers; doubled inside a name.", "type": "string", "minLength": 1, "maxLength": 1 },
-        "defaultSchema": { "description": "Schema of tables without a schema. Missing = the database has no schemas.", "type": "string" },
+        "defaultSchema": { "description": "Schema every database has and connections usually work in (public, dbo). Missing = none of a fixed name (Oracle) or no schemas.", "type": "string" },
         "internalPrefix": { "description": "Names of the database's own tables start with it (SQLite: sqlite_); imports skip them.", "type": "string", "minLength": 1 },
         "foreignKeyNamesPerDatabase": { "description": "Foreign key names are unique in the whole database (schema), not per table (MySQL; older MariaDB such as 10.11).", "type": "boolean" },
         "checkNamesPerDatabase": { "description": "Check constraint names are unique in the whole database (schema), not per table (MySQL).", "type": "boolean" },
         "constraintNamesPerTable": { "description": "The constraints of a table (primary key, unique, check, foreign key) share one set of names (PostgreSQL).", "type": "boolean" },
         "checkNamesApartFromConstraints": { "description": "A check constraint's name differs from the names of the table's other checks, unique constraints and foreign keys (MariaDB).", "type": "boolean" },
         "keyNamesPerSchema": { "description": "Primary key and unique constraint names are index names: unique in the schema together with indexes, tables and views (PostgreSQL).", "type": "boolean" },
+        "constraintNamesPerSchema": { "description": "All constraints of a schema (primary key, unique, check, foreign key) share one set of names (H2, Oracle).", "type": "boolean" },
+        "keyNamesAreIndexNames": { "description": "Primary key and unique constraint names are the names of their indexes: unique in the schema together with the indexes, apart from tables and views (Oracle); with features.indexNamesPerTable unique in the table (SQL Server).", "type": "boolean" },
+        "constraintNamesAmongTables": { "description": "Constraint names (primary key, unique, check, foreign key) share the names of the schema's tables and views (SQL Server).", "type": "boolean" },
         "caseInsensitive": { "description": "Names differing only in case are the same name, even quoted (SQLite; MySQL columns and indexes, and tables on Windows and macOS).", "type": "boolean" },
         "unquotedCase": { "description": "How the database stores unquoted names (CREATE TABLE Foo creates foo in PostgreSQL). Missing = as written.", "enum": ["lower", "upper"] },
         "reserved": { "description": "Reserved words (upper case); such names are quoted.", "$ref": "#/$defs/words" }
+      }
+    },
+    "sql": {
+      "description": "Common SQL in checks, index expressions and defaults spelled the database's way; saving for another database rewrites it. Recognized in the source: castOperator, anyArray, regexOperator, droppedDefaults; written for the target: charLength (first), regexMatch, concat.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "castOperator": { "description": "x::text casts (PostgreSQL): casts to text types are removed elsewhere.", "type": "boolean" },
+        "anyArray": { "description": "x = ANY (ARRAY[…]) means x IN (…) (PostgreSQL).", "type": "boolean" },
+        "charLength": { "description": "Functions for the length in characters; the first is written (MySQL char_length, SQL Server len).", "$ref": "#/$defs/words" },
+        "regexOperator": { "description": "The operator of a regular expression match (PostgreSQL ~).", "type": "string" },
+        "regexMatch": { "description": "How a match of {0} against the pattern {1} is written, e.g. REGEXP_LIKE({0}, {1}); missing = none.", "type": "string" },
+        "concat": { "description": "The function that joins texts where || means something else (MySQL CONCAT); missing = ||.", "type": "string" },
+        "arrayLiterals": { "description": "Array values are written as text in braces, '{a,b}' (PostgreSQL); where the target has no arrays they become JSON arrays.", "type": "boolean" },
+        "droppedDefaults": { "description": "Regular expressions of defaults that mean nothing elsewhere and are removed (PostgreSQL nextval).", "$ref": "#/$defs/words" }
       }
     },
     "strings": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "backslashEscapes": { "description": "A backslash in a string literal starts an escape sequence and is doubled to stand for itself (MySQL).", "type": "boolean" }
+        "backslashEscapes": { "description": "A backslash in a string literal starts an escape sequence and is doubled to stand for itself (MySQL).", "type": "boolean" },
+        "nationalPrefix": { "description": "Prefix of literals with characters beyond ASCII, so that the database keeps them as Unicode (SQL Server: N'…').", "type": "string" },
+        "typedDateLiterals": { "description": "A date or timestamp compared with a string needs a typed literal, DATE '1900-01-01' (Oracle reads the string by the session's date format otherwise).", "type": "boolean" }
       }
     },
     "types": {
@@ -47,7 +68,8 @@
         "builtIn": { "description": "Built-in types in the spelling the DDL uses, roughly ordered by how common they are; offered as suggestions.", "$ref": "#/$defs/words" },
         "aliases": { "description": "Other spellings and their built-in name.", "$ref": "#/$defs/names" },
         "patterns": { "description": "Built-in type → regular expression for spellings with extra words (e.g. interval fields).", "$ref": "#/$defs/names" },
-        "arrays": { "description": "Array types (type[]) are allowed.", "type": "boolean" },
+        "arrays": { "description": "Array types (type[], type ARRAY) are allowed.", "type": "boolean" },
+        "arraySuffix": { "description": "How an array type is written after its element type, e.g. when saving for this database: [] (default, PostgreSQL) or \" array\" (H2).", "type": "string" },
         "freeNames": { "description": "Any type name is accepted without a warning (e.g. SQLite).", "type": "boolean" },
         "onlyBuiltIn": { "description": "The database has no own types: an unknown type name is an error, not a warning (MySQL).", "type": "boolean" },
         "suffixes": {
@@ -65,7 +87,18 @@
         "lengthRequired": { "description": "Types that need a length, e.g. varchar(255) (MySQL).", "$ref": "#/$defs/words" },
         "noArguments": { "description": "Types that take no modifier in parentheses, e.g. date (MySQL; others accept any numbers).", "$ref": "#/$defs/words" },
         "stringArguments": { "description": "Types whose modifier is a list of string values, e.g. enum('a', 'b') (MySQL).", "$ref": "#/$defs/words" },
-        "notInKeys": { "description": "Types that cannot be part of a primary key, unique constraint, plain index or foreign key without a prefix length (MySQL TEXT, BLOB, JSON); with features.longTypeIndexes only of primary and foreign keys.", "$ref": "#/$defs/words" },
+        "freeArguments": { "description": "Types whose modifier holds words that are not checked, e.g. geometry(point, 4326) (H2).", "$ref": "#/$defs/words" },
+        "lengthUnits": { "description": "Type → words its length may carry, e.g. varchar2(10 char) (Oracle).", "type": "object", "additionalProperties": { "$ref": "#/$defs/words" } },
+        "notInUniqueKeys": {
+          "description": "Types that cannot be part of a primary key or a unique constraint or index, and so of a foreign key → the type saving for the database uses there instead (Oracle: timestamp with time zone → timestamp with local time zone).",
+          "type": "object", "additionalProperties": { "type": "string" }
+        },
+        "notInChecks": { "description": "Types a check constraint cannot compare (Oracle LOBs); saving for the database gives a column a check uses another type.", "$ref": "#/$defs/words" },
+        "wordArguments": { "description": "Type → words that may stand instead of its length, e.g. varchar(max) (SQL Server).", "type": "object", "additionalProperties": { "$ref": "#/$defs/words" } },
+        "defaultArguments": { "description": "Type → the arguments it has when written without them, e.g. decimal → 18,0 (SQL Server); used where types have to be identical.", "$ref": "#/$defs/names" },
+        "minimumVersions": { "description": "Type → the oldest version of the database that has it, e.g. json → 2025 (SQL Server); the model check mentions it.", "$ref": "#/$defs/names" },
+        "notNullByDefault": { "description": "Types whose column is NOT NULL unless the script says NULL (SQL Server sysname, rowversion); the export writes NULL for them, the SQL file import reads a column without either as NOT NULL.", "$ref": "#/$defs/words" },
+        "notInKeys": { "description": "Types that cannot be part of a primary key, unique constraint, plain index or foreign key without a prefix length (MySQL TEXT, BLOB, JSON); with features.longTypeIndexes only of primary and foreign keys. A base name, or a type with its argument such as varchar(max) (SQL Server).", "$ref": "#/$defs/words" },
         "expressionDefaultOnly": { "description": "Types that take a default only as an expression in parentheses (MySQL TEXT, BLOB, JSON, geometry).", "$ref": "#/$defs/words" },
         "argumentRanges": { "description": "Types with one numeric modifier → its smallest and largest value, e.g. vector(n) with 1 ≤ n ≤ 16000 (pgvector).", "type": "object", "additionalProperties": { "$ref": "#/$defs/range" } },
         "autoIncrement": { "description": "Types that generate keys → their base type (used for foreign key columns).", "$ref": "#/$defs/names" },
@@ -86,14 +119,18 @@
           "type": "object", "additionalProperties": false, "required": ["from", "to", "withoutEquivalent"],
           "properties": {
             "from": {
-              "description": "Base type of this database (as the type system names it, lower case) → neutral kind, with what the kind loses.",
+              "description": "Base type of this database (as the type system names it, lower case), or a type with a word argument such as varchar(max) → neutral kind, with what the kind loses.",
               "type": "object",
               "additionalProperties": {
                 "oneOf": [
                   { "$ref": "#/$defs/portableKind" },
                   {
                     "type": "object", "additionalProperties": false, "required": ["kind"],
-                    "properties": { "kind": { "$ref": "#/$defs/portableKind" }, "loss": { "$ref": "#/$defs/typeLoss" } }
+                    "properties": {
+                      "kind": { "$ref": "#/$defs/portableKind" }, "loss": { "$ref": "#/$defs/typeLoss" },
+                      "arguments": { "description": "The modifier the kind gets where the type has none: money → decimal (19, 2).", "$ref": "#/$defs/words" },
+                      "values": { "description": "The type lists its values (enum, set): longest = varchar as long as the longest value, plus a check of the values for enum; all = as long as all values with commas.", "enum": ["longest", "all"] }
+                    }
                   }
                 ]
               }
@@ -119,6 +156,7 @@
               }
             },
             "withoutEquivalent": { "description": "Built-in types with no neutral kind; they are kept as written and reported.", "$ref": "#/$defs/words" },
+            "decimalIntegers": { "description": "A decimal with scale 0 and up to 4, 9 or 18 digits is the smallest integer kind holding its values: number(10) → int64 (Oracle has no integer types).", "type": "boolean" },
             "widerWith": { "description": "Suffix words of integer types that need the next wider kind (unsigned: int32 → int64 → decimal(20)).", "$ref": "#/$defs/words" },
             "expressions": {
               "description": "Standard expressions of defaults → spellings of this database; the first is written, all are recognized (case and blanks ignored, also with a precision such as (6)).",
@@ -126,8 +164,9 @@
             },
             "precisionExpressions": {
               "description": "Standard expressions that take the fractional seconds of their column, e.g. CURRENT_TIMESTAMP(6) for datetime(6) (MySQL).",
-              "type": "array", "items": { "enum": ["currentTimestamp", "currentDate", "currentTime", "randomUuid"] }
-            }
+              "type": "array", "items": { "enum": ["currentTimestamp", "currentDate", "currentTime", "randomUuid", "randomUuidBytes", "epochSeconds", "currentTimestampTz"] }
+            },
+            "booleans": { "description": "How a boolean default is written: the values for true and false (SQL Server: 1, 0). Missing = TRUE, FALSE.", "$ref": "#/$defs/words", "minItems": 2, "maxItems": 2 }
           }
         }
       }
@@ -172,12 +211,28 @@
         "keyGenerationStartsKey": { "description": "Key generation on at most one column per table, which has to be the first column of a key or index (MySQL AUTO_INCREMENT).", "type": "boolean" },
         "foreignKeyIndexes": { "description": "The database creates an index for a foreign key that has none (MySQL InnoDB); no hints on missing indexes.", "type": "boolean" },
         "indexNamesPerTable": { "description": "Index names only have to be unique within their table (MySQL); otherwise indexes share the names of tables and views.", "type": "boolean" },
+        "indexNamesApartFromTables": { "description": "Index names are unique per schema among the indexes only, apart from tables and views (H2).", "type": "boolean" },
         "namedPrimaryKey": { "description": "The primary key constraint can be named (default true; MySQL always calls it PRIMARY).", "type": "boolean" },
         "expressionIndexes": { "description": "Index elements can be expressions (default true; not in MariaDB).", "type": "boolean" },
+        "uniqueConstraintIsColumn": { "description": "A unique constraint over one column comes back as a unique column (MySQL, MariaDB: both are a unique index; Oracle: its import reads it so); saving for the database makes it a unique column. Deferrable ones stay.", "type": "boolean" },
         "longTypeIndexes": { "description": "Unique constraints and plain indexes take the types of types.notInKeys (MariaDB: unique as a hash, an index over a prefix); primary and foreign keys do not.", "type": "boolean" },
         "checksExcludeForeignKeyActions": { "description": "A column a foreign key changes (ON UPDATE CASCADE or SET NULL, ON DELETE SET NULL) cannot be part of a CHECK constraint (MySQL, MariaDB).", "type": "boolean" },
+        "singleKeyGeneration": { "description": "Key generation on one column per table only, and not together with a default (Oracle).", "type": "boolean" },
+        "sameColumnIndexes": { "description": "Two indexes or keys may have the same columns in the same order (default true). false: the database refuses an index or unique constraint whose column list another index, the primary key or a unique constraint already has (Oracle).", "type": "boolean" },
+        "foreignKeyTypesMatch": { "description": "A foreign key column must have the base type of its parent column, otherwise the database refuses the key (Oracle).", "type": "boolean" },
+        "emptyStringIsNull": { "description": "The empty string is stored as NULL (Oracle).", "type": "boolean" },
+        "foreignKeyTypesIdentical": { "description": "A foreign key column must have exactly the type of its parent column, with the same length, precision and collation (SQL Server).", "type": "boolean" },
+        "uniqueNullsEqual": { "description": "A unique constraint or index admits a single NULL, as with NULLS NOT DISTINCT, which is therefore not written (SQL Server).", "type": "boolean" },
+        "setDefaultNeedsDefault": { "description": "ON DELETE/UPDATE SET DEFAULT needs a default on every NOT NULL column of the foreign key (SQL Server).", "type": "boolean" },
+        "parentInChildSchema": { "description": "The parent of a foreign key named without a schema is looked for in the child's schema, not in the current one (H2).", "type": "boolean" },
+        "singleCascadePaths": { "description": "Foreign keys whose action changes the child (CASCADE, SET NULL, SET DEFAULT) must not form a cycle, reference their own table or reach a table on two paths, separately for ON DELETE and ON UPDATE (SQL Server).", "type": "boolean" },
         "referentialActions": {
-          "description": "Actions for ON DELETE / ON UPDATE.",
+          "description": "Actions for ON DELETE, and for ON UPDATE unless updateActions is given.",
+          "type": "array", "uniqueItems": true,
+          "items": { "enum": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL", "SET_DEFAULT"] }
+        },
+        "updateActions": {
+          "description": "Actions for ON UPDATE (Oracle: only NO_ACTION, which is not written). Missing = referentialActions.",
           "type": "array", "uniqueItems": true,
           "items": { "enum": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL", "SET_DEFAULT"] }
         }
@@ -204,20 +259,22 @@
               "multiColumn": { "description": "More than one element.", "type": "boolean" },
               "include": { "description": "INCLUDE columns.", "type": "boolean" },
               "order": { "description": "DESC on an element.", "type": "boolean" },
+              "notNull": { "description": "The indexed columns must be NOT NULL (MySQL SPATIAL); default false.", "type": "boolean" },
               "options": {
                 "description": "Storage parameters (WITH) the method knows → range of a numeric value, null = any value. Missing = not checked.",
                 "type": "object", "additionalProperties": { "oneOf": [{ "$ref": "#/$defs/range" }, { "type": "null" }] }
               },
               "example": { "description": "Placeholder of the options field.", "type": "string" },
+              "perTable": { "description": "Most indexes of the method per table, e.g. one clustered index (SQL Server).", "type": "integer", "minimum": 1 },
               "types": {
                 "description": "Column types the method indexes (base names); missing = any type. An element on a column of another type is an error.",
                 "type": "object",
                 "additionalProperties": {
-                  "type": "object", "additionalProperties": false, "required": ["operatorClasses"],
+                  "type": "object", "additionalProperties": false, "required": [],
                   "properties": {
                     "needsDimensions": { "description": "The column type needs its modifier, e.g. vector(3).", "type": "boolean" },
                     "maxDimensions": { "description": "Largest modifier the method indexes.", "type": "integer", "minimum": 1 },
-                    "operatorClasses": { "description": "Operator classes of the method for this type; one has to be named unless there is a default.", "$ref": "#/$defs/words" },
+                    "operatorClasses": { "description": "Operator classes of the method for this type; one has to be named unless there is a default; missing or empty = the method takes none (H2 SPATIAL).", "$ref": "#/$defs/words" },
                     "defaultOperatorClass": { "description": "Operator class used when none is named.", "type": "string" }
                   }
                 }
@@ -274,15 +331,16 @@
       }
     },
     "keywords": { "description": "Words highlighted in the DDL preview (upper case).", "$ref": "#/$defs/words" },
-    "ddlMarkers": { "description": "Regular expressions (case ignored) typical of DDL for this database; importing an SQL file preselects the database with the most matches.", "$ref": "#/$defs/words" }
+    "ddlMarkers": { "description": "Regular expressions (case ignored unless the expression switches it on again, e.g. `(?-i)`) typical of DDL for this database; importing an SQL file preselects the database with the most different expressions that match, then the most matches.", "$ref": "#/$defs/words" },
+    "ownTableOptions": { "description": "Regular expressions (case ignored) of table options only this database of its family knows (MariaDB WITH SYSTEM VERSIONING); saving for another database of the family removes them.", "$ref": "#/$defs/words" }
   },
   "$defs": {
     "words": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "names": { "type": "object", "additionalProperties": { "type": "string" } },
     "range": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
     "typeLoss": {
-      "description": "What a translation loses: timeZone, text (stored as text), jsonValidation, arrayAsJson, arrayAsText, utcUntil2038, binaryUuid, length (a type without length gets one).",
-      "enum": ["timeZone", "text", "jsonValidation", "arrayAsJson", "arrayAsText", "utcUntil2038", "binaryUuid", "length"]
+      "description": "What a translation loses: timeZone, text (stored as text), jsonValidation, arrayAsJson, arrayAsText, utcUntil2038, binaryUuid, length (a type without length gets one), intervalDayToSecond, intervalYearToMonth (H2 intervals hold only one of the two), timeAsInterval (Oracle: a time of day as a time span), codePage (SQL Server varchar: only the characters of the collation's code page), bitsAsNumber (MySQL bit(n) as a number), values (enum: the allowed values become a check constraint).",
+      "enum": ["timeZone", "text", "jsonValidation", "arrayAsJson", "arrayAsText", "utcUntil2038", "binaryUuid", "length", "intervalDayToSecond", "intervalYearToMonth", "timeAsInterval", "codePage", "bitsAsNumber", "values"]
     },
     "portableTarget": {
       "type": "object", "required": ["type"],
@@ -297,7 +355,7 @@
     },
     "portableKind": {
       "enum": ["int16", "int32", "int64", "decimal", "float32", "float64", "boolean", "char", "varchar", "text", "binary", "varbinary",
-        "blob", "date", "time", "timestamp", "timestamptz", "interval", "uuid", "json", "xml", "array"]
+        "blob", "date", "time", "timestamp", "timestamptz", "interval", "uuid", "json", "xml", "inet", "geometry", "vector", "array"]
     }
   }
 }

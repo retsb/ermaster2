@@ -1,12 +1,14 @@
 package org.ermaster2.format
 
 import org.ermaster2.edit.DiagramValidator
-import org.ermaster2.erm.ErmImporter
+import org.ermaster2.erm.TestCorpus
+import org.ermaster2.model.Anchor
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
-import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -77,6 +79,22 @@ class NativeFormatTest {
         assertTrue(NativeFormat.read(text.replace("\"ownsColumns\": false", "\"name\": null")).relationships.single().ownsColumns)
     }
 
+    /** Other programs write 100 for 100.0 (jq, JavaScript, an AI). */
+    @Test
+    fun `anchors may be whole numbers`() {
+        val child = Table("t2", "task", Bounds(300, 0), columns = listOf(Column("k1", "project_id", "bigint")))
+        val relationship = Relationship(
+            "r1", parentTableId = "t1", childTableId = "t2", columns = listOf(ColumnPair("k1", "c1")),
+            parentAnchor = Anchor(100.0, 50.0), childAnchor = Anchor(0.0, 33.5),
+        )
+        val diagram = sample.copy(tables = sample.tables + child, relationships = listOf(relationship))
+        val text = NativeFormat.write(diagram)
+        val whole = text.replace(Regex("""(\d)\.0\b"""), "$1")
+        assertTrue("\"x\": 100.0" in text && "\"x\": 100," in whole && "\"y\": 33.5" in whole, whole)
+        assertEquals(emptyList(), schemaErrors(whole))
+        assertEquals(diagram, NativeFormat.read(whole))
+    }
+
     @Test
     fun `file is compact and readable`() {
         val text = NativeFormat.write(sample)
@@ -100,7 +118,7 @@ class NativeFormatTest {
         assertTrue("\"database\": \"postgresql\"" in text, text)
         fun message(file: String) = assertFailsWith<NativeFormatException> { NativeFormat.read(file) }.message!!
         assertEquals("Die Datei gibt keine Datenbank an („database“ fehlt)", message(text.replace("  \"database\": \"postgresql\",\n", "")))
-        assertEquals("Unbekannte Datenbank „oracle“", message(text.replace("\"database\": \"postgresql\"", "\"database\": \"oracle\"")))
+        assertEquals("Unbekannte Datenbank „db2“", message(text.replace("\"database\": \"postgresql\"", "\"database\": \"db2\"")))
         assertEquals("Die Datei hat ein veraltetes Format (Version 1); bitte aus der .erm-Quelle neu importieren.",
             message("""{"format": "ermaster2", "version": 1, "diagram": {}}"""))
     }
@@ -233,17 +251,90 @@ class NativeFormatTest {
 
     @TestFactory
     fun `all test models survive saving and loading`(): List<DynamicTest> {
-        val testdata = Path.of(System.getProperty("ermaster2.testdata"))
-        assumeTrue(Files.isDirectory(testdata), "testdata/ nicht vorhanden")
-        val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        val corpus = Path.of(System.getProperty("ermaster2.corpus"))
+        assumeTrue(Files.isDirectory(corpus), "corpus/ not available")
+        val files = TestCorpus.modelFiles()
         return files.map { file ->
             DynamicTest.dynamicTest(file.name) {
-                val diagram = ErmImporter.import(file).diagram
+                val diagram = TestCorpus.load(file)
                 val text = NativeFormat.write(diagram)
                 assertEquals(diagram, NativeFormat.read(text))
                 assertEquals(emptyList(), DiagramValidator.check(diagram), "imported model is consistent")
                 assertEquals(emptyList(), schemaErrors(text), "file matches docs/erm2.schema.json")
             }
         }
+    }
+
+    @Test
+    fun `the default schema is kept, a file without one has none`() {
+        val d = sample.copy(defaultSchema = "sales")
+        val text = NativeFormat.write(d)
+        assertTrue("\"defaultSchema\": \"sales\"" in text, text)
+        assertEquals(d, NativeFormat.read(text))
+        assertTrue("defaultSchema" !in NativeFormat.write(sample))
+        assertEquals(null, NativeFormat.read(NativeFormat.write(sample)).defaultSchema)
+    }
+
+    @Test
+    fun `the export options are kept, only those that differ from the default are written`() {
+        assertTrue("exportOptions" !in NativeFormat.write(sample))
+        val d = sample.copy(exportOptions = DdlOptions(dropTables = true, comments = false))
+        val text = NativeFormat.write(d)
+        assertEquals(emptyList(), schemaErrors(text))
+        assertEquals(d, NativeFormat.read(text))
+        assertTrue("\"dropTables\": true" in text && "\"comments\": false" in text && "foreignKeys" !in text, text)
+        // every option on its own, so that none is mixed up with another
+        val all = listOf(
+            DdlOptions(dropTables = true), DdlOptions(extensions = false), DdlOptions(createSchemas = false), DdlOptions(foreignKeys = false),
+            DdlOptions(indexes = false), DdlOptions(comments = false), DdlOptions(serialAsIdentity = true),
+        )
+        all.forEach { o ->
+            val written = NativeFormat.write(sample.copy(exportOptions = o))
+            assertEquals(emptyList(), schemaErrors(written))
+            assertEquals(o, NativeFormat.read(written).exportOptions)
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    fun `a file another program has open for a moment is saved all the same`() {
+        val file = java.nio.file.Files.createTempDirectory("ermaster2").resolve("open.erm2")
+        NativeFormat.write(Diagram(), file)
+        // java.io opens files on Windows without letting others replace them, as virus scanners do
+        val other = java.io.FileInputStream(file.toFile())
+        val closing = kotlin.concurrent.thread {
+            Thread.sleep(200)
+            other.close()
+        }
+        val changed = Diagram(database = org.ermaster2.model.Database.SQLITE)
+        NativeFormat.write(changed, file)
+        closing.join()
+        assertEquals(changed, NativeFormat.read(file))
+        assertEquals(listOf(file), java.nio.file.Files.list(file.parent).use { it.toList() }, "no temporary file is left")
+        file.toFile().parentFile.deleteRecursively()
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    fun `the new file may be open for a moment too, and a write-protected file is refused at once`() {
+        val dir = java.nio.file.Files.createTempDirectory("ermaster2")
+        val target = java.nio.file.Files.writeString(dir.resolve("a.erm2"), "old")
+        val tmp = java.nio.file.Files.writeString(dir.resolve("a.tmp"), "new")
+        val other = java.io.FileInputStream(tmp.toFile())
+        val closing = kotlin.concurrent.thread {
+            Thread.sleep(200)
+            other.close()
+        }
+        replace(tmp, target)
+        closing.join()
+        assertEquals("new", java.nio.file.Files.readString(target))
+
+        target.toFile().setWritable(false)
+        val start = System.nanoTime()
+        kotlin.test.assertFailsWith<java.nio.file.AccessDeniedException> { NativeFormat.write(Diagram(), target) }
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 600, "no waiting for a write-protected file")
+        assertEquals(listOf(target), java.nio.file.Files.list(dir).use { it.toList() }, "no temporary file is left")
+        target.toFile().setWritable(true)
+        dir.toFile().deleteRecursively()
     }
 }

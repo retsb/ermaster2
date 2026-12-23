@@ -2,7 +2,7 @@ name: Release
 
 # Pushing a tag vX.Y.Z (equal to the version in gradle.properties) builds the packages on Linux, Windows and macOS
 # and creates a draft GitHub release with them, the web viewer and SHA-256 checksums. Publishing the draft stays a
-# manual step. The tests run in the Build workflow, which the tag push triggers as well.
+# manual step. Before the packages, all tests run (#144): every system, every database in every version.
 on:
   push:
     tags: ['v*']
@@ -27,8 +27,12 @@ jobs:
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
-  packages:
+  tests:
     needs: version
+    uses: ./.github/workflows/build.yml
+
+  packages:
+    needs: [version, tests]
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
@@ -43,6 +47,9 @@ jobs:
       # .deb/.rpm on Linux, .msi/.exe on Windows, .dmg on macOS (unsigned)
       - name: Installer packages
         run: ./gradlew :app:packageDistributionForCurrentOS
+      - name: Packages open .erm2 files
+        shell: bash
+        run: sh .github/check-packages.sh
       - name: Name the packages after system and architecture
         shell: bash
         env:
@@ -66,7 +73,7 @@ jobs:
           if-no-files-found: error
 
   viewer:
-    needs: version
+    needs: [version, tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -20,18 +20,18 @@ import kotlin.test.fail
  */
 class ReferenceDdlTest {
 
-    private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
+    private val corpus: Path = Path.of(System.getProperty("ermaster2.corpus"))
 
     /**
      * Expected differences, e.g. a reference SQL file older than its model, or a differing logical name that the import
      * deliberately keeps as a comment. They name parts of the test corpus, so they are kept in a local file.
      */
-    private val knownDifferences by lazy { KnownDifferences.read(testdata.resolve("known-differences-ddl.tsv")) }
+    private val knownDifferences by lazy { KnownDifferences.read(corpus.resolve("known-differences-ddl.tsv")) }
 
     @TestFactory
     fun `generated DDL matches ERMaster's`(): List<DynamicTest> {
-        assumeTrue(Files.isDirectory(testdata), "testdata/ nicht vorhanden")
-        val sqlFiles = Files.walk(testdata).use { s -> s.filter { it.extension == "sql" }.sorted().toList() }
+        assumeTrue(Files.isDirectory(corpus), "corpus/ not available")
+        val sqlFiles = Files.walk(corpus.resolve("erm")).use { s -> s.filter { it.extension == "sql" }.sorted().toList() }
         return sqlFiles.map { sql ->
             DynamicTest.dynamicTest(sql.name) {
                 val diagram = ErmImporter.import(sql.resolveSibling(sql.nameWithoutExtension + ".erm")).diagram

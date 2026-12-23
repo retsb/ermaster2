@@ -3,15 +3,9 @@ package org.ermaster2.app
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
-import org.ermaster2.dbimport.ServerConnection
-import org.ermaster2.dbimport.DbImportResult
-import org.ermaster2.dbimport.DdlImporter
-import org.ermaster2.edit.TsvTables
-import org.ermaster2.dbimport.JdbcDriver
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
@@ -19,12 +13,19 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
-import org.ermaster2.dialect.DdlOptions
+import org.ermaster2.dbimport.DbImportResult
+import org.ermaster2.dbimport.DdlImporter
+import org.ermaster2.dbimport.JdbcDriver
+import org.ermaster2.dbimport.ServerConnection
 import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.edit.TsvTables
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -50,7 +51,7 @@ class DatabaseUiTest {
     )
 
     @Test
-    fun `a new model asks for its database`() = runDesktopComposeUiTest(width = 520, height = 440) {
+    fun `a new model asks for its database`() = runDesktopComposeUiTest(width = 520, height = 600) {
         var created: Database? = null
         var cancelled = false
         setContent { AppTheme { Surface { NewModelPanel(Database.POSTGRESQL, { created = it }, { cancelled = true }) } } }
@@ -58,6 +59,8 @@ class DatabaseUiTest {
         onNodeWithText("PostgreSQL").assertExists()
         onNodeWithText("MySQL").assertExists()
         onNodeWithText("MariaDB").assertExists()
+        onNodeWithText("H2").assertExists()
+        onNodeWithText("Oracle").assertExists()
         onNodeWithTag("database-sqlite").performClick()
         waitForIdle()
         manualShot("new-model") { onRoot().captureToImage().toAwtImage() }
@@ -132,7 +135,7 @@ class DatabaseUiTest {
     @Test
     fun `the SQL export offers the options of the database`() = runDesktopComposeUiTest(width = 1100, height = 700) {
         val diagram = Diagram(tables = listOf(liteTable), database = Database.SQLITE)
-        setContent { AppTheme { Surface { SqlExportPanel(diagram, DdlOptions(), {}, {}, {}) } } }
+        setContent { AppTheme { Surface { SqlExportPanel(diagram, {}, {}, {}) } } }
         onNodeWithText("Schemas anlegen").assertDoesNotExist()
         onNodeWithText("serial als IDENTITY").assertDoesNotExist()
         onNodeWithText("FOREIGN KEY in CREATE TABLE").assertExists()
@@ -253,6 +256,65 @@ class DatabaseUiTest {
     }
 
     @Test
+    fun `the H2 import reads a database file or a server`() = runDesktopComposeUiTest(width = 480, height = 640) {
+        var asked: Pair<ServerConnection, List<String>>? = null
+        setContent {
+            AppTheme {
+                Surface {
+                    ServerImportPanel(
+                        Database.H2, ServerConnection(host = "", port = 9092, user = "sa"), "",
+                        read = { c, s -> asked = c to s; error("Wrong user name or password [28000-252]") },
+                        onImported = { _, _, _ -> }, onCancel = {},
+                        chooseFile = { "/home/me/app/data.mv.db" },
+                    )
+                }
+            }
+        }
+        // a file is the usual case: no host and port
+        onNodeWithTag("db-host").assertDoesNotExist()
+        onNodeWithText("Importieren").assertIsNotEnabled()
+        onNodeWithText("Durchsuchen…").performClick()
+        onNodeWithTag("db-schemas").performTextInput("shop")
+        onNodeWithText("Importieren").assertIsEnabled().performClick()
+        waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("db-error")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(ServerConnection("", 9092, "/home/me/app/data.mv.db", "sa", "") to listOf("shop"), asked)
+        manualShot("h2-import") { onRoot().captureToImage().toAwtImage() }
+        // or a server
+        onNodeWithTag("db-from-server").performClick()
+        onNodeWithTag("db-host").assertTextContains("localhost")
+        onNodeWithTag("db-database").performTextReplacement("~/app")
+        onNodeWithText("Importieren").performClick()
+        waitUntil(timeoutMillis = 5000) { asked?.first?.host == "localhost" }
+        assertEquals(ServerConnection("localhost", 9092, "~/app", "sa", "") to listOf("shop"), asked)
+    }
+
+    @Test
+    fun `the Oracle import asks for the service name and reads the own schema by default`() = runDesktopComposeUiTest(width = 480, height = 640) {
+        var asked: Pair<ServerConnection, List<String>>? = null
+        setContent {
+            AppTheme {
+                Surface {
+                    ServerImportPanel(
+                        Database.ORACLE, ServerConnection(port = defaultPort(Database.ORACLE), user = "shop"), "",
+                        read = { c, s -> asked = c to s; error("ORA-01017: invalid credential or not authorized; logon denied") },
+                        onImported = { _, _, _ -> }, onCancel = {},
+                    )
+                }
+            }
+        }
+        assertEquals(1521, defaultPort(Database.ORACLE))
+        onNodeWithTag("db-port").assertTextContains("1521")
+        onNodeWithText("Dienstname (z. B. FREEPDB1)").assertExists()
+        onNodeWithText("Schemas (leer: das eigene)").assertExists()
+        onNodeWithTag("db-database").performTextInput("FREEPDB1")
+        onNodeWithTag("db-password").performTextInput("secret")
+        onNodeWithText("Importieren").assertIsEnabled().performClick()
+        waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("db-error")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(ServerConnection("localhost", 1521, "FREEPDB1", "shop", "secret") to emptyList<String>(), asked)
+        manualShot("oracle-import") { onRoot().captureToImage().toAwtImage() }
+    }
+
+    @Test
     fun `a MySQL column offers AUTO_INCREMENT and the table has no schema`() = runDesktopComposeUiTest(width = 1400, height = 900) {
         val table = Table(
             "t1", "tag", Bounds(40, 40),
@@ -280,11 +342,175 @@ class DatabaseUiTest {
             tables = listOf(Table("t1", "tag", Bounds(40, 40), columns = listOf(Column("c1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.AUTOINCREMENT)))),
             database = Database.MYSQL,
         )
-        setContent { AppTheme { Surface { SqlExportPanel(diagram, DdlOptions(), {}, {}, {}) } } }
+        setContent { AppTheme { Surface { SqlExportPanel(diagram, {}, {}, {}) } } }
         onNodeWithText("Schemas anlegen").assertDoesNotExist()
         onNodeWithText("FOREIGN KEY in CREATE TABLE").assertDoesNotExist()
         onNodeWithText("AUTO_INCREMENT", substring = true).assertExists()
         manualShot("sql-export-mysql") { onAllNodes(isRoot())[0].captureToImage().toAwtImage() }
+    }
+
+    @Test
+    fun `an H2 table keeps schema and identity, its indexes offer hash and spatial but no INCLUDE`() = runDesktopComposeUiTest(width = 1400, height = 900) {
+        val table = Table(
+            "t1", "tag", Bounds(40, 40), schema = "shop",
+            columns = listOf(
+                Column("c1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT),
+                Column("c2", "name", "varchar(100)", notNull = true),
+                Column("c3", "aliases", "varchar(100) array"),
+            ),
+            indexes = listOf(Index("i1", "tag_name", unique = true, method = "hash", columns = listOf(IndexColumn("c2")))),
+        )
+        val editor = EditorState(Diagram(tables = listOf(table), database = Database.H2))
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        editor.selection = setOf("t1")
+        waitForIdle()
+        onNodeWithTag("status-database").assertTextEquals("H2")
+        onNodeWithText("Schema").assertExists()
+        onNodeWithTag("strict").assertDoesNotExist()
+        editor.focusedColumnId = "c1"
+        waitForIdle()
+        manualShot("h2-table") { onRoot().captureToImage().toAwtImage() }
+        onNodeWithText("▸ tag_name (name) – UNIQUE, hash").performClick()
+        waitForIdle()
+        onNodeWithText("Methode").assertExists()
+        onNodeWithText("INCLUDE (zusätzlich gespeicherte Spalten)").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the H2 export writes H2`() = runDesktopComposeUiTest(width = 1100, height = 700) {
+        val diagram = Diagram(
+            tables = listOf(
+                Table(
+                    "t1", "tag", Bounds(40, 40), schema = "shop",
+                    columns = listOf(Column("c1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT), Column("c2", "aliases", "varchar(100) array")),
+                ),
+            ),
+            database = Database.H2,
+        )
+        setContent { AppTheme { Surface { SqlExportPanel(diagram.copy(exportOptions = DdlOptions(dropTables = true)), {}, {}, {}) } } }
+        onNodeWithText("Schemas anlegen").assertExists()
+        onNodeWithText("serial als IDENTITY").assertDoesNotExist()
+        onNodeWithText("Erweiterungen anlegen").assertDoesNotExist()
+        onNodeWithText("CREATE TABLE shop.tag", substring = true).assertExists()
+        manualShot("sql-export-h2") { onAllNodes(isRoot())[0].captureToImage().toAwtImage() }
+    }
+
+    @Test
+    fun `an Oracle table keeps schema and identity, its indexes offer bitmap but no INCLUDE or WHERE`() = runDesktopComposeUiTest(width = 1400, height = 900) {
+        val table = Table(
+            "t1", "tag", Bounds(40, 40), schema = "shop",
+            columns = listOf(
+                Column("c1", "id", "number(19)", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT),
+                Column("c2", "name", "varchar2(100 char)", notNull = true),
+                Column("c3", "active", "boolean"),
+            ),
+            indexes = listOf(Index("i1", "tag_active", method = "bitmap", columns = listOf(IndexColumn("c3")))),
+        )
+        val editor = EditorState(Diagram(tables = listOf(table), database = Database.ORACLE))
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        editor.selection = setOf("t1")
+        waitForIdle()
+        onNodeWithTag("status-database").assertTextEquals("Oracle")
+        onNodeWithText("Schema").assertExists()
+        onNodeWithTag("strict").assertDoesNotExist()
+        editor.focusedColumnId = "c1"
+        waitForIdle()
+        manualShot("oracle-table") { onRoot().captureToImage().toAwtImage() }
+        onNodeWithText("▸ tag_active (active) – bitmap").performClick()
+        waitForIdle()
+        onNodeWithText("Methode").assertExists()
+        onNodeWithText("INCLUDE (zusätzlich gespeicherte Spalten)").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the Oracle export writes Oracle`() = runDesktopComposeUiTest(width = 1100, height = 700) {
+        val diagram = Diagram(
+            tables = listOf(
+                Table(
+                    "t1", "tag", Bounds(40, 40), schema = "shop",
+                    columns = listOf(Column("c1", "id", "number(19)", notNull = true, primaryKey = true, identity = Identity.BY_DEFAULT), Column("c2", "name", "varchar2(100 char)")),
+                ),
+            ),
+            database = Database.ORACLE,
+        )
+        setContent { AppTheme { Surface { SqlExportPanel(diagram.copy(exportOptions = DdlOptions(dropTables = true)), {}, {}, {}) } } }
+        onNodeWithText("Schemas anlegen").assertDoesNotExist()
+        onNodeWithText("serial als IDENTITY").assertDoesNotExist()
+        onNodeWithText("DROP TABLE IF EXISTS shop.tag CASCADE CONSTRAINTS PURGE;", substring = true).assertExists()
+        onNodeWithText("CREATE TABLE shop.tag", substring = true).assertExists()
+        manualShot("sql-export-oracle") { onAllNodes(isRoot())[0].captureToImage().toAwtImage() }
+    }
+
+    @Test
+    fun `the SQL Server import asks for the database and reads all schemas by default`() = runDesktopComposeUiTest(width = 480, height = 640) {
+        var asked: Pair<ServerConnection, List<String>>? = null
+        setContent {
+            AppTheme {
+                Surface {
+                    ServerImportPanel(
+                        Database.SQLSERVER, ServerConnection(port = defaultPort(Database.SQLSERVER), user = "dev"), "",
+                        read = { c, s -> asked = c to s; error("Login failed for user 'dev'.") },
+                        onImported = { _, _, _ -> }, onCancel = {},
+                    )
+                }
+            }
+        }
+        assertEquals(1433, defaultPort(Database.SQLSERVER))
+        onNodeWithTag("db-port").assertTextContains("1433")
+        onNodeWithText("Schemas (leer: alle)").assertExists()
+        onNodeWithTag("db-database").performTextInput("shop")
+        onNodeWithTag("db-password").performTextInput("secret")
+        onNodeWithText("Importieren").assertIsEnabled().performClick()
+        waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("db-error")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(ServerConnection("localhost", 1433, "shop", "dev", "secret") to emptyList<String>(), asked)
+        manualShot("sqlserver-import") { onRoot().captureToImage().toAwtImage() }
+    }
+
+    @Test
+    fun `a SQL Server table keeps schema and IDENTITY, its indexes offer clustered, INCLUDE and WHERE`() = runDesktopComposeUiTest(width = 1400, height = 900) {
+        val table = Table(
+            "t1", "tag", Bounds(40, 40), schema = "shop",
+            columns = listOf(
+                Column("c1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.AUTOINCREMENT),
+                Column("c2", "name", "nvarchar(100)", notNull = true),
+                Column("c3", "created", "datetime2"),
+            ),
+            indexes = listOf(Index("i1", "tag_created", method = "clustered", columns = listOf(IndexColumn("c3")))),
+        )
+        val editor = EditorState(Diagram(tables = listOf(table), database = Database.SQLSERVER))
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        editor.selection = setOf("t1")
+        waitForIdle()
+        onNodeWithTag("status-database").assertTextEquals("SQL Server")
+        onNodeWithText("Schema").assertExists()
+        onNodeWithTag("strict").assertDoesNotExist()
+        editor.focusedColumnId = "c1"
+        waitForIdle()
+        manualShot("sqlserver-table") { onRoot().captureToImage().toAwtImage() }
+        onNodeWithText("IDENTITY ▾").assertExists()
+        onNodeWithText("▸ tag_created (created) – clustered").performClick()
+        waitForIdle()
+        onNodeWithText("Methode").assertExists()
+        onNodeWithText("INCLUDE (zusätzlich gespeicherte Spalten)").assertExists()
+    }
+
+    @Test
+    fun `the SQL Server export writes T-SQL in batches`() = runDesktopComposeUiTest(width = 1100, height = 700) {
+        val diagram = Diagram(
+            tables = listOf(
+                Table(
+                    "t1", "tag", Bounds(40, 40), schema = "shop",
+                    columns = listOf(Column("c1", "id", "bigint", notNull = true, primaryKey = true, identity = Identity.AUTOINCREMENT), Column("c2", "name", "nvarchar(100)")),
+                ),
+            ),
+            database = Database.SQLSERVER,
+        )
+        setContent { AppTheme { Surface { SqlExportPanel(diagram.copy(exportOptions = DdlOptions(dropTables = true)), {}, {}, {}) } } }
+        onNodeWithText("Schemas anlegen").assertExists()
+        onNodeWithText("serial als IDENTITY").assertDoesNotExist()
+        onNodeWithText("id bigint IDENTITY(1,1) NOT NULL", substring = true).assertExists()
+        onNodeWithText("CREATE TABLE shop.tag", substring = true).assertExists()
+        manualShot("sql-export-sqlserver") { onAllNodes(isRoot())[0].captureToImage().toAwtImage() }
     }
 
     @Test
@@ -297,7 +523,7 @@ class DatabaseUiTest {
     }
 
     @Test
-    fun `a missing JDBC driver is downloaded or taken from a local jar`() = runDesktopComposeUiTest(width = 520, height = 360) {
+    fun `a missing JDBC driver is downloaded or taken from a local jar`() = runDesktopComposeUiTest(width = 620, height = 380) {
         var ready: java.sql.Driver? = null
         var attempt = 0
         var localJar: java.nio.file.Path? = null
@@ -319,6 +545,7 @@ class DatabaseUiTest {
             }
         }
         onNodeWithText("JDBC-Treiber für SQLite benötigt").assertExists()
+        onNodeWithTag("driver-license").assertTextEquals("Lizenz des Treibers: Apache-2.0")
         onNodeWithText("Herunterladen (ca. 12 MB)").performClick()
         waitUntil(timeoutMillis = 5000) { onAllNodes(androidx.compose.ui.test.hasTestTag("driver-error")).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("driver-error").assertTextEquals("sqlite-jdbc-3.55.0.0.jar: Die Prüfsumme stimmt nicht; der Treiber wird nicht verwendet.")
@@ -333,7 +560,7 @@ class DatabaseUiTest {
     }
 
     @Test
-    fun `an SQL file is imported for the database chosen in the dialog`() = runDesktopComposeUiTest(width = 520, height = 480) {
+    fun `an SQL file is imported for the database chosen in the dialog`() = runDesktopComposeUiTest(width = 520, height = 600) {
         val file = Files.createTempDirectory("ui-sql").resolve("shop.sql")
         // Windows-1252 with umlauts, as old scripts often are
         Files.write(
@@ -351,6 +578,7 @@ class DatabaseUiTest {
         var chosen: Database? = null
         setContent { AppTheme { Surface { SqlImportPanel("shop.sql", guess, Database.SQLITE, { chosen = it }, {}) } } }
         onNodeWithText("Für welche Datenbank ist „shop.sql“ geschrieben?").assertExists()
+        onNodeWithTag("database-oracle").assertExists()
         manualShot("sql-import") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("Importieren").performClick()
         assertEquals(Database.POSTGRESQL, chosen)
@@ -385,7 +613,7 @@ class DatabaseUiTest {
         setContent { AppTheme { Surface { TsvPanel(editor.diagram, text, "", { applied = it }, {}) } } }
         onNodeWithText("Neue Tabelle „invoice“: id bigint (PK), customer_id bigint, total numeric(10,2)").assertExists()
         onNodeWithText("„customer“ ergänzen: email varchar(200)").assertExists()
-        onNodeWithText("⚠ Zeile 3: „customer.id“ gibt es schon, bleibt unverändert.").assertExists()
+        onNodeWithText("Zeile 3: „customer.id“ gibt es schon, bleibt unverändert.").assertExists()
         manualShot("tsv-insert") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("Einfügen (1 Tabelle, 4 Spalten)").performClick()
 
@@ -397,5 +625,55 @@ class DatabaseUiTest {
         editor.undo()
         assertEquals(listOf("customer"), editor.diagram.tables.map { it.name })
         assertEquals(1, editor.diagram.tables[0].columns.size)
+    }
+
+    @Test
+    fun `the default schema of the diagram and the schema of several tables`() = runDesktopComposeUiTest(width = 1400, height = 900) {
+        fun table(id: String, name: String, x: Int, y: Int, schema: String? = null) = Table(
+            id, name, Bounds(x, y), schema = schema,
+            columns = listOf(Column("$id-1", "id", "bigint", notNull = true, primaryKey = true), Column("$id-2", "name", "text")),
+        )
+        val editor = EditorState(
+            Diagram(
+                tables = listOf(
+                    table("t1", "customer", 60, 60), table("t2", "invoice", 340, 60),
+                    table("t3", "old_customer", 60, 240, "archive"), table("t4", "old_invoice", 340, 240, "archive"),
+                ),
+            ),
+        )
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        onNodeWithTag("default-schema").performTextInput("sales")
+        waitForIdle()
+        assertEquals("sales", editor.diagram.defaultSchema)
+        onNodeWithText("archive (2)").assertExists()
+        manualShot("default-schema") { onRoot().captureToImage().toAwtImage() }
+
+        // the tables of one schema are selected and moved together, in one undo step
+        onNodeWithTag("select-schema-archive").performClick()
+        waitForIdle()
+        assertEquals(setOf("t3", "t4"), editor.selection)
+        onNodeWithTag("common-schema").performTextReplacement("history")
+        waitForIdle()
+        assertEquals(listOf(null, null, "history", "history"), editor.diagram.tables.map { it.schema })
+        editor.undo()
+        assertEquals(listOf(null, null, "archive", "archive"), editor.diagram.tables.map { it.schema })
+
+        // different schemas: the field is empty, the button takes them all into the default one
+        editor.selectAll()
+        waitForIdle()
+        onNodeWithTag("common-schema").assertTextContains("verschiedene", substring = true)
+        onNodeWithTag("into-default-schema").performClick()
+        waitForIdle()
+        assertEquals(listOf(null), editor.diagram.tables.map { it.schema }.distinct())
+        onNodeWithText("2 Tabelle(n) ins Standardschema verschoben").assertExists()
+        onNodeWithTag("into-default-schema").assertDoesNotExist()
+
+        // a table says where it goes, and the schemas in use are offered
+        editor.selection = setOf("t1")
+        waitForIdle()
+        onNodeWithText("Standard (sales)").assertExists()
+        editor.edit { it.copy(defaultSchema = null) }
+        waitForIdle()
+        onNodeWithText("Standard (Schema der Verbindung)").assertExists()
     }
 }

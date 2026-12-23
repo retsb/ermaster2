@@ -1,8 +1,8 @@
 # ERMaster2 – User manual
 
 ERMaster2 is a standalone editor for ER diagrams, modeled on the Eclipse plugin ERMaster.
-It opens existing ERMaster models (`.erm`), reads the schema of PostgreSQL, MySQL, MariaDB and SQLite databases, saves in
-its own format `.erm2` and generates DDL for PostgreSQL, MySQL, MariaDB or SQLite as well as images (PNG, SVG).
+It opens existing ERMaster models (`.erm`), reads the schema of PostgreSQL, MySQL, MariaDB, SQLite, H2, Oracle and SQL Server databases, saves in
+its own format `.erm2` and generates DDL for PostgreSQL, MySQL, MariaDB, SQLite, H2, Oracle or SQL Server as well as images (PNG, SVG).
 
 This is the English translation of the German manual [manual.md](manual.md). It names the menus and buttons of the
 English user interface, and its screenshots show it.
@@ -26,19 +26,41 @@ Contents:
 ![Editor with a selected table](images/editor-en.png)
 
 - **Palette (left):** tools for creating tables, views, relationships, notes and categories, each with an icon in the
-  style of the old ERMaster. After creating an element the palette switches back to **Select**; **Esc** cancels a tool.
+  style of the old ERMaster. After creating an element the palette switches back to **Select**; **Esc** cancels a tool. Every tool has a
+  [key](#keyboard-shortcuts) while the canvas has the keyboard focus; it stands to the right of the name.
+- **Changing names in the diagram:** a **double click** on a table, view, note, category (title) or column opens a
+  field for the name right there (of a note: for the text), and so does **F2** for the selected element. After creating
+  an element it is open at once. **Enter** (not in notes), **Esc** or a click beside it closes it; what was typed stays.
+  So work goes on without a detour: **T**, click, type the name, **Enter**. Everything else is in the panel on the right.
+
+  ![Changing a column name in the diagram](images/inline-name-en.png)
 - **Canvas (center):** the diagram. **Scrollbars** on the right and at the bottom show where the visible part lies in
   the diagram and whether there is more outside; they can be dragged. Below them are the **tabs** "All" and one per
   category.
 - **Properties (right):** shows and edits the selected element. There are no modal dialogs; changes take effect at once
   and can be undone with **Ctrl+Z**. With nothing selected, the panel shows an overview of the diagram and the most
-  important usage hints.
-- **Status bar (bottom):** hint for the active tool or message about the last action; on the right the database of the
-  model.
-- **Language:** The user interface is available in German and English. Switch it under **Settings → Language**:
-  "System language" (default: German on a German operating system, otherwise English), "Deutsch" or "English". The
-  switch takes effect at once and is remembered. It also applies to import notes, the headings in the generated SQL and
-  default names such as "Kategorie 1" / "Category 1".
+  important usage hints. The kind and name of the element stay at
+  the top, also when the panel is scrolled.
+- **Dialogs:** the buttons are always at the bottom right, the main action rightmost; **Esc** closes the dialog.
+- **Widths:** the lines beside the palette and the properties can be dragged; a double click restores the usual width.
+  ERMaster2 remembers the widths and the size of the window.
+- **Fonts:** ERMaster2 ships its font (Noto Sans), so diagrams look the same on every system. An SVG file does not contain
+  the font: where it is missing, another one without serifs appears. Characters it lacks, such as Japanese names and comments, are drawn with a matching font
+  of the system, also in the PNG and SVG export. If the system has none, boxes appear; on Linux e.g. the package
+  `fonts-noto-cjk` helps.
+- **Status bar (bottom):** on the left the hint for the active tool or the message about the last action; on the right
+  the number of [errors and warnings](#input-checks) (a click opens the list of hints), the zoom (a click offers zooming
+  in and out, actual size and "Show everything") and the database of the model.
+
+  ![Status bar with errors, warnings and zoom](images/status-bar-en.png)
+- **Language:** The user interface is available in German, English and Japanese. Switch it under **Settings →
+  Language**: "System language" (default: German on a German, Japanese on a Japanese operating system, otherwise
+  English), "Deutsch", "English" or "日本語"; the menu names each language in its own script. The switch takes effect
+  at once and is remembered. It also applies to import notes, the headings in the generated SQL and default names
+  such as "Kategorie 1" / "Category 1". There is no Japanese manual; with the Japanese user interface **Help →
+  Manual** opens this English one.
+
+  ![The Japanese user interface](images/language-ja.png)
 - **Light and dark:** **Settings → Appearance** offers "Like the system" (default), "Light" and "Dark". The item "Like
   the system" names in brackets what the operating system currently prefers. The switch takes effect at once in all
   windows and is remembered. In the dark scheme, tables, lines and notes without a color of their own get dark tones;
@@ -63,6 +85,9 @@ Contents:
 | **Import → MySQL database…** | read the schema of a MySQL database as a new model |
 | **Import → MariaDB database…** | read the schema of a MariaDB database as a new model |
 | **Import → SQLite database…** | read the schema of a SQLite database file as a new model |
+| **Import → H2 database…** | read the schema of an H2 database file or H2 server as a new model |
+| **Import → Oracle database…** | read the schema of an Oracle database as a new model |
+| **Import → SQL Server database…** | read the schema of a SQL Server database as a new model |
 | **Import → SQL file (DDL)…** | read an SQL script with `CREATE TABLE` etc. as a new model, see [Import from an SQL file](#import-from-an-sql-file) |
 | **Save** (Ctrl+S) | saves as `.erm2` |
 | **Save As…** (Ctrl+Shift+S) | new file name |
@@ -70,10 +95,15 @@ Contents:
 
 - **Save** first writes the whole file next to the old one, then replaces it in one step; an interruption leaves no
   half-written file. The file keeps its permissions, and a new file gets the usual ones.
+- **Double click:** once ERMaster2 is installed, a double click on an `.erm2` file opens it. On Windows and Linux every file
+  gets a window of its own; on macOS the window already there opens the file and first asks about unsaved changes (of several files opened at once, only the first). `.erm`
+  files are not associated, **File → Open…** opens them.
 - **`.erm` is only read.** After the import, **Save** asks for a new `.erm2` file; the `.erm` stays unchanged.
 - What the import cannot take over (sequences, triggers, inserted images, relationships with views …) or had to
   reinterpret (e.g. differing logical names, which move into the comment) is listed under **import notes** on the right
   of the status bar.
+- ERMaster2 refuses files of **ERFlute**, a fork of ERMaster with the same file ending but a format of its own, with a
+  message.
 - Before closing or opening another file, ERMaster2 asks about unsaved changes.
 - **Errors in the model** (see [Input checks](#input-checks)): saving shows the errors and asks: **Save anyway**,
   **Go to first error** (shows the place, does not save) or **Cancel**. Warnings do not ask; after saving, the status
@@ -97,9 +127,11 @@ matching JDBC driver:
 ![Database driver](images/driver-dialog-en.png)
 
 - **Download** fetches the matching driver version from Maven Central (PostgreSQL about 1 MB, MySQL about 1 MB, SQLite
-  about 12 MB) and checks it against its checksum. A proxy from the system settings is used.
+  about 12 MB, H2 about 3 MB, Oracle about 9 MB, SQL Server about 2 MB) and checks it against its checksum. The window names the license of the
+  driver; the Oracle driver comes under the “Oracle Free Use Terms and Conditions”, Microsoft's SQL Server driver (mssql-jdbc) under MIT. A proxy from the system settings is used.
 - **Local jar file …** takes a driver from disk, e.g. without internet access; it must contain the usual driver class
-  (`org.postgresql.Driver`, `org.mariadb.jdbc.Driver` or `org.sqlite.JDBC`).
+  (`org.postgresql.Driver`, `org.mariadb.jdbc.Driver`, `org.sqlite.JDBC`, `org.h2.Driver`, `oracle.jdbc.OracleDriver` or
+  `com.microsoft.sqlserver.jdbc.SQLServerDriver`).
 - The driver stays loaded until the program ends; further imports do not ask again. It is not stored: after a restart
   ERMaster2 asks again.
 
@@ -117,16 +149,17 @@ matching JDBC driver:
   up after 10 seconds without an answer. PostgreSQL 12 or later is supported.
 - **Taken over** are tables, views and materialized views with comments; columns with type (in the usual short form,
   e.g. `varchar(32)` instead of `character varying(32)`), NOT NULL, default, identity, `serial`/`bigserial` (columns
-  with their own sequence), generated columns and collation; primary keys, unique, check and exclusion constraints (the
+  with their own sequence, also one that is only named as `serial` names it), generated columns and collation; primary keys, unique, check and exclusion constraints (the
   latter as free text); foreign keys with ON DELETE/ON UPDATE; indexes with method, expressions, operator classes, DESC,
   INCLUDE, WHERE, NULLS NOT DISTINCT, options (`WITH`) and comment, also hnsw and ivfflat indexes of
-  [pgvector](#vectors-pgvector); `WITH (…)` and `PARTITION BY` as table options. Tables outside `public` keep their
-  schema.
+  [pgvector](#vectors-pgvector); `WITH (…)` and `PARTITION BY` as table options. The current schema of the
+  connection (usually `public`) becomes the [default schema](#default-schema).
 - **Constraint names** that PostgreSQL generated itself (`orders_pkey`, `orders_customer_id_fkey` …) stay empty in the
   model; on export PostgreSQL generates them the same way again. Names chosen by hand are taken over.
 - **Not taken over** (listed in the import notes): triggers, functions, own types (columns keep the type name, e.g.
   `shop.mood`), standalone sequences, partitions (only the partitioned table), inheritance (INHERITS), UNLOGGED, foreign
-  keys to tables in schemas that were not chosen. Objects of extensions (e.g. PostGIS) are skipped silently; columns
+  keys to tables in schemas that were not chosen, and on index columns a collation of their own (`COLLATE`) and a place
+  of the NULLs that differs from the default (`NULLS FIRST`/`NULLS LAST`). Objects of extensions (e.g. PostGIS) are skipped silently; columns
   keep their types. The export creates the extension itself again only for pgvector.
 - PostgreSQL writes expressions back in its own form, e.g. `CHECK (price >= 0::numeric)` or view queries with fully
   written-out joins. This means the same as the original text.
@@ -190,47 +223,150 @@ file is only read, never changed; data (rows) are not taken over.
 - **Not taken over** (listed in the import notes): triggers, virtual tables (e.g. FTS), foreign keys to tables that do
   not exist, the column list after a view name.
 
+#### H2
+
+**File → Import → H2 database…** reads the schema of an H2 database as a new H2 model. Supported is H2 from version 2.3
+(tested with 2.3 and 2.5). With H2 the driver is the database itself; ERMaster2 loads H2 2.5.
+
+![H2 import](images/h2-import-en.png)
+
+- **File:** choose the database file (`….mv.db`). H2 opens it read-only and leaves it unchanged, also while an
+  application has it open; a missing file is not created. The usual user is `sa`.
+- **Server:** host, port (default 9092) and the database as the H2 server names it (e.g. `~/app` or a name).
+- **Schemas:** empty reads all schemas but `INFORMATION_SCHEMA`;
+  the current schema of the connection (usually `PUBLIC`) becomes the [default schema](#default-schema).
+- **Taken over** are tables and views with columns (types in the usual spelling, e.g. `varchar(20) array`,
+  `enum('a','b')`, `geometry(point,4326)`, `interval day to second`; defaults, identity, computed columns and
+  `ON UPDATE` as free text, comments), primary keys, unique and check constraints (NULLS NOT DISTINCT too), foreign keys
+  with ON DELETE/ON UPDATE and indexes (HASH, SPATIAL, DESC, comments).
+- **Names:** H2 stores names without quotes in upper case. ERMaster2 turns them back into lower case (`CUSTOMER` →
+  `customer`), also in the queries of views, checks and defaults; the export then gives the same names in H2. Names
+  with lower-case letters or special characters (`"Order"`) stay as they are. A name created entirely in lower case in
+  H2 (`"customer"`) cannot be restored this way; the import notes name it.
+- **Names H2 chose itself** (`CONSTRAINT_1A`) and the indexes H2 creates for constraints stay empty or out of the
+  model.
+- **ON DELETE/ON UPDATE:** H2 2.3 reports an action that was not given as `RESTRICT`; ERMaster2 reads `RESTRICT` as
+  “not given”, which is the same for H2.
+- **Not taken over** (listed in the import notes): sequences, triggers, functions, synonyms, constants, domains
+  (columns keep the domain name as type), a place of the NULLs in indexes that differs from the default
+  (`NULLS FIRST`/`NULLS LAST`) and the query of materialized views, which H2 does not give out.
+
+#### Oracle
+
+**File → Import → Oracle database…** reads the schema of an Oracle database as a new Oracle model. Supported is Oracle
+Database from 23ai on (tested with Oracle Database Free 23.4 and 23.26.4); ERMaster2 loads the driver ojdbc17.
+
+![Oracle import](images/oracle-import-en.png)
+
+- **Host, port** (default 1521), **service name** (the database, e.g. `FREEPDB1` with Oracle Database Free), user and
+  password. ERMaster2 reads only the `ALL_…` views of the data dictionary, that is what the user may see.
+- **Schemas:** in Oracle a schema is a user. Empty reads the user's own schema; it becomes the
+  [default schema](#default-schema) of the model. Other schemas can be given (e.g. `shop, sales`).
+- **Taken over** are tables, views and materialized views with columns (types in the usual spelling, e.g. `number(10)`,
+  `integer`, `varchar2(200 char)`, `timestamp(3) with time zone`, `vector(3, float32)`; defaults, identity, virtual
+  columns as free text, comments), primary keys, unique constraints (DEFERRABLE too), check constraints, foreign keys
+  with ON DELETE and indexes (bitmap, DESC, expressions such as `lower(email)`).
+- **Names:** as with H2, names Oracle stored in upper case come back in lower case (`CUSTOMER` → `customer`), also in the
+  queries of views, checks and defaults. A name created all in lower case (`"customer"`) stays so; the import notes name it.
+- **What Oracle creates itself** stays out: names such as `SYS_C008931`, the NOT NULL checks, the indexes of keys, the
+  table behind a materialized view. Oracle stores a descending index or a unique index over a column with time zone as
+  an expression (`"CREATED"`, `SYS_EXTRACT_UTC("PAID")`); ERMaster2 turns it into the column again.
+- **Not taken over** (listed in the import notes): sequences (except those of identity columns), triggers, functions,
+  procedures and packages, own types, synonyms, materialized view logs, indexes of other kinds (e.g. Oracle Text) and
+  partitioning (the table itself is). `DEFAULT ON NULL` becomes a plain default. Storage clauses (tablespaces, LOB
+  storage …) are not part of the model.
+
+#### SQL Server
+
+**File → Import → SQL Server database…** reads the schema of a SQL Server database as a new SQL Server model. Supported
+is SQL Server from 2019 on (tested with SQL Server 2019 and 2025); ERMaster2 loads Microsoft's driver mssql-jdbc.
+
+![SQL Server import](images/sqlserver-import-en.png)
+
+- **Host, port** (default 1433), **database**, user and password (a SQL Server login). The connection is encrypted; the
+  server's certificate is not checked, as local and Docker servers with self-signed certificates need it. ERMaster2
+  reads only the catalog views `sys.…`, that is what the user may see.
+- **Schemas:** empty reads every schema with tables or views. The user's default schema (usually `dbo`)
+  becomes the [default schema](#default-schema) of the model.
+- **Taken over** are tables and views with columns (types in the usual spelling, e.g. `nvarchar(200)`, `varchar(max)`,
+  `decimal(10,2)`, `datetime2`, `datetimeoffset(3)`; defaults, IDENTITY, collations that differ from the database's,
+  comments from the extended property `MS_Description`), primary keys, unique constraints, check constraints, foreign
+  keys with ON DELETE and ON UPDATE, and indexes (clustered, UNIQUE, DESC, INCLUDE, WHERE, options such as
+  `fillfactor = 90`, comments).
+- **Spelling:** SQL Server stores defaults, checks and conditions in its own form (`([status]='new')`, `(getdate())`);
+  the outer parentheses and the brackets around names are dropped, `getdate()` becomes `CURRENT_TIMESTAMP` again.
+- **What SQL Server creates itself** stays out: names such as `PK__customer__3213E83F…` or `FK__tag__parent__693CA210`.
+  A unique constraint or unique index over columns that may be NULL becomes NULLS NOT DISTINCT, since SQL Server admits
+  only one NULL there.
+- **Not taken over** (listed in the import notes): sequences, triggers, functions and procedures, synonyms, own types
+  (columns keep the type name) and indexes of other kinds (columnstore, XML, spatial, full-text). Computed columns become
+  normal columns without the expression; IDENTITY with another seed or increment becomes `IDENTITY(1,1)`. If a table has
+  no clustered index but a nonclustered primary key, the export creates the primary key clustered; the import notes name
+  such tables.
+
 ### Import from an SQL file
 
 **File → Import → SQL file (DDL)…** reads an SQL script (`.sql`, `.ddl`) as a new model, without a database connection
 and without a driver. This can be an SQL export of ERMaster2, the output of `pg_dump --schema-only`,
-`mysqldump --no-data`, `mariadb-dump --no-data` or `sqlite3 … .schema`, or a hand-written script. The file is only read.
+`mysqldump --no-data`, `mariadb-dump --no-data`, `sqlite3 … .schema`, H2's `SCRIPT NODATA`, Oracle's
+`DBMS_METADATA.GET_DDL` (as SQL Developer exports it), a script from SQL Server Management Studio (“Generate Scripts”)
+or a hand-written script. The file is only read.
 
 ![Import an SQL file](images/sql-import-en.png)
 
 - After choosing the file, ERMaster2 asks **which database** the script is written for. Preselected is the database that
   typical keywords in the file point to (e.g. `bigserial`, `COMMENT ON` or `::` for PostgreSQL, `` `name` ``,
   `AUTO_INCREMENT` or `ENGINE=` for MySQL, the same plus `/*M!`, `WITH SYSTEM VERSIONING` or `json_valid` for MariaDB,
-  `AUTOINCREMENT` or `WITHOUT ROWID` for SQLite).
+  `AUTOINCREMENT` or `WITHOUT ROWID` for SQLite, `CREATE CACHED TABLE`, `NOCHECK` or `RANDOM_UUID()` for H2,
+  `varchar2`, `number(` or `CASCADE CONSTRAINTS` for Oracle, `GO` lines, `NVARCHAR`, `IDENTITY(`, `[dbo].`,
+  `sp_addextendedproperty` or `SET ANSI_NULLS` for SQL Server).
   It decides how names are read: PostgreSQL turns names without quotes into lower case (`CREATE TABLE Customer` gives
-  `customer`), MySQL, MariaDB and SQLite keep them as written.
+  `customer`), MySQL, MariaDB, SQLite and SQL Server keep them as written (SQL Server also in brackets, `[Customer]`,
+  with a `]` inside doubled), for H2 and Oracle they come as in the database import
+  (`Customer` and `"CUSTOMER"` give `customer`).
 - **Taken over** is what the database imports take over: `CREATE TABLE` with columns, keys, unique, check and foreign
   key constraints, `ALTER TABLE … ADD CONSTRAINT`, `ALTER TABLE … ALTER COLUMN` (default, NOT NULL, identity),
   `CREATE INDEX`, `CREATE VIEW` and `CREATE MATERIALIZED VIEW`, comments (PostgreSQL: `COMMENT ON`; MySQL:
   `COMMENT '…'`; SQLite: `--` comments as in the SQLite import, for views and indexes on the lines right before them).
   For MySQL also keys and indexes inside `CREATE TABLE`, table options such as `ENGINE=…`, mysqldump's executable
   comments `/*!50001 … */` (for mariadb-dump also `/*M!… */`) and `DELIMITER`. For MariaDB, `longtext` with
-  `CHECK (json_valid(…))` becomes `json` again, and display widths such as `int(11)` are dropped. `DROP TABLE` and
+  `CHECK (json_valid(…))` becomes `json` again, and display widths such as `int(11)` are dropped. For H2 also comments
+  in `CREATE TABLE`/`CREATE INDEX`/`CREATE VIEW` (`COMMENT '…'`), types in the spelling of `SCRIPT`
+  (`CHARACTER VARYING(20) ARRAY` gives `varchar(20) array`), `HASH` and `SPATIAL` indexes and `NOCHECK`. For Oracle also `BITMAP` indexes, what
+  `DBMS_METADATA` adds (identity options, `ENABLE`, `USING INDEX …`, storage clauses, `FORCE EDITIONABLE`) and PL/SQL
+  blocks ended by a `/` line; the `--` lines right before `CREATE INDEX` are the index's comment, as the export writes
+  it. For SQL Server also batches ended by a `GO` line, strings `N'…'`, `IDENTITY(…)`, `CLUSTERED`/`NONCLUSTERED`,
+  `ALTER TABLE … WITH CHECK ADD …`, `ALTER TABLE … ADD DEFAULT … FOR column` and comments through
+  `sp_addextendedproperty` with `MS_Description`; statements may follow each other without a `;` there; storage clauses (`WITH (PAD_INDEX = OFF …)` with the default values,
+  `ON [PRIMARY]`, `TEXTIMAGE_ON`), `[NO]CHECK CONSTRAINT`, `SET …`, `DECLARE` and `IF …` are passed over silently.
+  Defaults, checks and conditions come as in the database import. `DROP TABLE` and
   `DROP VIEW` remove objects created before (mysqldump first creates views as placeholders).
-  An `integer`/`bigint` column whose default is its own sequence becomes `serial`/`bigserial`.
-- **Not taken over** (listed in the import notes, with line number): triggers, functions, own types, standalone
-  sequences, partitions, data (`INSERT`, `COPY`), unknown statements and parts that ERMaster2 does not understand. The
+  An `integer`/`bigint` column whose default is its own sequence (`OWNED BY`, or named as `serial` names it:
+  `table_column_seq`) becomes `serial`/`bigserial`. A table with `INHERITS (…)` gets the columns of its parent tables.
+- **Order of the primary key:** where it differs from the order of the table's columns, the import places the key's
+  columns in the table as they stand in the key; the other columns keep their places. This way the diagram shows the key
+  as it is, and the export writes it the same way. The import notes name the table. This holds for every import, also
+  those from a database.
+- **Not taken over** (listed in the import notes, with line number): triggers, functions, comments on constraints, own types, standalone
+  sequences, partitions, data (`INSERT`, `COPY`), `COLLATE` and `NULLS FIRST`/`NULLS LAST` on index columns where they
+  differ from the usual (for SQLite, `name COLLATE NOCASE` stays as an expression), unknown statements and parts that ERMaster2 does not understand. The
   other statements are read anyway. Statements without effect on the diagram (`SET`, `GRANT`, `DROP`, `OWNER TO` …) and
-  psql commands such as `\connect` are skipped silently.
+  commands of the command-line tools (psql: `\connect`, SQL*Plus: `prompt`, `rem`, sqlcmd: `:setvar`) are skipped silently.
 - The file may be UTF-8 or Windows-1252.
 
 #### Arranging automatically
 
 After an import the tables are **arranged automatically**: parent tables on the left, their child tables to the right
-of them, tables without relationships and views on the far right. Then the view shows the whole diagram.
+of them, tables without relationships and views on the far right. No line runs behind a table it does not belong to: where
+a table is in the way, bendpoints lead the line around it. Then the view shows the whole diagram.
 
 **Edit → Arrange all automatically** arranges the tables of any model anew in the same way, e.g. after an import or when
-a diagram has become cluttered. Bendpoints and fixed anchor points of lines are removed; notes stay where they are.
+a diagram has become cluttered. Bendpoints are set anew and fixed anchor points of lines removed; notes stay where they are.
 **Ctrl+Z** undoes it.
 
 ### Database
 
-Every model belongs to exactly one database: **PostgreSQL**, **SQLite**, **MySQL** or **MariaDB**. It decides which
+Every model belongs to exactly one database: **PostgreSQL**, **SQLite**, **MySQL**, **MariaDB**, **H2**, **Oracle** or **SQL Server**. It decides which
 types are suggested and checked, which fields the panel shows, how names are quoted and which SQL the export generates.
 The status bar shows it at the bottom right, the overview (nothing selected) under **Database**.
 
@@ -241,10 +377,19 @@ The status bar shows it at the bottom right, the overview (nothing selected) und
 - As long as the model has **no tables and views**, the database can still be switched in the overview (e.g. after a
   wrong click); with tables it is only shown. A model with content can be saved as a new file for another database,
   see [Save for another database](#save-for-another-database).
-- When **importing** an `.erm`, ERMaster2 takes over the database set there. Databases other than PostgreSQL, SQLite and
-  MySQL are imported as PostgreSQL; the import notes say so. For MySQL models, the types come from the MySQL column of
+- When **importing** an `.erm`, ERMaster2 takes over the database set there. Databases other than PostgreSQL, SQLite,
+  MySQL, H2, Oracle and SQL Server (also “SQLServer 2008”) are imported as PostgreSQL; the import notes say so. For MySQL models, the types come from the MySQL column of
   ERMaster's type table, plus `AUTO_INCREMENT`, `unsigned`/`zerofill` and engine, character set and collation as table
-  options.
+  options. For H2 models, the types come from the H2 column, adapted to H2 2.x (e.g. `datetime` → `timestamp`,
+  `double` → `double precision`); `serial`/`bigserial` become `integer`/`bigint` with identity `BY DEFAULT`. For Oracle
+  models, the types come from the Oracle column (e.g. `integer` → `number(10)`, `varchar(n)` → `varchar2(n)`, `text` →
+  `clob`), with the types Oracle has itself from 23ai on: `boolean` stays `boolean`, `uuid` becomes `raw(16)`;
+  `serial`/`bigserial` become `number(10)`/`number(19)` with identity `BY DEFAULT`. For SQL Server models, the types
+  come from a mapping of their own to the types of SQL Server (e.g. `text` → `varchar(max)`, `timestamp` → `datetime2`,
+  `boolean` → `bit`, `uuid` → `uniqueidentifier`); `serial`/`bigserial` and columns with autoincrement get `IDENTITY`. For
+  SQLite models, all integer types become `integer`, because SQLite generates the values only for a primary key of this
+  type; a primary key with autoincrement keeps it. `RESTRICT` of relationships is
+  dropped for Oracle and SQL Server, which do not have it; without an action they refuse the deletion as well.
 
 Differences with **SQLite**:
 
@@ -295,6 +440,130 @@ differences:
   here as well).
 - **Reserved words** differ a little: e.g. `offset` and `returning` are reserved, `function` and `row` are not.
 
+Differences with **H2** (a Java database, embedded in an application or as a server; supported from version 2.3,
+tested with 2.3.232 and 2.5.252):
+
+![H2 table in the panel](images/h2-table-en.png)
+
+- **New tables** get `id bigint` with **Identity** `BY DEFAULT`, as in PostgreSQL; identity works with `tinyint`,
+  `smallint`, `integer` and `bigint`.
+- **Types:** the built-in types of H2, e.g. `varchar(100)`, `clob`, `blob`, `decfloat`, `uuid`, `json`,
+  `timestamp with time zone`, `interval day to second` (an interval needs its fields), `enum('new', 'old')`,
+  `varchar_ignorecase(30)` (compares regardless of case), `geometry(point, 4326)`. H2 writes **arrays** as
+  `integer array` (not `integer[]`), also with a maximum length: `integer array[3]`. H2 also understands the usual names
+  of other databases such as `text`, `int`, `datetime` or `bytea`; it stores them under its own name. `clob` and `blob`
+  do not fit into keys and indexes.
+- **Names** without quotes are stored in upper case (`customer` → `CUSTOMER`); since the export writes every name the
+  same way, this does no harm. Names are at most 256 characters long. **All constraints of a schema** (primary keys,
+  foreign keys, unique and check constraints) share their names; index names apply per schema, apart from the tables.
+- **Indexes:** methods btree (default), hash and spatial (on one `geometry` column only, without UNIQUE and DESC).
+  NULLS NOT DISTINCT works with unique constraints and unique indexes. **Not available**: indexes on expressions,
+  partial indexes (WHERE), INCLUDE, operator classes, index options, COLLATE on columns, DEFERRABLE; the check warns and
+  the export leaves them out.
+- All five actions for ON DELETE/ON UPDATE, `SET DEFAULT` included. H2 (from 2.5) cannot store comments on view
+  columns; the export leaves them out.
+- ERMaster2 exports **materialized views** as normal views, and the check warns. H2 has them, but they do not survive
+  closing a database file: H2 2.3 and 2.4 cannot open the file at all afterwards, H2 2.5 loses the view.
+
+Differences with **Oracle** (supported from Oracle Database 23ai on, tested with Oracle Database Free 23.4 and 23.26.4,
+that is 26ai):
+
+![Oracle table in the panel](images/oracle-table-en.png)
+
+- **New tables** get `id number(19)` with **identity** `BY DEFAULT`. Identity is possible with `number` (also `integer`)
+  and `float`, on **one column per table** only and not together with a default.
+- **Types:** the built-in types of Oracle, e.g. `number(10,2)`, `varchar2(100)` or with a length unit
+  `varchar2(100 char)`, `nvarchar2(50)`, `char(3)`, `clob`, `blob`, `raw(16)`, `date` (holds the time of day too),
+  `timestamp(3) with time zone`, `interval day(3) to second(2)`, `binary_double`, `boolean`, `json`,
+  `vector(1536, float32)`, `xmltype`. Oracle also understands usual names such as `integer`, `varchar` or `decimal`
+  (`integer` is `number` without decimal places). `varchar2`, `nvarchar2` and `raw` need a length, and the lengths are
+  limited (`varchar2` up to 4000, `nvarchar2`, `char` and `raw` up to 2000). `clob`, `blob`, `json`, `vector` and
+  `xmltype` do not fit into keys and indexes. There are no arrays.
+- **Names** without quotes are stored in upper case by Oracle (`customer` → `CUSTOMER`); since the export writes all
+  names the same way, this does no harm. Names are at most 128 bytes long; Oracle refuses longer ones. **All constraints
+  of a schema** share their names; index names apply per schema, apart from the tables. The index of a primary key or
+  unique constraint has its name, so that name must not belong to another index.
+- **Schemas** are users in Oracle. The export puts the schema name before the names (`shop.customer`) but does not
+  create the users; the script names the users it needs at its start. Before a foreign key into a table of another
+  schema it gives the foreign key's schema the right to do so (`GRANT REFERENCES ON customer TO shop`).
+  See also [Default schema](#default-schema).
+- **Indexes:** methods btree (default) and bitmap (without UNIQUE and DESC), elements as a column or an expression (e.g.
+  `lower(name)`) with DESC. Oracle refuses an index or unique constraint whose columns (in the same order) another index,
+  the primary key or a unique constraint already has; the check reports that as an error. **Not available**: partial
+  indexes (WHERE), INCLUDE, operator classes, index options, NULLS NOT DISTINCT, COLLATE on columns (in databases with
+  `MAX_STRING_SIZE = STANDARD`, the default), comments on indexes (the export writes them as a `--` line).
+- **Foreign keys:** only `ON DELETE CASCADE` and `ON DELETE SET NULL`; without one, NO ACTION applies. Oracle has no
+  `ON UPDATE`. A foreign key column needs the base type of the referenced column (`number(10)` fits `number(19)`,
+  `varchar2` does not fit `char`), otherwise Oracle refuses the foreign key.
+- **Empty text:** Oracle stores `''` as NULL. The check warns about a default `''` and reports an error if the column is
+  NOT NULL.
+- **Materialized views** and **DEFERRABLE** on unique constraints are available.
+
+Differences with **SQL Server** (supported from SQL Server 2019 on, tested with 2019 and 2025):
+
+![SQL Server table in the panel](images/sqlserver-table-en.png)
+
+- **New tables** get `id bigint` with **IDENTITY** (column details, field Autoincrement). IDENTITY works with integers
+  (`tinyint` to `bigint`) and with `decimal`/`numeric` without decimal places, only on **one column per table** and not
+  together with a default.
+- **Types:** the built-in types of SQL Server, e.g. `int`, `bigint`, `decimal(10,2)`, `bit`, `nvarchar(100)`,
+  `varchar(max)`, `nchar(3)`, `varbinary(max)`, `uniqueidentifier`, `date`, `time(3)`, `datetime2`, `datetimeoffset(3)`,
+  `money`, `xml`, `rowversion`, `hierarchyid`, `geography`, `geometry`; from SQL Server 2025 also `json` and
+  `vector(1536)` (the check warns for older versions). `varchar`, `nvarchar` and `varbinary` need a length or `max`;
+  the lengths are limited (`varchar`, `char`, `varbinary`, `binary` up to 8000, `nvarchar` and `nchar` up to 4000).
+  `(max)` types, `text`, `ntext`, `image`, `xml`, `json`, `vector`, `geography` and `geometry` do not fit into keys and
+  indexes. There is no `TRUE` or `FALSE`: a `bit` gets the default `1` or `0`. There are no arrays.
+- **Names** do not tell upper from lower case (with the usual collation) and are at most 128 characters long; SQL Server
+  refuses longer ones. **All constraints of a schema** share their names, also with the tables and views. Index names
+  apply per table; the index of a primary key or unique constraint has its name, so that name must not belong to another
+  index of the table. The export puts names in double quotes where needed (`"Order"`).
+- **Schemas:** the export creates missing schemas (`IF SCHEMA_ID(N'shop') IS NULL EXEC(N'CREATE SCHEMA shop')`), except `dbo`.
+- **Indexes:** methods nonclustered (default) and clustered (at most one per table; the primary key then becomes
+  `NONCLUSTERED`), UNIQUE, DESC, INCLUDE, WHERE and options (`fillfactor`, `pad_index`, `ignore_dup_key`,
+  `allow_row_locks`, `allow_page_locks`, `data_compression`, `statistics_norecompute`, `optimize_for_sequential_key`).
+  **Not available**: indexes on expressions, operator classes.
+- **NULL in unique:** a unique constraint admits only one NULL in SQL Server (as NULLS NOT DISTINCT); the check warns
+  about columns that may be NULL. For several NULLs, use a unique index with `WHERE column IS NOT NULL`;
+  [Save for another database](#save-for-another-database) rebuilds it that way by itself.
+- **Foreign keys:** NO ACTION (without an action), CASCADE, SET NULL and SET DEFAULT, for ON DELETE and ON UPDATE;
+  there is no RESTRICT. A foreign key column needs exactly the type of the referenced column, with length, scale and
+  collation (`int` does not fit `bigint`, `varchar(10)` not `varchar(20)`). SQL Server refuses CASCADE and SET NULL
+  pointing to the table itself or making a cycle or a second path to a table with other foreign keys; the check reports
+  this as an error.
+- **Comments** are stored by SQL Server as the extended property `MS_Description` (Management Studio shows them so too);
+  tables, views, columns and indexes have them. **Collation** works per column.
+- There are no **materialized views** and no **DEFERRABLE**.
+
+### Default schema
+
+PostgreSQL, H2, Oracle and SQL Server have schemas. The **default schema** of the diagram holds for all tables and views
+without a schema of their own. It is in the overview (nothing selected).
+
+![Default schema in the overview](images/default-schema-en.png)
+
+| Schema of the table | Default schema | In the export |
+|---|---|---|
+| `sales` | any | `sales.customer` |
+| empty | `sales` | `sales.customer` |
+| empty | empty | `customer`: the table goes into the current schema of the connection that runs the script |
+
+- A change of the default schema holds at once for **all tables without a schema of their own**.
+- In the diagram, the table header shows the schema (`archive.customer`) if it differs from the default schema.
+- **Several tables at once:** if several tables are selected (all with **Ctrl+A**), the field **Schema** in the panel
+  changes them together; **Into the default schema** removes their own schema. The overview lists the schemas tables have
+  of their own: **Select** selects the tables of a schema, **All into the default schema** removes all schemas of their own.
+- **Import from a database:** the schema the tables come from becomes the default schema, also `public` and `dbo`. With
+  several schemas it is the current schema of the connection if tables of it were read, otherwise the one with the most
+  tables. To export the model into another schema, just change or empty this field.
+- **Import from an SQL file:** `SET search_path` (PostgreSQL), `SET SCHEMA` (H2, PostgreSQL) and
+  `ALTER SESSION SET CURRENT_SCHEMA` (Oracle) determine the default schema. If the script names the schema of every table,
+  the same holds as for the import from a database. Otherwise it stays empty.
+- **Copying into another model:** tables keep their schema, also one from the default schema: it is then on the table if
+  the other model has another default schema. If they had none, the default schema of that model holds. Between different
+  databases, this also applies to `public` and `dbo` as the default schema.
+- **SQL text stays as it is:** names without a schema in the queries of views, check constraints and defaults do not get
+  one. For a view that works whatever the connection, name the schema in the query (`FROM sales.customer`).
+
 ### Save for another database
 
 **File → Save for another database…** creates a copy of the model for another database as a new `.erm2` file, e.g. a
@@ -323,6 +592,7 @@ PostgreSQL model for MySQL. The open model stays unchanged.
   e.g. tables once the schemas are gone, or foreign keys, whose names may occur only once in a whole MySQL database.
 - **Save As…** proposes the current name with the target database: `shop.erm2` becomes `shop-mysql.erm2`, and so does
   `shop-postgresql.erm2`. Afterwards ERMaster2 asks whether to open the new model.
+- The options of the [SQL export](#sql) are carried over as far as the target offers them.
 
 What happens to views, constraints, indexes, foreign keys, names, types and defaults per target database is summed up
 in [Save for another database – what changes](conversion.en.md).
@@ -341,7 +611,7 @@ Another program may edit an open `.erm2` file at the same time, for example an A
   with editing or Ctrl+Z also ends the highlighting.
 - **Save** confirms the change in the file, including positions set automatically and repairs.
 - Tables and notes without a position (`bounds`) are placed below the existing content.
-- The file is checked: references to missing tables or columns are removed and named in red in the bar. Duplicate IDs
+- The file is checked: references to missing tables or columns are removed and named as a warning in the bar. Duplicate IDs
   or names are only reported. The same check runs when opening a file; findings are then listed under **notes** in the
   status bar.
 - ERMaster2's own saving does not count as a change from outside.
@@ -374,8 +644,11 @@ The AI's tools:
 | Tool | Effect |
 |---|---|
 | `get_model`, `describe_table` | overview of the model, details of one table |
-| `validate_model`, `generate_ddl` | the same check and hints as in the app; DDL for the model's database |
+| `validate_model`, `generate_ddl` | the same check and hints as in the app; DDL for the model's database, with the options of the [SQL export](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, only those the database offers). Without them, the options stored in the model hold; one given here holds for that call only |
+| `export_ddl`, `export_image` | write the DDL or the diagram as PNG (scale, default 2 as in the app) or SVG to a file, like **File → Export**. Default is `<name>.sql` or `<name>.png` next to the model's file; relative paths start in its folder. Only `.sql`/`.ddl` or `.png`/`.svg`; the AI replaces an existing file only explicitly |
+| `show_diagram` | the diagram as an image for the AI itself, e.g. to look at the layout after `auto_arrange` (large diagrams scaled down to at most 2000 pixels) |
 | `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
+| `set_default_schema` | set or empty the [default schema](#default-schema) of the model |
 | `add_columns`, `update_column`, `drop_columns` | add, change and delete columns |
 | `add_relationship`, `drop_relationship` | create foreign keys (with new or existing columns) and delete them |
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | create and delete indexes, add missing indexes on foreign key columns |
@@ -416,6 +689,51 @@ claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio
 - If the same file is open in the app, the changes appear there like
   [changes from outside](#changes-from-outside-eg-by-an-ai): highlighted, with **Keep** and **Discard**.
 - Only `.erm2` files; `.erm` files are imported in the app.
+
+### Command line
+
+For scripts, CI and AI assistants with a terminal, every package brings a second program, `ermaster2-cli`. It reads and
+changes `.erm2` files without a window and without the running app; its texts are in English. The [tutorial](tutorial-cli.en.md)
+shows it step by step, by hand and with an AI. The file comes first, then the command.
+Here are a few examples; `ermaster2-cli --help` shows the complete reference, `ermaster2-cli <command> --help` that of a
+single command:
+
+```bash
+ermaster2-cli shop.erm2 new-model postgresql
+ermaster2-cli shop.erm2 add-table customer "id bigint primary key" "email text not null unique"
+ermaster2-cli shop.erm2 add-table orders "id bigint primary key identity always" "placed_at timestamptz not null default now()"
+ermaster2-cli shop.erm2 add-relationship customer orders --on-delete cascade
+ermaster2-cli shop.erm2 describe-table orders
+ermaster2-cli shop.erm2 generate-ddl --drop-tables --comments=false > schema.sql
+ermaster2-cli shop.erm2 import-ddl --sql-file more.sql --dry-run
+ermaster2-cli shop.erm2 convert-model sqlite --path shop-sqlite.erm2
+```
+
+| System | Program |
+|---|---|
+| Linux (`.deb`, `.rpm`) | `/opt/ermaster2/bin/ermaster2-cli` |
+| Windows | `%LOCALAPPDATA%\ermaster2\ermaster2-cli.exe` |
+| macOS | `/Applications/ermaster2.app/Contents/MacOS/ermaster2-cli` |
+
+The installation does not put the folder on the search path; give the full path or add the folder to `PATH`.
+
+- **Commands** are the [AI's tools](#ai-interface-mcp) with `-` instead of `_`, plus `new-model`; there is no `show_diagram`
+  but `export-image`. `ermaster2-cli --help` lists them, `ermaster2-cli <command> --help` explains one.
+- **Arguments:** required ones by position, everything else as `--name value` or `--name=value`. Switches such as `--unique`
+  need no value, `--not-null=false` switches off. An empty value is written `--comment=`. Options for several
+  values are repeated (`--attach-to customer --attach-to orders`).
+- **Columns** are written as in SQL: `"name type [not null] [primary key] [unique] [default …] [identity …] [comment '…']"`.
+- **SQL** for `import-ddl`, `add-view` and `update-view` may also come from a file (`--sql-file`, `--query-file`) or,
+  with `-`, from standard input, in UTF-8.
+- **Every change is saved at once**, there is no undo (git, for example, serves for that). With `--dry-run` the command
+  only checks and reports. Relative paths start in the current folder.
+- **If the file is open in the app**, the app adopts the change like [changes from outside](#changes-from-outside-eg-by-an-ai).
+  The command line only knows the file: save unsaved changes in the app first, otherwise the state of the file replaces
+  them (undo brings them back).
+- **Exit codes:** 0 done; 1 refused, or `validate-model` found errors or a damaged file (warnings and hints do not count); 2 wrong usage;
+  3 the file is missing or cannot be read or written. Error messages go to stderr.
+- Output to files and pipes is UTF-8. Windows PowerShell 5.1 reads it in its own code page and drops `"` in arguments;
+  for SQL files, prefer `export-ddl` to `>` there.
 
 ## Selecting and editing
 
@@ -524,6 +842,19 @@ probable mistake.
 | MySQL: duplicate check constraint name in the database; MariaDB: a check constraint has the name of another constraint of its table | `positive` in two tables |
 | MySQL and MariaDB: a column of a foreign key with ON UPDATE CASCADE/SET NULL or ON DELETE SET NULL appears in a check constraint | `CHECK (customer_id > 0)` with ON DELETE SET NULL |
 | MariaDB: `text`, `blob` or `json` in the primary or a foreign key; the other MySQL errors apply too | `text` as primary key |
+| H2: name of a constraint twice in the schema (all constraints of a schema share their names); index name twice in the schema | check constraint `positive` in two tables |
+| H2: `clob` or `blob` in a key, unique constraint, foreign key or index | `clob` as primary key |
+| Oracle: name longer than 128 bytes; name of a constraint twice in the schema; name of a primary key or unique constraint the same as an index | check constraint `positive` in two tables |
+| Oracle: index or unique constraint with the same columns as another index, the primary key or a unique constraint | index on `id` next to the primary key `id` |
+| Oracle: `clob`, `blob`, `json`, `vector` or `xmltype` in a key, unique constraint, foreign key or index | `clob` as primary key |
+| Oracle: identity on several columns of a table or together with a default; default `''` with NOT NULL | |
+| Oracle: foreign key column with another base type than the referenced column | `varchar2(10)` → `number(10)` |
+| SQL Server: name longer than 128 characters; name of a constraint twice in the schema, also against tables and views; name of a primary key or unique constraint the same as an index of its table | check constraint `customer` next to the table `customer` |
+| SQL Server: `(max)` type, `text`, `ntext`, `image`, `xml`, `json`, `vector`, `geography` or `geometry` in a key, unique constraint, foreign key or index | `nvarchar(max)` as primary key |
+| SQL Server: IDENTITY on several columns of a table or together with a default; more than one index with the method clustered | |
+| SQL Server: foreign key column with another type (also another length) or another collation than the referenced column | `varchar(20)` → `varchar(10)`, `int` → `bigint` |
+| SQL Server: ON DELETE/UPDATE CASCADE or SET NULL on the table itself or as a cycle or second path to a table | self-reference with ON DELETE CASCADE |
+| SQL Server: default `TRUE` or `FALSE` (instead of `1` or `0`) | |
 | Index uses something its method does not support: UNIQUE, several elements, INCLUDE, DESC | UNIQUE with gin, two columns with hash |
 | Index option unknown, out of its range or not in the form `name = value` | `fillfactor = 5`, `lists` with hnsw |
 | pgvector: column type does not match the method, missing or too large dimension, missing or unsuitable operator class | hnsw on `vector` without dimension, `vector_l1_ops` with ivfflat |
@@ -531,12 +862,17 @@ probable mistake.
 | Warning | Example |
 |---|---|
 | unknown type (own type or extension?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
-| name needs quotes in SQL (upper case, special characters, reserved word) | `Mail Address`, `order` |
+| name needs quotes in SQL (upper case, special characters, reserved word); Japanese names and lower-case umlauts need none (`顧客`, `größe`), in H2 and Oracle only `ß` and upper-case umlauts do | `Mail Address`, `order`, `ステータス・区分` |
 | name longer than 63 bytes (PostgreSQL truncates it), constraints too | |
 | MySQL and MariaDB: a foreign key has the name of an index of its table; without a fitting index the database creates one with the foreign key's name, which is then a duplicate | foreign key and index `by_customer` |
+| a table without a schema has the name of one in the usual schema, and the diagram has no [default schema](#default-schema): in the current schema of the connection they may be the same | `customer` next to `public.customer` |
+| H2: a foreign key from a table with a schema to one without, and the diagram has no [default schema](#default-schema): H2 looks for the table in `public` | `sales.invoice` → `customer` |
 | element is skipped on export | index without columns, view without query, empty check constraint |
 | foreign key column does not match the type of the referenced column | `text` → `bigint` |
-| the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB |
+| the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB or H2, ON UPDATE with Oracle |
+| Oracle: default `''` (Oracle stores it as NULL) | |
+| SQL Server: unique constraint or unique index (without WHERE) over columns that may be NULL: SQL Server admits only one NULL | `email nvarchar(200)` with UNIQUE |
+| SQL Server: type only from a newer version | `json` and `vector` only from SQL Server 2025 |
 
 Known types (PostgreSQL) include the common spellings: `int`, `int8`, `character varying(20)`,
 `timestamp(3) with time zone`, `double precision`, `interval day to second`, arrays such as `text[]` or `bigint ARRAY`,
@@ -545,9 +881,12 @@ ERMaster2 checks views only for their names; their columns are derived from the 
 
 Where the findings appear:
 
-- in the panel of the table or relationship concerned; the input field with the error has a red border,
-- in the overview (nothing selected) under **Hints**, together with the [foreign keys without an index](#hint-foreign-keys-without-an-index);
-  a click shows the place and expands the column,
+- in the panel of the table or relationship concerned (more than two are folded into one line with their number, a click
+  unfolds them); the input field with the error has a red border,
+- as a number in the status bar; a click on it opens the overview with the hints,
+- in the overview (nothing selected) under **Hints**, together with the [foreign keys without an index](#hint-foreign-keys-without-an-index)
+  (the first 100 of each kind, errors first);
+  a click shows the place, expands the column and puts the cursor into the field,
 - in the question when saving and exporting, and in the SQL export window.
 
 ## Tables and columns
@@ -557,11 +896,12 @@ The tool **Table** creates a table `table1`, `table2` … with a primary key `id
 
 In the panel of a table:
 
-- **Name, Schema, Comment, Color.** An empty schema means `public`. SQLite has no schema, but the check boxes
+- **Name, Schema, Comment, Color.** An empty schema means the [default schema](#default-schema) of the
+  diagram, which the field names in gray. SQLite has no schema, but the check boxes
   **STRICT** and **WITHOUT ROWID** (see [Database](#database)).
 - **Categories:** a check box for each category the table belongs to (only visible if there are categories).
 - **Columns:** per row **PK**, **Name**, **Type** (as written in the database, e.g. `varchar(128)`, `bigint[]`,
-  `jsonb`), **NN** (NOT NULL) and **U** (UNIQUE). Primary key columns appear in red, foreign key columns in green.
+  `jsonb`), **NN** (NOT NULL) and **U** (UNIQUE). Primary key columns appear in golden brown, foreign key columns in teal.
   **+ Column** inserts a new column after the expanded one and puts the cursor into its name field.
 - **Default names** such as `table1`, `view2`, `column3` or `Category 1` are fully selected when you click into them
   (and after **+ Column**): typing replaces them. For names of your own, a click just places the cursor as usual.
@@ -575,15 +915,18 @@ In the panel of a table:
 - **Column details:** a click on a row expands it:
   - **Default** as a value (written as a literal, e.g. `medium` → `'medium'`) or, with the check box **SQL**, as an
     expression (e.g. `now()`, `'{}'::jsonb`).
-  - **Identity** (PostgreSQL): `ALWAYS` or `BY DEFAULT`. Only available for `smallint`, `integer` and `bigint` (also
-    `int`, `int8` …), not for arrays and not for `serial` types, which count by themselves. If the type of an identity
+  - **Identity** (PostgreSQL, H2, Oracle): `ALWAYS` or `BY DEFAULT`. Only available for `smallint`, `integer` and `bigint` (also
+    `int`, `int8` …; in H2 also `tinyint`; in Oracle with `number` and `float`, one column per table), not for arrays and not for `serial` types, which count by themselves. If the type of an identity
     column is changed later, the identity stays and the check reports an error; the choice can then be set to **none**.
   - **Autoincrement** (SQLite): `AUTOINCREMENT` on the single `INTEGER` primary key. (MySQL, MariaDB): `AUTO_INCREMENT`
-    on one integer column per table, which must be the first column of a key or index.
-  - **Comment**, **↑ up**, **↓ down**, **Delete**.
+    on one integer column per table, which must be the first column of a key or index. (SQL Server): `IDENTITY` on
+    integers and `decimal`/`numeric` without decimal places, one column per table, not together with a default.
+  - **Comment**; the icons **↑**, **↓** and **✕** at the top right move or delete the column.
 
 ![Editing an index in the panel](images/index-editor-en.png)
 
+- Indexes and constraints have a section of their own with their number once there are any; the buttons for adding the
+  others share one row below.
 - **Indexes (+ Index):** name, UNIQUE, method (btree, hash, gin, gist, brin, spgist; with
   [pgvector](#vectors-pgvector) also hnsw and ivfflat), elements as a column or an expression (e.g. `lower(name)`) with
   operator class and DESC, **INCLUDE** columns, **WHERE** for partial indexes, **NULLS NOT DISTINCT**, **Options
@@ -639,12 +982,14 @@ e.g. from a data catalog. One row describes one column.
   **Column** (also *Name*, *Field*), **Logical name**, **Type** (*Data type*), **Length**, **Scale**, **NN**
   (*NOT NULL*, *Required*) or **Nullable**, **PK** (*Primary key*), **Unique**, **Default** and **Comment**
   (*Description*). Without a header row the order is table, column, type, NOT NULL, primary key, default, comment.
+  The Japanese headings of a table definition sheet (テーブル定義書) are recognized too, e.g. テーブル名, カラム名
+  (*物理名*, *列名*, *項目名*), 論理名, データ型, 桁数, 必須, 主キー, デフォルト (*初期値*) and 備考.
 - **Table name:** an empty table cell means "the same table as in the row above". Rows before the first table name go
   into the table in the field **Table for rows without a table name**; if exactly one table is selected when the dialog
   opens, it is there already. This way, columns can also be added to an existing table. `schema.table` is allowed for
-  PostgreSQL.
+  databases with schemas; without a schema, the [default schema](#default-schema) holds.
 - **Values:** length and scale are appended to the type (`varchar` + `200` → `varchar(200)`). Yes/no fields understand
-  `x`, `ja`, `yes`, `1`, `✓` and empty, `nein`, `no`, `0`. A default in `'…'` or as a word becomes a value; numbers,
+  `x`, `ja`, `yes`, `1`, `✓`, `○` and empty, `nein`, `no`, `0`, `×`. A default in `'…'` or as a word becomes a value; numbers,
   function calls, `true`/`false` and `CURRENT_…` become an expression. Logical name and comment together make the
   comment.
 - **Preview:** below the text field it says which fields were recognized, which tables are created and which get new
@@ -663,7 +1008,7 @@ become slow. ERMaster2 points this out:
 
 - in the panel of the child table and of the relationship, e.g. "orders(customer_id) → customer: no index on the
   foreign key columns",
-- in the overview (nothing selected) under **Hints** with all foreign keys concerned; a click on a hint shows the table.
+- in the overview (nothing selected) under **Hints** with the foreign keys concerned (at most 100); a click on a hint shows the table.
 
 **Create index** creates a B-tree index `<table>_<columns>_idx` on the foreign key columns and expands it in the panel;
 **Create all indexes** in the overview does this for all hints in one step (undo with Ctrl+Z).
@@ -693,7 +1038,7 @@ In the panel of a view:
     and `t.*` are resolved. Casts (`::date`), `count`, texts and numbers give a type too. Where no type follows (e.g.
     `sum(…)`, `CASE`), the type field stays free for entering one.
   - **Comments** are entered per column; they are kept by column name, even when the query changes.
-  - Hints appear in red below, e.g. about tables that are not in the diagram, or duplicate column names.
+  - Hints appear as warnings below, e.g. about tables that are not in the diagram, or duplicate column names.
   - If the query cannot be analyzed (syntax error, `*` on an unknown table), the columns stay unchanged and can be
     maintained by hand (**+ Column**).
   - In the SQL export, only the column comments produce statements of their own (`COMMENT ON COLUMN`).
@@ -769,7 +1114,7 @@ Connect the two tables with **N:M relationship**. In the middle between them the
 
 ![Selected relationship with an orthogonal line](images/orthogonal-en.png)
 
-- A selected relationship highlights the columns involved: referenced ones in red, FK columns in green.
+- A selected relationship highlights the columns involved: referenced ones in yellow, FK columns in teal.
 - **Constraint name** (empty: assigned by the database), **ON UPDATE**, **ON DELETE**, cardinality **Parent** and
   **Child**.
 - **Delete FK columns with the relationship:** decides whether deleting the relationship also removes its FK columns.
@@ -783,7 +1128,9 @@ Connect the two tables with **N:M relationship**. In the middle between them the
 ## Notes
 
 - The tool **Note** creates a note by a click. Text, color and categories are in the panel; the size can be changed with
-  the handle at the bottom right.
+  the handle at the bottom right. Lines that are too long are wrapped at spaces; a word that does not fit on a line,
+  and text without spaces (Japanese, Chinese), also between characters. Closing punctuation such as "、" and "。" never
+  starts a line.
 - **Connect note:** connect a note with a table or another note (click or drag, in either direction). A dashed line is
   created. Table to table, an element with itself and duplicate connections are refused. The line can be clicked and
   removed with **Del** or **Delete connection**; it also disappears when one of its ends is deleted. Note connections
@@ -814,19 +1161,19 @@ Categories are named partial views of the diagram, e.g. for subject areas.
   is not completely within the visible part when switching, the view jumps to its beginning (top left).
 - **Working in the tab:** whatever is created, pasted or duplicated in the tab of a category (also the junction table of
   an N:M relationship) belongs to this category automatically.
-- Relationships to tables outside the category are not drawn in the tab; the FK columns stay marked in green, though.
+- Relationships to tables outside the category are not drawn in the tab; the FK columns stay marked in teal, though.
 
 ## Export
 
-Before every export the model must be **saved**: with unsaved changes ERMaster2 asks **Save and export** or **Cancel**.
+Before every export the model must be **saved**: with unsaved changes (other than to the options of the SQL export) ERMaster2 asks **Save and export** or **Cancel**.
 If the model has errors, ERMaster2 asks once: when saving (**Save anyway**) or, if the model is saved already (e.g. a
 file just opened), with **Export anyway**.
 
 ### SQL
 
-**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…** or **SQL (SQLite)…** (Ctrl+Shift+E) opens a window
-with options on the left and a live preview on the right. The options depend on the database and are remembered per
-database.
+**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…**, **SQL (H2)…**, **SQL (Oracle)…** or **SQL (SQL Server)…** (Ctrl+Shift+E) opens a window
+with options on the left and a live preview on the right. The options depend on the database and belong to the
+model.
 
 ![SQL export with preview](images/sql-export-en.png)
 
@@ -834,7 +1181,7 @@ database.
 |---|---|
 | Drop tables first | `DROP VIEW` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` before creating |
 | Create extensions | `CREATE EXTENSION IF NOT EXISTS vector` at the beginning; only offered if the model uses [pgvector](#vectors-pgvector) |
-| Create schemas | `CREATE SCHEMA IF NOT EXISTS` for all schemas used |
+| Create schemas | `CREATE SCHEMA IF NOT EXISTS` for all schemas used except `public` |
 | Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` |
 | Indexes | `CREATE INDEX` |
 | Comments | `COMMENT ON` for tables, views, columns and indexes |
@@ -850,7 +1197,9 @@ database.
   disabled; **Save model** catches up on saving (asking first if there are errors).
 
 ![SQL export with an error](images/sql-export-errors-en.png)
-- ERMaster2 remembers the chosen options for the next time, separately per database.
+- The chosen options are stored in the `.erm2` file: whoever opens it gets the same SQL, also in the
+  [web viewer](#web-viewer) and through an AI. A new model starts with the defaults. A changed option is a change of the
+  model that can be undone and has to be saved; you can still export at once.
 
 **SQLite:**
 
@@ -888,6 +1237,55 @@ database.
 **MariaDB:** options and structure as for MySQL. Defaults are written without brackets also for `text` and `json`;
 indexes on expressions are missing (MariaDB has none).
 
+**H2:**
+
+![SQL export for H2](images/sql-export-h2-en.png)
+
+| Option (H2) | Effect |
+|---|---|
+| Drop tables first | `DROP VIEW` / `DROP TABLE IF EXISTS … CASCADE` before creating |
+| Create schemas | `CREATE SCHEMA IF NOT EXISTS` for all schemas used except `PUBLIC`, at the very beginning |
+| Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` (H2 creates an index for it itself) |
+| Indexes | `CREATE INDEX`, `CREATE HASH INDEX`, `CREATE SPATIAL INDEX`, `CREATE UNIQUE NULLS NOT DISTINCT INDEX` |
+| Comments | `COMMENT ON` for tables, views, columns and indexes |
+
+- The schemas come before the drops, because H2 refuses `DROP … IF EXISTS` in a missing schema. Otherwise the order is
+  as for PostgreSQL: tables, indexes, foreign keys, views, comments.
+- The script runs e.g. with `RUNSCRIPT FROM 'model.sql'` or in the H2 console.
+
+**Oracle:**
+
+![SQL export for Oracle](images/sql-export-oracle-en.png)
+
+| Option (Oracle) | Effect |
+|---|---|
+| Drop tables first | `DROP VIEW` / `DROP MATERIALIZED VIEW IF EXISTS`, `DROP TABLE IF EXISTS … CASCADE CONSTRAINTS PURGE` before creating |
+| Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` (Oracle creates no index for it) |
+| Indexes | `CREATE INDEX`, `CREATE UNIQUE INDEX`, `CREATE BITMAP INDEX`; the index is in the schema of its table |
+| Comments | `COMMENT ON` for tables, views, materialized views and columns; comments on indexes as a `--` line |
+
+- The order is as for PostgreSQL: tables, indexes, foreign keys, views, comments. The export does not create schemas
+  (they are users in Oracle); a comment at the start names them.
+- Every statement ends with `;`. The script runs in SQL*Plus or SQLcl (`@model.sql`) or as a script in SQL Developer.
+  In SQL*Plus, first `SET DEFINE OFF` if texts contain a `&`, and `SET SQLBLANKLINES ON` if comments contain empty lines.
+
+**SQL Server:**
+
+![SQL export for SQL Server](images/sql-export-sqlserver-en.png)
+
+| Option (SQL Server) | Effect |
+|---|---|
+| Drop tables first | first removes the foreign keys pointing to the tables (through `sys.foreign_keys`), then `DROP VIEW IF EXISTS` and `DROP TABLE IF EXISTS` |
+| Create schemas | `IF SCHEMA_ID(N'…') IS NULL EXEC(N'CREATE SCHEMA …')`, except for `dbo` |
+| Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` |
+| Indexes | `CREATE [UNIQUE] [CLUSTERED] INDEX … INCLUDE (…) WHERE … WITH (…)` |
+| Comments | `sp_addextendedproperty` with `MS_Description` for tables, views, columns and indexes |
+
+- The script starts with `SET ANSI_NULLS ON` and `SET QUOTED_IDENTIFIER ON`, so that names in double quotes work. Each
+  view stands in a batch of its own between `GO` lines (SQL Server wants `CREATE VIEW` at the start of a batch).
+  Otherwise the order is as for PostgreSQL: tables, indexes, foreign keys, views, comments.
+- The script runs e.g. with `sqlcmd -i model.sql`, in SQL Server Management Studio or in Azure Data Studio.
+
 ### Images
 
 **Export → Image (PNG)…** or **Image (SVG)…** saves the diagram as an image. Exported is what the active tab shows: the
@@ -913,9 +1311,11 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
   the right: for tables all columns with type, NOT NULL, UNIQUE, identity, default and comment, plus the indexes; for
   views the query; for relationships the columns and ON DELETE/ON UPDATE.
 - **Download:** **Image (PNG)** saves the tab shown at double resolution, **SQL (PostgreSQL)**, **SQL (MySQL)**,
-  **SQL (MariaDB)** or **SQL (SQLite)** the DDL of the whole model with the default options. The overview names the
+  **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)**, **SQL (Oracle)** or **SQL (SQL Server)** the DDL of the whole model with the [options](#sql) stored in the model. The overview names the
   database.
-- **Language:** like the browser's language (German, otherwise English).
+- **Language:** like the browser's language (German, Japanese, otherwise English).
+- **Japanese text:** if the user interface is Japanese or the model has Japanese names or comments, the viewer loads the font Noto Sans JP once (about
+  2.7 MB, the characters of JIS X 0208). Rare kanji outside of it appear as boxes.
 - **Appearance:** the button **Appearance** offers "Like the browser" (default), "Light" and "Dark". The browser
   remembers the choice. The PNG download is always light.
 - **Requirement:** a current browser with WebAssembly (including garbage collection) and WebGL2; tested with Chromium.
@@ -939,3 +1339,18 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
 | Ctrl+Shift+E | SQL export |
 | Mouse wheel, Shift+mouse wheel, Ctrl+mouse wheel | scroll, scroll horizontally, zoom |
 | Ctrl+0, Ctrl+1 | show everything, actual size (100 %) |
+| Ctrl++, Ctrl+- | zoom in, zoom out |
+| Double click, F2 | change the name of the element (double click also: of the column) in the diagram (Enter or Esc: done) |
+
+Tools, while the canvas has the keyboard focus (after opening a file or a click into it):
+
+| Key | Tool |
+|---|---|
+| V | Select |
+| T, W | Table, view |
+| R | 1:N relationship |
+| E | Relationship over columns |
+| M | N:M relationship |
+| S | Self relationship |
+| N, C | Note, connect note |
+| K | Category |

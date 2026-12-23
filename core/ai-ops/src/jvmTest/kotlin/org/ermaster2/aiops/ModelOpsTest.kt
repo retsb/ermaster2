@@ -5,6 +5,7 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Point
@@ -213,5 +214,54 @@ class ModelOpsTest {
         assertEquals(ColumnPair(added.columns[1].id, customer.columns.first().id), r.columns.single())
         assertContains(ModelOps.ddl(result.diagram), "REFERENCES customer")
         assertFailsWith<AiOpException> { ModelOps.addImported(d, Diagram(), emptyList()) }
+    }
+
+    @Test
+    fun `the default schema names the tables without one`() {
+        assertContains(ModelOps.summary(shop()), "Default schema: none")
+        var d = ModelOps.setDefaultSchema(shop(), "sales").diagram
+        assertEquals("sales", d.defaultSchema)
+        assertContains(ModelOps.summary(d), "Default schema: sales")
+        assertContains(ModelOps.describeTable(d, "sales.customer"), "Table customer")
+        assertContains(ModelOps.ddl(d), "CREATE TABLE sales.customer")
+        assertFailsWith<AiOpException> { ModelOps.describeTable(d, "public.customer") }
+        // the default schema is not written to the table, and the name is taken there
+        d = ModelOps.addTable(d, "invoice", listOf(id), schema = "sales").diagram
+        assertEquals(null, d.tables.last().schema)
+        assertFailsWith<AiOpException> { ModelOps.addTable(d, "customer", listOf(id), schema = "sales") }
+        d = ModelOps.addTable(d, "customer", listOf(id), schema = "archive").diagram
+        assertFailsWith<AiOpException> { ModelOps.updateTable(d, "archive.customer", schema = "") }
+        // the name alone means the table in the default schema
+        assertContains(ModelOps.describeTable(d, "customer"), "email")
+        assertContains(ModelOps.describeTable(d, "archive.customer"), "Table archive.customer")
+        // without a default both spellings still find their own table
+        val open = ModelOps.addTable(shop(), "customer", listOf(id), schema = "public").diagram
+        assertContains(ModelOps.describeTable(open, "customer"), "email")
+        assertContains(ModelOps.describeTable(open, "public.customer"), "Table public.customer")
+        // a default schema that has the name already is refused
+        assertContains(assertFailsWith<AiOpException> { ModelOps.setDefaultSchema(open, "public") }.message!!, "customer")
+        // another default moves the tables without a schema; those in it lose their own
+        d = ModelOps.updateTable(d, "archive.customer", newName = "old_customer").diagram
+        d = ModelOps.setDefaultSchema(d, "archive").diagram
+        assertEquals(listOf(null), d.tables.map { it.schema }.distinct())
+        assertEquals(null, ModelOps.setDefaultSchema(d, " ").diagram.defaultSchema)
+        assertFailsWith<AiOpException> { ModelOps.setDefaultSchema(Diagram(database = Database.SQLITE), "sales") }
+    }
+
+    @Test
+    fun `every database exports with the options stored in the model`() {
+        Database.entries.forEach { database ->
+            val d = shop().copy(database = database)
+            assertTrue("DROP " !in ModelOps.ddl(d), "$database")
+            assertContains(ModelOps.ddl(d), "FOREIGN KEY", message = "$database")
+            assertTrue("SQL export options" !in ModelOps.summary(d), "$database")
+            val stored = d.copy(exportOptions = DdlOptions(dropTables = true, foreignKeys = false))
+            assertContains(ModelOps.ddl(stored), "DROP ", message = "$database")
+            assertTrue("FOREIGN KEY" !in ModelOps.ddl(stored), "$database")
+            assertContains(ModelOps.summary(stored), "SQL export options stored in the model: drop_tables on, foreign_keys off\n", message = "$database")
+            assertEquals(ModelOps.ddl(d), ModelOps.ddl(stored, DdlOptions()), "$database: options given win")
+        }
+        // an option the database does not offer has no effect and is not named
+        assertTrue("SQL export options" !in ModelOps.summary(shop().copy(database = Database.SQLITE, exportOptions = DdlOptions(serialAsIdentity = true))))
     }
 }

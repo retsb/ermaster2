@@ -1,0 +1,184 @@
+{
+  "$schema": "./dialect.schema.json",
+  "id": "sqlserver",
+  "name": "SQL Server",
+  "identifiers": {
+    "maxChars": 128,
+    "plain": "[A-Za-z_][A-Za-z0-9_@$#]*",
+    "quote": "\"",
+    "defaultSchema": "dbo",
+    "caseInsensitive": true,
+    "constraintNamesPerSchema": true,
+    "constraintNamesAmongTables": true,
+    "keyNamesAreIndexNames": true,
+    "reserved": [
+      "ADD", "ALL", "ALTER", "AND", "ANY", "AS", "ASC", "AUTHORIZATION", "BACKUP", "BEGIN", "BETWEEN", "BREAK",
+      "BROWSE", "BULK", "BY", "CASCADE", "CASE", "CHECK", "CHECKPOINT", "CLOSE", "CLUSTERED", "COALESCE", "COLLATE", "COLUMN",
+      "COMMIT", "COMPUTE", "CONSTRAINT", "CONTAINS", "CONTAINSTABLE", "CONTINUE", "CONVERT", "CREATE", "CROSS", "CURRENT", "CURRENT_DATE", "CURRENT_TIME",
+      "CURRENT_TIMESTAMP", "CURRENT_USER", "CURSOR", "DATABASE", "DBCC", "DEALLOCATE", "DECLARE", "DEFAULT", "DELETE", "DENY", "DESC", "DISTINCT",
+      "DISTRIBUTED", "DOUBLE", "DROP", "ELSE", "END", "ERRLVL", "ESCAPE", "EXCEPT", "EXEC", "EXECUTE", "EXISTS", "EXIT",
+      "EXTERNAL", "FETCH", "FILE", "FILLFACTOR", "FOR", "FOREIGN", "FREETEXT", "FREETEXTTABLE", "FROM", "FULL", "FUNCTION", "GOTO",
+      "GRANT", "GROUP", "HAVING", "HOLDLOCK", "IDENTITY", "IDENTITY_INSERT", "IDENTITYCOL", "IF", "IN", "INDEX", "INNER", "INSERT",
+      "INTERSECT", "INTO", "IS", "JOIN", "KEY", "KILL", "LEFT", "LIKE", "LINENO", "MERGE", "NATIONAL", "NOCHECK",
+      "NONCLUSTERED", "NOT", "NULL", "NULLIF", "OF", "OFF", "OFFSETS", "ON", "OPEN", "OPENDATASOURCE", "OPENQUERY", "OPENROWSET",
+      "OPENXML", "OPTION", "OR", "ORDER", "OUTER", "OVER", "PERCENT", "PIVOT", "PLAN", "PRIMARY", "PRINT", "PROC",
+      "PROCEDURE", "PUBLIC", "RAISERROR", "READ", "READTEXT", "RECONFIGURE", "REFERENCES", "REPLICATION", "RESTORE", "RESTRICT", "RETURN", "REVERT",
+      "REVOKE", "RIGHT", "ROLLBACK", "ROWCOUNT", "ROWGUIDCOL", "RULE", "SAVE", "SCHEMA", "SELECT", "SEMANTICKEYPHRASETABLE", "SEMANTICSIMILARITYDETAILSTABLE", "SEMANTICSIMILARITYTABLE",
+      "SESSION_USER", "SET", "SETUSER", "SHUTDOWN", "SOME", "STATISTICS", "SYSTEM_USER", "TABLE", "TABLESAMPLE", "TEXTSIZE", "THEN", "TO",
+      "TOP", "TRAN", "TRANSACTION", "TRIGGER", "TRUNCATE", "TRY_CONVERT", "TSEQUAL", "UNION", "UNIQUE", "UNPIVOT", "UPDATE", "UPDATETEXT",
+      "USE", "USER", "VALUES", "VARYING", "VIEW", "WAITFOR", "WHEN", "WHERE", "WHILE", "WITH", "WRITETEXT"
+    ]
+  },
+  "strings": { "nationalPrefix": "N" },
+  "sql": { "charLength": ["len"], "concat": "CONCAT" },
+  "types": {
+    "builtIn": [
+      "int", "bigint", "nvarchar", "varchar", "datetime2", "date", "decimal", "bit", "smallint", "tinyint", "nchar", "char",
+      "uniqueidentifier", "numeric", "float", "real", "money", "smallmoney", "time", "datetimeoffset", "datetime",
+      "smalldatetime", "varbinary", "binary", "xml", "json", "vector", "rowversion", "hierarchyid", "geography", "geometry",
+      "sql_variant", "sysname", "text", "ntext", "image"
+    ],
+    "aliases": {
+      "integer": "int", "dec": "decimal", "double precision": "float", "character": "char", "char varying": "varchar",
+      "character varying": "varchar", "national character": "nchar", "national char": "nchar",
+      "national character varying": "nvarchar", "national char varying": "nvarchar", "national text": "ntext",
+      "binary varying": "varbinary", "timestamp": "rowversion"
+    },
+    "onlyBuiltIn": true,
+    "wordArguments": { "varchar": ["max"], "nvarchar": ["max"], "varbinary": ["max"] },
+    "lengthRequired": ["varchar", "nvarchar", "varbinary"],
+    "noArguments": [
+      "int", "bigint", "smallint", "tinyint", "bit", "money", "smallmoney", "real", "date", "datetime", "smalldatetime",
+      "uniqueidentifier", "xml", "json", "rowversion", "hierarchyid", "geography", "geometry", "sql_variant", "sysname",
+      "text", "ntext", "image"
+    ],
+    "notNullByDefault": ["sysname", "rowversion"],
+    "notInKeys": [
+      "text", "ntext", "image", "xml", "json", "vector", "geography", "geometry", "varchar(max)", "nvarchar(max)", "varbinary(max)"
+    ],
+    "argumentRanges": {
+      "varchar": [1, 8000], "nvarchar": [1, 4000], "char": [1, 8000], "nchar": [1, 4000], "binary": [1, 8000],
+      "varbinary": [1, 8000], "float": [1, 53], "datetime2": [0, 7], "time": [0, 7], "datetimeoffset": [0, 7],
+      "vector": [1, 1998]
+    },
+    "defaultArguments": {
+      "char": "1", "nchar": "1", "binary": "1", "varchar": "1", "nvarchar": "1", "varbinary": "1", "decimal": "18,0",
+      "numeric": "18,0", "float": "53", "datetime2": "7", "time": "7", "datetimeoffset": "7"
+    },
+    "minimumVersions": { "json": "2025", "vector": "2025" },
+    "identityTypes": ["tinyint", "smallint", "int", "bigint", "decimal", "numeric"],
+    "portable": {
+      "from": {
+        "geometry": "geometry", "vector": "vector",
+        "tinyint": "int16", "smallint": "int16", "int": "int32", "bigint": "int64", "decimal": "decimal", "numeric": "decimal",
+        "money": {"kind": "decimal", "arguments": ["19", "4"]}, "smallmoney": {"kind": "decimal", "arguments": ["10", "4"]}, "real": "float32", "float": "float64", "bit": "boolean",
+        "char": "char", "nchar": "char", "varchar": "varchar", "nvarchar": "varchar", "varchar(max)": "text",
+        "nvarchar(max)": "text", "text": "text", "ntext": "text", "binary": "binary", "varbinary": "varbinary",
+        "varbinary(max)": "blob", "image": "blob", "date": "date", "time": "time", "datetime2": "timestamp",
+        "datetime": "timestamp", "smalldatetime": "timestamp", "datetimeoffset": "timestamptz", "uniqueidentifier": "uuid",
+        "json": "json", "xml": "xml"
+      },
+      "to": {
+        "inet": {"type": "varchar(43)", "arguments": false, "loss": "text"},
+        "geometry": {"type": "geometry", "arguments": false},
+        "vector": {"type": "vector", "withoutArguments": "nvarchar(max)", "withoutArgumentsLoss": "text"},
+        "int16": "smallint",
+        "int32": "int",
+        "int64": "bigint",
+        "decimal": {"type": "decimal", "withoutArguments": "decimal(38,10)", "withoutArgumentsLoss": "length"},
+        "float32": "real",
+        "float64": "float",
+        "boolean": "bit",
+        "char": {"type": "nchar", "alternatives": [{"type": "char", "loss": "codePage"}]},
+        "varchar": {"type": "nvarchar", "withoutArguments": "nvarchar(max)", "alternatives": [{"type": "varchar", "withoutArguments": "varchar(max)", "loss": "codePage"}]},
+        "text": {"type": "nvarchar(max)", "arguments": false, "alternatives": [{"type": "varchar(max)", "arguments": false, "loss": "codePage"}]},
+        "binary": "binary",
+        "varbinary": {"type": "varbinary", "withoutArguments": "varbinary(max)"},
+        "blob": {"type": "varbinary(max)", "arguments": false},
+        "date": "date",
+        "time": "time",
+        "timestamp": "datetime2",
+        "timestamptz": "datetimeoffset",
+        "interval": {"type": "varchar(64)", "arguments": false, "loss": "text"},
+        "uuid": {"type": "uniqueidentifier", "arguments": false},
+        "json": {"type": "nvarchar(max)", "arguments": false, "loss": "jsonValidation", "alternatives": [{"type": "json", "arguments": false, "size": "SQL Server 2025"}]},
+        "xml": {"type": "xml", "arguments": false},
+        "array": {"type": "nvarchar(max)", "arguments": false, "loss": "arrayAsJson"}
+      },
+      "expressions": {
+        "currentTimestamp": ["CURRENT_TIMESTAMP", "getdate()", "sysdatetime()", "now()", "current_timestamp()", "localtimestamp", "transaction_timestamp()", "systimestamp", "sysdate"],
+        "currentDate": ["CAST(GETDATE() AS date)", "CONVERT([date],getdate())", "CURRENT_DATE", "curdate()", "current_date()", "TRUNC(SYSDATE)", "trunc(current_date)"],
+        "currentTime": ["CAST(GETDATE() AS time)", "CONVERT([time],getdate())", "CURRENT_TIME", "curtime()", "current_time()"],
+        "randomUuid": ["NEWID()", "gen_random_uuid()", "uuid()", "uuidv4()", "random_uuid()", "SYS_GUID()"],
+        "epochSeconds": ["DATEDIFF_BIG(SECOND, '19700101', SYSUTCDATETIME())", "(datediff_big(second,'19700101',sysutcdatetime()))"],
+        "randomUuidBytes": ["NEWID()"],
+        "currentTimestampTz": ["SYSDATETIMEOFFSET()"]
+      },
+      "booleans": ["1", "0"],
+      "withoutEquivalent": ["rowversion", "hierarchyid", "geography", "sql_variant", "sysname"]
+    }
+  },
+  "keyGeneration": ["AUTOINCREMENT"],
+  "autoIncrementKeyword": "IDENTITY",
+  "features": {
+    "schemas": true,
+    "comments": true,
+    "collation": true,
+    "indexInclude": true,
+    "partialIndexes": true,
+    "nullsNotDistinct": true,
+    "uniqueNullsEqual": true,
+    "indexOptions": true,
+    "singleKeyGeneration": true,
+    "indexNamesPerTable": true,
+    "expressionIndexes": false,
+    "foreignKeyTypesIdentical": true,
+    "singleCascadePaths": true,
+    "setDefaultNeedsDefault": true,
+    "referentialActions": ["NO_ACTION", "CASCADE", "SET_NULL", "SET_DEFAULT"]
+  },
+  "indexMethods": {
+    "default": "nonclustered",
+    "all": ["nonclustered", "clustered"],
+    "foreignKey": { "nonclustered": "any", "clustered": "any" },
+    "rules": {
+      "nonclustered": {
+        "options": { "fillfactor": [1, 100], "pad_index": null, "ignore_dup_key": null, "data_compression": null, "allow_row_locks": null, "allow_page_locks": null, "statistics_norecompute": null, "optimize_for_sequential_key": null },
+        "example": "fillfactor = 90"
+      },
+      "clustered": {
+        "perTable": 1,
+        "options": { "fillfactor": [1, 100], "pad_index": null, "ignore_dup_key": null, "data_compression": null, "allow_row_locks": null, "allow_page_locks": null, "statistics_norecompute": null, "optimize_for_sequential_key": null },
+        "example": "fillfactor = 90"
+      }
+    }
+  },
+  "newTable": {
+    "primaryKey": { "name": "id", "type": "bigint", "keyGeneration": "AUTOINCREMENT" }
+  },
+  "export": {
+    "options": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments"],
+    "hints": {
+      "dropTables": "DROP TABLE IF EXISTS",
+      "createSchemas": "CREATE SCHEMA",
+      "foreignKeys": "ALTER TABLE … FOREIGN KEY",
+      "indexes": "CREATE INDEX",
+      "comments": "sp_addextendedproperty 'MS_Description'"
+    }
+  },
+  "examples": {
+    "freeConstraint": "CHECK (start_date <= end_date)",
+    "indexOptions": "fillfactor = 90"
+  },
+  "keywords": [
+    "ACTION", "ADD", "ALTER", "AS", "ASC", "BY", "CASCADE", "CHECK", "CLUSTERED", "COLLATE", "CONSTRAINT", "CREATE",
+    "DEFAULT", "DELETE", "DESC", "DROP", "EXEC", "EXISTS", "FOREIGN", "GO", "IDENTITY", "IF", "INCLUDE", "INDEX", "IS", "KEY",
+    "NO", "NONCLUSTERED", "NOT", "NULL", "ON", "PRIMARY", "REFERENCES", "SCHEMA", "SET", "TABLE", "UNIQUE", "UPDATE", "VIEW",
+    "WHERE", "WITH"
+  ],
+  "ddlMarkers": [
+    "(?m)^\\s*GO\\s*$", "\\bIDENTITY\\s*\\(", "\\bNVARCHAR\\b", "\\bNONCLUSTERED\\b", "\\bsp_addextendedproperty\\b",
+    "\\bSET ANSI_NULLS\\b", "\\bSET QUOTED_IDENTIFIER\\b", "\\bDATETIME2\\b", "\\bUNIQUEIDENTIFIER\\b", "\\bNEWID\\(",
+    "\\bGETDATE\\(", "\\bSYSDATETIME\\(", "\\bON \\[PRIMARY\\]", "\\[dbo\\]\\."
+  ]
+}

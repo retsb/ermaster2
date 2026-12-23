@@ -15,9 +15,9 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
-import org.ermaster2.model.tr
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
@@ -43,7 +43,7 @@ object SqliteImporter {
     fun import(path: Path, driver: Driver): DbImportResult {
         val head = Files.newInputStream(path).use { it.readNBytes(HEADER.size) }
         require(head.contentEquals(HEADER)) {
-            tr("„${path.fileName}“ ist keine SQLite-Datenbank.", "“${path.fileName}” is not a SQLite database.")
+            Txt.sqliteImporter.notSqliteDatabase(fileName = path.fileName)
         }
         // open_mode 1 = SQLITE_OPEN_READONLY
         val properties = Properties().apply { setProperty("open_mode", "1") }
@@ -59,8 +59,8 @@ object SqliteImporter {
         private var nextId = 0
         private fun id(prefix: String) = prefix + ++nextId
 
-        private fun warn(de: String, en: String) {
-            warnings += tr(de, en)
+        private fun warn(text: String) {
+            warnings += text
         }
 
         private fun <T> query(sql: String, vararg args: Any?, row: (java.sql.ResultSet) -> T): List<T> =
@@ -84,10 +84,7 @@ object SqliteImporter {
                 val (kind, withoutRowid, strict) = kinds[e.name] ?: continue
                 when (kind) {
                     "shadow" -> continue
-                    "virtual" -> warn(
-                        "Virtuelle Tabelle „${e.name}“ wird nicht übernommen (ERMaster2 bildet nur normale Tabellen ab).",
-                        "Virtual table “${e.name}” is not taken over (ERMaster2 models plain tables only).",
-                    )
+                    "virtual" -> warn(Txt.sqliteImporter.virtualTableNotTakenOver(name = e.name),)
                     "view" -> read += ReadTable(view(e), e)
                     else -> read += table(e, strict, withoutRowid)
                 }
@@ -97,10 +94,7 @@ object SqliteImporter {
             val tables = read.map { it.table }
 
             val triggers = schema.filter { it.type == "trigger" }
-            if (triggers.isNotEmpty()) warn(
-                "${triggers.size} Trigger nicht übernommen (ERMaster2 bildet keine Trigger ab): ${triggers.joinToString(", ") { it.name }}",
-                "${triggers.size} trigger(s) not taken over (ERMaster2 does not model triggers): ${triggers.joinToString(", ") { it.name }}",
-            )
+            if (triggers.isNotEmpty()) warn(Txt.sqliteImporter.triggerNotTakenOver(triggersCount = triggers.size, names = triggers.joinToString(", ") { it.name }),)
             return DbImportResult(Diagram(tables = tables, relationships = relationships, database = Database.SQLITE), warnings)
         }
 
@@ -112,15 +106,10 @@ object SqliteImporter {
                 ColumnInfo(it.getString(1), it.getString(2).orEmpty(), it.getInt(3) == 1, it.getString(4), it.getInt(5))
             }
             val columnTexts = if (text.columns.size == infos.size) text.columns else {
-                warn("Tabelle „${e.name}“: CREATE-Text nicht vollständig gelesen; Kommentare und Constraint-Namen fehlen eventuell.",
-                    "Table “${e.name}”: CREATE text not fully read; comments and constraint names may be missing.")
+                warn(Txt.sqliteImporter.tableCreateTextNotFully(name = e.name))
                 infos.map { ColumnText() }
             }
             val pkNames = infos.filter { it.pk > 0 }.sortedBy { it.pk }.map { it.name }
-            if (pkNames != infos.filter { it.pk > 0 }.map { it.name }) warn(
-                "Tabelle „${e.name}“: Der Primärschlüssel (${pkNames.joinToString(", ")}) hat eine andere Reihenfolge als die Spalten; übernommen wird die Spaltenreihenfolge.",
-                "Table “${e.name}”: the primary key (${pkNames.joinToString(", ")}) is ordered differently from the columns; the column order is used.",
-            )
 
             val indexes = query("SELECT name, \"unique\", origin, partial FROM pragma_index_list(?) ORDER BY seq DESC", e.name) {
                 IndexInfo(it.getString(1), it.getInt(2) == 1, it.getString(3), it.getInt(4) == 1)
@@ -158,7 +147,8 @@ object SqliteImporter {
                 index(i, sql, byName, e.name)
             }
             val table = Table(
-                id = id("t"), name = e.name, bounds = Bounds(0, 0), comment = text.comment, columns = columns,
+                id = id("t"), name = e.name, bounds = Bounds(0, 0), comment = text.comment,
+                columns = inKeyOrder(e.name, columns, pkNames.map { byName.getValue(it.lowercase()).id }, ::warn),
                 primaryKeyName = text.primaryKeyName ?: columnTexts.firstNotNullOfOrNull { it.primaryKeyName },
                 indexes = modelIndexes, uniqueConstraints = uniqueConstraints,
                 checkConstraints = text.checks.map { (name, expression) -> CheckConstraint(id("k"), name, expression) },
@@ -195,7 +185,7 @@ object SqliteImporter {
             }
             val rest = tokens.drop(close + 1).filter { !it.isSymbol(";") }
             val where = if (rest.firstOrNull()?.isWord("WHERE") == true) SqlTokens.text(sql, rest.drop(1)) else null
-            if (info.partial && where == null) warn("Index „${info.name}“ ($table): WHERE nicht gelesen.", "Index “${info.name}” ($table): WHERE not read.")
+            if (info.partial && where == null) warn(Txt.sqliteImporter.indexWhereNotRead(infoName = info.name, table = table))
             return Index(id("i"), info.name, unique = info.unique, columns = elements, where = where)
         }
 
@@ -210,8 +200,7 @@ object SqliteImporter {
             k++ // name
             if (tokens.getOrNull(k)?.isSymbol(".") == true) k += 2
             if (tokens.getOrNull(k)?.isSymbol("(") == true) {
-                warn("View „${e.name}“: Die Spaltenliste hinter dem Namen wird nicht übernommen; die Spalten heißen wie in der Abfrage.",
-                    "View “${e.name}”: the column list after the name is not taken over; the columns are named as in the query.")
+                warn(Txt.sqliteImporter.viewColumnListAfterName(name = e.name))
                 k = SqlTokens.closing(tokens, k) + 1
             }
             val query = tokens.getOrNull(k)?.takeIf { it.isWord("AS") }?.let { e.sql.substring(it.end).trim().removeSuffix(";").trim() }.orEmpty()
@@ -229,8 +218,7 @@ object SqliteImporter {
                 val fk = group.sortedBy { it.seq }
                 val parent = tables[fk.first().table.lowercase()]?.takeIf { !it.table.isView }
                 if (parent == null) {
-                    warn("Fremdschlüssel von „${child.table.name}“ auf „${fk.first().table}“ nicht übernommen: Tabelle gibt es nicht.",
-                        "Foreign key from “${child.table.name}” to “${fk.first().table}” not taken over: no such table.")
+                    warn(Txt.sqliteImporter.foreignKeyTableNotFound(tableName = child.table.name, table = fk.first().table))
                     return@mapNotNull null
                 }
                 val parentColumns = if (fk.all { it.to == null }) parent.table.primaryKey.map { it.name } else fk.map { it.to.orEmpty() }
@@ -239,8 +227,7 @@ object SqliteImporter {
                         parent.table.columns.firstOrNull { it.name.equals(to, ignoreCase = true) }
                 }
                 if (pairs.size != fk.size || pairs.any { it.first == null || it.second == null }) {
-                    warn("Fremdschlüssel von „${child.table.name}“ auf „${parent.table.name}“ nicht übernommen: Spalten passen nicht.",
-                        "Foreign key from “${child.table.name}” to “${parent.table.name}” not taken over: columns do not match.")
+                    warn(Txt.sqliteImporter.foreignKeyColumnsDoNotMatch(tableName = child.table.name, tableName2 = parent.table.name))
                     return@mapNotNull null
                 }
                 val childColumns = pairs.map { it.first!! }

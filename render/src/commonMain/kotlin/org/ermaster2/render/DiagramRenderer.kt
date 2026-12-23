@@ -6,9 +6,9 @@ import org.ermaster2.model.Rgb
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Color
 import org.jetbrains.skia.Paint
-import org.jetbrains.skia.PathEffect
 import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.PathBuilder
+import org.jetbrains.skia.PathEffect
 import org.jetbrains.skia.Point
 import org.jetbrains.skia.RRect
 import org.jetbrains.skia.Rect
@@ -42,6 +42,8 @@ class DiagramRenderer(
         searchHits: Set<String> = emptySet(),
         /** Reference element for aligning a multiple selection: gets a second selection frame. */
         reference: String? = null,
+        /** Part of the diagram the window shows: tables and lines outside are skipped, which matters in large models; `null` = everything. */
+        visible: Rect? = null,
     ) {
         val selectedLines = layout.relationships.filter { it.relationship.id in selection }
         val referenced = selectedLines.flatMap { l -> l.relationship.columns.map { l.relationship.parentTableId to it.parentColumnId } }.toSet()
@@ -52,8 +54,11 @@ class DiagramRenderer(
         if (searchHits.isNotEmpty()) drawHighlights(layout, canvas, searchHits, colors.searchHighlight)
         layout.notes.forEach { drawNote(it, canvas, it.note.id in selection) }
         layout.noteConnections.forEach { drawNoteConnection(it, canvas, it.connection.id in selection) }
-        layout.relationships.forEach { drawRelationship(it, canvas, it.relationship.id in selection) }
+        layout.relationships.forEach {
+            if (visible == null || visible.touches(it.area(), 25f)) drawRelationship(it, canvas, it.relationship.id in selection)
+        }
         layout.tables.values.forEach { box ->
+            if (visible != null && !visible.touches(box.rect, 10f)) return@forEach
             drawTable(box, canvas, box.table.id in selection) { column ->
                 when {
                     (box.table.id to column) in referenced -> colors.referencedHighlight
@@ -68,6 +73,14 @@ class DiagramRenderer(
         }
         if (handleSize > 0f) layout.handles(selection).forEach { drawHandle(canvas, it, handleSize) }
     }
+
+    private fun RelationshipLine.area(): Rect =
+        if (points.isEmpty()) Rect.makeWH(0f, 0f)
+        else Rect.makeLTRB(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
+
+    /** Whether [r] lies at least partly in this area; [margin]: what is drawn beyond it (selection frame, symbols at a line's ends). */
+    private fun Rect.touches(r: Rect, margin: Float): Boolean =
+        r.right + margin >= left && r.left - margin <= right && r.bottom + margin >= top && r.top - margin <= bottom
 
     /** Handles: square for size and bendpoints, small circle for "new bendpoint". */
     private fun drawHandle(canvas: Canvas, spot: HandleSpot, size: Float) {
@@ -123,7 +136,7 @@ class DiagramRenderer(
         canvas.drawRect(box.header, fill(headerColor))
         canvas.drawLine(r.left, box.header.bottom, r.right, box.header.bottom, stroke(colors.tableBorder, 1f))
 
-        drawText(canvas, box.table.name, r.left + style.padding, box.header, style.headerFont, contrastText(headerColor))
+        drawText(canvas, box.title, r.left + style.padding, box.header, style.headerFont, contrastText(headerColor))
         if (box.table.isView) {
             val w = style.font.textWidth(DiagramLayout.VIEW_MARKER)
             drawText(canvas, DiagramLayout.VIEW_MARKER, r.right - style.padding - w, box.header, style.font, Color.withA(contrastText(headerColor), 0xC0))
@@ -185,8 +198,10 @@ class DiagramRenderer(
     /** Two columns of three dots, the usual sign for "can be dragged"; [x] is the left edge, [cy] the middle. */
     private fun drawGrip(canvas: Canvas, x: Float, cy: Float, color: Int) {
         val paint = fill(Color.withA(color, 0xB0))
-        for (col in 0..1) for (row in -1..1) {
-            canvas.drawCircle(x + col * 2 * GRIP_DOT + GRIP_DOT / 2, cy + row * 2 * GRIP_DOT, GRIP_DOT / 2, paint)
+        for (col in 0..1) {
+            for (row in -1..1) {
+                canvas.drawCircle(x + col * 2 * GRIP_DOT + GRIP_DOT / 2, cy + row * 2 * GRIP_DOT, GRIP_DOT / 2, paint)
+            }
         }
     }
 
@@ -274,7 +289,7 @@ class DiagramRenderer(
     // ------------------------------------------------------------ Helpers
 
     /** Text vertically centered in [box], starting at x. */
-    private fun drawText(canvas: Canvas, text: String, x: Float, box: Rect, font: org.jetbrains.skia.Font, color: Int) {
+    private fun drawText(canvas: Canvas, text: String, x: Float, box: Rect, font: TextFont, color: Int) {
         val m = font.metrics
         val baseline = box.top + (box.height - (m.descent - m.ascent)) / 2 - m.ascent
         canvas.text(text, x, baseline, font, fill(color))
@@ -294,3 +309,7 @@ class DiagramRenderer(
 // grip dots on the title strip of a category: dot size and distance from the name
 private const val GRIP_DOT = 2.2f
 private const val GRIP_SPACE = 12f
+
+/** Part of the diagram a window of [width] × [height] pixels shows with this offset and zoom. */
+fun visibleArea(offsetX: Float, offsetY: Float, zoom: Float, width: Float, height: Float): Rect =
+    Rect.makeXYWH(-offsetX / zoom, -offsetY / zoom, width / zoom, height / zoom)

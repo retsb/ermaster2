@@ -11,24 +11,25 @@ import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Checks special cases of the import on small hand-made .erm snippets (independent of testdata/). */
+/** Checks special cases of the import on small hand-made .erm snippets (independent of corpus/). */
 class ErmImporterUnitTest {
 
     // ------------------------------------------------------------ Building blocks for .erm XML
 
     private fun word(id: Int, name: String, type: String, length: Int? = null, decimal: Int? = null,
-                     array: Boolean = false, arrayDimension: Int? = null, logical: String = name, description: String = "") = """
+        array: Boolean = false, arrayDimension: Int? = null, logical: String = name, description: String = "") = """
         <word><id>$id</id><length>${length ?: "null"}</length><decimal>${decimal ?: "null"}</decimal>
         <array>$array</array><array_dimension>${arrayDimension ?: "null"}</array_dimension>
         <unsigned>false</unsigned><zerofill>false</zerofill><binary>false</binary><args></args><char_semantics>false</char_semantics>
         <description>$description</description><logical_name>$logical</logical_name><physical_name>$name</physical_name><type>$type</type></word>"""
 
     private fun column(id: Int, wordId: Int? = null, name: String = "", type: String = "", pk: Boolean = false,
-                       notNull: Boolean = false, default: String = "", referenced: List<Int> = emptyList(),
-                       relations: List<Int> = emptyList(), description: String = "") = """
+        notNull: Boolean = false, default: String = "", referenced: List<Int> = emptyList(),
+        relations: List<Int> = emptyList(), description: String = "") = """
         <normal_column>${wordId?.let { "<word_id>$it</word_id>" } ?: ""}<id>$id</id>
         ${referenced.joinToString("") { "<referenced_column>$it</referenced_column>" }}
         ${relations.joinToString("") { "<relation>$it</relation>" }}
@@ -67,13 +68,58 @@ class ErmImporterUnitTest {
     // ------------------------------------------------------------ Tests
 
     @Test
+    fun `a SQLite model keeps its generated keys`() {
+        fun import(vararg c: String) = ErmImporter.import(
+            erm(word(1, "id", "integer") + word(2, "part", "bigint"), table(1, "t", c.joinToString("")), database = "SQLite").byteInputStream(),
+        )
+        fun columns(vararg c: String) = import(*c).diagram.tables.single().columns
+        fun marked(c: String) = c.replace("<auto_increment>false", "<auto_increment>true")
+        val key = marked(column(1, wordId = 1, pk = true))
+        assertEquals("integer" to Identity.AUTOINCREMENT, columns(key).single().let { it.type to it.identity })
+        // not marked, but SQLite generates the values of an "integer" key (not of an "int" key)
+        assertEquals("integer" to null, columns(column(1, wordId = 1, pk = true)).single().let { it.type to it.identity })
+        // SQLite cannot generate a part of a key
+        assertEquals(listOf(null, null), columns(key, column(2, wordId = 2, pk = true)).map { it.identity })
+        assertTrue(import(key, column(2, wordId = 2, pk = true)).warnings.any { "Autoincrement" in it })
+        assertEquals(emptyList(), import(key).warnings)
+        assertEquals("integer", columns(key, column(2, wordId = 2)).last().type)
+    }
+
+    @Test
+    fun `NO ACTION stays unset, RESTRICT too where the database does not have it`() {
+        fun actions(database: String, onDelete: String): Pair<ReferentialAction?, ReferentialAction?> {
+            val words = word(1, "id", "integer") + word(2, "parent_id", "integer")
+            val parent = table(1, "parent", column(1, wordId = 1, pk = true))
+            val child = table(2, "child", column(2, wordId = 2, referenced = listOf(1), relations = listOf(9)), relation(9, 1, 2, onDelete))
+            val r = ErmImporter.import(erm(words, parent + child, database = database).byteInputStream()).diagram.relationships.single()
+            return r.onDelete to r.onUpdate
+        }
+        assertEquals(null, actions("PostgreSQL", "NO ACTION").first)
+        assertEquals(ReferentialAction.RESTRICT, actions("MySQL", "RESTRICT").first)
+        assertEquals(null to null, actions("Oracle", "RESTRICT"))
+        assertEquals(null to null, actions("SQLServer", "RESTRICT"))
+        assertEquals(ReferentialAction.CASCADE, actions("Oracle", "CASCADE").first)
+    }
+
+    @Test
+    fun `a file of ERFlute is refused instead of read as an empty model`() {
+        val erflute = "<diagram><presenter>ERFlute</presenter><diagram_settings><database>MySQL</database></diagram_settings><diagram_walkers/></diagram>"
+        val refused = assertFailsWith<IllegalArgumentException> { ErmImporter.import(erflute.byteInputStream()) }
+        assertTrue("ERFlute" in refused.message!!)
+    }
+
+    @Test
     fun `the database of the ERMaster file is taken over, unsupported ones become PostgreSQL with a warning`() {
         assertEquals(Database.POSTGRESQL, import(erm()).diagram.database)
         assertEquals(Database.SQLITE, import(erm(database = "SQLite")).diagram.database)
         assertEquals(Database.MYSQL, import(erm(database = "MySQL")).diagram.database)
-        val oracle = import(erm(database = "Oracle"))
-        assertEquals(Database.POSTGRESQL, oracle.diagram.database)
-        assertEquals(listOf("Datenbank „Oracle“ wird noch nicht unterstützt; das Modell wird als PostgreSQL importiert."), oracle.warnings)
+        assertEquals(Database.H2, import(erm(database = "H2")).diagram.database)
+        assertEquals(Database.ORACLE, import(erm(database = "Oracle")).diagram.database)
+        assertEquals(Database.SQLSERVER, import(erm(database = "SQLServer")).diagram.database)
+        assertEquals(Database.SQLSERVER, import(erm(database = "SQLServer 2008")).diagram.database)
+        val db2 = import(erm(database = "DB2"))
+        assertEquals(Database.POSTGRESQL, db2.diagram.database)
+        assertEquals(listOf("Datenbank „DB2“ wird noch nicht unterstützt; das Modell wird als PostgreSQL importiert."), db2.warnings)
     }
 
     @Test
@@ -91,6 +137,66 @@ class ErmImporterUnitTest {
         assertEquals(listOf("bigint", "int unsigned", "blob", "timestamp", "year"), item.columns.map { it.type })
         assertEquals(listOf(Identity.AUTOINCREMENT, null, null, null, null), item.columns.map { it.identity })
         assertEquals("ENGINE = InnoDB DEFAULT CHARSET = utf8mb4", item.rawOptions)
+        assertEquals(emptyList(), result.warnings)
+    }
+
+    @Test
+    fun `an H2 model gets H2 types and identity instead of serial`() {
+        val result = import(erm(
+            database = "H2",
+            words = word(1, "id", "bigserial") + word(2, "amount", "integer") + word(3, "note", "text") + word(4, "since", "timestamp with time zone") +
+                word(5, "born", "datetime") + word(6, "span", "interval day to second"),
+            tables = table(1, "item", column(10, wordId = 1, pk = true, notNull = true) + column(11, wordId = 2) + column(12, wordId = 3) +
+                column(13, wordId = 4) + column(14, wordId = 5) + column(15, wordId = 6)) +
+                table(2, "part", column(20, referenced = listOf(10), relations = listOf(100), notNull = true), connections = relation(100, source = 1, target = 2)),
+        ))
+        assertEquals(Database.H2, result.diagram.database)
+        val item = result.diagram.t("item")
+        assertEquals(listOf("bigint", "integer", "clob", "timestamp with time zone", "timestamp", "interval day to second"), item.columns.map { it.type })
+        assertEquals(listOf(Identity.BY_DEFAULT, null, null, null, null, null), item.columns.map { it.identity })
+        val fk = result.diagram.t("part").columns.single()
+        assertEquals("bigint" to null, fk.type to fk.identity)
+        assertEquals(emptyList(), result.warnings)
+    }
+
+    @Test
+    fun `an Oracle model gets Oracle types and identity instead of serial`() {
+        val result = import(erm(
+            database = "Oracle",
+            words = word(1, "id", "bigserial") + word(2, "amount", "integer") + word(3, "note", "text") + word(4, "since", "timestamp with time zone") +
+                word(5, "flag", "boolean") + word(6, "span", "interval day to second") + word(7, "name", "varchar(n)", length = 40) + word(8, "key", "uuid"),
+            tables = table(1, "item", column(10, wordId = 1, pk = true, notNull = true) + column(11, wordId = 2) + column(12, wordId = 3) +
+                column(13, wordId = 4) + column(14, wordId = 5) + column(15, wordId = 6) + column(16, wordId = 7) + column(17, wordId = 8)) +
+                table(2, "part", column(20, referenced = listOf(10), relations = listOf(100), notNull = true), connections = relation(100, source = 1, target = 2)),
+        ))
+        assertEquals(Database.ORACLE, result.diagram.database)
+        val item = result.diagram.t("item")
+        assertEquals(listOf("number(19)", "number(10)", "clob", "timestamp with time zone", "boolean", "interval day to second", "varchar2(40)", "raw(16)"),
+            item.columns.map { it.type })
+        assertEquals(listOf(Identity.BY_DEFAULT, null, null, null, null, null, null, null), item.columns.map { it.identity })
+        val fk = result.diagram.t("part").columns.single()
+        assertEquals("number(19)" to null, fk.type to fk.identity)
+        assertEquals(emptyList(), result.warnings)
+    }
+
+    @Test
+    fun `a SQL Server model gets SQL Server types and IDENTITY`() {
+        val result = import(erm(
+            database = "SQLServer",
+            words = word(1, "id", "bigserial") + word(2, "amount", "integer") + word(3, "note", "text") + word(4, "since", "timestamp with time zone") +
+                word(5, "flag", "boolean") + word(6, "name", "nvarchar(n)", length = 40) + word(7, "key", "uuid") + word(8, "number", "integer"),
+            tables = table(1, "item", column(10, wordId = 1, pk = true, notNull = true) + column(11, wordId = 2) + column(12, wordId = 3) +
+                column(13, wordId = 4) + column(14, wordId = 5) + column(15, wordId = 6) + column(16, wordId = 7)) +
+                table(2, "part", column(20, referenced = listOf(10), relations = listOf(100), notNull = true) +
+                    column(21, wordId = 8, pk = true, notNull = true).replace("<auto_increment>false", "<auto_increment>true"),
+                    connections = relation(100, source = 1, target = 2)),
+        ))
+        assertEquals(Database.SQLSERVER, result.diagram.database)
+        val item = result.diagram.t("item")
+        assertEquals(listOf("bigint", "int", "varchar(max)", "datetimeoffset", "bit", "nvarchar(40)", "uniqueidentifier"), item.columns.map { it.type })
+        assertEquals(listOf(Identity.AUTOINCREMENT, null, null, null, null, null, null), item.columns.map { it.identity })
+        val part = result.diagram.t("part").columns
+        assertEquals(listOf("bigint" to null, "int" to Identity.AUTOINCREMENT), part.map { it.type to it.identity })
         assertEquals(emptyList(), result.warnings)
     }
 

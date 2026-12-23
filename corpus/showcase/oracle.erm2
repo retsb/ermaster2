@@ -1,0 +1,602 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "oracle",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "station",
+        "bounds": {
+          "x": 40,
+          "y": 200
+        },
+        "comment": "Docking stations in the city",
+        "columns": [
+          {
+            "id": "c2",
+            "name": "id",
+            "type": "number(6)",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "BY_DEFAULT"
+          },
+          {
+            "id": "c3",
+            "name": "name",
+            "type": "varchar2(80 char)",
+            "notNull": true
+          },
+          {
+            "id": "c4",
+            "name": "district",
+            "type": "nvarchar2(60)"
+          },
+          {
+            "id": "c5",
+            "name": "latitude",
+            "type": "number(9,6)",
+            "notNull": true,
+            "comment": "WGS 84"
+          },
+          {
+            "id": "c6",
+            "name": "longitude",
+            "type": "number(9,6)",
+            "notNull": true
+          },
+          {
+            "id": "c7",
+            "name": "docks",
+            "type": "number(3)",
+            "notNull": true,
+            "defaultSql": "20"
+          },
+          {
+            "id": "c8",
+            "name": "opened",
+            "type": "date",
+            "defaultSql": "SYSDATE"
+          }
+        ],
+        "primaryKeyName": "station_pk",
+        "indexes": [
+          {
+            "id": "i50",
+            "name": "station_district",
+            "columns": [
+              {
+                "column": "c4"
+              },
+              {
+                "column": "c3"
+              }
+            ],
+            "comment": "the map shows stations by district"
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k9",
+            "name": "station_docks",
+            "expression": "docks BETWEEN 1 AND 200"
+          }
+        ]
+      },
+      {
+        "id": "t10",
+        "name": "bike",
+        "bounds": {
+          "x": 500,
+          "y": 200
+        },
+        "color": "#e8f8f5",
+        "columns": [
+          {
+            "id": "c11",
+            "name": "id",
+            "type": "number(10)",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "ALWAYS"
+          },
+          {
+            "id": "c12",
+            "name": "frame_no",
+            "type": "varchar2(20)",
+            "notNull": true,
+            "unique": true,
+            "uniqueName": "bike_frame_no"
+          },
+          {
+            "id": "c13",
+            "name": "electric",
+            "type": "boolean",
+            "notNull": true,
+            "defaultSql": "FALSE"
+          },
+          {
+            "id": "c14",
+            "name": "station_id",
+            "type": "number(6)"
+          },
+          {
+            "id": "c15",
+            "name": "battery_pct",
+            "type": "number(3)"
+          },
+          {
+            "id": "c16",
+            "name": "bought",
+            "type": "date"
+          },
+          {
+            "id": "c17",
+            "name": "notes",
+            "type": "clob"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i51",
+            "name": "bike_electric",
+            "method": "bitmap",
+            "columns": [
+              {
+                "column": "c13"
+              }
+            ]
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k18",
+            "name": "bike_battery",
+            "expression": "battery_pct BETWEEN 0 AND 100"
+          }
+        ]
+      },
+      {
+        "id": "t19",
+        "name": "rider",
+        "bounds": {
+          "x": 40,
+          "y": 860
+        },
+        "columns": [
+          {
+            "id": "c20",
+            "name": "id",
+            "type": "raw(16)",
+            "notNull": true,
+            "primaryKey": true,
+            "defaultSql": "SYS_GUID()"
+          },
+          {
+            "id": "c21",
+            "name": "email",
+            "type": "varchar2(254 char)",
+            "notNull": true,
+            "unique": true,
+            "uniqueName": "rider_email"
+          },
+          {
+            "id": "c22",
+            "name": "full_name",
+            "type": "nvarchar2(120)",
+            "notNull": true
+          },
+          {
+            "id": "c23",
+            "name": "registered",
+            "type": "timestamp(3) with time zone",
+            "notNull": true,
+            "defaultSql": "SYSTIMESTAMP"
+          },
+          {
+            "id": "c24",
+            "name": "preferences",
+            "type": "json"
+          },
+          {
+            "id": "c25",
+            "name": "photo",
+            "type": "blob"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i52",
+            "name": "rider_email_lower",
+            "unique": true,
+            "columns": [
+              {
+                "expression": "lower(email)"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t26",
+        "name": "subscription",
+        "bounds": {
+          "x": 40,
+          "y": 1180
+        },
+        "columns": [
+          {
+            "id": "c27",
+            "name": "rider_id",
+            "type": "raw(16)",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c28",
+            "name": "starts",
+            "type": "date",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c29",
+            "name": "runtime",
+            "type": "interval year(1) to month",
+            "notNull": true,
+            "defaultSql": "INTERVAL '1' YEAR"
+          },
+          {
+            "id": "c30",
+            "name": "free_minutes",
+            "type": "interval day(1) to second(0)",
+            "defaultSql": "INTERVAL '30' MINUTE"
+          },
+          {
+            "id": "c31",
+            "name": "price",
+            "type": "number(7,2)",
+            "notNull": true
+          }
+        ]
+      },
+      {
+        "id": "t32",
+        "name": "rental",
+        "bounds": {
+          "x": 500,
+          "y": 620
+        },
+        "comment": "One ride\nfrom one station to another",
+        "color": "#dbe9ff",
+        "columns": [
+          {
+            "id": "c33",
+            "name": "id",
+            "type": "number(12)",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "BY_DEFAULT"
+          },
+          {
+            "id": "c34",
+            "name": "bike_id",
+            "type": "number(10)",
+            "notNull": true
+          },
+          {
+            "id": "c35",
+            "name": "rider_id",
+            "type": "raw(16)"
+          },
+          {
+            "id": "c36",
+            "name": "from_station",
+            "type": "number(6)",
+            "notNull": true
+          },
+          {
+            "id": "c37",
+            "name": "to_station",
+            "type": "number(6)"
+          },
+          {
+            "id": "c38",
+            "name": "started",
+            "type": "timestamp",
+            "notNull": true,
+            "defaultSql": "LOCALTIMESTAMP"
+          },
+          {
+            "id": "c39",
+            "name": "ended",
+            "type": "timestamp"
+          },
+          {
+            "id": "c40",
+            "name": "distance_km",
+            "type": "binary_double"
+          },
+          {
+            "id": "c41",
+            "name": "fare",
+            "type": "number(7,2)"
+          },
+          {
+            "id": "c42",
+            "name": "route",
+            "type": "vector(2, float32)",
+            "comment": "start and end as a vector, for similar rides"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i53",
+            "name": "rental_open",
+            "columns": [
+              {
+                "column": "c34"
+              },
+              {
+                "column": "c38",
+                "descending": true
+              }
+            ]
+          }
+        ],
+        "uniqueConstraints": [
+          {
+            "id": "u43",
+            "name": "rental_bike_start",
+            "columns": [
+              "c34",
+              "c38"
+            ],
+            "deferrable": true,
+            "initiallyDeferred": true
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k44",
+            "name": "rental_times",
+            "expression": "ended IS NULL OR ended > started"
+          }
+        ]
+      },
+      {
+        "id": "t45",
+        "name": "Wartung",
+        "bounds": {
+          "x": 940,
+          "y": 200
+        },
+        "columns": [
+          {
+            "id": "c46",
+            "name": "bike_id",
+            "type": "number(10)",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c47",
+            "name": "Datum",
+            "type": "date",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c48",
+            "name": "mechanic",
+            "type": "varchar2(60)"
+          },
+          {
+            "id": "c49",
+            "name": "cost",
+            "type": "binary_float"
+          }
+        ]
+      },
+      {
+        "id": "t54",
+        "name": "bikes_at_station",
+        "bounds": {
+          "x": 40,
+          "y": 590
+        },
+        "comment": "Free bikes per station",
+        "columns": [
+          {
+            "id": "caf4f3ec9b7e2",
+            "name": "station_id",
+            "type": "number(6)"
+          },
+          {
+            "id": "cb563d851cf7b",
+            "name": "name",
+            "type": "varchar2(80 char)"
+          },
+          {
+            "id": "caf1c883b4961",
+            "name": "bikes",
+            "type": "number"
+          }
+        ],
+        "view": {
+          "sql": "SELECT s.id AS station_id, s.name, COUNT(b.id) AS bikes\nFROM station s\nLEFT JOIN bike b ON b.station_id = s.id\nGROUP BY s.id, s.name"
+        }
+      },
+      {
+        "id": "t55",
+        "name": "monthly_revenue",
+        "bounds": {
+          "x": 940,
+          "y": 620
+        },
+        "comment": "Refreshed by hand at the end of the month",
+        "columns": [
+          {
+            "id": "c52059df4593b",
+            "name": "month",
+            "type": ""
+          },
+          {
+            "id": "c1fa0cb28e1f4",
+            "name": "rentals",
+            "type": "number"
+          },
+          {
+            "id": "c637e2ee4e07c",
+            "name": "revenue",
+            "type": ""
+          }
+        ],
+        "view": {
+          "sql": "SELECT TRUNC(r.started, 'MM') AS month, COUNT(*) AS rentals, SUM(r.fare) AS revenue\nFROM rental r\nGROUP BY TRUNC(r.started, 'MM')",
+          "materialized": true
+        }
+      }
+    ],
+    "relationships": [
+      {
+        "id": "r56",
+        "name": "bike_station",
+        "parent": "t1",
+        "child": "t10",
+        "columns": [
+          {
+            "child": "c14",
+            "parent": "c2"
+          }
+        ],
+        "onDelete": "SET_NULL",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r57",
+        "parent": "t19",
+        "child": "t26",
+        "columns": [
+          {
+            "child": "c27",
+            "parent": "c20"
+          }
+        ],
+        "onDelete": "CASCADE"
+      },
+      {
+        "id": "r58",
+        "name": "rental_bike",
+        "parent": "t10",
+        "child": "t32",
+        "columns": [
+          {
+            "child": "c34",
+            "parent": "c11"
+          }
+        ]
+      },
+      {
+        "id": "r59",
+        "name": "rental_rider",
+        "parent": "t19",
+        "child": "t32",
+        "columns": [
+          {
+            "child": "c35",
+            "parent": "c20"
+          }
+        ],
+        "onDelete": "SET_NULL",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r60",
+        "name": "rental_from",
+        "parent": "t1",
+        "child": "t32",
+        "columns": [
+          {
+            "child": "c36",
+            "parent": "c2"
+          }
+        ]
+      },
+      {
+        "id": "r61",
+        "name": "rental_to",
+        "parent": "t1",
+        "child": "t32",
+        "columns": [
+          {
+            "child": "c37",
+            "parent": "c2"
+          }
+        ],
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r62",
+        "parent": "t10",
+        "child": "t45",
+        "columns": [
+          {
+            "child": "c46",
+            "parent": "c11"
+          }
+        ],
+        "onDelete": "CASCADE"
+      }
+    ],
+    "notes": [
+      {
+        "id": "n_about",
+        "text": "Showcase of ERMaster2's model for Oracle (23ai):\nidentity, boolean, json, vector, raw(16) keys, intervals, deferrable\nunique, bitmap and function-based indexes, a materialized view.",
+        "bounds": {
+          "x": 40,
+          "y": 40,
+          "width": 480,
+          "height": 90
+        },
+        "color": "#fff5d6"
+      },
+      {
+        "id": "n_char",
+        "text": "varchar2(80 char): length in characters,\nnot in bytes.",
+        "bounds": {
+          "x": 40,
+          "y": 470
+        }
+      }
+    ],
+    "categories": [
+      {
+        "id": "g_fleet",
+        "name": "Fleet",
+        "nodes": [
+          "t1",
+          "t10",
+          "t45",
+          "t54"
+        ],
+        "color": "#eef4ff"
+      },
+      {
+        "id": "g_riders",
+        "name": "Riders",
+        "nodes": [
+          "t19",
+          "t26"
+        ]
+      }
+    ],
+    "noteConnections": [
+      {
+        "id": "nc1",
+        "note": "n_char",
+        "target": "t1"
+      }
+    ]
+  }
+}

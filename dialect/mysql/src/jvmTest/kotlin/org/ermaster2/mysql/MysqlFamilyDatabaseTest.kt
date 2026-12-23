@@ -2,28 +2,32 @@ package org.ermaster2.mysql
 
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.MysqlImporter
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
-import org.ermaster2.edit.DatabaseConversion
-import org.ermaster2.erm.ErmImporter
+import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.erm.DatabaseVersions
+import org.ermaster2.erm.KeyOrder
+import org.ermaster2.erm.StoredModel
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
+import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicNode
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.parallel.ExecutionMode
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
@@ -34,8 +38,12 @@ import java.sql.Connection
 import java.sql.SQLException
 import java.time.Duration
 import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.extension
 import kotlin.io.path.name
+import kotlin.io.path.nameWithoutExtension
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -44,44 +52,56 @@ import kotlin.test.assertTrue
 
 /**
  * Runs the generated DDL in real servers of the MySQL family (Docker; the versions are in the subclasses) and reads it
- * back with the import, from the database and from the DDL (export and the dump tool). Without Docker the test is
- * skipped; without testdata/ only the feature tests run.
+ * back with the import, from the database and from the DDL (export and the dump tool). Without Docker the test
+ * fails; without corpus/ only the feature tests run.
+ *
+ * The versions run at the same time, and so do the corpus models on each server (each in a database of its own); the
+ * data directory lives in memory (tmpfs) without binary log or flushing at commit, since nothing has to survive the test.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
 
     /** Docker images, oldest supported version first; the newest one also checks the dump of every corpus model. */
     protected abstract val images: List<String>
+
     /** Environment variable of the image for the root password. */
     protected abstract val passwordVariable: String
+
     /** Dump tool in the image. */
     protected abstract val dumpTool: String
     protected abstract val sample: Diagram
+
     /** What the sample does in the database, beyond what the import reads back. */
     protected abstract fun behavior(c: Connection, back: Diagram)
+
     /** Types that take AUTO_INCREMENT although the model check does not offer it there. */
     protected open val autoIncrementAlsoOn: Set<String> = setOf("boolean")
+
     /** Types only newer versions know (not tried on the oldest image). */
     protected open val newerTypes: Set<String> = emptySet()
+
     /** Types the type system refuses (and the database too). */
     protected open val refusedTypes = listOf("varchar", "varbinary", "text unsigned", "enum(1, 2)", "int character set ascii", "geometry(4326)")
+
     /** TLS of the test connection: MariaDB's image has none. */
     protected open val sslMode = "trust"
 
     protected val config = DialectConfig.of(database)
-    private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
+    private val corpus: Path = Path.of(System.getProperty("ermaster2.corpus"))
     private val outDir: Path = Path.of("build/test-output/sql/${database.id}")
-    private val containers = mutableListOf<GenericContainer<*>>()
+    private val containers = CopyOnWriteArrayList<GenericContainer<*>>()
+
     /** Words each server refuses as plain names. */
-    private val refused = mutableMapOf<String, Set<String>>()
+    private val refused = ConcurrentHashMap<String, Set<String>>()
+
     /** Name rules each server enforces, by image. */
-    private val nameRules = mutableMapOf<String, Set<String>>()
+    private val nameRules = ConcurrentHashMap<String, Set<String>>()
 
     @AfterAll
     fun stop() = containers.forEach { it.stop() }
 
     protected inner class Server(val container: GenericContainer<*>) {
-        private var databases = 0
+        private val databases = AtomicInteger()
 
         fun connect(database: String = ""): Connection {
             val driver = org.mariadb.jdbc.Driver()
@@ -93,7 +113,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
 
         /** A new empty database, so that the tests do not see each other's tables. */
         fun database(): String {
-            val name = "db${++databases}"
+            val name = "db${databases.incrementAndGet()}"
             connect().use { c -> c.createStatement().use { it.execute("CREATE DATABASE $name") } }
             return name
         }
@@ -104,6 +124,12 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             check(result.exitCode == 0) { result.stderr }
             return result.stdout
         }
+    }
+
+    /** Writes a script to look at; the versions run at the same time and write the same files with the same content. */
+    private fun output(name: String, text: String) = synchronized(outDir) {
+        Files.createDirectories(outDir)
+        Files.writeString(outDir.resolve(name), text)
     }
 
     protected fun Connection.run(sql: String) = createStatement().use { it.execute(sql) }
@@ -117,32 +143,45 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
 
     @TestFactory
     fun `the database runs the DDL and the import reads it back`(): List<DynamicNode> {
-        assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
-        assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
-        val files = if (!Files.isDirectory(testdata)) emptyList()
-        else Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
-        val perVersion: List<DynamicNode> = images.map { image ->
+        check(DockerClientFactory.instance().isDockerAvailable) { "Docker is not available" }
+        check(DockerClientFactory.instance().info.osType == "linux") { "Docker runs no Linux containers" }
+        val files = if (!Files.isDirectory(corpus)) emptyList()
+        else TestCorpus.filesFor(database)
+        val perVersion: List<DynamicNode> = DatabaseVersions.of(images).map { image ->
             val server by lazy {
                 val container = GenericContainer(image)
                     .withEnv(passwordVariable, PASSWORD)
                     .withExposedPorts(3306)
+                    // nothing has to survive the test: data in memory, no binary log, no flush at every commit
+                    .withTmpFs(mapOf("/var/lib/mysql" to "rw"))
+                    .withCommand("--skip-log-bin", "--innodb-flush-log-at-trx-commit=0", "--innodb-doublewrite=0")
                     // the entrypoint starts a temporary server first (port 0), then the real one
                     .waitingFor(Wait.forLogMessage(".*port: 3306.*\\s", 1).withStartupTimeout(Duration.ofMinutes(3)))
                 container.start()
                 containers += container
                 Server(container)
             }
-            DynamicContainer.dynamicContainer(
-                image,
-                listOf(
-                    DynamicTest.dynamicTest("sample model") { sample(server, image) },
-                    DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
-                    DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
-                    DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
-                    DynamicTest.dynamicTest("names of constraints") { constraintNames(server, image) },
-                ) + files.map { file -> DynamicTest.dynamicTest(file.name) { corpusModel(server, image, file) } },
-            )
+            // the feature tests one after the other, then the corpus models at the same time
+            DynamicContainer.dynamicContainer { c ->
+                c.displayName(image).childExecutionMode(ExecutionMode.SAME_THREAD).children(
+                    listOf(
+                        DynamicTest.dynamicTest("sample model") { sample(server, image) },
+                        DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server, image) },
+                        DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
+                        DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
+                        DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
+                        DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
+                        DynamicTest.dynamicTest("names of constraints") { constraintNames(server, image) },
+                        DynamicContainer.dynamicContainer { group ->
+                            group.displayName("test corpus").childExecutionMode(ExecutionMode.CONCURRENT)
+                                .children(files.map { file -> DynamicTest.dynamicTest(TestCorpus.label(file)) { corpusModel(server, image, file) } })
+                        },
+                    ),
+                )
+            }
         }
+        // the versions at the same time; the checks over all of them afterwards (each version alone is checked in its own tests)
+        val versions = DynamicContainer.dynamicContainer { c -> c.displayName("versions").childExecutionMode(ExecutionMode.CONCURRENT).children(perVersion) }
         val union = DynamicTest.dynamicTest("reserved words of the configuration are those of the servers together") {
             assertEquals(refused.values.flatten().toSortedSet(), config.identifiers.reserved.toSortedSet())
         }
@@ -156,7 +195,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             )
             assertEquals(configured, nameRules.values.flatten().toSet())
         }
-        return perVersion + union + names
+        return if (DatabaseVersions.all) listOf(versions, union, names) else listOf(versions)
     }
 
     // ------------------------------------------------------------ Sample model
@@ -164,8 +203,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     private fun sample(server: Server, image: String) {
         val db = server.database()
         val sql = MysqlDdlGenerator.generate(sample, DdlOptions(dropTables = true))
-        Files.createDirectories(outDir)
-        Files.writeString(outDir.resolve("features.sql"), sql)
+        output("features.sql", sql)
         server.connect(db).use { c ->
             c.run(sql)
             c.run(sql) // DROP … IF EXISTS makes the script repeatable
@@ -174,7 +212,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             val back = MysqlImporter.import(c, expected = database)
             assertEquals(emptyList(), back.warnings)
             assertEquals(database, back.diagram.database)
-            assertEquals(stored(sample), stored(back.diagram))
+            storedModel.assertKeeps(sample, back.diagram)
             behavior(c, back.diagram)
 
             // view columns derived without a database match what the database reports (names; types where derived)
@@ -189,17 +227,43 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             assertEquals(emptyList(), fromFile.warnings)
             assertEquals(sql, MysqlDdlGenerator.generate(fromFile.diagram, DdlOptions(dropTables = true)))
             val dump = server.dump(db)
-            Files.writeString(outDir.resolve("features-dump-${image.substringAfter(':')}.sql"), dump)
+            output("features-dump-${image.substringAfter(':')}.sql", dump)
             assertEquals(database, DdlImporter.guessDatabase(dump))
             val fromDump = DdlImporter.import(dump, database)
             assertEquals(emptyList(), fromDump.warnings)
-            assertEquals(stored(back.diagram), stored(fromDump.diagram))
+            storedModel.assertKeeps(back.diagram, fromDump.diagram)
         }
+    }
+
+    private fun japaneseNames(server: Server, image: String) {
+        val db = server.database()
+        val diagram = japaneseNames(database, "int", "varchar(50)")
+        val sql = MysqlDdlGenerator.generate(diagram, DdlOptions(dropTables = true))
+        assertTrue("CREATE TABLE 顧客\n" in sql && '`' !in sql, sql)
+        server.connect(db).use { c ->
+            c.run(sql)
+            val back = MysqlImporter.import(c, expected = database)
+            assertEquals(emptyList(), back.warnings)
+            storedModel.assertKeeps(diagram, back.diagram)
+            val fromFile = DdlImporter.import(sql, database)
+            assertEquals(emptyList(), fromFile.warnings)
+            assertEquals(sql, MysqlDdlGenerator.generate(fromFile.diagram, DdlOptions(dropTables = true)))
+            val dump = server.dump(db)
+            output("japanese-dump-${image.substringAfter(':')}.sql", dump)
+            val fromDump = DdlImporter.import(dump, database)
+            assertEquals(emptyList(), fromDump.warnings)
+            storedModel.assertKeeps(back.diagram, fromDump.diagram)
+        }
+    }
+
+    private fun keyOrder(server: Server) = server.connect(server.database()).use { c ->
+        KeyOrder.statements.forEach { c.run(it) }
+        val back = MysqlImporter.import(c)
+        KeyOrder.check(back.diagram, back.warnings, MysqlDdlGenerator.generate(back.diagram))
     }
 
     // ------------------------------------------------------------ Names and types
 
-    /** Every keyword of the server, tried as a table and as a column name (PREPARE parses without running). */
     /** The model check refuses a CHECK on columns a foreign key changes itself, as the server does; ON DELETE CASCADE is fine. */
     private fun checksAndActions(server: Server) = server.connect(server.database()).use { c ->
         assertTrue(config.features.checksExcludeForeignKeyActions)
@@ -240,6 +304,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
         assertTrue(refuses("CREATE TABLE nf (id int, CONSTRAINT ${"f".repeat(65)} FOREIGN KEY (id) REFERENCES np (id))"))
     }
 
+    /** Every keyword of the server, tried as a table and as a column name (PREPARE parses without running). */
     private fun reservedWords(server: Server, image: String) = server.connect(server.database()).use { c ->
         // MariaDB lists operators (<=>, && …) too
         val keywords = c.rows("SELECT WORD FROM information_schema.KEYWORDS").map { it["WORD"] as String }.filter { Regex(config.identifiers.plain).matches(it) }
@@ -303,91 +368,95 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     // ------------------------------------------------------------ Test corpus
 
     /**
-     * A PostgreSQL model of the corpus saved for the database as the app does it. Views and free-text constraints are
-     * PostgreSQL SQL the report lists for checking; they stay out (the corpus has a constraint over a column that does
-     * not exist).
+     * A model of the corpus saved for the database as the app does it, without what the report lists for
+     * checking (`TestCorpus.loadFor`).
      */
     private fun corpusModel(server: Server, image: String, file: Path) {
-        val converted = DatabaseConversion.convert(ErmImporter.import(file).diagram, database).diagram
-        val diagram = converted.copy(
-            tables = converted.tables.filter { !it.isView }.map { it.copy(rawConstraints = emptyList()) },
-            relationships = converted.relationships,
-        )
+        val saved = TestCorpus.loadFor(file, database)
+        // types only newer versions know stay out on the oldest one
+        val diagram = if (image != images.first()) saved else saved.tables.fold(saved) { d, t ->
+            DiagramEdits.deleteColumns(d, t.id, t.columns.filter { (config.typeSystem.classify(it.type) as? TypeCheck.Known)?.base in newerTypes }.mapTo(HashSet()) { it.id })
+        }
         val errors = ModelCheck.check(diagram).filter { it.isError }
         val sql = MysqlDdlGenerator.generate(diagram)
-        Files.createDirectories(outDir)
-        Files.writeString(outDir.resolve(file.name.removeSuffix(".erm") + ".sql"), sql)
+        output(TestCorpus.label(file).substringBeforeLast('.') + ".sql", sql)
         assertEquals(emptyList(), errors.map { it.message })
         val db = server.database()
         server.connect(db).use { c ->
             c.run(sql)
             val back = MysqlImporter.import(c)
             assertEquals(emptyList(), back.warnings)
-            assertEquals(stored(diagram), stored(back.diagram))
+            storedModel.assertKeeps(diagram, back.diagram)
             val fromFile = DdlImporter.import(sql, database)
             assertEquals(emptyList(), fromFile.warnings)
             assertEquals(sql, MysqlDdlGenerator.generate(fromFile.diagram))
             if (image == images.last()) {
                 val fromDump = DdlImporter.import(server.dump(db), database)
                 assertEquals(emptyList(), fromDump.warnings)
-                assertEquals(stored(back.diagram), stored(fromDump.diagram))
+                storedModel.assertKeeps(back.diagram, fromDump.diagram)
             }
         }
     }
 
     // ------------------------------------------------------------ Comparison
 
-    /** What the database keeps of a model, one line per element, independent of ids, order and spelling. */
-    protected fun stored(d: Diagram): List<String> {
-        val tables = d.tables.associateBy { it.id }
-        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
+    private val storedModel by lazy {
         val types = config.typeSystem
+
         // MariaDB writes current_timestamp(), ucase, lcase
         fun sql(text: String) = text.lowercase().replace(Regex("""[\s`]|_utf8mb4"""), "").replace("current_timestamp()", "current_timestamp")
             .replace("ucase(", "upper(").replace("lcase(", "lower(")
-        fun type(t: String) = types.normalize(t).let { if (it == "decimal") "decimal(10,0)" else it.replace(Regex("^(tinyint|smallint|mediumint|int|bigint)\\(\\d+\\)"), "$1") }
-        fun default(c: Column) = when (val d = c.default) {
-            null -> ""
-            is ColumnDefault.Literal -> "'${d.value}'"
-            is ColumnDefault.Expression -> sql(d.sql).removeSurrounding("(", ")").let {
-                when (it) {
-                    "false" -> "0"
-                    "true" -> "1"
-                    else -> it.toBigDecimalOrNull()?.let(BigDecimal::stripTrailingZeros)?.toPlainString() ?: it
+
+        // plain unique indexes: MySQL does not tell them from unique constraints
+        fun plainUnique(i: Index) = i.unique && i.method == null && i.comment.isBlank() && i.columns.all { it.columnId != null && !it.descending }
+        StoredModel(
+            config.name,
+            tableName = { it.name },
+            // a precision of 0 is the default (datetime(0) is stored as datetime)
+            type = { c ->
+                types.normalize(c.type).let { if (it == "decimal") "decimal(10,0)" else it.replace(Regex("^(tinyint|smallint|mediumint|int|bigint)\\(\\d+\\)"), "$1") }
+                    .replace(Regex("^(datetime|timestamp|time)\\(0\\)"), "$1").replace("year(4)", "year") // MariaDB: year(4)
+            },
+            sql = ::sql,
+            // MySQL puts the operands of a check in parentheses: ((died is null) or (died >= born)); MariaDB stores TRUE and FALSE as 1 and 0
+            check = { sql(it.replace(Regex("(?i)\\btrue\\b"), "1").replace(Regex("(?i)\\bfalse\\b"), "0")).replace(Regex("[()]"), "") },
+            default = { d ->
+                when (d) {
+                    is ColumnDefault.Literal -> "'${d.value}'"
+                    // MySQL keeps a default of a TEXT column as an expression: _utf8mb4'Einkauf' is the literal
+                    is ColumnDefault.Expression if TEXT_LITERAL.matches(d.sql.trim()) -> TEXT_LITERAL.find(d.sql.trim())!!.groupValues[1].let { "'$it'" }
+                    // a standard expression by its name: MySQL stores (CURRENT_DATE) as curdate()
+                    is ColumnDefault.Expression -> types.standardExpression(d.sql)?.let { "standard $it" } ?: sql(d.sql).removeSurrounding("(", ")").let {
+                        when (it) {
+                            "false" -> "0"
+                            "true" -> "1"
+                            else -> it.toBigDecimalOrNull()?.let(BigDecimal::stripTrailingZeros)?.toPlainString() ?: it
+                        }
+                    }
                 }
-            }
-        }
-        // InnoDB treats NO ACTION and RESTRICT alike; MariaDB reports a missing action as RESTRICT
-        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION && !(database == Database.MARIADB && it == ReferentialAction.RESTRICT) }
-        return (d.tables.flatMap { t ->
-            if (t.isView) return@flatMap listOf("view ${t.name}")
-            listOf("table ${t.name} -- ${t.comment}") +
-                t.columns.map { c ->
-                    "column ${t.name}.${c.name} ${type(c.type)} nn=${c.notNull || c.primaryKey} pk=${c.primaryKey} ${c.identity} default=${default(c)} " +
-                        "collate=${c.collation} raw=${c.rawConstraint} -- ${c.comment}"
-                } +
-                // MySQL does not tell unique constraints from unique indexes over plain columns
-                (t.columns.filter { it.unique }.map { it.uniqueName to listOf(it.name) } +
-                    t.uniqueConstraints.map { u -> u.name to u.columnIds.map(columns::getValue) } +
-                    t.indexes.filter { i -> i.unique && i.method == null && i.comment.isBlank() && i.columns.all { it.columnId != null && !it.descending } }
-                        .map { i -> i.name to i.columns.map { columns.getValue(it.columnId!!) } })
-                    .filter { it.second.isNotEmpty() }
-                    .map { (name, cols) -> "unique ${t.name} ${name.takeUnless { it != null && it.equals(cols.first(), ignoreCase = true) }} $cols" } +
-                t.checkConstraints.map { "check ${t.name} ${it.name} ${sql(it.expression).removeSurrounding("(", ")")}" } +
-                t.indexes.filterNot { i -> i.unique && i.method == null && i.comment.isBlank() && i.columns.all { it.columnId != null && !it.descending } }.map { i ->
-                    "index ${t.name}.${i.name} unique=${i.unique} method=${i.method} " +
-                        i.columns.map { (it.columnId?.let(columns::getValue) ?: sql(it.expression!!)) + if (it.descending) " DESC" else "" } + " -- ${i.comment}"
-                }
-        } + d.relationships.map { r ->
-            "fk ${r.name} ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
-                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
-        }).sorted()
+            },
+            collation = true,
+            rawConstraint = { it },
+            primaryKeyName = false,
+            // a unique key named after its first column is MySQL's own name
+            uniqueName = { name, cols -> name.takeUnless { it != null && it.equals(cols.first(), ignoreCase = true) } },
+            uniqueNullsNotDistinct = false,
+            indexAsUnique = ::plainUnique,
+            // BTREE is the default, which the import leaves unset
+            indexMethod = { it?.takeUnless { m -> m == "btree" } },
+            indexNullsNotDistinct = false,
+            // InnoDB treats NO ACTION and RESTRICT alike; MariaDB reports a missing action as RESTRICT
+            action = { it?.takeIf { a -> a != ReferentialAction.NO_ACTION && !(database == Database.MARIADB && a == ReferentialAction.RESTRICT) } },
+            viewComment = false,
+        )
     }
 
     /** MariaDB writes display widths: `bigint(21)` is `bigint`. */
     private fun withoutWidth(type: String) = type.replace(Regex("^(tinyint|smallint|mediumint|int|bigint)\\(\\d+\\)"), "$1")
 
     protected companion object {
+        /** A default that is only a text literal, as MySQL keeps it for a TEXT column: `_utf8mb4'text'`, also in parentheses. */
+        val TEXT_LITERAL = Regex("""^\(?(?:_utf8mb4)?'((?:[^']|'')*)'\)?$""")
         const val PASSWORD = "test"
         val GEOMETRY = setOf("geometry", "point", "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geometrycollection")
     }

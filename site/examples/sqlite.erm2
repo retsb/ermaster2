@@ -1,0 +1,60 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "sqlite",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "product",
+        "bounds": {
+          "x": 40,
+          "y": 40
+        },
+        "columns": [
+          {
+            "id": "c1",
+            "name": "id",
+            "type": "INTEGER",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c2",
+            "name": "sku",
+            "type": "TEXT",
+            "notNull": true,
+            "unique": true
+          },
+          {
+            "id": "c3",
+            "name": "active",
+            "type": "INTEGER",
+            "notNull": true,
+            "defaultSql": "1"
+          },
+          {
+            "id": "c4",
+            "name": "price",
+            "type": "REAL",
+            "notNull": true
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i1",
+            "name": "product_active",
+            "columns": [
+              {
+                "column": "c4"
+              }
+            ],
+            "where": "active = 1"
+          }
+        ],
+        "strict": true
+      }
+    ]
+  }
+}

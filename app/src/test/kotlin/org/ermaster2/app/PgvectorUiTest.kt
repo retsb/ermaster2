@@ -17,9 +17,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
@@ -60,7 +60,7 @@ class PgvectorUiTest {
         waitForIdle()
         assertEquals("hnsw", editor.diagram.table("t1")!!.indexes.single().method)
         // the model check tells what is missing, right at the index
-        onNodeWithText("✖ Spalte embedding: Methode hnsw braucht eine Operator-Klasse (vector_l2_ops, vector_ip_ops, vector_cosine_ops, vector_l1_ops)").assertExists()
+        onNodeWithText("Spalte embedding: Methode hnsw braucht eine Operator-Klasse (vector_l2_ops, vector_ip_ops, vector_cosine_ops, vector_l1_ops)").assertExists()
 
         // the operator classes of hnsw for vector are suggested
         val opclass = onNodeWithTag("opclass-i1-0")
@@ -86,7 +86,7 @@ class PgvectorUiTest {
         // out of range: reported at the index
         onNodeWithTag("index-options-i1").performTextReplacement("m = 200")
         waitForIdle()
-        onNodeWithText("✖ Option m: Wert von 2 bis 100").assertExists()
+        onNodeWithText("Option m: Wert von 2 bis 100").assertExists()
     }
 
     @Test
@@ -95,7 +95,7 @@ class PgvectorUiTest {
             method = "hnsw", columns = listOf(IndexColumn("c3", operatorClass = "vector_cosine_ops")), options = "m = 16, ef_construction = 64",
         )))))
         var options by mutableStateOf(DdlOptions())
-        setContent { AppTheme { Surface { SqlExportPanel(diagram, options, { options = it }, {}, {}, emptyList()) } } }
+        setContent { AppTheme { Surface { SqlExportPanel(diagram.copy(exportOptions = options), { options = it }, {}, {}, emptyList()) } } }
         onNodeWithText("Erweiterungen anlegen (pgvector)").assertExists()
         onNodeWithText("CREATE EXTENSION IF NOT EXISTS vector").assertExists()
         manualShot("sql-export-pgvector") { onRoot().captureToImage().toAwtImage() }

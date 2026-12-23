@@ -1,26 +1,11 @@
 package org.ermaster2.app
 
-import org.ermaster2.model.tr
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.HorizontalScrollbar
+import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.HorizontalScrollbar
-import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,17 +13,28 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.v2.ScrollbarAdapter
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.skiaCanvas
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -47,38 +43,50 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
-import androidx.compose.ui.input.pointer.isShiftPressed
-import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import org.ermaster2.edit.CategoryEdits
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.ExistingColumnsRelationship
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Language
 import org.ermaster2.model.Point
+import org.ermaster2.model.Txt
 import org.ermaster2.render.DiagramLayout
-import org.ermaster2.render.Handle
 import org.ermaster2.render.DiagramRenderer
+import org.ermaster2.render.DiagramStyle
+import org.ermaster2.render.Handle
+import org.ermaster2.render.Snapping
+import org.ermaster2.render.visibleArea
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.PaintMode
-import org.jetbrains.skia.Rect
 import org.jetbrains.skia.PathEffect
-import org.ermaster2.render.Snapping
+import org.jetbrains.skia.Rect
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val MARGIN = 20f
+
 /** Snapping distance in screen pixels. */
 private const val SNAP_DISTANCE = 6f
+
+/** Factor of one step of zooming by key or menu. */
+private const val ZOOM_STEP = 1.25f
 
 /** Visible area: offset (screen pixels) and zoom. */
 @Stable
@@ -127,6 +135,9 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
         connector = null
     }
     val focus = remember { FocusRequester() }
+    // the keys of the canvas work right away, without a click into it, and again after a name was entered
+    LaunchedEffect(editor, editor.canvasFocusRequests) { focus.requestFocus() }
+    LaunchedEffect(editor, viewport) { snapshotFlow { viewport.zoom }.collect { editor.zoom = it } }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     // a category tab whose content is not entirely visible opens at the start of its content
     var shownCategory by remember(editor) { mutableStateOf(editor.activeCategoryId) }
@@ -143,9 +154,12 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
     LaunchedEffect(editor.viewRequest, canvasSize == IntSize.Zero) {
         val command = editor.viewRequest?.first ?: return@LaunchedEffect
         if (canvasSize == IntSize.Zero) return@LaunchedEffect
+        editor.viewRequest = null // once only: a zoom step must not repeat when the canvas gets a size again
         val center = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
         when (command) {
             ViewCommand.ACTUAL_SIZE -> viewport.zoomAround(center, 1f / viewport.zoom)
+            ViewCommand.ZOOM_IN -> viewport.zoomAround(center, ZOOM_STEP)
+            ViewCommand.ZOOM_OUT -> viewport.zoomAround(center, 1 / ZOOM_STEP)
             ViewCommand.FIT_ALL -> {
                 val b = currentLayout.bounds ?: return@LaunchedEffect
                 val z = minOf((canvasSize.width - 2 * MARGIN) / b.width, (canvasSize.height - 2 * MARGIN) / b.height).coerceIn(0.1f, 1f)
@@ -210,13 +224,15 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                         ctrl && e.key == Key.V -> { editor.paste(); true }
                         ctrl && e.key == Key.D -> { editor.duplicateSelection(); true }
                         e.key == Key.Escape -> {
-                        if (pendingSource != null) editor.message = null
-                        editor.tool = Tool.SELECT; editor.selection = emptySet(); pendingSource = null; connector = null; true
-                    }
+                            if (pendingSource != null) editor.message = null
+                            editor.tool = Tool.SELECT; editor.selection = emptySet(); pendingSource = null; connector = null; true
+                        }
+                        e.key == Key.F2 -> { editor.selection.singleOrNull()?.let { editor.editName(it) }; true }
                         e.key == Key.DirectionLeft -> nudge(-step, 0)
                         e.key == Key.DirectionRight -> nudge(step, 0)
                         e.key == Key.DirectionUp -> nudge(0, -step)
                         e.key == Key.DirectionDown -> nudge(0, step)
+                        !ctrl && !e.isAltPressed && !e.isShiftPressed -> Tool.entries.firstOrNull { it.key == e.key }?.let { editor.tool = it } != null
                         else -> false
                     }
                 }
@@ -267,6 +283,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                             return@awaitEachGesture
                         }
 
+                        // the click of a tool is not the first half of a double click
+                        if (editor.tool != Tool.SELECT) clicks.reset()
                         when (editor.tool) {
                             Tool.TABLE, Tool.VIEW, Tool.NOTE -> {
                                 follow(down) { }
@@ -283,13 +301,14 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                     d
                                 }
                                 editor.selection = setOfNotNull(newId)
+                                newId?.let { editor.editName(it) }
                                 editor.tool = Tool.SELECT
                             }
 
                             Tool.SELF_RELATIONSHIP -> {
                                 follow(down) { }
                                 val table = l.tableAt(start)
-                                if (table == null) editor.say { tr("Bitte auf eine Tabelle klicken.", "Please click on a table.") }
+                                if (table == null) editor.say { Txt.diagramCanvas.pleaseClickTable }
                                 else createRelationship(editor, table, table)
                             }
 
@@ -301,7 +320,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                 val area = marquee
                                 marquee = null
                                 if (area == null || area.width < 10f || area.height < 10f) {
-                                    editor.say { tr("Einen Rahmen um die Tabellen und Notizen der neuen Kategorie ziehen.", "Drag a frame around the tables and notes of the new category.") }
+                                    editor.say { Txt.diagramCanvas.dragFrameAroundTablesNotes }
                                     return@awaitEachGesture
                                 }
                                 val members = l.nodesIn(area)
@@ -311,8 +330,9 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                     CategoryEdits.add(d, members.toList(), bounds).also { created = it.second }.first
                                 }
                                 editor.selection = setOfNotNull(created)
+                                created?.let { editor.editName(it) }
                                 editor.tool = Tool.SELECT
-                                editor.say { tr("Kategorie mit ${members.size} Element(en) angelegt", "Category with ${members.size} element(s) created") }
+                                editor.say { Txt.diagramCanvas.categoryElementCreated(membersCount = members.size) }
                             }
 
                             // connections: drag from one element to the other, or click one and then the other (as in ERMaster)
@@ -330,9 +350,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                         else -> startExistingColumnsRelationship(editor, from, to)
                                     }
                                 }
-                                val sameElement = if (notes) tr("Bitte ein anderes Element anklicken.", "Please click another element.")
-                                else tr("Bitte eine andere Tabelle anklicken; Selbstbeziehungen legt das Werkzeug „Selbstbeziehung“ an.",
-                                    "Please click another table; self relationships are created with the “Self relationship” tool.")
+                                val sameElement = if (notes) Txt.diagramCanvas.pleaseClickAnotherElement
+                                else Txt.diagramCanvas.pleaseClickAnotherTableSelf
 
                                 // second click of click-click
                                 pendingSource?.let { (source, _) ->
@@ -342,7 +361,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                         null -> {
                                             pendingSource = null
                                             connector = null
-                                            editor.say { tr("Abgebrochen.", "Cancelled.") }
+                                            editor.say { Txt.diagramCanvas.cancelled }
                                         }
                                         source -> editor.message = sameElement
                                         else -> connect(source, target)
@@ -353,8 +372,10 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                 val source = hit(start)
                                 if (source == null) {
                                     follow(down) { }
-                                    editor.say { if (notes) tr("Die Verbindung beginnt an einer Notiz oder Tabelle.", "The connection starts at a note or table.")
-                                    else tr("Die Beziehung beginnt an der Elterntabelle.", "The relationship starts at the parent table.") }
+                                    editor.say {
+                                        if (notes) Txt.diagramCanvas.connectionStartsNoteTable
+                                        else Txt.diagramCanvas.relationshipStartsParentTable
+                                    }
                                     return@awaitEachGesture
                                 }
                                 val end = follow(down) { p -> connector = start to viewport.toModel(p) }
@@ -363,19 +384,32 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                     source -> {
                                         pendingSource = source to start
                                         connector = start to viewport.toModel(end)
-                                        editor.say { if (notes) tr("Jetzt auf das Element klicken, mit dem verbunden werden soll (Esc bricht ab).", "Now click the element to connect to (Esc cancels).")
-                                        else tr("Jetzt auf die Kindtabelle klicken (Esc bricht ab).", "Now click the child table (Esc cancels).") }
+                                        editor.say {
+                                            if (notes) Txt.diagramCanvas.nowClickElementConnectEsc
+                                            else Txt.diagramCanvas.nowClickChildTableEsc
+                                        }
                                     }
                                     null -> {
                                         connector = null
-                                        editor.say { if (notes) tr("Zum Verbinden auf einer Tabelle oder Notiz loslassen.", "Release on a table or note to connect.")
-                                        else tr("Zum Anlegen der Beziehung auf der Kindtabelle loslassen.", "Release on the child table to create the relationship.") }
+                                        editor.say {
+                                            if (notes) Txt.diagramCanvas.releaseTableNoteConnect
+                                            else Txt.diagramCanvas.releaseChildTableCreateRelationship
+                                        }
                                     }
                                     else -> connect(source, target)
                                 }
                             }
 
-                            Tool.SELECT -> select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it }, setGuides = { guides = it })
+                            Tool.SELECT -> {
+                                val renamed = if (doubleClick && !additive && l.handleAt(start.x, start.y, editor.selection, tolerance = 6f / viewport.zoom) == null) {
+                                    l.elementAt(start.x, start.y, tolerance = 5f / viewport.zoom)
+                                } else null
+                                val before = editor.diagram
+                                select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it }, setGuides = { guides = it })
+                                if (editor.diagram !== before) clicks.reset() // dragged
+                                // a double click edits the name, unless the second click dragged the element
+                                if (renamed != null && editor.diagram === before) editor.editName(renamed, if (renamed in l.tables) l.columnAt(renamed, start.x, start.y)?.id else null)
+                            }
                         }
                     }
                 }
@@ -387,7 +421,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 skia.scale(viewport.zoom, viewport.zoom)
                 renderer.render(layout, skia, editor.selection, handleSize = 8f / viewport.zoom, highlight = editor.externalChange?.diff?.highlighted.orEmpty(),
                     searchHits = editor.searchMatches.map { it.elementId }.toSet(),
-                    reference = editor.alignReference.takeIf { editor.alignableCount >= 2 })
+                    reference = editor.alignReference.takeIf { editor.alignableCount >= 2 },
+                    visible = visibleArea(viewport.offset.x, viewport.offset.y, viewport.zoom, size.width, size.height))
                 marquee?.let { r ->
                     skia.drawRect(r, Paint().apply { color = 0x221E88E5 })
                     skia.drawRect(r, Paint().apply { color = 0xFF1E88E5.toInt(); mode = PaintMode.STROKE; strokeWidth = 1f / viewport.zoom })
@@ -405,6 +440,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 skia.restore()
             }
         }
+        // clipped: next to the edge the field must not cover the panel
+        Box(Modifier.matchParentSize().clipToBounds()) { InlineNameField(editor, layout, viewport.offset, viewport.zoom) }
         // the scrollbars show where the visible area lies within the diagram and move it
         val bounds = { currentLayout.bounds }
         val size = { canvasSize }
@@ -471,15 +508,15 @@ private fun connectNote(editor: EditorState, from: String, to: String) {
         created != null -> {
             editor.selection = setOf(created!!)
             editor.tool = Tool.SELECT
-            editor.say { tr("Notiz verbunden", "Note connected") }
+            editor.say { Txt.diagramCanvas.noteConnected }
         }
-        from == to -> editor.say { tr("Bitte zu einem anderen Element ziehen.", "Please drag to another element.") }
-        !isNote(from) && !isNote(to) -> editor.say { tr("Eine der beiden Seiten muss eine Notiz sein.", "One of the two ends must be a note.") }
-        else -> editor.say { tr("Diese Verbindung gibt es bereits.", "This connection already exists.") }
+        from == to -> editor.say { Txt.diagramCanvas.pleaseDragAnotherElement }
+        !isNote(from) && !isNote(to) -> editor.say { Txt.diagramCanvas.oneTwoEndsMustNote }
+        else -> editor.say { Txt.diagramCanvas.connectionAlreadyExists }
     }
 }
 
-private val VIEW_MESSAGE: String get() = tr("Views können nicht an Beziehungen teilnehmen.", "Views cannot take part in relationships.")
+private val VIEW_MESSAGE: String get() = Txt.common.viewsCannotTakePartRelationships
 
 private fun involvesView(editor: EditorState, a: String, b: String) =
     editor.diagram.table(a)?.isView == true || editor.diagram.table(b)?.isView == true
@@ -491,7 +528,7 @@ private fun createRelationship(editor: EditorState, parent: String, child: Strin
         val result = DiagramEdits.addRelationship(it, parent, child)
         if (result == null) { failed = true; it } else { created = result.second; result.first }
     }
-    if (failed) editor.say { if (involvesView(editor, parent, child)) VIEW_MESSAGE else tr("Die Elterntabelle braucht einen Primärschlüssel.", "The parent table needs a primary key.") }
+    if (failed) editor.say { if (involvesView(editor, parent, child)) VIEW_MESSAGE else Txt.diagramCanvas.parentTableNeedsPrimaryKey }
     else {
         editor.selection = setOfNotNull(created)
         editor.tool = Tool.SELECT
@@ -512,12 +549,12 @@ private fun createManyToMany(editor: EditorState, layout: DiagramLayout, a: Stri
         val r = sharedRenderer.layout(added).tables.getValue(id).rect
         DiagramEdits.moveNodes(added, setOf(id), (center.x - r.width / 2).roundToInt(), (center.y - r.height / 2).roundToInt())
     }
-    if (created == null) editor.say { if (involvesView(editor, a, b)) VIEW_MESSAGE else tr("Beide Tabellen brauchen einen Primärschlüssel.", "Both tables need a primary key.") }
+    if (created == null) editor.say { if (involvesView(editor, a, b)) VIEW_MESSAGE else Txt.diagramCanvas.bothTablesNeedPrimaryKey }
     else {
         editor.selection = setOf(created!!)
         editor.tool = Tool.SELECT
         val name = editor.diagram.table(created!!)?.name
-        editor.say { tr("Verbindungstabelle „$name“ angelegt", "Junction table “$name” created") }
+        editor.say { Txt.diagramCanvas.junctionTableCreated(name = name) }
     }
 }
 
@@ -527,13 +564,12 @@ private fun startExistingColumnsRelationship(editor: EditorState, parent: String
     when {
         involvesView(editor, parent, child) -> editor.say { VIEW_MESSAGE }
         ExistingColumnsRelationship.referenceKeys(d.table(parent)!!).isEmpty() ->
-            editor.say { tr("Die Elterntabelle braucht einen Primärschlüssel oder eine eindeutige Spalte.", "The parent table needs a primary key or a unique column.") }
-        d.table(child)!!.columns.isEmpty() -> editor.say { tr("Die Kindtabelle hat noch keine Spalten.", "The child table has no columns yet.") }
+            editor.say { Txt.diagramCanvas.parentTableNeedsKeyOrUnique }
+        d.table(child)!!.columns.isEmpty() -> editor.say { Txt.diagramCanvas.childTableHasNoColumns }
         else -> editor.pendingRelationship = parent to child
     }
 }
 
-/** Follows the pressed pointer until release; returns the last position. */
 /** First press of any mouse button; `awaitFirstDown` on the desktop only reports the primary button. */
 private suspend fun AwaitPointerEventScope.awaitAnyButtonDown(): PointerInputChange {
     while (true) {
@@ -542,6 +578,7 @@ private suspend fun AwaitPointerEventScope.awaitAnyButtonDown(): PointerInputCha
     }
 }
 
+/** Follows the pressed pointer until release; returns the last position. */
 private suspend fun AwaitPointerEventScope.follow(down: PointerInputChange, onMove: (Offset) -> Unit): Offset {
     var last = down.position
     while (true) {
@@ -707,9 +744,23 @@ private class ClickTracker {
         lastPos = pos
         return result
     }
+
+    /** The next click is a first one. */
+    fun reset() {
+        lastTime = -1000L
+    }
 }
 
 private val MOVE_ICON = PointerIcon(java.awt.Cursor(java.awt.Cursor.MOVE_CURSOR))
 
 /** One renderer for the canvas and for calculations in the properties panel (fonts are loaded only once). */
-internal val sharedRenderer by lazy { DiagramRenderer() }
+internal val sharedRenderer by lazy { DiagramRenderer(DiagramStyle(fallbackLanguages = hanLanguages(java.util.Locale.getDefault().language))) }
+
+/**
+ * Which language's glyphs Han characters take in the diagram: Japanese, Chinese and Korean fonts draw some of them
+ * differently. The system's language first; then Japanese (ERMaster came from Japan), unless the system is Chinese or
+ * Korean. Fixed for the session, independent of the UI language, so that a language switch neither changes how a
+ * diagram looks nor the width of its tables.
+ */
+internal fun hanLanguages(systemLanguage: String): List<String> =
+    if (systemLanguage in setOf("zh", "ko", "ja")) listOf(systemLanguage) else listOf(systemLanguage, Language.JAPANESE.code)

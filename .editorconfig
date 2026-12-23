@@ -1,0 +1,45 @@
+# Code format (#108): editors and ktlint (via Spotless: ./gradlew spotlessCheck / spotlessApply) read this file.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.bat]
+end_of_line = crlf
+
+[*.{yml,yaml}]
+indent_size = 2
+
+[*.{kt,kts}]
+# the style of IntelliJ IDEA's Kotlin formatter, which the code was written with
+ktlint_code_style = intellij_idea
+# long lines are common and readable here (tables of types, test data); ktlint cannot wrap them by itself
+max_line_length = off
+# Compose: @Composable functions are named in upper case
+ktlint_function_naming_ignore_when_annotated_with = Composable
+# the code is compact on purpose (one-liners, arguments on one line, short when branches; decided 2026-12-21, #108):
+# no rules that wrap arguments, statements or signatures, add trailing commas or blank lines between when branches
+ktlint_standard_argument-list-wrapping = disabled
+ktlint_standard_statement-wrapping = disabled
+ktlint_standard_wrapping = disabled
+ktlint_standard_blank-line-between-when-conditions = disabled
+ktlint_standard_multiline-if-else = disabled
+ktlint_standard_function-signature = disabled
+ktlint_standard_parameter-list-wrapping = disabled
+ktlint_standard_class-signature = disabled
+ktlint_standard_trailing-comma-on-call-site = disabled
+ktlint_standard_trailing-comma-on-declaration-site = disabled
+
+# kept byte for byte: the test corpus, test inputs whose layout is the test
+[{corpus/**,**/src/*/resources/**.sql,**.erm2}]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_style = unset
+indent_size = unset

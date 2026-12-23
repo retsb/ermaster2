@@ -14,10 +14,13 @@ class MariadbDatabaseTest : MysqlFamilyDatabaseTest(Database.MARIADB) {
     override val passwordVariable = "MARIADB_ROOT_PASSWORD"
     override val dumpTool = "mariadb-dump"
     override val sample: Diagram = MariadbSamples.diagram
+
     // MariaDB counts float and double among the types with AUTO_INCREMENT too
     override val autoIncrementAlsoOn = setOf("boolean", "float", "double")
+
     // vector came with MariaDB 11.7
     override val newerTypes = setOf("vector")
+
     // MariaDB takes geometry(4326)
     override val refusedTypes = listOf("varchar", "varbinary", "text unsigned", "enum(1, 2)", "int character set ascii", "json(5)")
     override val sslMode = "disable"

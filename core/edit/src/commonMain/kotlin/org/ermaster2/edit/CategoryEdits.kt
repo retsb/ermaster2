@@ -1,9 +1,9 @@
 package org.ermaster2.edit
 
-import org.ermaster2.model.tr
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Category
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Txt
 
 /**
  * Categories: named partial views of the diagram (tabs below the canvas), drawn as areas in the overall view.
@@ -17,7 +17,7 @@ object CategoryEdits {
      */
     fun add(d: Diagram, nodeIds: List<String>, area: Bounds): Pair<Diagram, String> {
         val taken = d.categories.map { it.name.lowercase() }.toSet()
-        val name = generateSequence(1) { it + 1 }.map { tr("Kategorie $it", "Category $it") }.first { it.lowercase() !in taken }
+        val name = generateSequence(1) { it + 1 }.map { Txt.categoryEdits.category(number = it) }.first { it.lowercase() !in taken }
         val existing = (d.tables.map { it.id } + d.notes.map { it.id }).toSet()
         val members = nodeIds.filter { it in existing }.distinct()
         val category = Category(DiagramEdits.newId("g"), name, members, bounds = if (members.isEmpty()) area else null)
@@ -53,6 +53,9 @@ object CategoryEdits {
             notes = d.notes.filter { it.id in ids },
             relationships = d.relationships.filter { it.childTableId in ids },
             noteConnections = d.noteConnections.filter { it.noteId in ids && it.targetId in ids },
+            database = d.database,
+            defaultSchema = d.defaultSchema,
+            exportOptions = d.exportOptions,
         )
     }
 }

@@ -1,6 +1,5 @@
 package org.ermaster2.sqlite
 
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.CheckConstraint
@@ -8,6 +7,7 @@ import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -67,6 +67,16 @@ internal object SqliteSamples {
 }
 
 class SqliteDdlGeneratorTest {
+
+    @Test
+    fun `index names in capitals are unique in the whole database too`() {
+        fun table(name: String, index: String) =
+            Table(name, name, Bounds(0, 0), columns = listOf(Column("$name.a", "a", "integer")), indexes = listOf(Index("i$name", index, columns = listOf(IndexColumn("$name.a")))))
+        fun errors(first: String, second: String) =
+            ModelCheck.check(Diagram(listOf(table("t", first), table("u", second)), database = Database.SQLITE)).filter { it.isError }.map { it.elementId }
+        assertEquals(listOf("t", "u"), errors("Idx_A", "idx_a"))
+        assertEquals(emptyList(), errors("Idx_A", "Idx_B"))
+    }
 
     @Test
     fun `tables carry their keys, foreign keys and comments inside CREATE TABLE`() {

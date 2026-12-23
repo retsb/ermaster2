@@ -1,18 +1,18 @@
 package org.ermaster2.mysql
 
-import org.ermaster2.dialect.DdlOptions
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
-import org.ermaster2.model.tr
+import org.ermaster2.model.Txt
 
 /**
  * Generates MySQL DDL (8.4 and later, InnoDB) from the model, and MariaDB DDL (10.11 and later): the configuration of the
@@ -26,7 +26,7 @@ import org.ermaster2.model.tr
  */
 object MysqlDdlGenerator {
 
-    fun generate(diagram: Diagram, options: DdlOptions = DdlOptions()): String = Writer(diagram, options).write()
+    fun generate(diagram: Diagram, options: DdlOptions = diagram.exportOptions): String = Writer(diagram, options).write()
 
     private class Writer(val diagram: Diagram, val o: DdlOptions) {
         private val config = DialectConfig.of(diagram.database)
@@ -35,29 +35,30 @@ object MysqlDdlGenerator {
         private fun constraintPrefix(name: String?) = name?.takeIf { it.isNotBlank() }?.let { "CONSTRAINT ${q(it)} " } ?: ""
 
         private val tables = diagram.tables.filter { !it.isView }.sortedBy { it.name.lowercase() }
+
         /** In diagram order, since a view may use another view. */
         private val views = diagram.tables.filter { it.isView }
         private val tablesById = tables.associateBy { it.id }
         private val out = StringBuilder()
 
         fun write(): String {
-            if (o.dropTables) section(tr("Tabellen löschen", "Drop tables")) {
+            if (o.dropTables) section(Txt.common.dropTables) {
                 views.asReversed().forEach { line("DROP VIEW IF EXISTS ${q(it.name)};") }
                 // foreign keys between the tables would decide the order otherwise, cycles included
                 line("SET FOREIGN_KEY_CHECKS = 0;")
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${q(it.name)};") }
                 line("SET FOREIGN_KEY_CHECKS = 1;")
             }
-            section(tr("Tabellen", "Tables")) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
             // indexes first: a foreign key uses an index that is there and creates one of its own otherwise
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
-            if (o.indexes && indexes.isNotEmpty()) section(tr("Indizes", "Indexes")) { indexes.forEach(::line) }
+            if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
             val relationships = diagram.relationships.mapNotNull { r -> foreignKey(r)?.let { r to it } }
                 .sortedWith(compareBy({ tablesById.getValue(it.first.childTableId).name.lowercase() }, { it.first.name.orEmpty() }))
-            if (o.foreignKeys && relationships.isNotEmpty()) section(tr("Fremdschlüssel", "Foreign keys")) {
+            if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
-            if (views.isNotEmpty()) section("Views") { views.forEach(::createView) }
+            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
             return out.toString()
         }
 
@@ -114,7 +115,7 @@ object MysqlDdlGenerator {
         private fun createView(v: Table) {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
             if (sql.isEmpty()) {
-                line(tr("/* View ${q(v.name)}: keine Abfrage, übersprungen */", "/* View ${q(v.name)}: no query, skipped */"))
+                line(Txt.common.viewNoQuerySkipped(qualifiedName = q(v.name)))
             } else {
                 line("CREATE VIEW ${q(v.name)} AS")
                 line("$sql;")
@@ -186,8 +187,8 @@ object MysqlDdlGenerator {
             is ColumnDefault.Literal -> config.naming.literal(d.value).let { if (expressionOnly) "($it)" else it }
             is ColumnDefault.Expression -> {
                 val sql = d.sql.trim()
-                val plain = !expressionOnly && (PLAIN_DEFAULT.matches(sql) || base in setOf("timestamp", "datetime") && CURRENT_TIMESTAMP.matches(sql))
-                if (plain || sql.startsWith("(") && sql.endsWith(")") && closesAtEnd(sql)) sql else "($sql)"
+                val plain = !expressionOnly && (PLAIN_DEFAULT.matches(sql) || (base in setOf("timestamp", "datetime") && CURRENT_TIMESTAMP.matches(sql)))
+                if (plain || (sql.startsWith("(") && sql.endsWith(")") && closesAtEnd(sql))) sql else "($sql)"
             }
         }
     }

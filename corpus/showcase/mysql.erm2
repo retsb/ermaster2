@@ -1,0 +1,829 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "mysql",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "author",
+        "bounds": {
+          "x": 40,
+          "y": 200
+        },
+        "comment": "Writers, translators and illustrators",
+        "columns": [
+          {
+            "id": "c2",
+            "name": "id",
+            "type": "int unsigned",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c3",
+            "name": "full_name",
+            "type": "varchar(150)",
+            "notNull": true
+          },
+          {
+            "id": "c4",
+            "name": "sort_name",
+            "type": "varchar(150)",
+            "notNull": true,
+            "collation": "utf8mb4_bin",
+            "comment": "last name first, sorted byte by byte"
+          },
+          {
+            "id": "c5",
+            "name": "born",
+            "type": "year"
+          },
+          {
+            "id": "c6",
+            "name": "died",
+            "type": "year"
+          },
+          {
+            "id": "c7",
+            "name": "country",
+            "type": "char(2)"
+          },
+          {
+            "id": "c8",
+            "name": "biography",
+            "type": "mediumtext"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i72",
+            "name": "author_sort",
+            "columns": [
+              {
+                "column": "c4"
+              },
+              {
+                "column": "c5",
+                "descending": true
+              }
+            ]
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k9",
+            "name": "author_lived",
+            "expression": "died IS NULL OR died >= born"
+          }
+        ]
+      },
+      {
+        "id": "t10",
+        "name": "publisher",
+        "bounds": {
+          "x": 1240,
+          "y": 200
+        },
+        "columns": [
+          {
+            "id": "c11",
+            "name": "id",
+            "type": "smallint unsigned",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c12",
+            "name": "name",
+            "type": "varchar(120)",
+            "notNull": true,
+            "unique": true
+          },
+          {
+            "id": "c13",
+            "name": "website",
+            "type": "varchar(255)"
+          },
+          {
+            "id": "c14",
+            "name": "parent_id",
+            "type": "smallint unsigned"
+          }
+        ],
+        "rawOptions": "ENGINE = InnoDB"
+      },
+      {
+        "id": "t15",
+        "name": "book",
+        "bounds": {
+          "x": 800,
+          "y": 200
+        },
+        "comment": "One edition of a title",
+        "color": "#dbe9ff",
+        "columns": [
+          {
+            "id": "c16",
+            "name": "isbn",
+            "type": "char(13)",
+            "notNull": true,
+            "primaryKey": true,
+            "comment": "ISBN-13 without dashes"
+          },
+          {
+            "id": "c17",
+            "name": "title",
+            "type": "varchar(255)",
+            "notNull": true
+          },
+          {
+            "id": "c18",
+            "name": "subtitle",
+            "type": "varchar(255)"
+          },
+          {
+            "id": "c19",
+            "name": "publisher_id",
+            "type": "smallint unsigned"
+          },
+          {
+            "id": "c20",
+            "name": "published",
+            "type": "date"
+          },
+          {
+            "id": "c21",
+            "name": "edition",
+            "type": "tinyint unsigned",
+            "notNull": true,
+            "defaultSql": "1"
+          },
+          {
+            "id": "c22",
+            "name": "pages",
+            "type": "mediumint unsigned"
+          },
+          {
+            "id": "c23",
+            "name": "format",
+            "type": "enum('hardcover','paperback','ebook','audio')",
+            "notNull": true,
+            "defaultValue": "paperback"
+          },
+          {
+            "id": "c24",
+            "name": "genres",
+            "type": "set('fiction','crime','fantasy','science','history','children')"
+          },
+          {
+            "id": "c25",
+            "name": "price",
+            "type": "decimal(8,2) unsigned",
+            "notNull": true
+          },
+          {
+            "id": "c26",
+            "name": "weight_kg",
+            "type": "float"
+          },
+          {
+            "id": "c27",
+            "name": "blurb",
+            "type": "text"
+          },
+          {
+            "id": "c28",
+            "name": "cover",
+            "type": "mediumblob"
+          },
+          {
+            "id": "c29",
+            "name": "attributes",
+            "type": "json"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i73",
+            "name": "book_text",
+            "method": "fulltext",
+            "columns": [
+              {
+                "column": "c17"
+              },
+              {
+                "column": "c27"
+              }
+            ],
+            "comment": "for the search box"
+          },
+          {
+            "id": "i74",
+            "name": "book_published",
+            "columns": [
+              {
+                "column": "c20",
+                "descending": true
+              }
+            ]
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k30",
+            "name": "book_pages",
+            "expression": "pages > 0"
+          }
+        ]
+      },
+      {
+        "id": "t31",
+        "name": "book_author",
+        "bounds": {
+          "x": 440,
+          "y": 200
+        },
+        "columns": [
+          {
+            "id": "c32",
+            "name": "isbn",
+            "type": "char(13)",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c33",
+            "name": "author_id",
+            "type": "int unsigned",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c34",
+            "name": "role",
+            "type": "enum('author','translator','illustrator')",
+            "notNull": true,
+            "primaryKey": true,
+            "defaultValue": "author"
+          },
+          {
+            "id": "c35",
+            "name": "position",
+            "type": "tinyint",
+            "notNull": true,
+            "defaultSql": "1"
+          }
+        ]
+      },
+      {
+        "id": "t36",
+        "name": "customer",
+        "bounds": {
+          "x": 40,
+          "y": 900
+        },
+        "columns": [
+          {
+            "id": "c37",
+            "name": "id",
+            "type": "bigint unsigned",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c38",
+            "name": "email",
+            "type": "varchar(255)",
+            "notNull": true,
+            "unique": true,
+            "uniqueName": "customer_email"
+          },
+          {
+            "id": "c39",
+            "name": "password_hash",
+            "type": "binary(32)",
+            "notNull": true
+          },
+          {
+            "id": "c40",
+            "name": "display_name",
+            "type": "varchar(80)"
+          },
+          {
+            "id": "c41",
+            "name": "newsletter",
+            "type": "boolean",
+            "notNull": true,
+            "defaultSql": "FALSE"
+          },
+          {
+            "id": "c42",
+            "name": "flags",
+            "type": "bit(8)",
+            "notNull": true,
+            "defaultSql": "b'0'"
+          },
+          {
+            "id": "c43",
+            "name": "registered",
+            "type": "datetime(3)",
+            "notNull": true,
+            "defaultSql": "CURRENT_TIMESTAMP(3)"
+          },
+          {
+            "id": "c44",
+            "name": "token",
+            "type": "char(36)",
+            "defaultSql": "uuid()"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i75",
+            "name": "customer_lower_name",
+            "unique": true,
+            "columns": [
+              {
+                "expression": "lower(display_name)"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t45",
+        "name": "store",
+        "bounds": {
+          "x": 40,
+          "y": 1260
+        },
+        "columns": [
+          {
+            "id": "c46",
+            "name": "id",
+            "type": "tinyint unsigned",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c47",
+            "name": "city",
+            "type": "varchar(80)",
+            "notNull": true
+          },
+          {
+            "id": "c48",
+            "name": "location",
+            "type": "point",
+            "notNull": true,
+            "rawConstraint": "SRID 4326"
+          },
+          {
+            "id": "c49",
+            "name": "opens",
+            "type": "time"
+          },
+          {
+            "id": "c50",
+            "name": "closes",
+            "type": "time"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i76",
+            "name": "store_location",
+            "method": "spatial",
+            "columns": [
+              {
+                "column": "c48"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t51",
+        "name": "order",
+        "bounds": {
+          "x": 440,
+          "y": 900
+        },
+        "color": "#ffe3d6",
+        "columns": [
+          {
+            "id": "c52",
+            "name": "id",
+            "type": "bigint unsigned",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c53",
+            "name": "customer_id",
+            "type": "bigint unsigned",
+            "notNull": true
+          },
+          {
+            "id": "c54",
+            "name": "store_id",
+            "type": "tinyint unsigned"
+          },
+          {
+            "id": "c55",
+            "name": "ordered",
+            "type": "timestamp",
+            "notNull": true,
+            "defaultSql": "CURRENT_TIMESTAMP"
+          },
+          {
+            "id": "c56",
+            "name": "status",
+            "type": "varchar(12)",
+            "notNull": true,
+            "defaultValue": "open"
+          },
+          {
+            "id": "c57",
+            "name": "total",
+            "type": "decimal(10,2)"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i77",
+            "name": "order_customer_time",
+            "columns": [
+              {
+                "column": "c53"
+              },
+              {
+                "column": "c55",
+                "descending": true
+              }
+            ]
+          }
+        ],
+        "checkConstraints": [
+          {
+            "id": "k58",
+            "name": "order_status",
+            "expression": "status IN ('open', 'paid', 'shipped', 'returned')"
+          }
+        ]
+      },
+      {
+        "id": "t59",
+        "name": "order_line",
+        "bounds": {
+          "x": 800,
+          "y": 900
+        },
+        "columns": [
+          {
+            "id": "c60",
+            "name": "order_id",
+            "type": "bigint unsigned",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c61",
+            "name": "line_no",
+            "type": "smallint",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c62",
+            "name": "isbn",
+            "type": "char(13)",
+            "notNull": true
+          },
+          {
+            "id": "c63",
+            "name": "quantity",
+            "type": "smallint unsigned",
+            "notNull": true,
+            "defaultSql": "1"
+          },
+          {
+            "id": "c64",
+            "name": "unit_price",
+            "type": "decimal(8,2)",
+            "notNull": true
+          },
+          {
+            "id": "c65",
+            "name": "discount",
+            "type": "double"
+          }
+        ],
+        "uniqueConstraints": [
+          {
+            "id": "u66",
+            "name": "order_line_book",
+            "columns": [
+              "c60",
+              "c62"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t67",
+        "name": "Bestand",
+        "bounds": {
+          "x": 440,
+          "y": 1260
+        },
+        "columns": [
+          {
+            "id": "c68",
+            "name": "store_id",
+            "type": "tinyint unsigned",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c69",
+            "name": "isbn",
+            "type": "char(13)",
+            "notNull": true,
+            "primaryKey": true
+          },
+          {
+            "id": "c70",
+            "name": "Anzahl",
+            "type": "int",
+            "notNull": true,
+            "defaultSql": "0"
+          },
+          {
+            "id": "c71",
+            "name": "shelf",
+            "type": "varbinary(16)"
+          }
+        ]
+      },
+      {
+        "id": "t78",
+        "name": "book_list",
+        "bounds": {
+          "x": 1240,
+          "y": 520
+        },
+        "columns": [
+          {
+            "id": "c7a51538707e2",
+            "name": "isbn",
+            "type": "char(13)"
+          },
+          {
+            "id": "cf8c6d4b55113",
+            "name": "title",
+            "type": "varchar(255)"
+          },
+          {
+            "id": "cbd1463ba2f35",
+            "name": "publisher",
+            "type": "varchar(120)"
+          },
+          {
+            "id": "c8d52842de08d",
+            "name": "price",
+            "type": "decimal(8,2) unsigned"
+          },
+          {
+            "id": "c8b6180f521be",
+            "name": "format",
+            "type": "enum('hardcover','paperback','ebook','audio')"
+          }
+        ],
+        "view": {
+          "sql": "SELECT b.isbn, b.title, p.name AS publisher, b.price, b.format\nFROM book b\nLEFT JOIN publisher p ON p.id = b.publisher_id"
+        }
+      },
+      {
+        "id": "t79",
+        "name": "sales_per_book",
+        "bounds": {
+          "x": 1240,
+          "y": 900
+        },
+        "columns": [
+          {
+            "id": "c412ba975a53c",
+            "name": "isbn",
+            "type": "char(13)"
+          },
+          {
+            "id": "c13ff22383410",
+            "name": "copies",
+            "type": ""
+          },
+          {
+            "id": "c0d06d5c8e439",
+            "name": "revenue",
+            "type": ""
+          }
+        ],
+        "view": {
+          "sql": "SELECT l.isbn, SUM(l.quantity) AS copies, SUM(l.quantity * l.unit_price) AS revenue\nFROM order_line l\nJOIN `order` o ON o.id = l.order_id\nWHERE o.status <> 'returned'\nGROUP BY l.isbn"
+        }
+      }
+    ],
+    "relationships": [
+      {
+        "id": "r80",
+        "name": "publisher_parent",
+        "parent": "t10",
+        "child": "t10",
+        "columns": [
+          {
+            "child": "c14",
+            "parent": "c11"
+          }
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET_NULL",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r81",
+        "name": "book_publisher",
+        "parent": "t10",
+        "child": "t15",
+        "columns": [
+          {
+            "child": "c19",
+            "parent": "c11"
+          }
+        ],
+        "onDelete": "SET_NULL",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r82",
+        "name": "book_author_book",
+        "parent": "t15",
+        "child": "t31",
+        "columns": [
+          {
+            "child": "c32",
+            "parent": "c16"
+          }
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE"
+      },
+      {
+        "id": "r83",
+        "parent": "t1",
+        "child": "t31",
+        "columns": [
+          {
+            "child": "c33",
+            "parent": "c2"
+          }
+        ],
+        "onDelete": "RESTRICT"
+      },
+      {
+        "id": "r84",
+        "name": "order_customer",
+        "parent": "t36",
+        "child": "t51",
+        "columns": [
+          {
+            "child": "c53",
+            "parent": "c37"
+          }
+        ]
+      },
+      {
+        "id": "r85",
+        "parent": "t45",
+        "child": "t51",
+        "columns": [
+          {
+            "child": "c54",
+            "parent": "c46"
+          }
+        ],
+        "onDelete": "SET_NULL",
+        "parentCardinality": "ZERO_OR_ONE"
+      },
+      {
+        "id": "r86",
+        "name": "order_line_order",
+        "parent": "t51",
+        "child": "t59",
+        "columns": [
+          {
+            "child": "c60",
+            "parent": "c52"
+          }
+        ],
+        "onDelete": "CASCADE",
+        "childCardinality": "ONE_OR_MANY"
+      },
+      {
+        "id": "r87",
+        "parent": "t15",
+        "child": "t59",
+        "columns": [
+          {
+            "child": "c62",
+            "parent": "c16"
+          }
+        ],
+        "onUpdate": "CASCADE"
+      },
+      {
+        "id": "r88",
+        "parent": "t45",
+        "child": "t67",
+        "columns": [
+          {
+            "child": "c68",
+            "parent": "c46"
+          }
+        ],
+        "onDelete": "CASCADE"
+      },
+      {
+        "id": "r89",
+        "parent": "t15",
+        "child": "t67",
+        "columns": [
+          {
+            "child": "c69",
+            "parent": "c16"
+          }
+        ],
+        "onUpdate": "CASCADE"
+      }
+    ],
+    "notes": [
+      {
+        "id": "n_about",
+        "text": "Showcase of ERMaster2's model for MySQL:\nunsigned and AUTO_INCREMENT, enum, set, year, bit, json,\nSRID geometry, FULLTEXT, SPATIAL and functional indexes.",
+        "bounds": {
+          "x": 40,
+          "y": 40,
+          "width": 440,
+          "height": 90
+        },
+        "color": "#fff5d6"
+      },
+      {
+        "id": "n_collate",
+        "text": "sort_name has its own collation:\nutf8mb4_bin sorts byte by byte.",
+        "bounds": {
+          "x": 40,
+          "y": 560
+        }
+      }
+    ],
+    "categories": [
+      {
+        "id": "g_catalog",
+        "name": "Catalog",
+        "nodes": [
+          "t1",
+          "t31",
+          "t15",
+          "t10",
+          "t78"
+        ],
+        "color": "#eef4ff"
+      },
+      {
+        "id": "g_shop",
+        "name": "Shop",
+        "nodes": [
+          "t36",
+          "t51",
+          "t59",
+          "t79",
+          "t45",
+          "t67"
+        ]
+      }
+    ],
+    "noteConnections": [
+      {
+        "id": "nc1",
+        "note": "n_collate",
+        "target": "t1"
+      }
+    ]
+  }
+}

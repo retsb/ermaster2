@@ -1,14 +1,15 @@
 package org.ermaster2.sqlite
 
-import org.ermaster2.dialect.DdlOptions
+import org.ermaster2.dbimport.DdlImporter
+import org.ermaster2.dbimport.SqliteImporter
 import org.ermaster2.dialect.ModelCheck
-import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
-import org.ermaster2.dbimport.SqliteImporter
-import org.ermaster2.dbimport.DdlImporter
-import org.ermaster2.erm.ErmImporter
+import org.ermaster2.erm.KeyOrder
+import org.ermaster2.erm.StoredModel
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.ReferentialAction
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -22,6 +23,7 @@ import java.sql.DriverManager
 import java.sql.SQLException
 import kotlin.io.path.extension
 import kotlin.io.path.name
+import kotlin.io.path.nameWithoutExtension
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -48,6 +50,13 @@ class SqliteDatabaseTest {
     }
 
     private fun Connection.update(sql: String) = createStatement().use { it.executeUpdate(sql) }
+
+    @Test
+    fun `the import shows the order of the primary key`() = db { c ->
+        KeyOrder.statements.forEach { c.update(it) }
+        val back = SqliteImporter.import(c)
+        KeyOrder.check(back.diagram, back.warnings, SqliteDdlGenerator.generate(back.diagram))
+    }
 
     @Test
     fun `the sample model runs and SQLite stores what the model says`() = db { c ->
@@ -145,60 +154,77 @@ class SqliteDatabaseTest {
 
     @TestFactory
     fun `all test models run in SQLite and are read back by the SQLite import`(): List<DynamicTest> {
-        val testdata = Path.of(System.getProperty("ermaster2.testdata"))
-        assumeTrue(Files.isDirectory(testdata), "testdata/ nicht vorhanden")
-        val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
+        val corpus = Path.of(System.getProperty("ermaster2.corpus"))
+        assumeTrue(Files.isDirectory(corpus), "corpus/ not available")
+        val files = TestCorpus.filesFor(Database.SQLITE)
         return files.map { file ->
-            DynamicTest.dynamicTest(file.name) {
-                // the corpus is PostgreSQL: saved for SQLite as the app does it; free-text constraints left are listed for
-                // checking (the corpus has one over a column that does not exist) and stay out
-                val converted = DatabaseConversion.convert(ErmImporter.import(file).diagram, Database.SQLITE).diagram
-                val diagram = converted.copy(tables = converted.tables.map { it.copy(rawConstraints = emptyList()) })
+            DynamicTest.dynamicTest(TestCorpus.label(file)) {
+                // most models are for PostgreSQL: saved for SQLite as the app does it, without what the report lists for checking
+                val diagram = TestCorpus.loadFor(file, Database.SQLITE)
                 val errors = ModelCheck.check(diagram).filter { it.isError }
                 val sql = SqliteDdlGenerator.generate(diagram)
                 Files.createDirectories(outDir)
-                Files.writeString(outDir.resolve(file.name.removeSuffix(".erm") + ".sql"), sql)
+                Files.writeString(outDir.resolve(TestCorpus.label(file).substringBeforeLast('.') + ".sql"), sql)
                 assertEquals(emptyList(), errors.map { it.message })
                 val (back, schema) = db { c ->
                     c.script(sql)
                     SqliteImporter.import(c) to c.rows("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL").joinToString(";\n") { it["sql"].toString() }
                 }
                 assertEquals(emptyList(), back.warnings)
-                assertEquals(stored(diagram), stored(back.diagram))
+                storedModel.assertKeeps(diagram, back.diagram)
                 // the DDL file import reads the export (same script again) and what SQLite stored (like sqlite3 .schema)
                 val fromFile = DdlImporter.import(sql, Database.SQLITE)
                 assertEquals(emptyList(), fromFile.warnings)
                 assertEquals(sql, SqliteDdlGenerator.generate(fromFile.diagram))
                 val fromSchema = DdlImporter.import(schema, Database.SQLITE)
                 assertEquals(emptyList(), fromSchema.warnings)
-                assertEquals(stored(back.diagram), stored(fromSchema.diagram))
+                // the columns of views are derived after a DDL import, as the app does it
+                storedModel.assertKeeps(back.diagram, ViewColumns.refresh(fromSchema.diagram))
             }
         }
     }
 
-    /** What SQLite keeps of a model, one line per element, independent of ids, order and what the export leaves out. */
-    private fun stored(d: Diagram): List<String> {
-        val tables = d.tables.associateBy { it.id }
-        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
-        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION }
-        return (d.tables.flatMap { t ->
-            listOf("table ${t.name} -- ${t.comment.trim().replace(Regex("""\s*\R\s*"""), " ")}") +
-                t.columns.map { c ->
-                    "column ${t.name}.${c.name} ${c.type} nn=${c.notNull} pk=${c.primaryKey} -- ${c.comment.trim().replace(Regex("""\s*\R\s*"""), " ")}"
-                } +
-                (t.columns.filter { it.unique }.map { setOf(it.name) } + t.uniqueConstraints.map { u -> u.columnIds.map(columns::getValue).toSet() })
-                    // UNIQUE on exactly the primary key is redundant: SQLite keeps no index for it
-                    .filter { it != t.primaryKey.map { c -> c.name }.toSet() }
-                    .map { "unique ${t.name} ${it.sorted()}" } +
-                t.checkConstraints.filter { it.expression.isNotBlank() }.map { "check ${t.name} ${it.name} ${it.expression.trim()}" } +
-                t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
-                    "index ${t.name}.${i.name} unique=${i.unique} " + i.columns.map { (it.columnId?.let(columns::getValue) ?: it.expression) + if (it.descending) " DESC" else "" } + " where=${i.where}"
-                }
-        } + d.relationships.map { r ->
-            "fk ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
-                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
-        }).sorted()
+    @Test
+    fun `Japanese names need no quotes and come back unchanged`() {
+        val diagram = japaneseNames(Database.SQLITE, "INTEGER", "TEXT")
+        val sql = SqliteDdlGenerator.generate(diagram, DdlOptions(dropTables = true))
+        assertTrue("CREATE TABLE 顧客\n" in sql && '"' !in sql, sql)
+        val (back, schema) = db { c ->
+            c.script(sql)
+            SqliteImporter.import(c) to c.rows("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL").joinToString(";\n") { it["sql"].toString() }
+        }
+        assertEquals(emptyList(), back.warnings)
+        storedModel.assertKeeps(diagram, back.diagram)
+        val fromFile = DdlImporter.import(sql, Database.SQLITE)
+        assertEquals(emptyList(), fromFile.warnings)
+        assertEquals(sql, SqliteDdlGenerator.generate(fromFile.diagram, DdlOptions(dropTables = true)))
+        val fromSchema = DdlImporter.import(schema, Database.SQLITE)
+        assertEquals(emptyList(), fromSchema.warnings)
+        storedModel.assertKeeps(back.diagram, fromSchema.diagram)
     }
+
+    private val storedModel = StoredModel(
+        "SQLite",
+        tableName = { it.name },
+        notNull = { it.notNull },
+        check = { it.trim() },
+        comment = { it.trim().replace(Regex("""\s*\R\s*"""), " ") },
+        default = null,
+        identity = false,
+        rawConstraint = null,
+        primaryKeyName = false,
+        columnChecks = StoredModel.ColumnChecks.NOT_KEPT,
+        uniqueName = null,
+        indexMethod = null,
+        indexNullsNotDistinct = false,
+        indexExpression = { it },
+        where = { it },
+        indexComment = false,
+        relationshipName = false,
+        // SQLite stores only the CREATE text: the comment on the line before a view (or an index) is not kept
+        viewComment = false,
+        viewColumns = StoredModel.ViewColumns.ALL,
+    )
 
     private companion object {
         /** All keywords of SQLite (https://sqlite.org/lang_keywords.html). */

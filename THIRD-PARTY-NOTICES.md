@@ -43,6 +43,9 @@ running session only. The user may load a local driver jar instead.
 | [PostgreSQL JDBC Driver](https://jdbc.postgresql.org/) | 42.7.15 | BSD-2-Clause |
 | [SQLite JDBC](https://github.com/xerial/sqlite-jdbc) (contains [SQLite](https://sqlite.org/), public domain) | 3.55.0.0 | Apache-2.0 |
 | [MariaDB Connector/J](https://mariadb.com/kb/en/about-mariadb-connector-j/) (used for MySQL and MariaDB) | 4.0.0 | LGPL-2.1-or-later |
+| [H2 Database Engine](https://h2database.com/) (the driver is the database itself) | 2.5.252 | MPL-2.0 or EPL-1.0 |
+| [Oracle JDBC driver](https://www.oracle.com/database/technologies/appdev/jdbc.html) (ojdbc17) | 23.26.4.0.0 | Oracle Free Use Terms and Conditions |
+| [Microsoft JDBC Driver for SQL Server](https://github.com/microsoft/mssql-jdbc) (mssql-jdbc) | 13.6.3.jre11 | MIT |
 
 ## Web viewer
 
@@ -50,13 +53,25 @@ running session only. The user may load a local driver jar instead.
 |---|---|---|
 | Kotlin standard library (Wasm), kotlinx.serialization, kotlinx.coroutines, kotlinx-datetime, [kotlinx-browser](https://github.com/Kotlin/kotlinx-browser) | see above | Apache-2.0 |
 | Compose Multiplatform for Web, Skiko (Wasm build of Skia) | see above | Apache-2.0; Skia: BSD-3-Clause |
-| [Noto Sans](https://fonts.google.com/noto/specimen/Noto+Sans) Regular and Bold, © 2010, 2012-2020 Google Inc., 2015-2020 Google LLC | | SIL Open Font License 1.1, full text in [web/src/wasmJsMain/composeResources/files/NotoSans-LICENSE.txt](web/src/wasmJsMain/composeResources/files/NotoSans-LICENSE.txt) |
+| [Noto Sans](https://fonts.google.com/noto/specimen/Noto+Sans) Regular and Bold (also in the desktop app and the MCP server), © 2010, 2012-2020 Google Inc., 2015-2020 Google LLC | | SIL Open Font License 1.1, full text in [web/src/wasmJsMain/composeResources/files/NotoSans-LICENSE.txt](web/src/wasmJsMain/composeResources/files/NotoSans-LICENSE.txt) |
+| [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP) Regular, subset to JIS X 0208 (loaded only for models with Japanese text), © 2014-2021 Adobe, with Reserved Font Name 'Source' | | SIL Open Font License 1.1, full text in [web/src/wasmJsMain/composeResources/files/NotoSansJP-LICENSE.txt](web/src/wasmJsMain/composeResources/files/NotoSansJP-LICENSE.txt) |
 
 ## Build and tests only (not distributed)
 
 Gradle (Apache-2.0), JUnit (EPL-2.0), Testcontainers (MIT), networknt json-schema-validator (Apache-2.0), the JDBC
 drivers above as test dependencies, and the container images used by the database tests (PostgreSQL with pgvector,
-MySQL, MariaDB), which are pulled from Docker Hub by the tests and are not part of this repository.
+MySQL, MariaDB, Oracle Database Free from Docker Hub; SQL Server Developer edition from the Microsoft Container
+Registry), which are pulled by the tests and are not part of this repository.
+
+The test corpus holds DDL scripts and ERMaster models of other projects in `corpus/public/`; they are in the source repository only. Origin,
+version and license of each: [corpus/public/README.md](corpus/public/README.md).
+
+| Scripts and models | License |
+|---|---|
+| Camunda, Apache Hive, Quartz, Spring Batch; the models of JeeSite, DBFlute and Metadata Management System | Apache-2.0 (text in LICENSE; the notices of the projects in `corpus/public/licenses/`) |
+| Oracle sample schemas HR, CO, SH; Microsoft AdventureWorks, Northwind, pubs; the model of Reactive SchoolApp | MIT |
+| Sakila (jOOQ) | BSD |
+| Pagila | PostgreSQL License |
 
 ## MIT license text
 

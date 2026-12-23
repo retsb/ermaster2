@@ -1,0 +1,26 @@
+# Gaps of "save for another database" (#107) the corpus runs into; TestCorpus.loadFor leaves these elements out.
+# <model file><TAB><target databases><TAB><element><TAB><why>; element: check <table>: <expression> | default <table>.<column>
+#   | index <table>.<index> | column <table>.<column> | options <table>. | unique <table>: <column>, ... (with the foreign keys to it)
+# Remove a line when the conversion learns it (the test then runs the element in the database).
+# Scripts of other projects (path in corpus/), run in the database they are written for:
+public/mysql/camunda.sql	mysql	index ACT_RU_JOB.ACT_IDX_JOB_HANDLER	prefix lengths (HANDLER_CFG_(155)) are not modeled; without them the key is too long
+public/mysql/sakila.sql	mysql	column staff.password	MySQL reads varchar(40) BINARY back as a collation (utf8mb3_bin)
+public/postgresql/sakila.sql	postgresql	options payment_p2007_01.	the database import reports INHERITS and leaves it out
+public/postgresql/sakila.sql	postgresql	options payment_p2007_02.	the database import reports INHERITS and leaves it out
+public/postgresql/sakila.sql	postgresql	options payment_p2007_03.	the database import reports INHERITS and leaves it out
+public/postgresql/sakila.sql	postgresql	options payment_p2007_04.	the database import reports INHERITS and leaves it out
+public/postgresql/sakila.sql	postgresql	options payment_p2007_05.	the database import reports INHERITS and leaves it out
+public/postgresql/sakila.sql	postgresql	options payment_p2007_06.	the database import reports INHERITS and leaves it out
+public/sqlserver/adventureworks.sql	sqlserver	index Production.Document.AK_Document_DocumentLevel_DocumentNode	over a computed column, which the test leaves out
+# ERMaster models of other projects (public/erm/):
+jeesite-mysql-cms.erm	mysql,mariadb	index cms_category.cms_category_parent_ids	an index over varchar(2000) is too long for MySQL (3072 bytes, utf8mb4); needs a prefix length (#132)
+jeesite-mysql-sys.erm	mysql,mariadb	index sys_office.sys_office_parent_ids	an index over varchar(2000) is too long for MySQL (3072 bytes, utf8mb4); needs a prefix length (#132)
+jeesite-mysql-sys.erm	mysql,mariadb	index sys_menu.sys_menu_parent_ids	an index over varchar(2000) is too long for MySQL (3072 bytes, utf8mb4); needs a prefix length (#132)
+jeesite-mysql-sys.erm	mysql,mariadb	index sys_area.sys_area_parent_ids	an index over varchar(2000) is too long for MySQL (3072 bytes, utf8mb4); needs a prefix length (#132)
+jeesite-mysql-sys.erm	mysql,mariadb	index sys_mdict.sys_mdict_parent_ids	an index over varchar(2000) is too long for MySQL (3072 bytes, utf8mb4); needs a prefix length (#132)
+jeesite-oracle-cms.erm	mysql,mariadb	index cms_category.cms_category_parent_ids	an index over varchar(2000) is too long for MySQL (3072 bytes, utf8mb4); needs a prefix length (#132)
+jeesite-oracle-sys.erm	mysql,mariadb	index sys_area.sys_area_parent_ids	an index over varchar(2000) is too long for MySQL (3072 bytes, utf8mb4); needs a prefix length (#132)
+jeesite-oracle-sys.erm	mysql,mariadb	index sys_menu.sys_menu_parent_ids	an index over varchar(2000) is too long for MySQL (3072 bytes, utf8mb4); needs a prefix length (#132)
+jeesite-oracle-sys.erm	mysql,mariadb	index sys_mdict.sys_mdict_parent_ids	an index over varchar(2000) is too long for MySQL (3072 bytes, utf8mb4); needs a prefix length (#132)
+jeesite-oracle-sys.erm	mysql,mariadb	index sys_office.sys_office_parent_ids	an index over varchar(2000) is too long for MySQL (3072 bytes, utf8mb4); needs a prefix length (#132)
+maihamadb.erm	mysql	index MEMBER_WITHDRAWAL.FK_MEMBER_WITHDRAWAL_WITHDRAWAL_REASON	the index has the name and column of a foreign key; the import takes it for the one MySQL adds itself

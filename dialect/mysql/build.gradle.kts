@@ -12,6 +12,7 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(project(":core:erm-import"))
+            implementation(project.dependencies.testFixtures(project(":core:erm-import")))
             implementation(project(":core:edit"))
             implementation(project(":core:db-import"))
             // MySQL runs in Docker (Testcontainers); the tests talk to it with the MariaDB driver the app fetches as well

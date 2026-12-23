@@ -1,11 +1,14 @@
 package org.ermaster2.dialects
 
 import org.ermaster2.dialect.Dialect
+import org.ermaster2.h2.H2Dialect
 import org.ermaster2.model.Database
 import org.ermaster2.mysql.MariadbDialect
 import org.ermaster2.mysql.MysqlDialect
+import org.ermaster2.oracle.OracleDialect
 import org.ermaster2.postgres.PostgresDialect
 import org.ermaster2.sqlite.SqliteDialect
+import org.ermaster2.sqlserver.SqlServerDialect
 
 /** All databases ERMaster2 supports, each with its dialect module. */
 object Dialects {
@@ -14,5 +17,8 @@ object Dialects {
         Database.SQLITE -> SqliteDialect
         Database.MYSQL -> MysqlDialect
         Database.MARIADB -> MariadbDialect
+        Database.H2 -> H2Dialect
+        Database.ORACLE -> OracleDialect
+        Database.SQLSERVER -> SqlServerDialect
     }
 }

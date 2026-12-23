@@ -1,10 +1,16 @@
 package org.ermaster2.postgres
 
-import org.ermaster2.erm.ErmImporter
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.ModelCheck
+import org.ermaster2.dialect.ModelCheck.Severity.ERROR
+import org.ermaster2.dialect.ModelCheck.Severity.WARNING
+import org.ermaster2.dialect.TypeCheck
+import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
@@ -12,12 +18,6 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
-import org.ermaster2.dialect.DialectConfig
-import org.ermaster2.dialect.ModelCheck
-import org.ermaster2.dialect.ModelCheck.Severity.ERROR
-import org.ermaster2.dialect.ModelCheck.Severity.WARNING
-import org.ermaster2.dialect.TypeCheck
-import org.ermaster2.model.Database
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.nio.file.Files
 import java.nio.file.Path
@@ -95,8 +95,7 @@ class ModelCheckTest {
                 "Index item (item): keine Spalten, wird beim Export übersprungen",
                 "Index item (item): Name schon vergeben (Indizes, Tabellen und Views teilen sich die Namen eines Schemas)",
                 "Beziehung item → item: item.item_id (text) passt nicht zu item.id (bigint)",
-                "Tabelle item: Name kommt 2-mal vor",
-                "Tabelle item: Name kommt 2-mal vor",
+                "Tabelle item: Ohne Standardschema landet der Name im aktuellen Schema der Verbindung und kann mit public.item zusammenfallen",
                 "View item_view: keine Abfrage, wird beim Export übersprungen",
             ).sorted(),
             issues.map { it.message }.sorted(),
@@ -105,13 +104,14 @@ class ModelCheckTest {
 
     @Test
     fun `the test models have no errors`() {
-        val testdata = Path.of(System.getProperty("ermaster2.testdata"))
-        assumeTrue(Files.isDirectory(testdata), "testdata/ not available")
-        val files = Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
-        val errors = files.flatMap { f -> ModelCheck.check(ErmImporter.import(f).diagram).filter { it.isError }.map { "${f.fileName}: ${it.message}" } }
+        val corpus = Path.of(System.getProperty("ermaster2.corpus"))
+        assumeTrue(Files.isDirectory(corpus), "corpus/ not available")
+        val files = TestCorpus.modelFiles()
+        val errors = files.flatMap { f -> ModelCheck.check(TestCorpus.load(f)).filter { it.isError }.map { "${f.fileName}: ${it.message}" } }
         assertEquals(emptyList(), errors)
-        val unknown = files.flatMap { f -> ErmImporter.import(f).diagram.tables.flatMap { it.columns }.map { it.type } }
-            .filter { types.classify(it) == TypeCheck.Unknown }.toSet()
+        // every model by its own database's types (the showcases are for different databases)
+        val unknown = files.map(TestCorpus::load).flatMap { d -> d.tables.flatMap { it.columns }.map { d.database to it.type } }
+            .filter { (database, type) -> DialectConfig.of(database).typeSystem.classify(type) == TypeCheck.Unknown }.toSet()
         assertEquals(emptySet(), unknown)
     }
 
@@ -234,5 +234,23 @@ class ModelCheckTest {
                 .filter { it.isError }.map { it.message }.sorted(),
         )
         assertEquals(emptyList(), ModelCheck.check(Diagram(tables = listOf(table("a", "s1"), table("b", "s2")))).filter { it.isError }.map { it.message }, "other schema")
+    }
+
+    @Test
+    fun `the default schema decides which names clash`() {
+        fun table(id: String, schema: String?) = Table(id, "item", Bounds(0, 0), schema = schema, columns = listOf(Column("$id-1", "id", "bigint")))
+        fun messages(default: String?, vararg schemas: String?) =
+            ModelCheck.check(Diagram(tables = schemas.mapIndexed { i, s -> table("t$i", s) }, defaultSchema = default)).map { it.isError to it.message }
+        val twice = true to "Tabelle item: Name kommt 2-mal vor"
+        assertEquals(listOf(twice, twice), messages("sales", null, "sales"))
+        assertEquals(listOf(twice, twice), messages("public", null, "public"))
+        assertEquals(emptyList(), messages("sales", null, "public"))
+        assertEquals(emptyList(), messages(null, null, "sales"))
+        assertEquals(
+            listOf(false to "Tabelle item: Ohne Standardschema landet der Name im aktuellen Schema der Verbindung und kann mit public.item zusammenfallen"),
+            messages(null, null, "public"),
+        )
+        // the name of the default schema itself is checked once
+        assertEquals(1, messages("Sales", null).size)
     }
 }

@@ -9,7 +9,7 @@
   "properties": {
     "format": { "const": "ermaster2" },
     "version": { "const": 2 },
-    "database": { "enum": ["postgresql", "sqlite", "mysql", "mariadb"], "description": "Database the model is built for; fixed when the model is created." },
+    "database": { "enum": ["postgresql", "sqlite", "mysql", "mariadb", "h2", "oracle", "sqlserver"], "description": "Database the model is built for; fixed when the model is created." },
     "diagram": { "$ref": "#/$defs/diagram" }
   },
   "$defs": {
@@ -50,7 +50,22 @@
         "relationships": { "type": "array", "items": { "$ref": "#/$defs/relationship" } },
         "notes": { "type": "array", "items": { "$ref": "#/$defs/note" } },
         "categories": { "type": "array", "items": { "$ref": "#/$defs/category" } },
-        "noteConnections": { "type": "array", "items": { "$ref": "#/$defs/noteConnection" } }
+        "noteConnections": { "type": "array", "items": { "$ref": "#/$defs/noteConnection" } },
+        "defaultSchema": { "type": "string", "minLength": 1, "description": "Schema of tables and views without one of their own (PostgreSQL, H2, Oracle, SQL Server). Omitted = the current schema of the connection." },
+        "exportOptions": {
+          "type": "object",
+          "description": "Options of the SQL export; an omitted one has its default. The app offers those the database knows.",
+          "additionalProperties": false,
+          "properties": {
+            "dropTables": { "type": "boolean", "default": false, "description": "Drop tables and views first." },
+            "extensions": { "type": "boolean", "default": true, "description": "Create the extensions the model uses (PostgreSQL)." },
+            "createSchemas": { "type": "boolean", "default": true, "description": "Create the schemas in use (PostgreSQL, H2, SQL Server)." },
+            "foreignKeys": { "type": "boolean", "default": true },
+            "indexes": { "type": "boolean", "default": true },
+            "comments": { "type": "boolean", "default": true },
+            "serialAsIdentity": { "type": "boolean", "default": false, "description": "Write serial types as identity columns (PostgreSQL)." }
+          }
+        }
       }
     },
     "table": {
@@ -62,7 +77,7 @@
         "id": { "$ref": "#/$defs/id" },
         "name": { "type": "string", "minLength": 1 },
         "bounds": { "$ref": "#/$defs/bounds", "description": "Omitted = placed automatically below the existing content." },
-        "schema": { "type": "string", "description": "Omitted = default schema (public)." },
+        "schema": { "type": "string", "description": "Omitted = the diagram's defaultSchema; without one, the current schema of the connection." },
         "comment": { "type": "string" },
         "color": { "$ref": "#/$defs/color" },
         "columns": { "type": "array", "items": { "$ref": "#/$defs/column" } },

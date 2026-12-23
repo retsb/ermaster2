@@ -1,25 +1,29 @@
 package org.ermaster2.postgres
 
-import org.ermaster2.erm.ErmImporter
-import org.ermaster2.model.Database
 import org.ermaster2.dbimport.DdlImporter
-import org.ermaster2.dialect.DdlOptions
+import org.ermaster2.dbimport.PostgresImporter
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
-import org.ermaster2.model.Diagram
+import org.ermaster2.erm.DatabaseVersions
+import org.ermaster2.erm.DefaultSchemaModel
+import org.ermaster2.erm.KeyOrder
+import org.ermaster2.erm.StoredModel
+import org.ermaster2.erm.TestCorpus
+import org.ermaster2.erm.withStoredSchemas
 import org.ermaster2.model.Bounds
+import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
+import org.ermaster2.model.ColumnDefault
+import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Database
+import org.ermaster2.model.DdlOptions
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Identity
+import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicContainer
-import org.ermaster2.dbimport.PostgresImporter
-import org.ermaster2.model.ColumnPair
-import org.ermaster2.model.IndexColumn
-import org.ermaster2.model.Identity
-import org.ermaster2.model.ColumnDefault
-import org.ermaster2.model.CheckConstraint
-import org.ermaster2.model.ReferentialAction
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
@@ -32,32 +36,33 @@ import java.sql.Connection
 import java.sql.SQLException
 import kotlin.io.path.extension
 import kotlin.io.path.name
+import kotlin.io.path.nameWithoutExtension
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
  * Runs the generated DDL in real PostgreSQL servers (Docker, current major versions) and then
  * checks the catalog: tables, columns, foreign keys, indexes and comments.
- * Without Docker the test is skipped; without testdata/ only the feature tests run.
+ * Without Docker the test fails; without corpus/ only the feature tests run.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PostgresDatabaseTest {
 
     /** The official PostgreSQL images plus the pgvector extension. */
     private val images = listOf("pgvector/pgvector:pg18", "pgvector/pgvector:pg19")
-    private val testdata: Path = Path.of(System.getProperty("ermaster2.testdata"))
+    private val corpus: Path = Path.of(System.getProperty("ermaster2.corpus"))
     private val containers = mutableListOf<PostgreSQLContainer>()
     private val outDir: Path = Path.of("build/test-output/sql")
 
     /**
-     * Models with a genuine error: in the older versions issue3/issue4, a free-text constraint names the
-     * column issue_type_id, which is already called custom_type_id there (fixed in issue.erm).
+     * Models with a genuine error: in the older versions datol3/datol4, a free-text constraint names the
+     * column datol_sivu_id, which is already called differently there (fixed in datol.erm).
      */
     private val knownBroken = mapOf(
-        "issue3.erm" to "column \"issue_type_id\" named in key does not exist",
-        "issue4.erm" to "column \"issue_type_id\" named in key does not exist",
+        "datol3.erm" to "column \"datol_sivu_id\" named in key does not exist",
+        "datol4.erm" to "column \"datol_sivu_id\" named in key does not exist",
     )
 
     @AfterAll
@@ -65,13 +70,11 @@ class PostgresDatabaseTest {
 
     @TestFactory
     fun `DDL of all test models runs in PostgreSQL`(): List<DynamicContainer> {
-        assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker not available")
-        // e.g. GitHub Windows runner: Docker only with Windows containers, the PostgreSQL image needs Linux
-        assumeTrue(DockerClientFactory.instance().info.osType == "linux", "Docker without Linux containers")
-        // without testdata/ (e.g. in CI) only the feature test runs
-        val files = if (!Files.isDirectory(testdata)) emptyList()
-        else Files.walk(testdata).use { s -> s.filter { it.extension == "erm" }.sorted().toList() }
-        return images.map { image ->
+        check(DockerClientFactory.instance().isDockerAvailable) { "Docker is not available" }
+        check(DockerClientFactory.instance().info.osType == "linux") { "Docker runs no Linux containers" }
+        val files = if (!Files.isDirectory(corpus)) emptyList()
+        else TestCorpus.filesFor(Database.POSTGRESQL)
+        return DatabaseVersions.of(images).map { image ->
             val db by lazy {
                 PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres")).also { it.start(); containers += it }
             }
@@ -90,6 +93,80 @@ class PostgresDatabaseTest {
                         "CREATE UNIQUE INDEX doc_title_lower_idx ON public.doc USING btree (lower(title), version DESC) INCLUDE (data) NULLS NOT DISTINCT WHERE (NOT deleted)",
                         definition,
                     )
+                }
+            }
+            val japanese = DynamicTest.dynamicTest("Japanese names without quotes") {
+                val diagram = japaneseNames(Database.POSTGRESQL, "integer", "varchar(50)")
+                val sql = PostgresDdlGenerator.generate(diagram)
+                assertTrue("CREATE TABLE 顧客\n" in sql && '"' !in sql, sql)
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { it.execute(sql) }
+                    verifyCatalog(conn, diagram)
+                    verifyImport(db, conn, diagram)
+                }
+            }
+            val keyOrder = DynamicTest.dynamicTest("order of the primary key") {
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { st -> KeyOrder.statements.forEach { st.execute(it) } }
+                    val back = PostgresImporter.import(conn)
+                    KeyOrder.check(back.diagram, back.warnings, PostgresDdlGenerator.generate(back.diagram))
+                }
+            }
+            val defaultSchema = DynamicTest.dynamicTest("default schema of the diagram") {
+                val model = DefaultSchemaModel(Database.POSTGRESQL, "bigint", "varchar(200)")
+                val sql = PostgresDdlGenerator.generate(model.diagram, DdlOptions(dropTables = true))
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    // the connection works in public, where nothing may land
+                    conn.createStatement().use { it.execute(sql) }
+                    val back = PostgresImporter.import(conn)
+                    assertEquals(emptyList(), back.warnings)
+                    model.check(back.diagram)
+                    storedModel.assertKeeps(model.diagram, back.diagram)
+                    model.check(DdlImporter.import(sql, Database.POSTGRESQL).diagram)
+                    model.check(DdlImporter.import(dump(db), Database.POSTGRESQL).diagram)
+                    // a connection that works in archive: its current schema is the default
+                    conn.createStatement().use { it.execute("SET search_path TO archive") }
+                    val other = PostgresImporter.import(conn).diagram
+                    assertEquals("archive" to setOf("sales", null), other.defaultSchema to other.tables.map { it.schema }.toSet())
+                    storedModel.assertKeeps(model.diagram, other)
+                    conn.createStatement().use { it.execute("RESET search_path") }
+                    reset(conn)
+                }
+            }
+            val inherited = DynamicTest.dynamicTest("inherited columns and sequences named like those of serial") {
+                val script = """
+                    CREATE SCHEMA shop;
+                    CREATE SEQUENCE plain_id_seq;
+                    CREATE SEQUENCE shop.plain_id_seq;
+                    CREATE TABLE plain (id integer DEFAULT nextval('plain_id_seq') NOT NULL);
+                    CREATE TABLE shop.plain (id integer DEFAULT nextval('shop.plain_id_seq') NOT NULL);
+                    CREATE TABLE shop.other (id integer DEFAULT nextval('public.plain_id_seq') NOT NULL);
+                    CREATE TABLE cities (id serial PRIMARY KEY, name text);
+                    CREATE TABLE capitals (state text) INHERITS (cities);
+                """.trimIndent()
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { it.execute(script) }
+                    val catalog = PostgresImporter.import(conn, listOf("public", "shop"))
+                    val types = { d: Diagram -> d.tables.associate { t -> "${t.schema}.${t.name}" to t.columns.first { it.name == "id" }.type } }
+                    val expected = mapOf("null.plain" to "serial", "shop.plain" to "serial", "shop.other" to "integer", "null.cities" to "serial", "null.capitals" to "integer")
+                    assertEquals(expected, types(catalog.diagram))
+                    val fromFile = DdlImporter.import(script, Database.POSTGRESQL)
+                    assertEquals(expected, types(fromFile.diagram))
+                    // the export of the file import: the child takes its numbers from the parent's sequence
+                    reset(conn)
+                    conn.createStatement().use { st ->
+                        st.execute("DROP SCHEMA IF EXISTS shop CASCADE")
+                        st.execute(PostgresDdlGenerator.generate(fromFile.diagram))
+                        st.execute("INSERT INTO cities (name) VALUES ('a'); INSERT INTO capitals (name) VALUES ('b')")
+                        st.executeQuery("SELECT count(*), count(DISTINCT id) FROM cities").use { rs ->
+                            rs.next()
+                            assertEquals(2 to 2, rs.getInt(1) to rs.getInt(2))
+                        }
+                    }
                 }
             }
             val uniqueTargets = DynamicTest.dynamicTest("foreign keys to unique keys") {
@@ -241,25 +318,27 @@ class PostgresDatabaseTest {
                     val d = result.diagram
                     // the DDL file import of the pg_dump script: the same model for the schema shop
                     val fromDump = DdlImporter.import(dump, Database.POSTGRESQL)
-                    val shop = fromDump.diagram.tables.filter { it.schema == "shop" }.map { it.id }.toSet()
-                    assertEquals(stored(d), stored(fromDump.diagram.copy(
+                    val shop = fromDump.diagram.tables.filter { fromDump.diagram.schemaOf(it) == "shop" }.map { it.id }.toSet()
+                    storedModel.assertKeeps(d, fromDump.diagram.copy(
                         tables = fromDump.diagram.tables.filter { it.id in shop },
                         relationships = fromDump.diagram.relationships.filter { it.childTableId in shop && it.parentTableId in shop },
-                    )))
+                    ))
                     assertEquals(
                         listOf(
+                            "Index „room_label“ (shop.room): COLLATE und NULLS FIRST/LAST werden nicht übernommen: label COLLATE \"POSIX\" DESC NULLS LAST, lower(label) COLLATE \"default\"",
                             "2 Partition(en) (nur die partitionierte Tabelle) nicht übernommen: shop.event_2025, shop.event_2026",
                             "1 Trigger nicht übernommen: shop.item_touch (item)",
                             "1 Funktion(en)/Prozedur(en) nicht übernommen: shop.touch",
                             "1 eigene(r) Typ(en) (Spalten behalten den Typnamen) nicht übernommen: shop.mood",
                             "1 eigenständige Sequenz(en) nicht übernommen: shop.ticket_numbers",
                         ),
-                        fromDump.warnings,
+                        fromDump.warnings.map { it.replace(Regex("^Zeile \\d+: "), "") },
                     )
                     assertEquals(
                         listOf(
                             "Schema nicht gefunden: missing",
                             "2 Partition(en) nicht übernommen (nur die partitionierte Tabelle): shop.event_2025, shop.event_2026",
+                            "Index „room_label“ (shop.room): COLLATE und NULLS FIRST/LAST werden nicht übernommen: label COLLATE \"POSIX\" DESC NULLS LAST, lower(label) COLLATE \"default\"",
                             "Fremdschlüssel „item_owner_fkey“ von „shop.item“ nicht übernommen: Die referenzierte Tabelle wird nicht importiert (anderes Schema?).",
                             "1 Trigger nicht übernommen: shop.item_touch (item)",
                             "1 Funktion(en)/Prozedur(en) nicht übernommen: shop.touch",
@@ -270,7 +349,7 @@ class PostgresDatabaseTest {
                     )
                     assertEquals(listOf("event", "item", "room", "cheap_items", "item_rooms"), d.tables.map { it.name }.sortedBy { it.endsWith("s") && it != "items" })
                     val item = d.tables.single { it.name == "item" }
-                    assertEquals("shop", item.schema)
+                    assertEquals("shop" to null, d.defaultSchema to item.schema, "the only schema read becomes the default")
                     assertEquals("Things we sell", item.comment)
                     assertEquals(
                         listOf(
@@ -304,11 +383,11 @@ class PostgresDatabaseTest {
                     assertTrue(!itemRooms.view!!.materialized && "LEFT JOIN shop.room r ON r.id = i.id" in itemRooms.view!!.sql, itemRooms.view!!.sql)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
-                DynamicTest.dynamicTest(file.name) {
-                    val diagram = ErmImporter.import(file).diagram
+            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
+                DynamicTest.dynamicTest(TestCorpus.label(file)) {
+                    val diagram = TestCorpus.loadFor(file, Database.POSTGRESQL)
                     Files.createDirectories(outDir)
-                    Files.writeString(outDir.resolve(file.name.removeSuffix(".erm") + ".sql"), PostgresDdlGenerator.generate(diagram))
+                    Files.writeString(outDir.resolve(TestCorpus.label(file).substringBeforeLast('.') + ".sql"), PostgresDdlGenerator.generate(diagram))
                     db.createConnection("").use { conn ->
                         knownBroken[file.name]?.let { error ->
                             reset(conn)
@@ -345,58 +424,52 @@ class PostgresDatabaseTest {
     private fun verifyImport(db: PostgreSQLContainer, conn: Connection, diagram: Diagram) {
         val first = PostgresImporter.import(conn)
         assertEquals(emptyList(), first.warnings)
-        assertEquals(stored(diagram), stored(first.diagram))
+        storedModel.assertKeeps(diagram, first.diagram)
         // the DDL file import of what pg_dump writes gives the same model as the database import
         val fromDump = DdlImporter.import(dump(db), Database.POSTGRESQL)
         assertEquals(emptyList(), fromDump.warnings)
-        assertEquals(stored(first.diagram), stored(fromDump.diagram))
+        storedModel.assertKeeps(first.diagram, fromDump.diagram)
         reset(conn)
         conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(first.diagram)) }
         val second = PostgresImporter.import(conn)
         assertEquals(canonical(first.diagram), canonical(second.diagram))
     }
 
-    /** What PostgreSQL keeps of a model apart from expressions, one line per element, independent of ids and order. */
-    private fun stored(d: Diagram): List<String> {
-        val types = PostgresDialect.config.typeSystem
-        val tables = d.tables.associateBy { it.id }
-        val columns = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
-        fun action(a: ReferentialAction?) = a?.takeIf { it != ReferentialAction.NO_ACTION }
-        fun flat(text: String) = text.trim()
+    private val storedModel = PostgresDialect.config.typeSystem.let { types ->
         // free-text UNIQUE constraints are read back as structured ones
         val rawUnique = Regex("""^(CONSTRAINT \S+ )?UNIQUE( NULLS NOT DISTINCT)? \(([^)]*)\)""", RegexOption.IGNORE_CASE)
-        // views without a query are skipped by the export
-        return (d.tables.filter { !it.isView || it.view!!.sql.isNotBlank() }.flatMap { t ->
-            val name = "${t.schema ?: "public"}.${t.name}"
-            listOf("relation $name view=${t.view?.materialized} -- ${flat(t.comment)}") + if (t.isView) {
-                // a view keeps its query and the comments of its columns
-                listOf("query $name ${t.view!!.sql.isNotBlank()}") +
-                    t.columns.filter { it.comment.isNotBlank() }.map { "view column $name.${it.name} -- ${flat(it.comment)}" }
-            } else
-                t.columns.map { c ->
-                    val notNull = c.notNull || c.primaryKey || c.identity != null || types.normalize(c.type).endsWith("serial")
-                    "column $name.${c.name} ${types.normalize(c.type)} nn=$notNull pk=${c.primaryKey} ${c.identity} -- ${flat(c.comment)}"
-                } +
-                    (t.columns.filter { it.unique }.map { setOf(it.name) } + t.uniqueConstraints.map { u -> u.columnIds.map(columns::getValue).toSet() } +
-                        t.rawConstraints.mapNotNull { rawUnique.find(it.trim())?.groupValues?.get(3)?.split(",")?.map { c -> c.trim() }?.toSet() })
-                        // UNIQUE on exactly the primary key is redundant and not written
-                        .filter { it != t.primaryKey.map { c -> c.name }.toSet() }
-                        .map { "unique $name ${it.sorted()}" } +
-                    "checks $name ${t.checkConstraints.count { it.expression.isNotBlank() }}" +
-                    t.indexes.filter { it.columns.isNotEmpty() }.map { i ->
-                        "index $name.${i.name} unique=${i.unique} ${i.method ?: "btree"} " +
-                            i.columns.map { (it.columnId?.let(columns::getValue) ?: "(expression)") + (if (it.descending) " DESC" else "") + (it.operatorClass?.let { o -> " $o" } ?: "") } +
-                            " include=${i.includeColumnIds.map(columns::getValue)} where=${i.where != null} nnd=${i.nullsNotDistinct}" +
-                            " with=${i.options.replace(" ", "")} -- ${flat(i.comment)}"
-                    }
-        } + d.relationships.map { r ->
-            "fk ${tables.getValue(r.childTableId).name} -> ${tables.getValue(r.parentTableId).name} " +
-                r.columns.map { columns.getValue(it.childColumnId) + "=" + columns.getValue(it.parentColumnId) } + " ${action(r.onUpdate)} ${action(r.onDelete)}"
-        }).sorted()
+        StoredModel(
+            "PostgreSQL",
+            tableName = { "${it.schema ?: "public"}.${it.name}" },
+            type = { types.normalize(it.type) },
+            notNull = { it.notNull || it.primaryKey || it.identity != null || types.normalize(it.type).endsWith("serial") },
+            comment = { it.trim() },
+            default = null,
+            rawConstraint = null,
+            primaryKeyName = false,
+            columnChecks = StoredModel.ColumnChecks.COUNTED,
+            uniqueName = null,
+            moreUniques = { t -> t.rawConstraints.mapNotNull { rawUnique.find(it.trim())?.groupValues?.get(3)?.split(",")?.map { c -> c.trim() } } },
+            indexMethod = { it ?: "btree" },
+            indexExpression = { "(expression)" },
+            operatorClass = true,
+            include = true,
+            where = { "true" },
+            indexOptions = { it.replace(" ", "") },
+            relationshipName = false,
+            // views without a query are skipped by the export
+            keepsView = { it.view!!.sql.isNotBlank() },
+            materialized = true,
+            viewQuery = true,
+            viewColumns = StoredModel.ViewColumns.COMMENTS,
+        )
     }
 
     /** The model with ids replaced by names, sorted, for comparing two imports. */
-    private fun canonical(d: Diagram): Diagram {
+    private val casts = Regex("""::(character varying|text)(\[])?""")
+
+    private fun canonical(diagram: Diagram): Diagram {
+        val d = diagram.withStoredSchemas()
         val tableName = d.tables.associate { it.id to "${it.schema}.${it.name}" }
         val columnName = d.tables.flatMap { t -> t.columns.map { it.id to "${t.schema}.${t.name}.${it.name}" } }.toMap()
         return d.copy(
@@ -404,10 +477,12 @@ class PostgresDatabaseTest {
                 t.copy(
                     id = "", columns = t.columns.map { it.copy(id = columnName.getValue(it.id)) },
                     indexes = t.indexes.map { i ->
-                        i.copy(id = "", columns = i.columns.map { it.copy(columnId = it.columnId?.let(columnName::getValue) ) }, includeColumnIds = i.includeColumnIds.map(columnName::getValue))
+                        i.copy(id = "", columns = i.columns.map { it.copy(columnId = it.columnId?.let(columnName::getValue)) }, includeColumnIds = i.includeColumnIds.map(columnName::getValue))
                     },
                     uniqueConstraints = t.uniqueConstraints.map { u -> u.copy(id = "", columnIds = u.columnIds.map(columnName::getValue)) },
-                    checkConstraints = t.checkConstraints.map { it.copy(id = "") },
+                    // PostgreSQL spells a check again on every round: `x::text = ANY (ARRAY['a'::character varying]::text[])`
+                    // becomes `ARRAY['a'::character varying::text]`; the casts do not change what it checks
+                    checkConstraints = t.checkConstraints.map { it.copy(id = "", expression = it.expression.replace(casts, "")) },
                 )
             }.sortedBy { "${it.schema}.${it.name}" },
             relationships = d.relationships.map { r ->
@@ -440,7 +515,8 @@ class PostgresDatabaseTest {
         COMMENT ON COLUMN shop.item.status IS 'how it feels';
         CREATE INDEX item_tags ON shop.item USING gin (tags);
         COMMENT ON INDEX shop.item_tags IS 'tags of items';
-        CREATE TABLE shop.room (id int PRIMARY KEY, during tstzrange, CONSTRAINT no_overlap EXCLUDE USING gist (during WITH &&)) WITH (fillfactor = 70);
+        CREATE TABLE shop.room (id int PRIMARY KEY, label text COLLATE "C", during tstzrange, CONSTRAINT no_overlap EXCLUDE USING gist (during WITH &&)) WITH (fillfactor = 70);
+        CREATE INDEX room_label ON shop.room (label COLLATE "POSIX" DESC NULLS LAST, id DESC NULLS FIRST, lower(label) COLLATE "default");
         CREATE TABLE shop.event (at date NOT NULL, what text) PARTITION BY RANGE (at);
         CREATE TABLE shop.event_2025 PARTITION OF shop.event FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
         CREATE TABLE shop.event_2026 PARTITION OF shop.event FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
@@ -460,8 +536,12 @@ class PostgresDatabaseTest {
         return result.stdout
     }
 
+    /** Drops every schema of the user (models may have their own besides `public`) and creates `public` again. */
     private fun reset(conn: Connection) = conn.createStatement().use {
-        it.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        it.execute(
+            "DO $$ DECLARE s text; BEGIN FOR s IN SELECT nspname FROM pg_namespace WHERE nspname $USER_SCHEMA " +
+                "LOOP EXECUTE format('DROP SCHEMA %I CASCADE', s); END LOOP; END $$; CREATE SCHEMA public;",
+        )
     }
 
     private fun verifyCatalog(conn: Connection, diagram: Diagram) {
@@ -472,36 +552,41 @@ class PostgresDatabaseTest {
         val tables = diagram.tables.filter { !it.isView }
         assertEquals(
             tables.map { it.name }.sorted(),
-            names("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1").sorted(),
+            names("SELECT table_name FROM information_schema.tables WHERE table_schema $USER_SCHEMA AND table_type = 'BASE TABLE' ORDER BY 1").sorted(),
             "tables",
         )
         assertEquals(
             tables.sumOf { it.columns.size },
-            count("SELECT count(*) FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name) WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'"),
+            count("SELECT count(*) FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name) WHERE c.table_schema $USER_SCHEMA AND t.table_type = 'BASE TABLE'"),
             "columns",
         )
         val views = diagram.tables.filter { it.isView && it.view!!.sql.isNotBlank() }
         assertEquals(
             views.map { it.name + if (it.view!!.materialized) " (m)" else "" }.sorted(),
-            names("SELECT viewname FROM pg_views WHERE schemaname = 'public' UNION ALL SELECT matviewname || ' (m)' FROM pg_matviews WHERE schemaname = 'public'").sorted(),
+            names("SELECT viewname FROM pg_views WHERE schemaname $USER_SCHEMA UNION ALL SELECT matviewname || ' (m)' FROM pg_matviews WHERE schemaname $USER_SCHEMA").sorted(),
             "views",
         )
         assertEquals(
             diagram.relationships.size,
-            count("SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public' AND c.contype = 'f'"),
+            count("SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname $USER_SCHEMA AND c.contype = 'f'"),
             "foreign keys",
         )
         assertEquals(
             diagram.tables.count { it.primaryKey.isNotEmpty() },
-            count("SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public' AND c.contype = 'p'"),
+            count("SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname $USER_SCHEMA AND c.contype = 'p'"),
             "primary keys",
         )
-        val indexes = names("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'").toSet()
+        val indexes = names("SELECT indexname FROM pg_indexes WHERE schemaname $USER_SCHEMA").toSet()
         diagram.tables.flatMap { t -> t.indexes.map { it.name } }.forEach { assertEquals(true, it in indexes, "index $it missing") }
         assertEquals(
             (tables + views).sumOf { t -> t.columns.count { it.comment.isNotBlank() } },
-            count("SELECT count(*) FROM pg_description d JOIN pg_class c ON c.oid = d.objoid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND d.objsubid > 0"),
+            count("SELECT count(*) FROM pg_description d JOIN pg_class c ON c.oid = d.objoid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname $USER_SCHEMA AND d.objsubid > 0"),
             "column comments",
         )
+    }
+
+    private companion object {
+        /** Condition on a schema name: a schema of the user, not of the system. */
+        const val USER_SCHEMA = "!~ '^(pg_|information_schema$)'"
     }
 }

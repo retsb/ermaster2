@@ -1,0 +1,78 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "postgresql",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "product",
+        "bounds": {
+          "x": 40,
+          "y": 40
+        },
+        "columns": [
+          {
+            "id": "c1",
+            "name": "id",
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "ALWAYS"
+          },
+          {
+            "id": "c2",
+            "name": "sku",
+            "type": "text",
+            "notNull": true,
+            "unique": true
+          },
+          {
+            "id": "c3",
+            "name": "name",
+            "type": "text",
+            "notNull": true
+          },
+          {
+            "id": "c4",
+            "name": "active",
+            "type": "boolean",
+            "notNull": true,
+            "defaultSql": "true"
+          },
+          {
+            "id": "c5",
+            "name": "embedding",
+            "type": "vector(1536)"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i1",
+            "name": "product_active_idx",
+            "columns": [
+              {
+                "column": "c3"
+              }
+            ],
+            "include": [
+              "c2"
+            ],
+            "where": "active"
+          },
+          {
+            "id": "i2",
+            "name": "product_embedding_idx",
+            "method": "hnsw",
+            "columns": [
+              {
+                "column": "c5",
+                "operatorClass": "vector_cosine_ops"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
