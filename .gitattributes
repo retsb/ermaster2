@@ -4,6 +4,8 @@ gradlew text eol=lf
 .githooks/* text eol=lf
 *.sh text eol=lf
 *.png binary
+*.icns binary
+*.desktop text eol=lf
 *.jar binary
 # test corpus: kept byte for byte as ERMaster and the databases wrote it, so no line ending conversion
 corpus/** -text

@@ -95,6 +95,9 @@ Contents:
 
 - **Save** first writes the whole file next to the old one, then replaces it in one step; an interruption leaves no
   half-written file. The file keeps its permissions, and a new file gets the usual ones.
+- **Double click:** once ERMaster2 is installed, a double click on an `.erm2` file opens it. On Windows and Linux every file
+  gets a window of its own; on macOS the window already there opens the file and first asks about unsaved changes (of several files opened at once, only the first). `.erm`
+  files are not associated, **File → Open…** opens them.
 - **`.erm` is only read.** After the import, **Save** asks for a new `.erm2` file; the `.erm` stays unchanged.
 - What the import cannot take over (sequences, triggers, inserted images, relationships with views …) or had to
   reinterpret (e.g. differing logical names, which move into the comment) is listed under **import notes** on the right

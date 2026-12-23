@@ -16,7 +16,8 @@ paths:
 - Documentation-only changes and pushes to `main` are skipped (the tag tests the release).
 - The Gradle build cache comes from the `develop` builds; pull requests only read it.
 - Packages and the web viewer are built on `develop`, weekly and by hand, not in pull requests: Linux (`.deb`, `.rpm`),
-  Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts.
+  Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts. `.github/check-packages.sh` then checks
+  that they open `.erm2` files (#5); a change to packaging is tried on all systems with a run by hand on the branch.
 
 The user works mostly on Linux, so faults on Windows show in CI first.
 

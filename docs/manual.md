@@ -95,6 +95,10 @@ Inhalt:
 
 - **Speichern** schreibt die Datei erst vollständig neben die alte und ersetzt sie dann in einem Schritt; ein Abbruch
   hinterlässt keine halbe Datei. Zugriffsrechte der Datei bleiben erhalten, eine neue Datei bekommt die üblichen Rechte.
+- **Doppelklick:** Nach der Installation öffnet ein Doppelklick auf eine `.erm2`-Datei sie in ERMaster2. Unter Windows
+  und Linux bekommt jede Datei ein eigenes Fenster; unter macOS öffnet das vorhandene Fenster die Datei und fragt vorher
+  nach ungespeicherten Änderungen (von mehreren zugleich geöffneten Dateien nur die erste). `.erm`-Dateien werden nicht
+  zugeordnet, sie öffnet **Datei → Öffnen…**.
 - **`.erm` wird nur gelesen.** Nach dem Import fragt **Speichern** nach einer neuen `.erm2`-Datei; die `.erm` bleibt unverändert.
 - Was der Import nicht übernehmen kann (Sequenzen, Trigger, eingefügte Bilder, Beziehungen mit Views …) oder umdeuten musste
   (z. B. abweichende logische Namen, die in den Kommentar wandern), steht unter **Import-Hinweise** rechts in der Statusleiste.

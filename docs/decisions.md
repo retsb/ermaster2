@@ -7,7 +7,7 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 
 ## Decisions
 
-- Standalone desktop app for Linux, Windows and macOS (packages for all three since 1.0.0; macOS unsigned, see #5).
+- Standalone desktop app for Linux, Windows and macOS (packages for all three since 1.0.0; macOS unsigned, see #99).
 - Web (decision 2026-12-16): core modules are Kotlin Multiplatform (JVM + Wasm); a read-only web viewer (`web`,
   Kotlin/Wasm) opens `.erm2` files in the browser. A web editor comes later (#10).
 - Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
@@ -95,6 +95,9 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   (decision 2026-12-16). Dialogs start in the folder of the current file.
 - jpackage replaces the icon with its default when building `.deb`/`.rpm` from the app image; `app/build.gradle.kts`
   therefore passes `app/icons` as `--resource-dir`.
+- A double click opens `.erm2` files (2026-12-23, #5), not `.erm`: that is import only and belongs to Eclipse for many
+  users. On Windows and Linux every file opens in a window of its own; on macOS the open window takes it over, after
+  asking about unsaved changes. The macOS part is checked in CI only by the content of the package, for lack of a Mac.
 - Dark appearance (#67): the menu bar and the Swing dialogs (file and color choosers, message boxes) stay light; they are
   drawn by Swing, not by Compose. On Linux the system preference is read once at start (desktop portal); a change of the
   desktop setting shows after a restart.
@@ -189,5 +192,5 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   partitioning and filegroups. The import cannot tell a nonclustered primary key on a heap (warning); `vector`
   refuses a DEFAULT.
 
-Moved to issues: macOS signing and icon, test results in CI (#5), ProGuard with JDK 25 (#70), reading old `.erm2`
+Moved to issues: code signing (#99), ProGuard with JDK 25 (#70), reading old `.erm2`
 files with integer anchors (#71).

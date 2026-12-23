@@ -102,6 +102,8 @@ bring their own Java runtime; nothing else needs to be installed. `SHA256SUMS.tx
 - **Windows** (x64): run the `.msi` or `.exe`; it installs for the current user without administrator rights.
 - **macOS** (Apple silicon): open the `.dmg` and drag the app into Applications.
 
+Afterwards a double click on an `.erm2` file opens it in ERMaster2.
+
 The packages are **not signed**, so the systems warn before the first start:
 
 - Windows SmartScreen ("Windows protected your PC"): click **More info**, then **Run anyway**.

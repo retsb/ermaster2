@@ -55,6 +55,14 @@ compose.desktop {
             modules("java.sql", "java.xml", "java.net.http")
             // LICENSE and THIRD-PARTY-NOTICES.md travel with the packages (app resources folder, e.g. lib/app/resources)
             appResourcesRootDir = layout.buildDirectory.dir("app-resources")
+            // A double click opens the model (#5). Not .erm: that is import only and may belong to Eclipse.
+            // On macOS the file arrives as an event (SystemOpen.kt), elsewhere as the first argument.
+            // No icon for macOS here: Compose would copy it into the app after signing it and break the signature; without one,
+            // the files get the app's icon.
+            fileAssociation(
+                "application/x-ermaster2", "erm2", "ERMaster2 model",
+                project.file("icons/ermaster2.png"), project.file("icons/ermaster2.ico"),
+            )
 
             linux {
                 shortcut = true
@@ -69,6 +77,7 @@ compose.desktop {
             }
             macOS {
                 bundleID = "org.ermaster2"
+                iconFile = project.file("icons/ermaster2.icns")
                 appCategory = "public.app-category.developer-tools"
             }
         }
@@ -114,9 +123,11 @@ tasks.withType<AbstractJPackageTask>().configureEach {
 }
 
 // jpackage replaces the icon with its default when building .deb/.rpm from the app image, despite --icon.
-// Files in --resource-dir take precedence: app/icons contains ermaster2.png (Linux) and ermaster2.ico (Windows).
+// Files in --resource-dir take precedence: app/icons contains ermaster2.png (Linux) and ermaster2.ico (Windows), and
+// ermaster2.desktop: jpackage's template with "%f", without which not every Linux desktop passes the file on (#5).
 tasks.withType<AbstractJPackageTask>().configureEach {
     if (name.startsWith("package") && !name.contains("Distribution")) {
+        inputs.dir(project.file("icons"))
         freeArgs.addAll("--resource-dir", project.file("icons").absolutePath)
     }
 }
