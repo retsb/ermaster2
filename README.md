@@ -144,7 +144,8 @@ pull requests on Linux with the databases they affect, `develop` on Linux and Wi
 everything (also macOS and every database version) weekly and before a release. The version is set in
 `gradle.properties` only.
 
-**Releasing:** add the version's section to [CHANGELOG.md](CHANGELOG.md), then push a tag `v<version>`. The release
+**Releasing:** raise the version in `gradle.properties` and add its section to [CHANGELOG.md](CHANGELOG.md), merge
+`develop` into `main` and push a tag `v<version>` there. The release
 workflow (`.github/workflows/release.yml`) builds all packages and creates a draft release with them and their
 checksums, which is published by hand.
 

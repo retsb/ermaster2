@@ -71,6 +71,10 @@ texts up to date while working on them (details, dated decisions, links to commi
 | `app` | Compose UI; `EditorState` holds history, selection, tool, clipboard | every diagram change goes through `EditorState.edit(mergeKey)` |
 | `web` | read-only web viewer (Kotlin/Wasm): open `.erm2`, view, PNG/SQL download | no editing yet (web editor is a backlog item) |
 
+**Before working in a module, read its file in `.claude/rules/`** (it loads by itself only when a matching file is opened with the
+Read tool, not through the shell): `app.md`, `web.md` (also `render`), `erm-import.md`, `mcp-cli.md` (also the launchers in `app`),
+`database-tests.md` (dialects, `core/dialect`, `core/db-import`, the corpus scripts), `ci.md` (`.github`, failed CI runs).
+
 Adding a database: follow the checklist `docs/adding-a-database.md` and extend it.
 
 `core/model`, `core/edit`, `core/ai-ops`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
@@ -158,6 +162,7 @@ while working, and Oracle once at the end, in the background.
   (`git rebase` with `reword`, then push with `--force-with-lease` on the feature branch).
 - CI (details: `.claude/rules/ci.md`): pull requests test what a change probably affects, `develop` Linux and Windows without databases,
   everything runs weekly, by hand and for a release. Documentation-only changes are skipped. The version lives in `gradle.properties` only;
-  the Windows `upgradeUuid` in `app/build.gradle.kts` must never change. Check results with `gh run list` / `gh run view <id> --log-failed`.
+  the Windows `upgradeUuid` in `app/build.gradle.kts` must never change. Check results with `gh run list` / `gh run view <id> --log-failed`;
+  a macOS job cancelled without any step got no runner: `gh run rerun <id> --failed`.
 - Release: skill `release`; publishing stays manual.
 - Packages are built with Temurin 25 (`javaHome` in `app/build.gradle.kts`), not with whatever JDK is installed locally.
