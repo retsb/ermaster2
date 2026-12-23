@@ -15,7 +15,7 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 - `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,
   only name + comment. A differing logical name ends up in the comment on import.
 - Databases: PostgreSQL first, then SQLite (decision 2026-12-16, moved ahead), MySQL, MariaDB, H2, Oracle (#59, 23ai and
-  newer), SQL Server (#101, 2019 and newer); more on demand (#7). Current versions only, with modern features. Each model is bound to one database (#23).
+  newer), SQL Server (#101, 2019 and newer); more on demand (#102, #103). Current versions only, with modern features. Each model is bound to one database (#23).
 - V1 scope: open and edit a model, export SQL and images.
 - Usability modeled on ERMaster (palette on the left, canvas), but a properties panel on the right instead of modal dialogs.
 - The user interface is German, English and Japanese (menu "Einstellungen → Sprache", default: system language, stored
