@@ -183,6 +183,7 @@ opens a model right away.
 | `core/edit` | editing steps, undo/redo history, copy/paste (no UI) |
 | `core/erm-import` | importer for ERMaster files |
 | `core/db-import` | reads the schema of a database (PostgreSQL, MySQL, MariaDB, H2, Oracle, SQL Server; SQLite or H2 file) or of an SQL file into a model; JDBC drivers are fetched on first use, not shipped |
+| `core/ai-ops` | operations for an AI by name instead of ID, used by the MCP tools |
 | `core/format` | native file format `.erm2` (JSON, versioned) |
 | `core/dialect` | one configuration file per database (types, names, features; `src/commonMain/dialects/*.json`), model check |
 | `dialect/postgres` | PostgreSQL DDL generation, tested against real PostgreSQL 18 and 19 |
@@ -194,6 +195,8 @@ opens a model right away.
 | `dialect/all` | lookup of the dialect of a model's database |
 | `render` | diagram layout and drawing (Skia): screen and export |
 | `app` | desktop UI (Compose) |
+| `mcp` | MCP tools for AI assistants, in the app and over stdio |
+| `cli` | command line `ermaster2-cli`, with the same operations |
 | `web` | read-only web viewer (Compose for Web, Kotlin/Wasm) |
 
 `core/model`, `core/edit`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform modules (JVM and
