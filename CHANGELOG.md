@@ -51,6 +51,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   (#5) (#150).
 
 ### Changed
+- The website https://retsb.github.io/ermaster2/ starts with a page about ERMaster2, in English and German; the web viewer
+  moves to `/viewer/`, and old links to it with `?file=` are forwarded (#94) (#152).
 - The user interface is tidier and easier to read (#109) (#149):
   - Colors: key columns, hints and placeholders have enough contrast in light and dark; red means an error, amber a
     warning, each with a drawn icon.

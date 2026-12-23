@@ -1,7 +1,8 @@
-name: Web viewer demo
+name: Website
 
-# Publishes the read-only web viewer with the sample model on GitHub Pages:
-# https://retsb.github.io/ermaster2/?file=shop.erm2
+# Publishes the website on GitHub Pages (#94): the landing page (site/) at https://retsb.github.io/ermaster2/ and the
+# read-only web viewer with the sample model at https://retsb.github.io/ermaster2/viewer/?file=shop.erm2
+# The landing page forwards old viewer links (/?file=…) to /viewer/.
 # GitHub Pages needs a public repository on the free plan, so the jobs are skipped while the repository is private.
 
 on:
@@ -31,19 +32,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Build the web viewer
         run: ./gradlew :web:wasmJsBrowserDistribution
-      - name: Add the sample models
-        run: cp samples/*.erm2 web/build/dist/wasmJs/productionExecutable/
+      - name: Put the website together
+        run: |
+          mkdir -p build/site/viewer
+          cp -r site/index.html site/app.js site/styles.css site/assets build/site/
+          cp docs/images/readme-light.png docs/images/readme-dark.png build/site/assets/
+          cp -r web/build/dist/wasmJs/productionExecutable/. samples/*.erm2 build/site/viewer/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: web/build/dist/wasmJs/productionExecutable/
+          path: build/site/
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}?file=shop.erm2
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5

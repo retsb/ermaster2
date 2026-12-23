@@ -17,7 +17,7 @@ correct these steps when a release shows that something is different.
 3. Run the full build. Check for names of the test corpus (CLAUDE.local.md) before every commit, push and tag.
    Commit as `Release <version>`, push, pull request into `develop`.
 4. After the user has merged it: merge `develop` into `main` (`git merge --no-ff`, message `Merge release <version> into main`)
-   and push `main`. This also publishes the web viewer demo (`pages.yml`).
+   and push `main`. This also publishes the website: landing page (`site/`) and web viewer under `/viewer/` (`pages.yml`).
 5. Tag that merge commit on `main` as `v<version>` and push the tag. `release.yml` runs all tests on every system and
    database, builds the packages and creates a draft release (notes from `CHANGELOG.md` plus `.github/release-footer.md`,
    `SHA256SUMS.txt`).
