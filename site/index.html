@@ -9,8 +9,18 @@
   </script>
   <title>ERMaster2 — Modern ER Diagram Editor with MCP</title>
   <meta name="description" content="Quick, uncluttered ER diagram editor for PostgreSQL, MySQL, MariaDB, SQLite, H2, Oracle and SQL Server with built-in AI/MCP support." />
-  <meta name="color-scheme" content="dark light" />
-  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+    <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <link rel="alternate" hreflang="en" href="https://retsb.github.io/ermaster2/" />
+  <link rel="alternate" hreflang="de" href="https://retsb.github.io/ermaster2/de/" />
+  <script>
+    // Before the first paint, so that the page does not flash in the other theme
+    (() => {
+      let theme = null;
+      try { theme = localStorage.getItem('erm2-theme'); } catch { /* storage blocked */ }
+      document.documentElement.classList.add('js');
+      document.documentElement.dataset.theme = theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    })();
+  </script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -20,23 +30,20 @@
   <header class="site-header">
     <div class="container header-inner">
       <a href="#top" class="brand" aria-label="ERMaster2 Home">
-        <!-- Swap src to https://raw.githubusercontent.com/retsb/ermaster2/develop/app/icons/ermaster2.png if you prefer your original icon -->
         <img class="brand-logo" src="assets/logo.svg" alt="" width="34" height="34" />
         <span class="brand-name">ERMaster<span class="brand-accent">2</span></span>
       </a>
 
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="#features" data-i18n="nav.features">Features</a>
-        <a href="#demo" data-i18n="nav.demo">Demo</a>
-        <a href="#dialects" data-i18n="nav.dialects">Databases</a>
-        <a href="#quickstart" data-i18n="nav.quickstart">Quickstart</a>
-        <a href="#links" data-i18n="nav.docs">Docs</a>
+        <a href="#features">Features</a>
+        <a href="#demo">Demo</a>
+        <a href="#dialects">Databases</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="#links">Docs</a>
       </nav>
 
       <div class="header-actions">
-        <button id="langToggle" class="icon-btn pill-btn" type="button" aria-label="Switch language">
-          <span class="lang-indicator" id="langLabel">DE</span>
-        </button>
+        <a class="icon-btn pill-btn" href="de/" hreflang="de" lang="de" aria-label="Deutsch">DE</a>
         <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle theme">
           <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <circle cx="12" cy="12" r="4"></circle>
@@ -67,13 +74,9 @@
           <span class="status-pill subtle">Linux · Windows · macOS</span>
         </div>
 
-        <h1 class="hero-title" data-i18n-html="hero.title">
-          ER diagrams without clutter — <span class="gradient-text">built for real databases &amp; AI.</span>
-        </h1>
+        <h1 class="hero-title">ER diagrams without clutter — <span class="gradient-text">built for real databases &amp; AI.</span></h1>
 
-        <p class="hero-subtitle" data-i18n="hero.subtitle">
-          A fast, standalone desktop editor inspired by classic ERMaster. Full native support for 7 relational databases, Git-friendly .erm2 files, and live AI collaboration via MCP.
-        </p>
+        <p class="hero-subtitle">A fast, standalone desktop editor inspired by classic ERMaster. Full native support for 7 relational databases, Git-friendly .erm2 files, and live AI collaboration via MCP.</p>
 
         <div class="hero-ctas">
           <a href="https://github.com/retsb/ermaster2/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
@@ -82,21 +85,21 @@
               <polyline points="7 10 12 15 17 10"></polyline>
               <line x1="12" y1="15" x2="12" y2="3"></line>
             </svg>
-            <span data-i18n="hero.ctaDownload">Download Release</span>
+            <span>Download Release</span>
           </a>
           <a href="viewer/?file=shop.erm2" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="10"></circle>
               <polygon points="10 8 16 12 10 16 10 8"></polygon>
             </svg>
-            <span data-i18n="hero.ctaViewer">Try Web Viewer</span>
+            <span>Try Web Viewer</span>
           </a>
           <a href="https://github.com/retsb/ermaster2" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">
-            <span data-i18n="hero.ctaGithub">GitHub Repo</span> →
+            <span>GitHub Repo</span> →
           </a>
         </div>
 
-        <div class="db-strip" aria-label="Supported databases">
+        <div class="db-strip" role="group" aria-label="Supported databases">
           <span class="db-chip">PostgreSQL</span>
           <span class="db-chip">MySQL</span>
           <span class="db-chip">MariaDB</span>
@@ -113,57 +116,58 @@
           <div class="window-dots" aria-hidden="true">
             <span></span><span></span><span></span>
           </div>
-          <span class="canvas-filename">shop.erm2 <span class="file-hint" data-i18n="canvas.hint">· drag the tables!</span></span>
+          <span class="canvas-filename">shop.erm2</span>
           <button id="simulateMcpBtn" class="mcp-trigger" type="button">
             <span class="sparkle" aria-hidden="true">✦</span>
-            <span data-i18n="canvas.aiBtn">Simulate AI (MCP)</span>
+            <span>Simulate AI (MCP)</span>
           </button>
         </div>
 
         <div class="er-canvas" id="erCanvas">
-          <svg class="er-edges" id="erEdges" aria-hidden="true"></svg>
+          <div class="er-stage" id="erStage">
+            <svg class="er-edges" id="erEdges" aria-hidden="true"></svg>
 
-          <div class="er-table" id="tbl-customer" data-x="4" data-y="8" tabindex="0">
-            <div class="er-table-head head-blue">customer</div>
-            <div class="er-col"><span class="k pk">PK</span><span>id</span><span class="t">bigint</span></div>
-            <div class="er-col"><span class="k"></span><span>email</span><span class="t">text</span></div>
-            <div class="er-col"><span class="k"></span><span>name</span><span class="t">text</span></div>
+            <div class="er-table" id="tbl-customer" style="left:12px;top:14px;width:160px" tabindex="0" role="group" aria-label="customer">
+              <div class="er-table-head head-blue">customer</div>
+              <div class="er-col"><span class="k pk">PK</span><span>id</span><span class="t">bigint</span></div>
+              <div class="er-col"><span class="k "></span><span>email</span><span class="t">varchar(254)</span></div>
+              <div class="er-col"><span class="k "></span><span>name</span><span class="t">varchar(200)</span></div>
+            </div>
+            <div class="er-table" id="tbl-orders" style="left:206px;top:14px;width:188px" tabindex="0" role="group" aria-label="orders">
+              <div class="er-table-head head-indigo">orders</div>
+              <div class="er-col"><span class="k pk">PK</span><span>id</span><span class="t">bigint</span></div>
+              <div class="er-col"><span class="k fk">FK</span><span>customer_id</span><span class="t">bigint</span></div>
+              <div class="er-col"><span class="k "></span><span>ordered_at</span><span class="t">timestamptz</span></div>
+            </div>
+            <div class="er-table" id="tbl-item" style="left:438px;top:14px;width:156px" tabindex="0" role="group" aria-label="order_item">
+              <div class="er-table-head head-slate">order_item</div>
+              <div class="er-col"><span class="k pk">PK</span><span>order_id</span><span class="t">bigint</span></div>
+              <div class="er-col"><span class="k pk">PK</span><span>position</span><span class="t">integer</span></div>
+              <div class="er-col"><span class="k fk">FK</span><span>product_id</span><span class="t">bigint</span></div>
+            </div>
+            <div class="er-table" id="tbl-product" style="left:438px;top:196px;width:164px" tabindex="0" role="group" aria-label="product">
+              <div class="er-table-head head-blue">product</div>
+              <div class="er-col"><span class="k pk">PK</span><span>id</span><span class="t">bigint</span></div>
+              <div class="er-col"><span class="k "></span><span>sku</span><span class="t">varchar(32)</span></div>
+              <div class="er-col"><span class="k "></span><span>price</span><span class="t">numeric(10,2)</span></div>
+            </div>
+            <div class="er-table er-table-ai is-hidden" id="tbl-review" style="left:160px;top:186px;width:168px" tabindex="0" role="group" aria-label="review">
+              <div class="er-table-head head-emerald">review <span class="ai-tag">AI</span></div>
+              <div class="er-col"><span class="k pk">PK</span><span>id</span><span class="t">bigint</span></div>
+              <div class="er-col"><span class="k fk">FK</span><span>product_id</span><span class="t">bigint</span></div>
+              <div class="er-col"><span class="k fk">FK</span><span>customer_id</span><span class="t">bigint</span></div>
+              <div class="er-col"><span class="k "></span><span>rating</span><span class="t">smallint</span></div>
+            </div>
           </div>
-
-          <div class="er-table" id="tbl-orders" data-x="36" data-y="5" tabindex="0">
-            <div class="er-table-head head-indigo">orders</div>
-            <div class="er-col"><span class="k pk">PK</span><span>id</span><span class="t">bigint</span></div>
-            <div class="er-col"><span class="k fk">FK</span><span>customer_id</span><span class="t">bigint</span></div>
-            <div class="er-col"><span class="k"></span><span>created_at</span><span class="t">timestamptz</span></div>
-          </div>
-
-          <div class="er-table" id="tbl-product" data-x="4" data-y="56" tabindex="0">
-            <div class="er-table-head head-blue">product</div>
-            <div class="er-col"><span class="k pk">PK</span><span>id</span><span class="t">bigint</span></div>
-            <div class="er-col"><span class="k"></span><span>sku</span><span class="t">text</span></div>
-            <div class="er-col"><span class="k"></span><span>embedding</span><span class="t">vector</span></div>
-          </div>
-
-          <div class="er-table" id="tbl-item" data-x="64" data-y="52" tabindex="0">
-            <div class="er-table-head head-slate">order_item</div>
-            <div class="er-col"><span class="k pk">PK</span><span>id</span><span class="t">bigint</span></div>
-            <div class="er-col"><span class="k fk">FK</span><span>order_id</span><span class="t">bigint</span></div>
-            <div class="er-col"><span class="k fk">FK</span><span>product_id</span><span class="t">bigint</span></div>
-          </div>
-
-          <div class="er-table er-table-ai is-hidden" id="tbl-review" data-x="35" data-y="55" tabindex="0">
-            <div class="er-table-head head-emerald">review <span class="ai-tag">AI</span></div>
-            <div class="er-col"><span class="k pk">PK</span><span>id</span><span class="t">bigint</span></div>
-            <div class="er-col"><span class="k fk">FK</span><span>product_id</span><span class="t">bigint</span></div>
-            <div class="er-col"><span class="k fk">FK</span><span>customer_id</span><span class="t">bigint</span></div>
-            <div class="er-col"><span class="k"></span><span>rating</span><span class="t">smallint</span></div>
-          </div>
-
-          <div class="mcp-bar is-hidden" id="mcpBar" role="status" aria-live="polite">
-            <span class="mcp-bar-text" data-i18n-html="canvas.mcpSummary"><strong>MCP:</strong> +1 table (review), +2 relations</span>
+        </div>
+        <div class="canvas-foot">
+          <span class="visually-hidden" id="aiStatus" role="status"></span>
+          <span class="canvas-hint" id="canvasHint">Drag the tables, or let the AI add one.</span>
+          <div class="mcp-bar" id="mcpBar" hidden>
+            <span class="mcp-bar-text"><strong>MCP:</strong> +1 table (review), +2 relations</span>
             <div class="mcp-bar-actions">
-              <button id="mcpKeepBtn" class="mini-btn mini-keep" type="button" data-i18n="canvas.keep">Keep</button>
-              <button id="mcpUndoBtn" class="mini-btn mini-undo" type="button" data-i18n="canvas.discard">Discard</button>
+              <button id="mcpKeepBtn" class="mini-btn mini-keep" type="button">Keep</button>
+              <button id="mcpUndoBtn" class="mini-btn mini-undo" type="button">Discard</button>
             </div>
           </div>
         </div>
@@ -173,9 +177,9 @@
     <!-- Core Pillars / Features -->
     <section id="features" class="section container">
       <div class="section-head">
-        <span class="eyebrow" data-i18n="features.eyebrow">Core Ideas</span>
-        <h2 data-i18n="features.title">Built around three principles</h2>
-        <p data-i18n="features.subtitle">Everything you loved about classic ERMaster — rewritten from scratch, clutter-free, and ready for modern databases and AI workflows.</p>
+        <span class="eyebrow">Core Ideas</span>
+        <h2>Built around three principles</h2>
+        <p>What made classic ERMaster a joy to use — rewritten from scratch, clutter-free, and ready for modern databases and AI workflows.</p>
       </div>
 
       <div class="bento-grid">
@@ -185,27 +189,26 @@
               <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
             </svg>
           </div>
-          <h3 data-i18n="f1.title">Quick &amp; uncluttered</h3>
-          <p data-i18n="f1.body">Palette, canvas and an inline properties panel — edit tables directly without modal dialogs. Every change applies immediately and can be undone. Includes type completion, search, orthogonal routing, spreadsheet paste, alignment helpers, and one-click lint fixes.</p>
+          <h3>Quick &amp; uncluttered</h3>
+          <p>Palette, canvas and an inline properties panel — edit tables directly without modal dialogs. Every change applies immediately and can be undone. Includes type completion, search, orthogonal routing, spreadsheet paste, alignment helpers, and one-click lint fixes.</p>
           <ul class="mini-list">
-            <li data-i18n="f1.li1">Light &amp; dark mode</li>
-            <li data-i18n="f1.li2">EN &amp; DE interface</li>
-            <li data-i18n="f1.li3">Copy/paste across models</li>
-            <li data-i18n="f1.li4">Keyboard-friendly</li>
+            <li>Light &amp; dark mode</li>
+            <li>English, German, Japanese</li>
+            <li>Copy/paste across models</li>
+            <li>Keyboard shortcuts</li>
           </ul>
         </article>
 
         <article class="card card-accent reveal">
           <div class="card-icon icon-emerald">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path>
-              <path d="M19 10v1a7 7 0 0 1-14 0v-1"></path>
-              <line x1="12" y1="18" x2="12" y2="22"></line>
+              <path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9z"></path>
+              <path d="M19 3v4M17 5h4M19 17v4M17 19h4"></path>
             </svg>
           </div>
-          <h3 data-i18n="f2.title">Design together with AI (MCP)</h3>
-          <p data-i18n="f2.body">Ask Claude Code or any MCP client to add tables or FK indexes. Changes appear highlighted right on the canvas and group into a single undo step — keep or discard with one click.</p>
-          <p class="card-note" data-i18n="f2.note">Off by default · Localhost only · Token-protected · Headless stdio mode included.</p>
+          <h3>Design together with AI (MCP)</h3>
+          <p>Ask Claude Code or any MCP client to add tables or FK indexes. Changes appear highlighted right on the canvas and group into a single undo step — keep or discard with one click.</p>
+          <p class="card-note">Off by default · Localhost only · Token-protected · Headless stdio mode included.</p>
         </article>
 
         <article class="card reveal">
@@ -216,8 +219,8 @@
               <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
             </svg>
           </div>
-          <h3 data-i18n="f3.title">Full database power</h3>
-          <p data-i18n="f3.body">No lowest common denominator. Models keep native types, partial/expression/INCLUDE indexes, pgvector, STRICT tables, Oracle vector/bitmap, SQL Server extended properties, plus raw SQL passthrough for partitioning &amp; EXCLUDE.</p>
+          <h3>Full database power</h3>
+          <p>No lowest common denominator. Models keep native types, partial/expression/INCLUDE indexes, pgvector, STRICT tables, Oracle vector/bitmap, SQL Server extended properties, plus raw SQL passthrough for partitioning &amp; EXCLUDE.</p>
         </article>
 
         <article class="card reveal">
@@ -229,8 +232,8 @@
               <line x1="16" y1="17" x2="8" y2="17"></line>
             </svg>
           </div>
-          <h3 data-i18n="f4.title">Git-friendly .erm2 format</h3>
-          <p data-i18n="f4.body">Readable, diff-friendly JSON backed by a published JSON Schema. ERMaster2 notices external edits from git or AI tools, takes them over at once, highlighted, as one undo step.</p>
+          <h3>Git-friendly .erm2 format</h3>
+          <p>Readable, diff-friendly JSON backed by a published JSON Schema. ERMaster2 notices external edits from git or AI tools, takes them over at once, highlighted, as one undo step.</p>
         </article>
 
         <article class="card reveal">
@@ -243,26 +246,27 @@
               <line x1="4" y1="4" x2="9" y2="9"></line>
             </svg>
           </div>
-          <h3 data-i18n="f5.title">Import, convert &amp; export</h3>
-          <p data-i18n="f5.body">Open classic .erm files (read-only), reverse-engineer live DBs or SQL dumps, convert models across all 7 dialects with a detailed report, and export DDL (with live preview), PNG or SVG.</p>
+          <h3>Import, convert &amp; export</h3>
+          <p>Open classic .erm files (read-only), reverse-engineer live DBs or SQL dumps, convert models across all 7 dialects with a detailed report, and export DDL (with live preview), PNG or SVG.</p>
         </article>
       </div>
     </section>
 
-    <!-- Demo / Screenshot / Animated Tour Showcase -->
+    <!-- Screenshots -->
     <section id="demo" class="section container">
       <div class="section-head">
-        <span class="eyebrow" data-i18n="demo.eyebrow">Preview</span>
-        <h2 data-i18n="demo.title">See ERMaster2 in action</h2>
-        <p data-i18n="demo.subtitle">Switch between the live dark/light app screenshot, the animated workflow tour, or launch the browser viewer directly.</p>
+        <span class="eyebrow">Preview</span>
+        <h2>See ERMaster2 in action</h2>
+        <p>The editor itself, a change made by an AI, and the SQL it writes. Or open the sample model in your browser.</p>
       </div>
 
       <div class="showcase-card reveal">
         <div class="showcase-toolbar">
-          <div class="tab-group" role="tablist" aria-label="Preview modes">
-            <button class="tab-btn is-active" data-preview="screenshot" role="tab" aria-selected="true" data-i18n="demo.tabShot">Screenshot (auto theme)</button>
-            <button class="tab-btn" data-preview="gif" role="tab" aria-selected="false" data-i18n="demo.tabGif">Demo Tour</button>
-            <button class="tab-btn" data-preview="viewer" role="tab" aria-selected="false" data-i18n="demo.tabViewer">Web Viewer</button>
+          <div class="tab-group" role="group" aria-label="Screenshots">
+            <button class="tab-btn is-active" data-preview="editor" type="button" aria-pressed="true">Editor</button>
+            <button class="tab-btn" data-preview="ai" type="button" aria-pressed="false">AI change</button>
+            <button class="tab-btn" data-preview="sql" type="button" aria-pressed="false">SQL export</button>
+            <button class="tab-btn" data-preview="viewer" type="button" aria-pressed="false">Web viewer</button>
           </div>
           <a href="https://github.com/retsb/ermaster2/blob/develop/samples/shop.erm2" target="_blank" rel="noopener noreferrer" class="toolbar-link">
             samples/shop.erm2 ↗
@@ -270,253 +274,26 @@
         </div>
 
         <div class="showcase-stage">
-          <!-- Screenshot Panel -->
-          <div class="preview-pane is-active" id="pane-screenshot">
-            <img
-              id="appScreenshot"
-              src="assets/readme-dark.png"
-              alt="ERMaster2 showing the sample shop model with categories, relationships, a view, a note and the properties panel"
-              loading="lazy"
-            />
+          <div class="preview-pane is-active" id="pane-editor">
+            <a class="only-dark" href="assets/readme-dark.png" target="_blank"><img src="assets/readme-dark.png" width="1640" height="940" loading="lazy" alt="ERMaster2 with the sample shop model: categories, relationships, a view, a note and the properties panel" /></a>
+            <a class="only-light" href="assets/readme-light.png" target="_blank"><img src="assets/readme-light.png" width="1640" height="940" loading="lazy" alt="ERMaster2 with the sample shop model: categories, relationships, a view, a note and the properties panel" /></a>
           </div>
-
-          <!-- Animated SVG/CSS Tour Panel -->
-          <div class="preview-pane" id="pane-gif">
-            <div class="tour-wrap" id="tourWrap" data-step="1" data-playing="true">
-              <svg class="tour-svg" viewBox="0 0 960 540" role="img" aria-label="Animated ERMaster2 workflow tour">
-                <defs>
-                  <pattern id="tourGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-                    <circle cx="1.5" cy="1.5" r="1.1" class="t-grid-dot" />
-                  </pattern>
-                  <filter id="aiGlow" x="-20%" y="-20%" width="140%" height="140%">
-                    <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#10b981" flood-opacity="0.45" />
-                  </filter>
-                  <linearGradient id="tourLogo" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stop-color="#38bdf8" />
-                    <stop offset="100%" stop-color="#6366f1" />
-                  </linearGradient>
-                </defs>
-
-                <rect width="960" height="540" class="t-bg" />
-                <rect x="64" y="44" width="626" height="496" fill="url(#tourGrid)" />
-
-                <!-- Top Toolbar -->
-                <rect x="0" y="0" width="960" height="44" class="t-chrome" />
-                <line x1="0" y1="44" x2="960" y2="44" class="t-border" />
-                <rect x="16" y="10" width="24" height="24" rx="6" fill="url(#tourLogo)" />
-                <rect x="21" y="15" width="7" height="6" rx="1.5" fill="#0f172a" opacity="0.8" />
-                <rect x="29" y="23" width="7" height="6" rx="1.5" fill="#10b981" />
-                <text x="48" y="27" class="t-title">shop.erm2 — ERMaster2</text>
-
-                <rect x="242" y="11" width="114" height="22" rx="11" class="t-pill" />
-                <text x="299" y="26" text-anchor="middle" class="t-pill-text">PostgreSQL 19</text>
-
-                <g class="t-mcp-badge">
-                  <rect x="690" y="11" width="128" height="22" rx="11" class="t-mcp-pill" />
-                  <circle cx="705" cy="22" r="4" class="t-mcp-dot" />
-                  <text x="716" y="26" class="t-mcp-text">MCP: active</text>
-                </g>
-
-                <rect x="828" y="11" width="116" height="22" rx="11" class="t-ddl-pill" />
-                <text x="886" y="26" text-anchor="middle" class="t-pill-text">Export DDL</text>
-
-                <!-- Left Tool Palette -->
-                <rect x="0" y="44" width="64" height="496" class="t-chrome" />
-                <line x1="64" y1="44" x2="64" y2="540" class="t-border" />
-
-                <rect x="14" y="64" width="36" height="36" rx="9" class="t-tool t-tool-select" />
-                <path d="M27 74l11 9-4.5 1 2 5-2.5 1-2-5-4 3z" class="t-icon" />
-
-                <rect x="14" y="112" width="36" height="36" rx="9" class="t-tool t-tool-table" />
-                <rect x="22" y="121" width="20" height="18" rx="2.5" fill="none" class="t-icon-stroke" stroke-width="1.8" />
-                <line x1="22" y1="127" x2="42" y2="127" class="t-icon-stroke" stroke-width="1.8" />
-                <line x1="30" y1="127" x2="30" y2="139" class="t-icon-stroke" stroke-width="1.4" />
-
-                <rect x="14" y="160" width="36" height="36" rx="9" class="t-tool t-tool-rel" />
-                <circle cx="23" cy="178" r="3" fill="none" class="t-icon-stroke" stroke-width="1.8" />
-                <path d="M26 178h14m0 0l-4-4m4 4l-4 4" fill="none" class="t-icon-stroke" stroke-width="1.8" stroke-linecap="round" />
-
-                <rect x="14" y="208" width="36" height="36" rx="9" class="t-tool" />
-                <path d="M23 218h18v12l-6 6H23z" fill="none" class="t-icon-stroke" stroke-width="1.6" stroke-linejoin="round" />
-
-                <!-- Orthogonal Relations -->
-                <g class="t-edge t-edge-base">
-                  <path d="M 250 140 L 340 140" />
-                  <path d="M 340 140 L 332 135 M 340 140 L 332 145" />
-                </g>
-
-                <g class="t-edge t-edge-rel">
-                  <path class="draw-line" pathLength="100" d="M 502 140 L 577 140 L 577 250" />
-                  <path class="draw-foot" d="M 577 250 L 572 242 M 577 250 L 582 242" />
-                  <path class="draw-line" pathLength="100" d="M 169 426 L 169 446 L 577 446 L 577 368" />
-                  <path class="draw-foot" d="M 577 368 L 572 376 M 577 368 L 582 376" />
-                </g>
-
-                <g class="t-edge t-edge-ai">
-                  <path class="draw-line-ai" pathLength="100" d="M 169 194 L 169 242 L 370 242 L 370 290" />
-                  <path class="draw-foot-ai" d="M 370 290 L 365 282 M 370 290 L 375 282" />
-                  <path class="draw-line-ai" pathLength="100" d="M 250 364 L 292 364" />
-                  <path class="draw-foot-ai" d="M 292 364 L 284 359 M 292 364 L 284 369" />
-                </g>
-
-                <!-- Tables -->
-                <g class="t-table" transform="translate(88, 86)">
-                  <rect width="162" height="108" rx="9" class="t-tbl-body" />
-                  <path d="M0 9a9 9 0 0 1 9-9h144a9 9 0 0 1 9 9v21H0z" fill="#0284c7" />
-                  <text x="10" y="20" class="t-tbl-head">customer</text>
-                  <text x="10" y="48" class="t-pk">PK</text><text x="32" y="48" class="t-col">id</text><text x="152" y="48" text-anchor="end" class="t-type">bigint</text>
-                  <line x1="0" y1="56" x2="162" y2="56" class="t-row-line" />
-                  <text x="32" y="72" class="t-col">email</text><text x="152" y="72" text-anchor="end" class="t-type">text</text>
-                  <line x1="0" y1="80" x2="162" y2="80" class="t-row-line" />
-                  <text x="32" y="96" class="t-col">name</text><text x="152" y="96" text-anchor="end" class="t-type">text</text>
-                </g>
-
-                <g class="t-table" transform="translate(340, 86)">
-                  <rect width="162" height="108" rx="9" class="t-tbl-body" />
-                  <path d="M0 9a9 9 0 0 1 9-9h144a9 9 0 0 1 9 9v21H0z" fill="#4f46e5" />
-                  <text x="10" y="20" class="t-tbl-head">orders</text>
-                  <text x="10" y="48" class="t-pk">PK</text><text x="32" y="48" class="t-col">id</text><text x="152" y="48" text-anchor="end" class="t-type">bigint</text>
-                  <line x1="0" y1="56" x2="162" y2="56" class="t-row-line" />
-                  <text x="10" y="72" class="t-fk">FK</text><text x="32" y="72" class="t-col">customer_id</text><text x="152" y="72" text-anchor="end" class="t-type">bigint</text>
-                  <line x1="0" y1="80" x2="162" y2="80" class="t-row-line" />
-                  <text x="32" y="96" class="t-col">created_at</text><text x="152" y="96" text-anchor="end" class="t-type">ts</text>
-                </g>
-
-                <g class="t-table" transform="translate(88, 318)">
-                  <rect width="162" height="108" rx="9" class="t-tbl-body" />
-                  <path d="M0 9a9 9 0 0 1 9-9h144a9 9 0 0 1 9 9v21H0z" fill="#0284c7" />
-                  <text x="10" y="20" class="t-tbl-head">product</text>
-                  <text x="10" y="48" class="t-pk">PK</text><text x="32" y="48" class="t-col">id</text><text x="152" y="48" text-anchor="end" class="t-type">bigint</text>
-                  <line x1="0" y1="56" x2="162" y2="56" class="t-row-line" />
-                  <text x="32" y="72" class="t-col">sku</text><text x="152" y="72" text-anchor="end" class="t-type">text</text>
-                  <line x1="0" y1="80" x2="162" y2="80" class="t-row-line" />
-                  <text x="32" y="96" class="t-col">embedding</text><text x="152" y="96" text-anchor="end" class="t-type">vector</text>
-                </g>
-
-                <g class="t-table t-tbl-item">
-                  <g transform="translate(492, 250)">
-                    <rect width="170" height="118" rx="9" class="t-tbl-body t-tbl-selected" />
-                    <path d="M0 9a9 9 0 0 1 9-9h152a9 9 0 0 1 9 9v21H0z" fill="#475569" />
-                    <text x="10" y="20" class="t-tbl-head">order_item</text>
-                    <text x="10" y="48" class="t-pk">PK</text><text x="32" y="48" class="t-col">id</text><text x="160" y="48" text-anchor="end" class="t-type">bigint</text>
-                    <line x1="0" y1="56" x2="170" y2="56" class="t-row-line" />
-                    <text x="10" y="72" class="t-fk">FK</text><text x="32" y="72" class="t-col">order_id</text><text x="160" y="72" text-anchor="end" class="t-type">bigint</text>
-                    <line x1="0" y1="80" x2="170" y2="80" class="t-row-line" />
-                    <text x="10" y="96" class="t-fk">FK</text><text x="32" y="96" class="t-col">product_id</text><text x="160" y="96" text-anchor="end" class="t-type">bigint</text>
-                    <line x1="0" y1="103" x2="170" y2="103" class="t-row-line" />
-                    <text x="32" y="114" class="t-col-sm">qty</text><text x="160" y="114" text-anchor="end" class="t-type-sm">int</text>
-                  </g>
-                </g>
-
-                <g class="t-table t-tbl-review">
-                  <g transform="translate(292, 290)">
-                    <rect width="156" height="122" rx="9" class="t-tbl-body t-tbl-ai-rect" />
-                    <path d="M0 9a9 9 0 0 1 9-9h138a9 9 0 0 1 9 9v21H0z" fill="#059669" />
-                    <text x="10" y="20" class="t-tbl-head">review</text>
-                    <rect x="116" y="7" width="30" height="16" rx="8" fill="rgba(255,255,255,0.22)" />
-                    <text x="131" y="18.5" text-anchor="middle" class="t-ai-chip">AI</text>
-                    <text x="10" y="48" class="t-pk">PK</text><text x="30" y="48" class="t-col">id</text><text x="146" y="48" text-anchor="end" class="t-type">bigint</text>
-                    <line x1="0" y1="56" x2="156" y2="56" class="t-row-line" />
-                    <text x="10" y="72" class="t-fk">FK</text><text x="30" y="72" class="t-col">product_id</text><text x="146" y="72" text-anchor="end" class="t-type">bigint</text>
-                    <line x1="0" y1="80" x2="156" y2="80" class="t-row-line" />
-                    <text x="10" y="96" class="t-fk">FK</text><text x="30" y="96" class="t-col">customer_id</text><text x="146" y="96" text-anchor="end" class="t-type">bigint</text>
-                    <line x1="0" y1="104" x2="156" y2="104" class="t-row-line" />
-                    <text x="30" y="116" class="t-col-sm">rating</text><text x="146" y="116" text-anchor="end" class="t-type-sm">smallint</text>
-                  </g>
-                </g>
-
-                <!-- Floating MCP Approval Toast -->
-                <g class="t-mcp-toast">
-                  <rect x="110" y="468" width="534" height="44" rx="22" class="t-toast-bg" />
-                  <text x="132" y="495" class="t-toast-text" data-i18n="tour.toast">MCP: +1 table (review), +2 relations</text>
-                  <rect x="500" y="476" width="70" height="28" rx="14" fill="#10b981" />
-                  <text x="535" y="494" text-anchor="middle" class="t-toast-keep" data-i18n="canvas.keep">Keep</text>
-                  <rect x="578" y="476" width="54" height="28" rx="14" class="t-toast-undo-bg" />
-                  <text x="605" y="494" text-anchor="middle" class="t-toast-undo" data-i18n="canvas.discard">Undo</text>
-                </g>
-
-                <!-- Right Panel -->
-                <rect x="690" y="44" width="270" height="496" class="t-chrome" />
-                <line x1="690" y1="44" x2="690" y2="540" class="t-border" />
-
-                <g class="t-panel-props">
-                  <text x="710" y="76" class="t-panel-title" data-i18n="tour.propsTitle">Properties</text>
-                  <rect x="710" y="92" width="230" height="32" rx="7" class="t-input" />
-                  <text x="722" y="112" class="t-input-label-item">order_item</text>
-                  <text x="722" y="112" class="t-input-label-review">review</text>
-
-                  <text x="710" y="150" class="t-panel-sub" data-i18n="tour.columns">Columns</text>
-                  <rect x="710" y="162" width="230" height="142" rx="8" class="t-input" />
-                  <text x="722" y="188" class="t-pk">PK</text><text x="746" y="188" class="t-col">id</text><text x="926" y="188" text-anchor="end" class="t-type">bigint</text>
-                  <line x1="710" y1="200" x2="940" y2="200" class="t-row-line" />
-                  <text x="722" y="222" class="t-fk">FK</text><text x="746" y="222" class="t-col">order_id / product_id</text>
-                  <line x1="710" y1="234" x2="940" y2="234" class="t-row-line" />
-                  <text x="722" y="256" class="t-fk">FK</text><text x="746" y="256" class="t-col">product_id / customer_id</text>
-                  <line x1="710" y1="268" x2="940" y2="268" class="t-row-line" />
-                  <text x="746" y="290" class="t-col">qty / rating</text><text x="926" y="290" text-anchor="end" class="t-type">int</text>
-
-                  <rect x="710" y="328" width="230" height="58" rx="8" class="t-hint-box" />
-                  <text x="724" y="351" class="t-hint-head" data-i18n="tour.inlineTitle">No modal dialogs</text>
-                  <text x="724" y="370" class="t-hint-body" data-i18n="tour.inlineDesc">Instant apply · 1-click undo</text>
-                </g>
-
-                <g class="t-panel-ddl">
-                  <text x="710" y="76" class="t-panel-title" data-i18n="tour.ddlTitle">DDL Preview</text>
-                  <rect x="710" y="94" width="230" height="316" rx="10" fill="#0d1526" stroke="#334155" />
-                  <text x="724" y="122" class="t-code-cm">-- Generated PostgreSQL 19</text>
-                  <text x="724" y="148" class="t-code"><tspan class="t-kw">CREATE TABLE</tspan> review (</text>
-                  <text x="724" y="170" class="t-code">  id          <tspan class="t-tp">bigint</tspan> <tspan class="t-kw">PK</tspan>,</text>
-                  <text x="724" y="192" class="t-code">  product_id  <tspan class="t-tp">bigint</tspan> <tspan class="t-kw">FK</tspan>,</text>
-                  <text x="724" y="214" class="t-code">  customer_id <tspan class="t-tp">bigint</tspan> <tspan class="t-kw">FK</tspan>,</text>
-                  <text x="724" y="236" class="t-code">  rating      <tspan class="t-tp">smallint</tspan>,</text>
-                  <text x="724" y="258" class="t-code">  <tspan class="t-kw">CHECK</tspan> (rating 1..5)</text>
-                  <text x="724" y="280" class="t-code">);</text>
-                  <text x="724" y="318" class="t-code"><tspan class="t-kw">CREATE INDEX</tspan> idx_rev_prod</text>
-                  <text x="724" y="340" class="t-code">  <tspan class="t-kw">ON</tspan> review (product_id);</text>
-                  <text x="724" y="378" class="t-code-ok">✓ Round-trip verified</text>
-                </g>
-
-                <!-- Animated Pointer Cursor -->
-                <g class="tour-cursor" aria-hidden="true">
-                  <circle cx="0" cy="0" r="14" class="t-cursor-ring" />
-                  <path d="M0 0 L0 19 L5.2 14.4 L9.2 22 L12.4 20.4 L8.5 13 L15 13 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round" />
-                </g>
-              </svg>
-
-              <div class="tour-controls">
-                <div class="tour-steps" role="tablist" aria-label="Tour steps">
-                  <button class="tour-step-btn is-active" data-tour-step="1" type="button">
-                    <span class="step-num">1</span><span data-i18n="tour.s1">Create table</span>
-                  </button>
-                  <button class="tour-step-btn" data-tour-step="2" type="button">
-                    <span class="step-num">2</span><span data-i18n="tour.s2">Connect FK</span>
-                  </button>
-                  <button class="tour-step-btn" data-tour-step="3" type="button">
-                    <span class="step-num">3</span><span data-i18n="tour.s3">AI / MCP</span>
-                  </button>
-                  <button class="tour-step-btn" data-tour-step="4" type="button">
-                    <span class="step-num">4</span><span data-i18n="tour.s4">DDL Preview</span>
-                  </button>
-                </div>
-                <button id="tourPlayBtn" class="copy-btn" type="button" aria-label="Pause tour">❚❚</button>
-                <div class="tour-progress" aria-hidden="true"><div class="tour-progress-bar" id="tourProgressBar"></div></div>
-              </div>
-            </div>
+          <div class="preview-pane" id="pane-ai">
+            <a href="assets/ai-change-en.png" target="_blank"><img src="assets/ai-change-en.png" width="1200" height="640" loading="lazy" alt="A change made by an AI: new and changed tables are highlighted, a bar above offers Keep and Discard" /></a>
+          </div>
+          <div class="preview-pane" id="pane-sql">
+            <a href="assets/sql-export-pgvector-en.png" target="_blank"><img src="assets/sql-export-pgvector-en.png" width="1100" height="760" loading="lazy" alt="The SQL export with its options and a live preview" /></a>
           </div>
 
           <!-- Web Viewer Panel -->
           <div class="preview-pane viewer-pane" id="pane-viewer">
             <div class="viewer-callout">
-              <div class="viewer-badge">Read-Only Browser Viewer</div>
-              <h3 data-i18n="demo.viewerTitle">Share .erm2 diagrams with anyone</h3>
-              <p data-i18n="demo.viewerDesc">Teammates without the desktop app can inspect your models right in the browser — also downloadable as a standalone static zip in every release.</p>
+              <div class="viewer-badge">Read-only viewer in the browser</div>
+              <h3>Share .erm2 diagrams with anyone</h3>
+              <p>Teammates without the desktop app can inspect your models right in the browser — also downloadable as a standalone static zip in every release.</p>
               <div class="viewer-actions">
-                <a href="viewer/?file=shop.erm2" target="_blank" rel="noopener noreferrer" class="btn btn-primary" data-i18n="demo.viewerLaunch">
-                  Launch shop.erm2 Viewer
-                </a>
-                <a href="https://github.com/retsb/ermaster2/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" data-i18n="demo.viewerZip">
-                  Download viewer zip
-                </a>
+                <a href="viewer/?file=shop.erm2" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Launch shop.erm2 Viewer</a>
+                <a href="https://github.com/retsb/ermaster2/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Download viewer zip</a>
               </div>
             </div>
           </div>
@@ -527,133 +304,259 @@
     <!-- Database Dialect Switcher -->
     <section id="dialects" class="section container">
       <div class="section-head">
-        <span class="eyebrow" data-i18n="dialects.eyebrow">Round-trip tested</span>
-        <h2 data-i18n="dialects.title">Real DDL for real databases</h2>
-        <p data-i18n="dialects.subtitle">Generated DDL is verified against live database engines — reading the schema back produces the exact same model.</p>
+        <span class="eyebrow">Round-trip tested</span>
+        <h2>Real SQL for real databases</h2>
+        <p>These examples are exported by ERMaster2. Its SQL is tested in the real databases, and reading the schema back gives the same model.</p>
       </div>
 
       <div class="code-card reveal">
         <div class="code-header">
-          <div class="dialect-tabs" id="dialectTabs" role="tablist" aria-label="Database dialects">
-            <button class="dialect-btn is-active" data-dialect="postgres" role="tab">PostgreSQL</button>
-            <button class="dialect-btn" data-dialect="mysql" role="tab">MySQL</button>
-            <button class="dialect-btn" data-dialect="mariadb" role="tab">MariaDB</button>
-            <button class="dialect-btn" data-dialect="sqlite" role="tab">SQLite</button>
-            <button class="dialect-btn" data-dialect="h2" role="tab">H2</button>
-            <button class="dialect-btn" data-dialect="oracle" role="tab">Oracle</button>
-            <button class="dialect-btn" data-dialect="mssql" role="tab">SQL Server</button>
+          <div class="dialect-tabs" role="group" aria-label="Databases">
+            <button class="dialect-btn is-active" data-dialect="postgresql" type="button" aria-pressed="true">PostgreSQL</button>
+            <button class="dialect-btn" data-dialect="mysql" type="button" aria-pressed="false">MySQL</button>
+            <button class="dialect-btn" data-dialect="mariadb" type="button" aria-pressed="false">MariaDB</button>
+            <button class="dialect-btn" data-dialect="sqlite" type="button" aria-pressed="false">SQLite</button>
+            <button class="dialect-btn" data-dialect="h2" type="button" aria-pressed="false">H2</button>
+            <button class="dialect-btn" data-dialect="oracle" type="button" aria-pressed="false">Oracle</button>
+            <button class="dialect-btn" data-dialect="sqlserver" type="button" aria-pressed="false">SQL Server</button>
           </div>
-          <button class="copy-btn" data-copy-target="ddlOutput" type="button" data-i18n="common.copy">Copy</button>
+          <button class="copy-btn" id="ddlCopy" data-copy-target="ddl-postgresql" type="button">Copy</button>
         </div>
-        <div class="dialect-meta" id="dialectMeta">Tested against PostgreSQL 18 &amp; 19</div>
-        <pre class="code-block"><code id="ddlOutput"></code></pre>
+        <div class="ddl-pane is-active" id="ddl-postgresql">
+          <div class="dialect-meta">Tested against PostgreSQL 18 &amp; 19</div>
+          <pre class="code-block"><code>/* Extensions */
+
+CREATE EXTENSION IF NOT EXISTS vector;
+
+/* Tables */
+
+CREATE TABLE product
+(
+	id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+	sku text NOT NULL UNIQUE,
+	name text NOT NULL,
+	active boolean DEFAULT true NOT NULL,
+	embedding vector(1536),
+	PRIMARY KEY (id)
+);
+
+
+/* Indexes */
+
+CREATE INDEX product_active_idx ON product (name) INCLUDE (sku) WHERE active;
+CREATE INDEX product_embedding_idx ON product USING hnsw (embedding vector_cosine_ops);</code></pre>
+        </div>
+        <div class="ddl-pane" id="ddl-mysql">
+          <div class="dialect-meta">Tested against MySQL 8.4 &amp; 9.7</div>
+          <pre class="code-block"><code>/* Tables */
+
+CREATE TABLE product
+(
+	id bigint unsigned NOT NULL AUTO_INCREMENT,
+	sku varchar(64) NOT NULL UNIQUE,
+	status enum('draft','active','archived') NOT NULL DEFAULT 'active',
+	price decimal(10,2) NOT NULL,
+	description text,
+	PRIMARY KEY (id)
+) ENGINE = InnoDB;
+
+
+/* Indexes */
+
+CREATE FULLTEXT INDEX product_text ON product (description);</code></pre>
+        </div>
+        <div class="ddl-pane" id="ddl-mariadb">
+          <div class="dialect-meta">Tested against MariaDB 10.11 &amp; 13.1</div>
+          <pre class="code-block"><code>/* Tables */
+
+CREATE TABLE product
+(
+	id bigint unsigned NOT NULL AUTO_INCREMENT,
+	sku varchar(64) NOT NULL UNIQUE,
+	tags set('new','sale','featured'),
+	price decimal(10,2) NOT NULL,
+	PRIMARY KEY (id)
+) WITH SYSTEM VERSIONING;
+
+
+/* Indexes */
+
+CREATE INDEX product_price ON product (price DESC);</code></pre>
+        </div>
+        <div class="ddl-pane" id="ddl-sqlite">
+          <div class="dialect-meta">Tested against SQLite</div>
+          <pre class="code-block"><code>/* Tables */
+
+CREATE TABLE product
+(
+	id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+	sku TEXT NOT NULL UNIQUE,
+	active INTEGER DEFAULT (1) NOT NULL,
+	price REAL NOT NULL
+) STRICT;
+
+
+/* Indexes */
+
+CREATE INDEX product_active ON product (price) WHERE active = 1;</code></pre>
+        </div>
+        <div class="ddl-pane" id="ddl-h2">
+          <div class="dialect-meta">Tested against H2 2.3 &amp; 2.5</div>
+          <pre class="code-block"><code>/* Tables */
+
+CREATE TABLE product
+(
+	id bigint GENERATED BY DEFAULT AS IDENTITY NOT NULL,
+	sku varchar(64) NOT NULL UNIQUE,
+	labels varchar(32) array,
+	status enum('draft','active') DEFAULT 'draft' NOT NULL,
+	location geometry,
+	PRIMARY KEY (id)
+);
+
+
+/* Indexes */
+
+CREATE SPATIAL INDEX product_location ON product (location);</code></pre>
+        </div>
+        <div class="ddl-pane" id="ddl-oracle">
+          <div class="dialect-meta">Tested against Oracle Database Free 23ai &amp; 26ai</div>
+          <pre class="code-block"><code>/* Tables */
+
+CREATE TABLE product
+(
+	id number(19) GENERATED ALWAYS AS IDENTITY NOT NULL,
+	sku varchar2(64 char) NOT NULL UNIQUE,
+	active number(1) DEFAULT 1 NOT NULL,
+	embedding vector(1536, float32),
+	PRIMARY KEY (id)
+);
+
+
+/* Indexes */
+
+CREATE BITMAP INDEX product_active ON product (active);</code></pre>
+        </div>
+        <div class="ddl-pane" id="ddl-sqlserver">
+          <div class="dialect-meta">Tested against SQL Server 2019 &amp; 2025</div>
+          <pre class="code-block"><code>SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+
+/* Tables */
+
+CREATE TABLE product
+(
+	id bigint IDENTITY(1,1) NOT NULL,
+	sku nvarchar(64) NOT NULL UNIQUE,
+	name nvarchar(200) NOT NULL,
+	notes nvarchar(max),
+	active bit DEFAULT 1 NOT NULL,
+	PRIMARY KEY (id)
+);
+
+
+/* Indexes */
+
+CREATE INDEX product_active ON product (name) INCLUDE (sku) WHERE active = 1;</code></pre>
+        </div>
       </div>
     </section>
 
     <!-- Quickstart / Installation -->
     <section id="quickstart" class="section container">
       <div class="section-head">
-        <span class="eyebrow" data-i18n="quick.eyebrow">Quickstart</span>
-        <h2 data-i18n="quick.title">Up and running in a minute</h2>
-        <p data-i18n="quick.subtitle">Every release package bundles its own Java runtime — nothing else to install.</p>
+        <span class="eyebrow">Quickstart</span>
+        <h2>Up and running in a minute</h2>
+        <p>Every release package bundles its own Java runtime — nothing else to install.</p>
       </div>
 
       <div class="install-card reveal">
-        <div class="os-tabs" id="osTabs" role="tablist" aria-label="Operating system">
-          <button class="os-btn" data-os="linux" role="tab">Linux (x64)</button>
-          <button class="os-btn" data-os="windows" role="tab">Windows (x64)</button>
-          <button class="os-btn" data-os="macos" role="tab">macOS (Apple Silicon)</button>
+        <div class="os-tabs" role="group" aria-label="Operating system">
+          <button class="os-btn" data-os="linux" type="button">Linux (x64)</button>
+          <button class="os-btn" data-os="windows" type="button">Windows (x64)</button>
+          <button class="os-btn" data-os="macos" type="button">macOS (Apple Silicon)</button>
         </div>
 
-        <div class="os-panel" id="os-linux">
-          <p data-i18n="quick.linuxDesc">Download the .deb (Debian/Ubuntu) or .rpm (Fedora) from the latest release and install it:</p>
+        <div class="os-panel is-active" id="os-linux">
+          <p>Download the .deb (Debian, Ubuntu) or the .rpm (Fedora) from the latest release and install it in the download folder:</p>
           <div class="cmd-wrap">
-            <pre class="code-block compact"><code id="cmd-linux">sudo apt install ./ermaster2_&lt;version&gt;_amd64.deb
-# Fedora:
-sudo dnf install ./ermaster2-&lt;version&gt;-1.x86_64.rpm</code></pre>
-            <button class="copy-btn" data-copy-target="cmd-linux" type="button" data-i18n="common.copy">Copy</button>
+            <pre class="code-block compact"><code id="cmd-deb">sudo apt install ./ermaster2_*_amd64.deb</code></pre>
+            <button class="copy-btn" data-copy-target="cmd-deb" type="button">Copy</button>
+          </div>
+          <div class="cmd-wrap">
+            <pre class="code-block compact"><code id="cmd-rpm">sudo dnf install ./ermaster2-*.x86_64.rpm</code></pre>
+            <button class="copy-btn" data-copy-target="cmd-rpm" type="button">Copy</button>
           </div>
         </div>
 
         <div class="os-panel" id="os-windows">
-          <p data-i18n="quick.winDesc">Download and run the .msi or .exe installer. It installs for the current user — no administrator rights required.</p>
-          <div class="cmd-wrap">
-            <pre class="code-block compact"><code id="cmd-win">.\ermaster2-&lt;version&gt;-windows-x64.msi</code></pre>
-            <button class="copy-btn" data-copy-target="cmd-win" type="button" data-i18n="common.copy">Copy</button>
-          </div>
-          <p class="install-note" data-i18n-html="quick.winNote"><strong>Unsigned package:</strong> Windows SmartScreen may show a warning — click <em>More info</em> → <em>Run anyway</em>.</p>
+          <p>Download and run the .msi or .exe installer. It installs for the current user — no administrator rights required.</p>
+          <p class="install-note"><strong>Unsigned package:</strong> Windows SmartScreen may show a warning — click <em>More info</em> → <em>Run anyway</em>.</p>
         </div>
 
         <div class="os-panel" id="os-macos">
-          <p data-i18n="quick.macDesc">Open the .dmg and drag ERMaster2 into your Applications folder.</p>
+          <p>Open the .dmg and drag ERMaster2 into your Applications folder. If macOS refuses to start it, run this in the Terminal:</p>
           <div class="cmd-wrap">
             <pre class="code-block compact"><code id="cmd-mac">xattr -dr com.apple.quarantine /Applications/ermaster2.app</code></pre>
-            <button class="copy-btn" data-copy-target="cmd-mac" type="button" data-i18n="common.copy">Copy</button>
+            <button class="copy-btn" data-copy-target="cmd-mac" type="button">Copy</button>
           </div>
-          <p class="install-note" data-i18n-html="quick.macNote"><strong>Unsigned package:</strong> Alternatively, open once, then go to <em>System Settings → Privacy &amp; Security → Open Anyway</em>.</p>
+          <p class="install-note"><strong>Unsigned package:</strong> Alternatively, open once, then go to <em>System Settings → Privacy &amp; Security → Open Anyway</em>.</p>
         </div>
 
         <div class="checksum-row">
-          <span data-i18n="quick.verify">Verify downloads with SHA256SUMS.txt:</span>
+          <span>Verify downloads with SHA256SUMS.txt:</span>
           <code>sha256sum -c SHA256SUMS.txt --ignore-missing</code>
-          <a href="https://github.com/retsb/ermaster2/releases/latest" target="_blank" rel="noopener noreferrer" class="text-link" data-i18n="quick.allDownloads">Go to Releases →</a>
+          <a href="https://github.com/retsb/ermaster2/releases/latest" target="_blank" rel="noopener noreferrer" class="text-link">Go to Releases →</a>
         </div>
       </div>
     </section>
 
-    <!-- Documentation, Issues, Releases & Sponsors -->
+    <!-- Documentation, issues and releases -->
     <section id="links" class="section container">
       <div class="section-head">
-        <span class="eyebrow" data-i18n="links.eyebrow">Resources</span>
-        <h2 data-i18n="links.title">Docs, community &amp; support</h2>
+        <span class="eyebrow">Resources</span>
+        <h2>Docs, community &amp; support</h2>
       </div>
 
       <div class="links-grid">
-        <a class="link-card reveal" href="https://github.com/retsb/ermaster2/blob/develop/docs/manual.en.md" id="manualLink" target="_blank" rel="noopener noreferrer">
+        <a class="link-card reveal" href="https://github.com/retsb/ermaster2/blob/develop/docs/manual.en.md" target="_blank" rel="noopener noreferrer">
           <div class="link-icon" aria-hidden="true">📘</div>
           <div>
-            <h3 data-i18n="l1.title">User Manual</h3>
-            <p data-i18n="l1.desc">Full guide in English &amp; German, including MCP setup.</p>
+            <h3>User Manual</h3>
+            <p>Full guide in English and German, including the AI setup.</p>
           </div>
         </a>
 
-        <a class="link-card reveal" href="https://github.com/retsb/ermaster2/blob/develop/docs/conversion.en.md" id="conversionLink" target="_blank" rel="noopener noreferrer">
+        <a class="link-card reveal" href="https://github.com/retsb/ermaster2/blob/develop/docs/conversion.en.md" target="_blank" rel="noopener noreferrer">
           <div class="link-icon" aria-hidden="true">🔄</div>
           <div>
-            <h3 data-i18n="l2.title">Dialect Conversion</h3>
-            <p data-i18n="l2.desc">How types, keys and names translate between databases.</p>
+            <h3>Dialect Conversion</h3>
+            <p>How types, keys and names translate between databases.</p>
           </div>
         </a>
 
         <a class="link-card reveal" href="https://github.com/retsb/ermaster2/blob/develop/docs/format.md" target="_blank" rel="noopener noreferrer">
           <div class="link-icon" aria-hidden="true">🧩</div>
           <div>
-            <h3 data-i18n="l3.title">.erm2 Format &amp; Schema</h3>
-            <p data-i18n="l3.desc">JSON specification for Git workflows and AI tooling.</p>
+            <h3>.erm2 Format &amp; Schema</h3>
+            <p>JSON specification for Git workflows and AI tooling.</p>
           </div>
         </a>
 
         <a class="link-card reveal" href="https://github.com/retsb/ermaster2/releases" target="_blank" rel="noopener noreferrer">
           <div class="link-icon" aria-hidden="true">📦</div>
           <div>
-            <h3 data-i18n="l4.title">Releases &amp; Changelog</h3>
-            <p data-i18n="l4.desc">Installers for all platforms, viewer zip and SHA256 checksums.</p>
+            <h3>Releases &amp; Changelog</h3>
+            <p>Installers for all platforms, viewer zip and SHA256 checksums.</p>
           </div>
         </a>
 
         <a class="link-card reveal" href="https://github.com/retsb/ermaster2/issues" target="_blank" rel="noopener noreferrer">
           <div class="link-icon" aria-hidden="true">🐛</div>
           <div>
-            <h3 data-i18n="l5.title">Issues &amp; Roadmap</h3>
-            <p data-i18n="l5.desc">Report bugs, request features or check open tasks.</p>
-          </div>
-        </a>
-
-        <a class="link-card link-card-sponsor reveal" href="https://github.com/sponsors/retsb" target="_blank" rel="noopener noreferrer">
-          <div class="link-icon" aria-hidden="true">💖</div>
-          <div>
-            <h3 data-i18n="l6.title">Sponsor ERMaster2</h3>
-            <p data-i18n="l6.desc">Support ongoing open-source development on GitHub Sponsors.</p>
+            <h3>Issues &amp; Roadmap</h3>
+            <p>Report bugs, request features or check open tasks.</p>
           </div>
         </a>
       </div>
@@ -664,9 +567,7 @@ sudo dnf install ./ermaster2-&lt;version&gt;-1.x86_64.rpm</code></pre>
     <div class="container footer-inner">
       <div>
         <p class="footer-brand"><strong>ERMaster2</strong> · Apache 2.0</p>
-        <p class="footer-note" data-i18n="footer.disclaimer">
-          Independent open-source project. Not affiliated with or maintained by the authors of the original Eclipse ERMaster plugin.
-        </p>
+        <p class="footer-note">Independent open-source project. Not affiliated with or maintained by the authors of the original Eclipse ERMaster plugin.</p>
       </div>
       <div class="footer-links">
         <a href="https://github.com/retsb/ermaster2" target="_blank" rel="noopener noreferrer">GitHub</a>

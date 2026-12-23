@@ -1,0 +1,63 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "h2",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "product",
+        "bounds": {
+          "x": 40,
+          "y": 40
+        },
+        "columns": [
+          {
+            "id": "c1",
+            "name": "id",
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "BY_DEFAULT"
+          },
+          {
+            "id": "c2",
+            "name": "sku",
+            "type": "varchar(64)",
+            "notNull": true,
+            "unique": true
+          },
+          {
+            "id": "c3",
+            "name": "labels",
+            "type": "varchar(32) array"
+          },
+          {
+            "id": "c4",
+            "name": "status",
+            "type": "enum('draft','active')",
+            "notNull": true,
+            "defaultValue": "draft"
+          },
+          {
+            "id": "c5",
+            "name": "location",
+            "type": "geometry"
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i1",
+            "name": "product_location",
+            "method": "spatial",
+            "columns": [
+              {
+                "column": "c5"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

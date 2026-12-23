@@ -1,0 +1,58 @@
+{
+  "format": "ermaster2",
+  "version": 2,
+  "database": "mariadb",
+  "diagram": {
+    "tables": [
+      {
+        "id": "t1",
+        "name": "product",
+        "bounds": {
+          "x": 40,
+          "y": 40
+        },
+        "columns": [
+          {
+            "id": "c1",
+            "name": "id",
+            "type": "bigint unsigned",
+            "notNull": true,
+            "primaryKey": true,
+            "identity": "AUTOINCREMENT"
+          },
+          {
+            "id": "c2",
+            "name": "sku",
+            "type": "varchar(64)",
+            "notNull": true,
+            "unique": true
+          },
+          {
+            "id": "c3",
+            "name": "tags",
+            "type": "set('new','sale','featured')"
+          },
+          {
+            "id": "c4",
+            "name": "price",
+            "type": "decimal(10,2)",
+            "notNull": true
+          }
+        ],
+        "indexes": [
+          {
+            "id": "i1",
+            "name": "product_price",
+            "columns": [
+              {
+                "column": "c4",
+                "descending": true
+              }
+            ]
+          }
+        ],
+        "rawOptions": "WITH SYSTEM VERSIONING"
+      }
+    ]
+  }
+}

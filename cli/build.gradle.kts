@@ -12,3 +12,6 @@ dependencies {
 
 // the examples of the manuals and the tutorial are run
 tasks.test { inputs.files(rootProject.files("docs/manual.md", "docs/manual.en.md", "docs/tutorial-cli.md", "docs/tutorial-cli.en.md")).withPathSensitivity(PathSensitivity.RELATIVE) }
+
+// the SQL examples of the website are compared with the export, its screenshots must exist
+tasks.test { inputs.files(rootProject.fileTree("site") { include("**/*.html", "examples/*") }, rootProject.fileTree("docs/images")).withPathSensitivity(PathSensitivity.RELATIVE) }
