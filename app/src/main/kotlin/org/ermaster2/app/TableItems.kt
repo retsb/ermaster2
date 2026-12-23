@@ -2,7 +2,10 @@ package org.ermaster2.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +35,7 @@ import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
 
 /** Indexes, unique, check and free-text constraints and table options of a table. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TableItems(editor: EditorState, table: Table) {
     val tid = table.id
@@ -43,18 +47,22 @@ internal fun TableItems(editor: EditorState, table: Table) {
     val focusedColumn = editor.focusedColumnId?.takeIf { table.column(it) != null }
     val examples = DialectConfig.of(editor.diagram.database).examples
 
-    SectionHeader(Txt.common.indexes, Txt.tableItems.addIndex) { expandNew { DiagramEdits.addIndex(it, tid, listOfNotNull(focusedColumn)) } }
+    // sections without content take no row of their own: their buttons share one below
+    val addIndex = { expandNew { DiagramEdits.addIndex(it, tid, listOfNotNull(focusedColumn)) } }
+    val addUnique = { expandNew { DiagramEdits.addUniqueConstraint(it, tid, listOfNotNull(focusedColumn)) } }
+    val addCheck = { expandNew { DiagramEdits.addCheckConstraint(it, tid) } }
+    val addFreeText = { editor.edit { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints + "") } } }
+
+    SectionHeader(Txt.common.indexes, table.indexes.size, Txt.tableItems.addIndex, addIndex)
     table.indexes.forEach { key(it.id) { IndexEditor(editor, table, it) } }
 
-    SectionHeader(Txt.tableItems.uniqueConstraints, Txt.tableItems.addUnique) { expandNew { DiagramEdits.addUniqueConstraint(it, tid, listOfNotNull(focusedColumn)) } }
+    SectionHeader(Txt.tableItems.uniqueConstraints, table.uniqueConstraints.size, Txt.tableItems.addUnique, addUnique)
     table.uniqueConstraints.forEach { key(it.id) { UniqueEditor(editor, table, it) } }
 
-    SectionHeader(Txt.tableItems.checkConstraints, Txt.tableItems.addCheck) { expandNew { DiagramEdits.addCheckConstraint(it, tid) } }
+    SectionHeader(Txt.tableItems.checkConstraints, table.checkConstraints.size, Txt.tableItems.addCheck, addCheck)
     table.checkConstraints.forEach { key(it.id) { CheckEditor(editor, table, it) } }
 
-    SectionHeader(Txt.tableItems.freeTextConstraints, Txt.tableItems.freeText) {
-        editor.edit { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints + "") } }
-    }
+    SectionHeader(Txt.tableItems.freeTextConstraints, table.rawConstraints.size, Txt.tableItems.freeText, addFreeText)
     table.rawConstraints.forEachIndexed { i, text ->
         key("raw$i") {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
@@ -63,11 +71,20 @@ internal fun TableItems(editor: EditorState, table: Table) {
                     { v -> editor.edit("$tid.raw$i") { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints.toMutableList().apply { set(i, v) }) } } },
                     Modifier.weight(1f), placeholder = examples.freeConstraint?.let { Txt.tableItems.example(example = it) }.orEmpty(),
                 )
-                TinyButton("✕") {
+                ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) {
                     editor.edit { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints.filterIndexed { j, _ -> j != i }) } }
                 }
             }
         }
+    }
+    val empty = listOfNotNull(
+        (Txt.tableItems.addIndex to addIndex).takeIf { table.indexes.isEmpty() },
+        (Txt.tableItems.addUnique to addUnique).takeIf { table.uniqueConstraints.isEmpty() },
+        (Txt.tableItems.addCheck to addCheck).takeIf { table.checkConstraints.isEmpty() },
+        (Txt.tableItems.freeText to addFreeText).takeIf { table.rawConstraints.isEmpty() },
+    )
+    if (empty.isNotEmpty()) FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        empty.forEach { (label, add) -> TinyButton(label, add) }
     }
     // free-text options only where the database has some beyond the check boxes (or the table already has them)
     if (examples.tableOptions != null || table.rawOptions.isNotBlank()) Labeled(Txt.tableItems.tableOptions) {
@@ -79,10 +96,11 @@ internal fun TableItems(editor: EditorState, table: Table) {
 }
 
 @Composable
-private fun SectionHeader(title: String, addLabel: String, onAdd: () -> Unit) {
+private fun SectionHeader(title: String, count: Int, addLabel: String, onAdd: () -> Unit) {
+    if (count == 0) return
     Spacer(Modifier.height(8.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Text(Txt.tableItems.sectionCount(title = title, count = count), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         TextButton(onClick = onAdd) { Text(addLabel) }
     }
 }
@@ -138,7 +156,7 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
             val methods = config.indexMethods
             if (methods.all.isNotEmpty() || index.method != null) {
                 Spacer(Modifier.width(16.dp))
-                Text(Txt.tableItems.method, style = MaterialTheme.typography.labelSmall)
+                Text(Txt.tableItems.method, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.width(6.dp))
                 Dropdown(index.method ?: methods.default.orEmpty(), methods.all, { it }, Modifier.width(100.dp)) { m ->
                     change("method") { it.copy(method = m.takeIf { m != methods.default }) }
@@ -170,9 +188,14 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
                         tag = "opclass-${index.id}-$i",
                     )
                 }
-                SmallCheckbox(c.descending, Modifier.width(24.dp)) { v -> changeElement(i, "desc") { it.copy(descending = v) } }
-                TinyButton("↑") { editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns.moved(i, -1)) } } }
-                TinyButton("✕") { editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns.filterIndexed { j, _ -> j != i }) } } }
+                Tooltip(Txt.tableItems.descTooltip) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SmallCheckbox(c.descending, Modifier.width(24.dp)) { v -> changeElement(i, "desc") { it.copy(descending = v) } }
+                        Text("DESC", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                ActionIcon(RowAction.UP, Txt.propertiesPanel.up, enabled = i > 0) { editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns.moved(i, -1)) } } }
+                ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns.filterIndexed { j, _ -> j != i }) } } }
             }
         }
         Row {
@@ -189,7 +212,7 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 index.includeColumnIds.forEach { id ->
                     Text(table.columnName(id), style = MaterialTheme.typography.bodySmall)
-                    TinyButton("✕") { change("include") { it.copy(includeColumnIds = it.includeColumnIds - id) } }
+                    ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { change("include") { it.copy(includeColumnIds = it.includeColumnIds - id) } }
                 }
                 val candidates = table.columns.filter { it.id !in index.includeColumnIds }
                 if (candidates.isNotEmpty()) {
@@ -209,11 +232,7 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
         // what the model check finds in this index, e.g. a pgvector index without operator class
         val prefix = Txt.modelCheck.subjectProblem(what = Txt.common.indexOfTable(name = index.name.ifBlank { "?" }, table = table.name), text = "")
         editor.issues.filter { it.elementId == tid && it.message.startsWith(prefix) }.forEach { issue ->
-            Text(
-                (if (issue.isError) "✖ " else "⚠ ") + issue.message.removePrefix(prefix), style = MaterialTheme.typography.bodySmall,
-                color = if (issue.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp).testTag("index-issue"),
-            )
+            HintText(issue.isError, issue.message.removePrefix(prefix), Modifier.padding(top = 4.dp).testTag("index-issue"))
         }
         if (index.unique && (features.nullsNotDistinct || index.nullsNotDistinct)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
@@ -248,8 +267,8 @@ private fun UniqueEditor(editor: EditorState, table: Table, u: UniqueConstraint)
                 Dropdown(table.columnName(id), table.columns, { it.name }, Modifier.weight(1f)) { col ->
                     change("col$i") { it.copy(columnIds = it.columnIds.toMutableList().apply { set(i, col.id) }) }
                 }
-                TinyButton("↑") { editor.edit { d -> DiagramEdits.updateUniqueConstraint(d, tid, u.id) { it.copy(columnIds = it.columnIds.moved(i, -1)) } } }
-                TinyButton("✕") { editor.edit { d -> DiagramEdits.updateUniqueConstraint(d, tid, u.id) { it.copy(columnIds = it.columnIds.filterIndexed { j, _ -> j != i }) } } }
+                ActionIcon(RowAction.UP, Txt.propertiesPanel.up, enabled = i > 0) { editor.edit { d -> DiagramEdits.updateUniqueConstraint(d, tid, u.id) { it.copy(columnIds = it.columnIds.moved(i, -1)) } } }
+                ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { editor.edit { d -> DiagramEdits.updateUniqueConstraint(d, tid, u.id) { it.copy(columnIds = it.columnIds.filterIndexed { j, _ -> j != i }) } } }
             }
         }
         TextButton(onClick = {

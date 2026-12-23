@@ -10,9 +10,9 @@ and how to report barriers.
 - **Not color alone:** primary and foreign keys are marked by key symbols and `(NN)`/`(UNN)` as well as by color;
   hints in the panel carry ✖ or ⚠ besides their color.
 - **Keyboard:** the menus and the common steps have shortcuts (undo/redo, copy/paste, duplicate, delete, select all,
-  search, show everything, actual size, moving the selection with the arrow keys); see the manual's
+  search, zoom, show everything, actual size, choosing a tool, moving the selection with the arrow keys); see the manual's
   [keyboard shortcuts](docs/manual.en.md#keyboard-shortcuts). Text fields in the properties panel are reached with Tab.
-- **Zoom:** the diagram zooms with Ctrl+mouse wheel.
+- **Zoom:** the diagram zooms with Ctrl+mouse wheel, Ctrl++ and Ctrl+-.
 - **Supported environments:** Linux (x64), Windows (x64) and macOS (Apple silicon) desktop; the web viewer in current
   browsers with WebGL2.
 

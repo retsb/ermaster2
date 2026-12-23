@@ -26,18 +26,33 @@ Inhalt:
 
 - **Palette (links):** Werkzeuge zum Anlegen von Tabellen, Views, Beziehungen, Notizen und Kategorien, jeweils mit
   einem Symbol im Stil des alten ERMaster.
-  Nach dem Anlegen springt die Palette zurück auf **Auswahl**; **Esc** bricht ein Werkzeug ab.
+  Nach dem Anlegen springt die Palette zurück auf **Auswahl**; **Esc** bricht ein Werkzeug ab. Jedes Werkzeug hat eine
+  [Taste](#tastenkürzel), solange die Zeichenfläche den Tastaturfokus hat; sie steht rechts neben dem Namen.
+- **Namen im Diagramm ändern:** Ein **Doppelklick** auf eine Tabelle, View, Notiz, Kategorie (Titel) oder Spalte öffnet
+  dort ein Eingabefeld für den Namen (bei einer Notiz für den Text), ebenso **F2** für das ausgewählte Element. Nach dem
+  Anlegen ist es gleich offen. **Enter** (nicht bei Notizen), **Esc** oder ein Klick daneben schließt es; was getippt
+  ist, bleibt. So geht es ohne Umweg weiter: **T**, klicken, Namen tippen, **Enter**. Alles Weitere steht im Panel rechts.
+
+  ![Spaltenname im Diagramm ändern](images/inline-name.png)
 - **Zeichenfläche (Mitte):** das Diagramm. **Scrollbalken** rechts und unten zeigen, wo der sichtbare Ausschnitt
   im Diagramm liegt und ob außerhalb noch etwas ist; sie lassen sich ziehen. Darunter liegen die **Reiter** „Alle“
   und je einer pro Kategorie.
 - **Eigenschaften (rechts):** zeigt und bearbeitet das ausgewählte Element. Es gibt keine modalen Dialoge;
   Änderungen wirken sofort und lassen sich mit **Strg+Z** zurücknehmen. Ist nichts ausgewählt, zeigt das Panel
-  eine Übersicht des Diagramms und die wichtigsten Bedienhinweise.
+  eine Übersicht des Diagramms und die wichtigsten Bedienhinweise. Art und Name des Elements bleiben oben stehen, auch
+  wenn man im Panel scrollt.
+- **Dialoge:** Die Knöpfe stehen immer unten rechts, die Hauptaktion ganz rechts; **Esc** schließt den Dialog.
+- **Breiten:** Die Trennlinien neben Palette und Eigenschaften lassen sich ziehen; ein Doppelklick stellt die übliche
+  Breite wieder her. ERMaster2 merkt sich die Breiten und die Größe des Fensters.
 - **Schriften:** ERMaster2 bringt seine Schrift mit (Noto Sans), Diagramme sehen daher auf jedem System gleich aus. Eine
   SVG-Datei enthält die Schrift nicht: Fehlt sie beim Betrachten, erscheint eine andere serifenlose. Zeichen, die ihr fehlen, z. B. japanische Namen und Kommentare, zeichnet das
   Diagramm mit einer passenden Schrift des Systems, auch im PNG- und SVG-Export. Hat das System keine, erscheinen
   Kästchen; unter Linux hilft dann z. B. das Paket `fonts-noto-cjk`.
-- **Statusleiste (unten):** Hinweis zum aktiven Werkzeug oder Meldung zur letzten Aktion; rechts die Datenbank des Modells.
+- **Statusleiste (unten):** links der Hinweis zum aktiven Werkzeug oder die Meldung zur letzten Aktion; rechts die Zahl
+  der [Fehler und Warnungen](#prüfung-der-eingaben) (ein Klick öffnet die Liste der Hinweise), der Zoom (ein Klick bietet
+  Vergrößern, Verkleinern, Originalgröße und „Alles anzeigen“) und die Datenbank des Modells.
+
+  ![Statusleiste mit Fehlern, Warnungen und Zoom](images/status-bar.png)
 - **Sprache:** Die Oberfläche gibt es auf Deutsch, Englisch und Japanisch. Umstellen unter **Einstellungen → Sprache**:
   „Systemsprache“ (Standard: Deutsch bei deutschem, Japanisch bei japanischem Betriebssystem, sonst Englisch),
   „Deutsch“, „English“ oder „日本語“; die Sprachen stehen in ihrer eigenen Schreibweise im Menü. Die
@@ -612,7 +627,7 @@ als Anleitung für die KI gedacht).
   dann die Datei. Weiterarbeiten oder Strg+Z beenden die Hervorhebung ebenfalls.
 - **Speichern** bestätigt die Änderung in der Datei, samt automatisch gesetzter Positionen und Reparaturen.
 - Tabellen und Notizen ohne Position (`bounds`) werden unter dem vorhandenen Inhalt angeordnet.
-- Die Datei wird geprüft: Verweise auf fehlende Tabellen oder Spalten werden entfernt und rot in der Leiste genannt.
+- Die Datei wird geprüft: Verweise auf fehlende Tabellen oder Spalten werden entfernt und als Warnung in der Leiste genannt.
   Doppelte IDs oder Namen werden nur gemeldet. Dieselbe Prüfung läuft beim Öffnen; Funde stehen dann unter
   **Hinweise** in der Statusleiste.
 - Das eigene Speichern von ERMaster2 gilt nicht als Änderung von außen.
@@ -885,10 +900,12 @@ Views prüft ERMaster2 nur auf Namen; ihre Spalten werden aus der Abfrage ermitt
 
 Wo die Funde erscheinen:
 
-- im Panel der betroffenen Tabelle oder Beziehung; das Eingabefeld mit dem Fehler hat einen roten Rahmen,
+- im Panel der betroffenen Tabelle oder Beziehung (mehr als zwei sind in einer Zeile mit ihrer Anzahl zusammengefasst, ein
+  Klick klappt sie auf); das Eingabefeld mit dem Fehler hat einen roten Rahmen,
+- als Zahl in der Statusleiste; ein Klick darauf öffnet die Übersicht mit den Hinweisen,
 - in der Übersicht (nichts ausgewählt) unter **Hinweise**, zusammen mit den [Fremdschlüsseln ohne Index](#hinweis-fremdschlüssel-ohne-index)
   (je Art die ersten 100, Fehler zuerst);
-  ein Klick zeigt die Stelle und klappt die Spalte auf,
+  ein Klick zeigt die Stelle, klappt die Spalte auf und setzt den Cursor in das Feld,
 - in der Nachfrage beim Speichern und Exportieren und im Fenster des SQL-Exports.
 
 ## Tabellen und Spalten
@@ -903,7 +920,7 @@ Im Panel einer Tabelle:
   **STRICT** und **WITHOUT ROWID** (siehe [Datenbank](#datenbank)).
 - **Kategorien:** Häkchen für jede Kategorie, zu der die Tabelle gehört (nur sichtbar, wenn es Kategorien gibt).
 - **Spalten:** je Zeile **PK**, **Name**, **Typ** (wie in der Datenbank geschrieben, z. B. `varchar(128)`, `bigint[]`, `jsonb`),
-  **NN** (NOT NULL) und **U** (UNIQUE). Primärschlüsselspalten erscheinen rot, Fremdschlüsselspalten grün.
+  **NN** (NOT NULL) und **U** (UNIQUE). Primärschlüsselspalten erscheinen goldbraun, Fremdschlüsselspalten blaugrün.
   **+ Spalte** fügt nach der aufgeklappten Spalte eine neue ein und setzt den Cursor in ihr Namensfeld.
 - **Vorgegebene Namen** wie `table1`, `view2`, `column3` oder `Kategorie 1` sind beim Hineinklicken (und nach **+ Spalte**)
   ganz markiert: Tippen ersetzt sie. Bei eigenen Namen setzt ein Klick wie gewohnt nur den Cursor.
@@ -923,10 +940,12 @@ Im Panel einer Tabelle:
   - **Autoincrement** (SQLite): `AUTOINCREMENT` beim einzigen `INTEGER`-Primärschlüssel. (MySQL, MariaDB): `AUTO_INCREMENT` bei
     einer Ganzzahlspalte je Tabelle, die erste Spalte eines Schlüssels oder Index sein muss. (SQL Server): `IDENTITY` bei
     Ganzzahlen und `decimal`/`numeric` ohne Nachkommastellen, eine Spalte je Tabelle, nicht zusammen mit einem Default.
-  - **Kommentar**, **↑ nach oben**, **↓ nach unten**, **Löschen**.
+  - **Kommentar**; mit den Symbolen **↑**, **↓** und **✕** oben rechts wird die Spalte verschoben oder gelöscht.
 
 ![Index im Panel bearbeiten](images/index-editor.png)
 
+- Indizes und Constraints haben einen eigenen Abschnitt mit ihrer Anzahl, sobald es welche gibt; die Knöpfe zum Anlegen der
+  übrigen stehen in einer gemeinsamen Zeile darunter.
 - **Indizes (+ Index):** Name, UNIQUE, Methode (btree, hash, gin, gist, brin, spgist; mit
   [pgvector](#vektoren-pgvector) auch hnsw und ivfflat), Elemente als Spalte oder
   Ausdruck (z. B. `lower(name)`) mit Operator-Klasse und DESC, **INCLUDE**-Spalten, **WHERE** für partielle Indizes,
@@ -1039,7 +1058,7 @@ Im Panel einer View:
     `*` und `t.*` werden aufgelöst. Bei Casts (`::date`), `count`, Texten und Zahlen ergibt sich der Typ ebenfalls.
     Wo er sich nicht ergibt (z. B. `sum(…)`, `CASE`), bleibt das Typ-Feld frei zum Eintragen.
   - **Kommentare** trägst du je Spalte ein; sie bleiben über den Spaltennamen erhalten, auch wenn du die Abfrage änderst.
-  - Rot darunter stehen Hinweise, z. B. auf Tabellen, die nicht im Diagramm sind, oder doppelte Spaltennamen.
+  - Darunter stehen Hinweise als Warnung, z. B. auf Tabellen, die nicht im Diagramm sind, oder doppelte Spaltennamen.
   - Lässt sich die Abfrage nicht auswerten (Syntaxfehler, `*` auf eine unbekannte Tabelle), bleiben die Spalten
     unverändert und lassen sich von Hand pflegen (**+ Spalte**).
   - Im SQL-Export erzeugen nur die Spaltenkommentare eigene Anweisungen (`COMMENT ON COLUMN`).
@@ -1116,7 +1135,7 @@ Mit **N:M-Beziehung** die beiden Tabellen verbinden. Mittig dazwischen entsteht 
 
 ![Ausgewählte Beziehung mit rechtwinkliger Linie](images/orthogonal.png)
 
-- Eine ausgewählte Beziehung hebt die beteiligten Spalten hervor: referenzierte rot, FK-Spalten grün.
+- Eine ausgewählte Beziehung hebt die beteiligten Spalten hervor: referenzierte gelb, FK-Spalten blaugrün.
 - **Constraint-Name** (leer: von der Datenbank vergeben), **ON UPDATE**, **ON DELETE**, Kardinalität **Eltern** und **Kind**.
 - **FK-Spalten mit der Beziehung löschen:** bestimmt, ob beim Löschen der Beziehung auch ihre FK-Spalten entfernt
   werden. Bei 1:N-, Selbst- und N:M-Beziehungen ist das Häkchen gesetzt, bei Beziehungen über vorhandene Spalten nicht.
@@ -1164,7 +1183,7 @@ Kategorien sind benannte Teilansichten des Diagramms, z. B. für fachliche Berei
   Anfang (oben links).
 - **Arbeiten im Reiter:** Was im Reiter einer Kategorie angelegt, eingefügt oder dupliziert wird (auch die
   Verbindungstabelle einer N:M-Beziehung), gehört automatisch zu dieser Kategorie.
-- Beziehungen zu Tabellen außerhalb der Kategorie werden im Reiter nicht gezeichnet; die FK-Spalten bleiben aber grün markiert.
+- Beziehungen zu Tabellen außerhalb der Kategorie werden im Reiter nicht gezeichnet; die FK-Spalten bleiben aber blaugrün markiert.
 
 ## Export
 
@@ -1344,3 +1363,18 @@ speichern.
 | Strg+Umschalt+E | SQL-Export |
 | Mausrad, Umschalt+Mausrad, Strg+Mausrad | verschieben, waagerecht verschieben, zoomen |
 | Strg+0, Strg+1 | alles anzeigen, Originalgröße (100 %) |
+| Strg++, Strg+- | vergrößern, verkleinern |
+| Doppelklick, F2 | Namen des Elements (Doppelklick auch: der Spalte) im Diagramm ändern (Enter oder Esc: fertig) |
+
+Werkzeuge, solange die Zeichenfläche den Tastaturfokus hat (nach dem Öffnen oder einem Klick hinein):
+
+| Taste | Werkzeug |
+|---|---|
+| V | Auswahl |
+| T, W | Tabelle, View |
+| R | 1:N-Beziehung |
+| E | Beziehung über Spalten |
+| M | N:M-Beziehung |
+| S | Selbstbeziehung |
+| N, C | Notiz, Notiz verbinden |
+| K | Kategorie |

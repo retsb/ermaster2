@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.ermaster2.model.Txt
 
 /** Tool palette modeled on ERMaster, with its own icons ([ToolIcon]).  */
 @Composable
@@ -30,19 +31,23 @@ fun Palette(editor: EditorState, modifier: Modifier) {
             if (i > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp))
             tools.forEach { tool ->
                 val active = editor.tool == tool
-                TextButton(
-                    onClick = { editor.tool = tool },
-                    modifier = Modifier.fillMaxWidth(),
-                    // tool names in the text colour; the active tool is highlighted in the accent colour
-                    colors = if (active) ButtonDefaults.textButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    else ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ToolIcon(tool)
-                        Text(tool.label)
+                Tooltip(Txt.palette.toolKey(hint = tool.hint, key = tool.keyLabel)) {
+                    TextButton(
+                        onClick = { editor.tool = tool },
+                        modifier = Modifier.fillMaxWidth(),
+                        // tool names in the text colour; the active tool is highlighted in the accent colour
+                        colors = if (active) ButtonDefaults.textButtonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        else ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ToolIcon(tool)
+                            Text(tool.label, Modifier.weight(1f))
+                            // the key at the right edge, as in a menu
+                            Text(tool.keyLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }

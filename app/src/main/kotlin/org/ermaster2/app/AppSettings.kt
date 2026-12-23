@@ -56,6 +56,40 @@ object AppSettings {
         runCatching { ui.putBoolean("snapping", on); ui.flush() }
     }
 
+    fun loadPanelWidths(): PanelWidths = runCatching {
+        PanelWidths(ui.getFloat("palette-width", PanelWidths.PALETTE), ui.getFloat("properties-width", PanelWidths.PROPERTIES))
+    }.getOrDefault(PanelWidths())
+
+    fun savePanelWidths(widths: PanelWidths) {
+        runCatching { ui.putFloat("palette-width", widths.palette); ui.putFloat("properties-width", widths.properties); ui.flush() }
+    }
+
+    /** Size of the main window in dp (when it is not maximized) and whether it is maximized. */
+    data class WindowSize(val width: Float = 1400f, val height: Float = 860f, val maximized: Boolean = false) {
+
+        /** Fits on a screen with room for [maxWidth] × [maxHeight]: the size may come from a larger one. */
+        fun fitted(maxWidth: Float, maxHeight: Float) =
+            copy(width = minOf(maxOf(width, 600f), maxWidth), height = minOf(maxOf(height, 400f), maxHeight))
+
+        /** After a change: the size of a maximized window is the screen's, so the one to go back to is kept. */
+        fun changed(width: Float, height: Float, maximized: Boolean) =
+            if (maximized) copy(maximized = true) else WindowSize(width, height)
+    }
+
+    fun loadWindowSize(): WindowSize = runCatching {
+        val d = WindowSize()
+        WindowSize(ui.getFloat("window-width", d.width), ui.getFloat("window-height", d.height), ui.getBoolean("window-maximized", d.maximized))
+    }.getOrDefault(WindowSize())
+
+    fun saveWindowSize(size: WindowSize) {
+        runCatching {
+            ui.putFloat("window-width", size.width)
+            ui.putFloat("window-height", size.height)
+            ui.putBoolean("window-maximized", size.maximized)
+            ui.flush()
+        }
+    }
+
     private val mcp: Preferences by lazy { Preferences.userRoot().node("org/ermaster2/mcp") }
 
     /** MCP server for AI clients: on or off (default: off), port and token. */

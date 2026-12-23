@@ -132,6 +132,7 @@ private fun create(editor: EditorState, add: (org.ermaster2.model.Diagram) -> Pa
     var id: String? = null
     editor.edit { d -> add(d).also { id = it.second }.first }
     editor.selection = setOfNotNull(id)
+    id?.let { editor.editName(it) }
     editor.tool = Tool.SELECT
 }
 

@@ -1,18 +1,13 @@
 package org.ermaster2.app
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,21 +26,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogWindow
-import androidx.compose.ui.window.rememberDialogState
 import org.ermaster2.model.Txt
 
 @Composable
 fun McpDialog(service: McpService, onClose: () -> Unit) {
-    DialogWindow(
-        onCloseRequest = onClose, title = Txt.mcpDialog.aiInterfaceMcp, icon = AppIcon.painter,
-        state = rememberDialogState(width = 720.dp, height = 760.dp),
-    ) {
-        AppTheme {
-            Surface(Modifier.fillMaxSize()) {
-                McpPanel(service.settings, service.runningUrl, service.error, service::update, service::renewToken, SystemClipboard, McpServer.installedLauncher(), onClose)
-            }
-        }
+    AppDialog(Txt.mcpDialog.aiInterfaceMcp, 720.dp, 760.dp, onClose) {
+        McpPanel(service.settings, service.runningUrl, service.error, service::update, service::renewToken, SystemClipboard, McpServer.installedLauncher(), onClose)
     }
 }
 
@@ -66,7 +52,7 @@ internal fun McpPanel(
     var copied by remember { mutableStateOf<String?>(null) }
     var stdioCopied by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()).testTag("mcp")) {
+    DialogBody("mcp", footer = { DialogFooter(onClose, Txt.common.close) }) {
         Text(
             Txt.mcpDialog.throughModelContextProtocolMcp,
             style = MaterialTheme.typography.bodyMedium,
@@ -154,11 +140,6 @@ internal fun McpPanel(
                 Txt.mcpDialog.onlyAvailableInstalledProgramSession,
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("mcp-stdio-missing"),
             )
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth()) {
-            Spacer(Modifier.weight(1f))
-            Button(onClick = onClose) { Text(Txt.common.close) }
         }
     }
 }

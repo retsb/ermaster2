@@ -4,6 +4,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -90,6 +91,7 @@ class ContextMenuUiTest {
         canvas.performMouseInput { rightClick(screen(600, 500)) }
         menuEntry("Neue Tabelle hier").performClick()
         waitForIdle()
+        onNodeWithTag("inline-name").assertIsFocused() // ready for its name
         val created = editor.diagram.tables.first { it.id in editor.selection }
         assertEquals(600 to 500, created.bounds.x to created.bounds.y)
     }

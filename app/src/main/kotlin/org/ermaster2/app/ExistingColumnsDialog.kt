@@ -1,6 +1,5 @@
 package org.ermaster2.app
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +11,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -64,7 +61,9 @@ internal fun ExistingColumnsPanel(
     val problem = ExistingColumnsRelationship.problem(diagram, parentId, childId, pairs)
     val mismatches = ExistingColumnsRelationship.typeMismatches(diagram, parentId, childId, pairs).toSet()
 
-    Column(Modifier.width(560.dp).padding(20.dp).testTag("existing-columns")) {
+    DialogBody("existing-columns", Modifier.width(560.dp), fill = false, footer = {
+        DialogFooter(onCancel) { Button(onClick = { onCreate(pairs) }, enabled = problem == null) { Text(Txt.common.create) } }
+    }) {
         Text(Txt.existingColumnsDialog.relationshipOverExistingColumns, style = MaterialTheme.typography.titleMedium)
         Text(Txt.common.parentChild(parentName = parent.name, childName = child.name), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(12.dp))
@@ -87,10 +86,9 @@ internal fun ExistingColumnsPanel(
                 ) { c -> assigned = assigned.toMutableList().also { it[i] = c.id } }
             }
             if (pair in mismatches && childColumn != null) {
-                Text(
-                    Txt.existingColumnsDialog.typeDiffersInstead(type = childColumn.type, type2 = parentColumn.type),
-                    style = MaterialTheme.typography.bodySmall, color = extraColors.warning,
-                    modifier = Modifier.padding(start = 4.dp),
+                HintText(
+                    isError = false, Txt.existingColumnsDialog.typeDiffersInstead(type = childColumn.type, type2 = parentColumn.type),
+                    Modifier.padding(start = 4.dp),
                 )
             }
         }
@@ -100,11 +98,6 @@ internal fun ExistingColumnsPanel(
             style = MaterialTheme.typography.bodySmall,
             color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            TextButton(onClick = onCancel) { Text(Txt.common.cancel) }
-            Button(onClick = { onCreate(pairs) }, enabled = problem == null) { Text(Txt.common.create) }
-        }
     }
 }
 

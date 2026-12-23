@@ -2,23 +2,18 @@ package org.ermaster2.app
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,8 +27,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogWindow
-import androidx.compose.ui.window.rememberDialogState
 import org.ermaster2.model.Txt
 import java.awt.Desktop
 import java.net.URI
@@ -62,14 +55,7 @@ internal object AppInfo {
 
 @Composable
 fun AboutDialog(onClose: () -> Unit) {
-    DialogWindow(
-        onCloseRequest = onClose, title = Txt.aboutDialog.title, icon = AppIcon.painter,
-        state = rememberDialogState(width = 640.dp, height = 560.dp),
-    ) {
-        AppTheme {
-            Surface(Modifier.fillMaxSize()) { AboutPanel(onClose) }
-        }
-    }
+    AppDialog(Txt.aboutDialog.title, 640.dp, 560.dp, onClose) { AboutPanel(onClose) }
 }
 
 private enum class LegalText(val file: String) { LICENSE("LICENSE"), NOTICES("THIRD-PARTY-NOTICES.md") }
@@ -77,7 +63,15 @@ private enum class LegalText(val file: String) { LICENSE("LICENSE"), NOTICES("TH
 @Composable
 internal fun AboutPanel(onClose: () -> Unit) {
     var shown by remember { mutableStateOf<LegalText?>(null) }
-    Column(Modifier.padding(20.dp).testTag("about")) {
+
+    @Composable
+    fun toggle(text: LegalText, label: String) = OutlinedButton(onClick = { shown = if (shown == text) null else text }) { Text(label) }
+    DialogBody("about", scroll = false, footer = {
+        DialogFooter(onClose, Txt.common.close, start = {
+            toggle(LegalText.LICENSE, Txt.aboutDialog.license)
+            toggle(LegalText.NOTICES, Txt.aboutDialog.thirdPartyComponents)
+        })
+    }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon.painter?.let { Image(it, contentDescription = null, modifier = Modifier.size(64.dp)) }
             Spacer(Modifier.width(16.dp))
@@ -104,17 +98,6 @@ internal fun AboutPanel(onClose: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         SelectionContainer {
             Text(AppInfo.runtime, style = MaterialTheme.typography.bodySmall, color = muted)
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { shown = if (shown == LegalText.LICENSE) null else LegalText.LICENSE }) {
-                Text(Txt.aboutDialog.license)
-            }
-            OutlinedButton(onClick = { shown = if (shown == LegalText.NOTICES) null else LegalText.NOTICES }) {
-                Text(Txt.aboutDialog.thirdPartyComponents)
-            }
-            Spacer(Modifier.weight(1f))
-            Button(onClick = onClose) { Text(Txt.common.close) }
         }
         shown?.let { legal ->
             Spacer(Modifier.height(12.dp))

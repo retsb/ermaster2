@@ -1,10 +1,7 @@
 package org.ermaster2.app
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -13,9 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,8 +25,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindow
-import androidx.compose.ui.window.rememberDialogState
 import org.ermaster2.edit.TsvTables
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Texts
@@ -47,14 +40,7 @@ fun TsvDialog(diagram: Diagram, defaultTable: String, onApply: (TsvTables.Plan) 
         runCatching { Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as String }.getOrNull()
             ?.takeIf { '\t' in it }.orEmpty()
     }
-    DialogWindow(
-        onCloseRequest = onClose, title = Txt.tsvDialog.tablesSpreadsheet, icon = AppIcon.painter,
-        state = rememberDialogState(width = 860.dp, height = 720.dp),
-    ) {
-        AppTheme {
-            Surface(Modifier.fillMaxSize()) { TsvPanel(diagram, clipboard, defaultTable, onApply, onClose) }
-        }
-    }
+    AppDialog(Txt.tsvDialog.tablesSpreadsheet, 860.dp, 720.dp, onClose) { TsvPanel(diagram, clipboard, defaultTable, onApply, onClose) }
 }
 
 @Composable
@@ -63,7 +49,13 @@ internal fun TsvPanel(diagram: Diagram, initialText: String, initialTable: Strin
     var defaultTable by remember { mutableStateOf(initialTable) }
     val plan = remember(text, defaultTable, diagram, Texts.language) { TsvTables.plan(text, diagram, defaultTable) }
 
-    Column(Modifier.padding(20.dp).fillMaxSize().testTag("tsv")) {
+    DialogBody("tsv", scroll = false, footer = {
+        DialogFooter(onCancel) {
+            Button(onClick = { onApply(plan) }, enabled = !plan.isEmpty) {
+                Text(Txt.tsvDialog.insert(what = counted(plan.newTables, plan.newColumns)))
+            }
+        }
+    }) {
         Text(Txt.tsvDialog.insertTablesColumnsSpreadsheet, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
@@ -108,14 +100,8 @@ internal fun TsvPanel(diagram: Diagram, initialText: String, initialTable: Strin
                 )
             }
             for (m in plan.messages) {
-                Text("⚠ $m", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                HintText(isError = false, m)
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onApply(plan) }, enabled = !plan.isEmpty) {
-                Text(Txt.tsvDialog.insert(what = counted(plan.newTables, plan.newColumns)))
-            }
-            OutlinedButton(onClick = onCancel) { Text(Txt.common.cancel) }
         }
     }
 }

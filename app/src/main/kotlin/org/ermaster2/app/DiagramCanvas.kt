@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -29,11 +30,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.skiaCanvas
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -84,6 +85,9 @@ private const val MARGIN = 20f
 /** Snapping distance in screen pixels. */
 private const val SNAP_DISTANCE = 6f
 
+/** Factor of one step of zooming by key or menu. */
+private const val ZOOM_STEP = 1.25f
+
 /** Visible area: offset (screen pixels) and zoom. */
 @Stable
 private class Viewport(offset: Offset) {
@@ -131,6 +135,9 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
         connector = null
     }
     val focus = remember { FocusRequester() }
+    // the keys of the canvas work right away, without a click into it, and again after a name was entered
+    LaunchedEffect(editor, editor.canvasFocusRequests) { focus.requestFocus() }
+    LaunchedEffect(editor, viewport) { snapshotFlow { viewport.zoom }.collect { editor.zoom = it } }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     // a category tab whose content is not entirely visible opens at the start of its content
     var shownCategory by remember(editor) { mutableStateOf(editor.activeCategoryId) }
@@ -147,9 +154,12 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
     LaunchedEffect(editor.viewRequest, canvasSize == IntSize.Zero) {
         val command = editor.viewRequest?.first ?: return@LaunchedEffect
         if (canvasSize == IntSize.Zero) return@LaunchedEffect
+        editor.viewRequest = null // once only: a zoom step must not repeat when the canvas gets a size again
         val center = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
         when (command) {
             ViewCommand.ACTUAL_SIZE -> viewport.zoomAround(center, 1f / viewport.zoom)
+            ViewCommand.ZOOM_IN -> viewport.zoomAround(center, ZOOM_STEP)
+            ViewCommand.ZOOM_OUT -> viewport.zoomAround(center, 1 / ZOOM_STEP)
             ViewCommand.FIT_ALL -> {
                 val b = currentLayout.bounds ?: return@LaunchedEffect
                 val z = minOf((canvasSize.width - 2 * MARGIN) / b.width, (canvasSize.height - 2 * MARGIN) / b.height).coerceIn(0.1f, 1f)
@@ -217,10 +227,12 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                             if (pendingSource != null) editor.message = null
                             editor.tool = Tool.SELECT; editor.selection = emptySet(); pendingSource = null; connector = null; true
                         }
+                        e.key == Key.F2 -> { editor.selection.singleOrNull()?.let { editor.editName(it) }; true }
                         e.key == Key.DirectionLeft -> nudge(-step, 0)
                         e.key == Key.DirectionRight -> nudge(step, 0)
                         e.key == Key.DirectionUp -> nudge(0, -step)
                         e.key == Key.DirectionDown -> nudge(0, step)
+                        !ctrl && !e.isAltPressed && !e.isShiftPressed -> Tool.entries.firstOrNull { it.key == e.key }?.let { editor.tool = it } != null
                         else -> false
                     }
                 }
@@ -271,6 +283,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                             return@awaitEachGesture
                         }
 
+                        // the click of a tool is not the first half of a double click
+                        if (editor.tool != Tool.SELECT) clicks.reset()
                         when (editor.tool) {
                             Tool.TABLE, Tool.VIEW, Tool.NOTE -> {
                                 follow(down) { }
@@ -287,6 +301,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                     d
                                 }
                                 editor.selection = setOfNotNull(newId)
+                                newId?.let { editor.editName(it) }
                                 editor.tool = Tool.SELECT
                             }
 
@@ -315,6 +330,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                     CategoryEdits.add(d, members.toList(), bounds).also { created = it.second }.first
                                 }
                                 editor.selection = setOfNotNull(created)
+                                created?.let { editor.editName(it) }
                                 editor.tool = Tool.SELECT
                                 editor.say { Txt.diagramCanvas.categoryElementCreated(membersCount = members.size) }
                             }
@@ -384,7 +400,16 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                                 }
                             }
 
-                            Tool.SELECT -> select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it }, setGuides = { guides = it })
+                            Tool.SELECT -> {
+                                val renamed = if (doubleClick && !additive && l.handleAt(start.x, start.y, editor.selection, tolerance = 6f / viewport.zoom) == null) {
+                                    l.elementAt(start.x, start.y, tolerance = 5f / viewport.zoom)
+                                } else null
+                                val before = editor.diagram
+                                select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it }, setGuides = { guides = it })
+                                if (editor.diagram !== before) clicks.reset() // dragged
+                                // a double click edits the name, unless the second click dragged the element
+                                if (renamed != null && editor.diagram === before) editor.editName(renamed, if (renamed in l.tables) l.columnAt(renamed, start.x, start.y)?.id else null)
+                            }
                         }
                     }
                 }
@@ -415,6 +440,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 skia.restore()
             }
         }
+        // clipped: next to the edge the field must not cover the panel
+        Box(Modifier.matchParentSize().clipToBounds()) { InlineNameField(editor, layout, viewport.offset, viewport.zoom) }
         // the scrollbars show where the visible area lies within the diagram and move it
         val bounds = { currentLayout.bounds }
         val size = { canvasSize }
@@ -716,6 +743,11 @@ private class ClickTracker {
         lastTime = if (result) -1000L else time
         lastPos = pos
         return result
+    }
+
+    /** The next click is a first one. */
+    fun reset() {
+        lastTime = -1000L
     }
 }
 

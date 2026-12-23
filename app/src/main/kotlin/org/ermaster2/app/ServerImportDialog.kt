@@ -1,24 +1,18 @@
 package org.ermaster2.app
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,8 +26,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindow
-import androidx.compose.ui.window.rememberDialogState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,23 +78,16 @@ private fun readServer(database: Database, c: ServerConnection, driver: java.sql
 @Composable
 fun ServerImportDialog(database: Database, driver: java.sql.Driver, onImported: (ServerConnection, DbImportResult) -> Unit, onClose: () -> Unit) {
     val name = DialectConfig.of(database).name
-    DialogWindow(
-        onCloseRequest = onClose, title = Txt.serverImportDialog.import(name = name), icon = AppIcon.painter,
-        state = rememberDialogState(width = 480.dp, height = 640.dp),
-    ) {
-        AppTheme {
-            Surface(Modifier.fillMaxSize()) {
-                val (connection, schemas) = remember { AppSettings.loadServerImport(database) }
-                // H2 also reads database files
-                val chooseFile = if (database == Database.H2) {
-                    { FileChooser.open(window, Txt.serverImportDialog.chooseH2DatabaseFile, null, listOf("db"))?.toString() }
-                } else null
-                ServerImportPanel(database, connection, schemas, read = { c, s -> readServer(database, c, driver, s) }, onImported = { c, s, result ->
-                    AppSettings.saveServerImport(database, c, s)
-                    onImported(c, result)
-                }, onCancel = onClose, chooseFile = chooseFile)
-            }
-        }
+    AppDialog(Txt.serverImportDialog.import(name = name), 480.dp, 640.dp, onClose) {
+        val (connection, schemas) = remember { AppSettings.loadServerImport(database) }
+        // H2 also reads database files
+        val chooseFile = if (database == Database.H2) {
+            { FileChooser.open(window, Txt.serverImportDialog.chooseH2DatabaseFile, null, listOf("db"))?.toString() }
+        } else null
+        ServerImportPanel(database, connection, schemas, read = { c, s -> readServer(database, c, driver, s) }, onImported = { c, s, result ->
+            AppSettings.saveServerImport(database, c, s)
+            onImported(c, result)
+        }, onCancel = onClose, chooseFile = chooseFile)
     }
 }
 
@@ -149,7 +134,14 @@ internal fun ServerImportPanel(
         }
     }
 
-    Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()).testTag("server-import")) {
+    DialogBody("server-import", footer = {
+        DialogFooter(onCancel, start = {
+            if (busy) {
+                CircularProgressIndicator(Modifier.width(20.dp).height(20.dp), strokeWidth = 2.dp)
+                Text(Txt.serverImportDialog.connecting, style = MaterialTheme.typography.bodySmall)
+            }
+        }) { Button(onClick = ::start, enabled = ready) { Text(Txt.common.import) } }
+    }) {
         Text(Txt.serverImportDialog.readSchemaDatabase(database = config.name), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
@@ -210,15 +202,6 @@ internal fun ServerImportPanel(
         error?.let {
             Spacer(Modifier.height(8.dp))
             Text(Txt.serverImportDialog.importFailed(message = it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("db-error"))
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = ::start, enabled = ready) { Text(Txt.common.import) }
-            OutlinedButton(onClick = onCancel) { Text(Txt.common.cancel) }
-            if (busy) {
-                CircularProgressIndicator(Modifier.width(20.dp).height(20.dp), strokeWidth = 2.dp)
-                Text(Txt.serverImportDialog.connecting, style = MaterialTheme.typography.bodySmall)
-            }
         }
     }
 }
