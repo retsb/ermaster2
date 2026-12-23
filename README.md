@@ -8,8 +8,10 @@
 [![Platforms: Linux, Windows, macOS](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-lightgrey.svg)](https://github.com/retsb/ermaster2/releases/latest)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-ERMaster2 is a desktop editor for ER diagrams of relational databases, for Linux, Windows and macOS. It is built around
-three ideas:
+ERMaster2 is a free, open-source ER diagram editor for PostgreSQL, MySQL, MariaDB, SQLite, H2, Oracle and SQL Server: a
+standalone desktop app for Linux, Windows and macOS. It also opens ERMaster `.erm` files, [without Eclipse](#coming-from-ermaster).
+
+It is built around three ideas:
 
 - **Quick and pleasant to work with, without clutter.** What made the Eclipse plugin
   [ERMaster](https://ermaster.sourceforge.net/) a joy to use, as a standalone app and rewritten from scratch.
@@ -32,6 +34,23 @@ User manual: [English](docs/manual.en.md), [German](docs/manual.md)
 > original ERMaster, and it contains no code from it. ERMaster served only as a reference for the user experience and
 > for reading its `.erm` file format.
 
+## Coming from ERMaster?
+
+You have `.erm` files and want to open them without Eclipse? Install ERMaster2 (it brings its own Java runtime), choose
+**File → Open…** and pick the file. ERMaster2 is an alternative to the Eclipse plugin, written from scratch by a separate project.
+
+- **Taken over:** tables, columns with their types, keys and indexes, relationships, views, notes and categories, with
+  their positions and colors, and the database the model was made for. Models for a database ERMaster2 does not support
+  become PostgreSQL models.
+- **Changed:** ERMaster2 has no logical names; where one differs from the physical name, it moves into the comment. Column
+  groups become normal columns of each table.
+- **Not taken over:** sequences, triggers, tablespaces, test data, inserted images and relationships with views. The
+  import notes list what was left out or changed in your file.
+- **Your `.erm` file stays as it is.** ERMaster2 only reads it and saves the model as a new `.erm2` file. It cannot write
+  `.erm`, and it does not open the `.erm` files of the fork ERFlute.
+
+More in the manual: [files](docs/manual.en.md#files) and [how the database and its types are taken over](docs/manual.en.md#database).
+
 ## Features
 
 ### Quick and uncluttered
@@ -42,7 +61,7 @@ User manual: [English](docs/manual.en.md), [German](docs/manual.md)
   what fits the element under the mouse, and the common steps have shortcuts.
 - Small helpers instead of extra screens: type completion, search, alignment, orthogonal lines, copy and paste (also
   between models), tables and columns pasted from a spreadsheet, hints with a one-click fix.
-- Light and dark appearance, English and German user interface.
+- Light and dark appearance, English, German and Japanese user interface.
 
 ### Everything your database can do
 
