@@ -2,6 +2,8 @@
 paths:
   - "mcp/**"
   - "cli/**"
+  - "app/launchers/**"
+  - "app/build.gradle.kts"
 ---
 
 # MCP servers (`mcp`) and command line (`cli`)

@@ -3,9 +3,15 @@ paths:
   - "dialect/**"
   - "core/dialect/**"
   - "core/db-import/**"
+  - "core/edit/**/DatabaseConversion*.kt"
+  - "core/erm-import/src/testFixtures/**/StoredModel.kt"
+  - "corpus/showcase/**"
+  - "corpus/public/**"
 ---
 
-# Database tests per dialect
+# Dialects and database import
+
+## Database tests per dialect
 
 Containers run in the Gradle task `databaseTest` of their module, not in `jvmTest` or `build` (#144): classes named
 `*DatabaseTest*` in the modules of `containerModules` (root `build.gradle.kts`). They test the newest version; the oldest one and the
@@ -70,7 +76,7 @@ Probing a database by hand: start the same image as the test (`docker run --rm -
 the administrator, and stop the container afterwards. Database knowledge found this way goes into the dialect's JSON
 and, if it is a new kind of rule, into `docs/adding-a-database.md`.
 
-# Modules in detail
+## Modules in detail
 
 | Module | Content | Rule |
 |---|---|---|
