@@ -38,7 +38,7 @@ enum class JdbcDriver(
     MARIADB("MariaDB", "org.mariadb.jdbc", "mariadb-java-client", "4.0.0", "bb1211dac59ef4c54b7a8ad4755a913d36d2e81b34ca1d4cb9ffa9d5633df01f", "org.mariadb.jdbc.Driver", 1, "LGPL-2.1"),
 
     /** H2's driver is the database itself: it reads files of H2 2.3 and later read-only, and speaks to their servers. */
-    H2("H2", "com.h2database", "h2", "2.5.252", "90b11dc413da82070ef15fc943282c1408e6ffd34fa68998335fea8603b5ff20", "org.h2.Driver", 3, "MPL-2.0 / EPL-1.0"),
+    H2("H2", "com.h2database", "h2", "2.6.260", "f56d88d44918981255857ae400f0df7f81cc4b085dd93b0aedccd76f76b9dbc7", "org.h2.Driver", 3, "MPL-2.0 / EPL-1.0"),
 
     /** Oracle's thin driver (Oracle Free Use Terms and Conditions): Oracle Database 23ai and later. */
     ORACLE("Oracle", "com.oracle.database.jdbc", "ojdbc17", "23.26.4.0.0", "2ba32dbf0a3a51f5690416c1225f26a5f9c190589bf9a23c8c1b54b9aaef167e", "oracle.jdbc.OracleDriver", 9, "Oracle Free Use Terms and Conditions"),

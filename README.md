@@ -78,7 +78,7 @@ More in the manual: [files](docs/manual.en.md#files) and [how the database and i
   SQL, Neon and Supabase.
 - The model check knows the database: reserved words, type rules, length limits, missing foreign key indexes.
 - The generated DDL is tested against the real databases: PostgreSQL 18 and 19, MySQL 8.4 and 9.7, MariaDB 10.11 and
-  13.1, SQLite, H2 2.3 and 2.5, Oracle Database Free 23ai and 26ai, SQL Server 2019 and 2025. Reading the schema back gives the same model.
+  13.1, SQLite, H2 2.3 and 2.6, Oracle Database Free 23ai and 26ai, SQL Server 2019 and 2025. Reading the schema back gives the same model.
 
 ### Designing with an AI
 
@@ -189,7 +189,7 @@ opens a model right away.
 | `dialect/postgres` | PostgreSQL DDL generation, tested against real PostgreSQL 18 and 19 |
 | `dialect/sqlite` | SQLite DDL generation, tested against real SQLite (in-process) |
 | `dialect/mysql` | MySQL and MariaDB DDL generation, tested against MySQL 8.4 and 9.7 and MariaDB 10.11 and 13.1 (Testcontainers) |
-| `dialect/h2` | H2 DDL generation, tested against real H2 2.3 and 2.5 (in-process) |
+| `dialect/h2` | H2 DDL generation, tested against real H2 2.3 and 2.6 (in-process) |
 | `dialect/oracle` | Oracle DDL generation, tested against Oracle Database Free 23.4 and 23.26.4 (Testcontainers) |
 | `dialect/sqlserver` | SQL Server DDL generation, tested against SQL Server 2019 and 2025 (Testcontainers) |
 | `dialect/all` | lookup of the dialect of a model's database |

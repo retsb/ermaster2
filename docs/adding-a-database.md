@@ -81,7 +81,7 @@ The database test becomes an abstract base class with one subclass per member (`
       `indexNamesApartFromTables` (index and table names share one name space), `types.arraySuffix` (arrays written
       `type array`) and `types.freeArguments` (types whose arguments are not checked, e.g. `geometry(point,4326)`).
 - [ ] Try every feature in a **database file that is closed and opened again**, not only in a database in memory:
-      H2's materialized views run, but H2 2.3/2.4 cannot open the file afterwards and 2.5 loses them. Such a feature
+      H2's materialized views run, but H2 2.3/2.4 cannot open the file afterwards and 2.5 and later lose them. Such a feature
       stays off in the configuration even though `CREATE` succeeds.
 - [ ] Try every referential action for real: MySQL accepts `SET DEFAULT` but does not apply it, so it is left out of
       `referentialActions`.
@@ -185,7 +185,7 @@ The database test becomes an abstract base class with one subclass per member (`
   which `SqlTokens` reads.
 - [ ] A file database: open it **read-only** and check that the file stays byte-identical, also while another process
   has it open, and that a missing file is not created (H2: `ACCESS_MODE_DATA=r;IFEXISTS=TRUE`, see `H2ImporterTest`).
-  Where the driver is the database itself, a newer driver may read older files and servers (H2 2.5 reads 2.3).
+  Where the driver is the database itself, a newer driver may read older files and servers (H2 2.6 reads 2.3).
 - [ ] Dump formats differ from the export: H2's `SCRIPT NODATA` writes `CREATE CACHED TABLE`, comments inside
   `CREATE`, `NOCHECK`, `U&'…'` strings and the long standard type names. `ddlMarkers` are matched case-insensitively;
   a marker that needs case (H2's upper-case quoted names) switches it on with `(?-i)`.

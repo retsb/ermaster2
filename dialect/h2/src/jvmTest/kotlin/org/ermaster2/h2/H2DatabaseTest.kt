@@ -20,6 +20,7 @@ import org.ermaster2.model.ReferentialAction
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
+import org.junit.jupiter.api.io.TempDir
 import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
@@ -31,6 +32,7 @@ import kotlin.io.path.extension
 import kotlin.io.path.name
 import kotlin.io.path.nameWithoutExtension
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -182,7 +184,7 @@ abstract class H2DatabaseTest {
         )
         assertEquals(
             listOf("PURCHASE_CUSTOMER NO ACTION CASCADE", "PURCHASE_TAG NO ACTION SET DEFAULT"),
-            // a missing action reads RESTRICT in H2 2.3 and NO ACTION in 2.5; both act alike
+            // a missing action reads RESTRICT in H2 2.3 and NO ACTION since 2.5; both act alike
             c.lines("SELECT CONSTRAINT_NAME, UPDATE_RULE, DELETE_RULE FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_NAME LIKE 'PURCHASE_%' ORDER BY 1")
                 .map { it.replace(" RESTRICT ", " NO ACTION ") },
         )
@@ -245,7 +247,7 @@ abstract class H2DatabaseTest {
         storedModel.assertKeeps(fromDatabase, fromDump.diagram)
     }
 
-    private val storedModel = StoredModel(
+    protected val storedModel = StoredModel(
         "H2",
         type = { config.typeSystem.normalize(it.type).let { t -> if (t == "char") "char(1)" else t } },
         // H2 writes a number compared with a column of another type as CAST(0.0 AS DOUBLE PRECISION), CAST(0 AS NUMERIC(1)),
@@ -355,7 +357,7 @@ abstract class H2DatabaseTest {
     }
 
     private companion object {
-        /** The keywords of H2's parser (`org.h2.util.ParserUtil.KEYWORDS`, the same in 2.3 and 2.5). */
+        /** The keywords of H2's parser (`org.h2.util.ParserUtil.KEYWORDS`, the same in 2.3 and 2.6). */
         val KEYWORDS = """
             ALL AND ANY ARRAY AS ASYMMETRIC AUTHORIZATION BETWEEN BOTH CASE CAST CHECK CONSTRAINT CROSS CURRENT_CATALOG
             CURRENT_DATE CURRENT_PATH CURRENT_ROLE CURRENT_SCHEMA CURRENT_TIME CURRENT_TIMESTAMP CURRENT_USER DAY DEFAULT
@@ -372,14 +374,32 @@ abstract class H2DatabaseTest {
 class H2NewestDatabaseTest : H2DatabaseTest() {
     override val driver: Driver = org.h2.Driver()
     override val version = "newest"
+
+    /** The app downloads the newest driver, whatever version wrote the user's file. */
+    @Test
+    fun `a file of the oldest version is read, and left as it is`(@TempDir dir: Path) {
+        val file = dir.resolve("old.mv.db")
+        val sql = H2DdlGenerator.generate(H2Samples.diagram)
+        oldestDriver().connect("jdbc:h2:${dir.resolve("old").toAbsolutePath()}", Properties().apply { setProperty("user", "sa") }).use { c ->
+            val script = Files.writeString(dir.resolve("old.sql"), sql).toAbsolutePath()
+            c.createStatement().use { it.execute("RUNSCRIPT FROM '$script'") }
+        }
+        val before = Files.readAllBytes(file)
+        val back = H2Importer.import(file, "sa", "", driver)
+        assertEquals(emptyList(), back.warnings)
+        storedModel.assertKeeps(H2Samples.diagram, back.diagram)
+        assertContentEquals(before, Files.readAllBytes(file))
+    }
+}
+
+private fun oldestDriver(): Driver {
+    val jar = Path.of(System.getProperty("ermaster2.h2.oldest") ?: error("ermaster2.h2.oldest is not set"))
+    val loader = URLClassLoader(arrayOf(jar.toUri().toURL()), ClassLoader.getPlatformClassLoader())
+    return loader.loadClass("org.h2.Driver").getDeclaredConstructor().newInstance() as Driver
 }
 
 /** The oldest supported H2, loaded from its jar (`ermaster2.h2.oldest`, set by the build). */
 class H2OldestDatabaseTest : H2DatabaseTest() {
-    override val driver: Driver = run {
-        val jar = Path.of(System.getProperty("ermaster2.h2.oldest") ?: error("ermaster2.h2.oldest is not set"))
-        val loader = URLClassLoader(arrayOf(jar.toUri().toURL()), ClassLoader.getPlatformClassLoader())
-        loader.loadClass("org.h2.Driver").getDeclaredConstructor().newInstance() as Driver
-    }
+    override val driver: Driver = oldestDriver()
     override val version = "oldest"
 }
