@@ -315,7 +315,11 @@
             <a class="only-light" href="../assets/editor.png" target="_blank"><img src="../assets/editor.png" width="1640" height="940" loading="lazy" alt="ERMaster2 mit dem Beispielmodell: Kategorien, Beziehungen, eine View, eine Notiz und das Eigenschaften-Panel" /></a>
           </div>
           <div class="preview-pane" id="pane-ai">
-            <a href="../assets/ai-change.png" target="_blank"><img src="../assets/ai-change.png" width="1200" height="640" loading="lazy" alt="Eine Änderung durch die KI: neue und geänderte Tabellen sind hervorgehoben, eine Leiste bietet Behalten und Verwerfen an" /></a>
+            <a href="../assets/ai-clip.png" target="_blank"><picture>
+              <source media="(prefers-reduced-motion: reduce)" srcset="../assets/ai-clip.png" />
+              <img src="../assets/ai-clip.gif" width="1240" height="800" loading="lazy" alt="Eine KI ergänzt eine Tabelle für Bewertungen und zwei Beziehungen, die im Diagramm hervorgehoben erscheinen, dann die fehlenden Indizes; ein Klick auf Behalten übernimmt die Änderung" />
+            </picture></a>
+            <p class="preview-note">Die Werkzeugaufrufe, ihre Antworten und die App sind echt; die Anweisungen und die Auswahl der Aufrufe sind vorgegeben.</p>
           </div>
           <div class="preview-pane" id="pane-sql">
             <a href="../assets/sql-export-pgvector.png" target="_blank"><img src="../assets/sql-export-pgvector.png" width="1100" height="760" loading="lazy" alt="Der SQL-Export mit Optionen und Vorschau" /></a>
@@ -437,7 +441,7 @@ CREATE TABLE product
 CREATE INDEX product_active ON product (price) WHERE active = 1;</code></pre>
         </div>
         <div class="ddl-pane" id="ddl-h2">
-          <div class="dialect-meta">Getestet mit H2 2.3 &amp; 2.5</div>
+          <div class="dialect-meta">Getestet mit H2 2.3 &amp; 2.6</div>
           <pre class="code-block"><code>/* Tables */
 
 CREATE TABLE product

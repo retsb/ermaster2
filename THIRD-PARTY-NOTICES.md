@@ -43,7 +43,7 @@ running session only. The user may load a local driver jar instead.
 | [PostgreSQL JDBC Driver](https://jdbc.postgresql.org/) | 42.7.15 | BSD-2-Clause |
 | [SQLite JDBC](https://github.com/xerial/sqlite-jdbc) (contains [SQLite](https://sqlite.org/), public domain) | 3.55.0.0 | Apache-2.0 |
 | [MariaDB Connector/J](https://mariadb.com/kb/en/about-mariadb-connector-j/) (used for MySQL and MariaDB) | 4.0.0 | LGPL-2.1-or-later |
-| [H2 Database Engine](https://h2database.com/) (the driver is the database itself) | 2.5.252 | MPL-2.0 or EPL-1.0 |
+| [H2 Database Engine](https://h2database.com/) (the driver is the database itself) | 2.6.260 | MPL-2.0 or EPL-1.0 |
 | [Oracle JDBC driver](https://www.oracle.com/database/technologies/appdev/jdbc.html) (ojdbc17) | 23.26.4.0.0 | Oracle Free Use Terms and Conditions |
 | [Microsoft JDBC Driver for SQL Server](https://github.com/microsoft/mssql-jdbc) (mssql-jdbc) | 13.6.3.jre11 | MIT |
 

@@ -12,6 +12,9 @@ paths:
   headless. Bring off-screen nodes into view with `performScrollTo()` before clicking. Screenshots go to
   `app/build/test-output/`; images for the manual are taken with `manualShot(name)` (`ManualShots.kt`: `<name>.png`
   German, `<name>-en.png` English) and copied to `docs/images/`.
+- The clip of the work with an AI (README, website; #96) is made by `AiClipTest`: after a visible change of the user interface run
+  `./gradlew :app:test --tests '*AiClipTest*' --rerun`, watch `ai-clip.gif` and `ai-clip-en.gif` in `app/build/test-output/` and copy
+  them with their still pictures (`.png`, for visitors who turned animations off) to `docs/images/`.
 - Trying the real app: skill `run-app` (Xvfb `:99`, xdotool, screenshots, clean stop).
 - App icon: source `app/icons/ermaster2.svg`; after changing it regenerate `ermaster2.png` (512 px), `ermaster2.ico`
   (16–256 px) and `app/src/main/resources/ermaster2.png` (256 px, window icon) with ImageMagick. `ermaster2.icns` (macOS)

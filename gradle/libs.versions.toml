@@ -10,7 +10,7 @@ jsqlparser = "5.4"
 json-schema-validator = "3.0.9"
 sqlite-jdbc = "3.55.0.0"
 mariadb-jdbc = "4.0.0"
-h2 = "2.5.252"
+h2 = "2.6.260"
 ojdbc = "23.26.4.0.0"
 mssql-jdbc = "13.6.3.jre11"
 # oldest H2 the database test runs the DDL in (loaded in a class loader of its own)

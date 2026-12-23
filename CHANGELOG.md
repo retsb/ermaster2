@@ -5,6 +5,10 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 
 ## [Unreleased]
 
+### Changed
+- The import from H2 uses H2 2.6 as its driver, so it reads files of the current H2 version; files written by H2 2.3 and
+  later are read as before. Tested against H2 2.3 and 2.6 (#161) (#163).
+
 ## [1.2.0] – 2026-12-23
 
 ### Added

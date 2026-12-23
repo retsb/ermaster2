@@ -18,7 +18,7 @@ cp .github/social-preview.png "$out/"
 # proves to the Google Search Console that the site is ours (#95); has to stay for good
 cp site/google*.html "$out/"
 cp app/icons/ermaster2.svg "$out/assets/logo.svg"
-for image in $(grep -oh 'assets/[a-z-]*\.png' site/index.html site/de/index.html | sort -u); do
+for image in $(grep -ohE 'assets/[a-z-]+\.(png|gif)' site/index.html site/de/index.html | sort -u); do
     cp "docs/images/${image#assets/}" "$out/assets/"
 done
 cp -r web/build/dist/wasmJs/productionExecutable/. samples/*.erm2 "$out/viewer/"
