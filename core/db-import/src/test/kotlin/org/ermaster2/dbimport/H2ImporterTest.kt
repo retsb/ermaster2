@@ -17,8 +17,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * What the H2 import makes of the catalog, in H2 2.5 in-process. The round trip of the export (sample model and test
- * corpus, H2 2.3 and 2.5) is in the database test of `dialect/h2`.
+ * What the H2 import makes of the catalog, in H2 2.6 in-process. The round trip of the export (sample model and test
+ * corpus, H2 2.3 and 2.6) is in the database test of `dialect/h2`.
  */
 class H2ImporterTest {
 

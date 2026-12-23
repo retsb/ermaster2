@@ -164,7 +164,7 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 - MariaDB: a missing ON DELETE/ON UPDATE is reported as `RESTRICT`, so an explicit `RESTRICT` is read back as unset
   (same behavior in InnoDB). `SET DEFAULT` becomes `RESTRICT`. Sequences and `xmltype` (13.1) are not modeled; system
   versioning is only a raw table option. MariaDB 10.11 accepts `uuid(5)` (13.1 refuses it, so does the type check).
-- H2: materialized views break database files (H2 2.3/2.4 cannot open the file again, 2.5 loses the view), so they are
+- H2: materialized views break database files (H2 2.3/2.4 cannot open the file again, 2.5 and later lose the view), so they are
   exported as normal views; H2 does not give out the query of an existing materialized view. A name created in lower
   case with quotes (`"customer"`) comes back as is but is exported unquoted, i.e. upper case; the import warns.
   Sequences, domains, triggers, synonyms and constants are not modeled.

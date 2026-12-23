@@ -169,7 +169,7 @@ object H2DdlGenerator {
         }
 
         private fun comments(t: Table): List<String> = buildList {
-            // view columns take no comment (H2 2.5 refuses them)
+            // view columns take no comment (H2 refuses them since 2.5)
             val kind = if (t.isView) "VIEW" else "TABLE"
             if (t.comment.isNotBlank()) add("COMMENT ON $kind ${t.qualifiedName()} IS ${literal(t.comment)};")
             if (t.isView) return@buildList

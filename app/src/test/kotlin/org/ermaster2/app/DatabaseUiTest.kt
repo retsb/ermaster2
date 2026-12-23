@@ -263,7 +263,7 @@ class DatabaseUiTest {
                 Surface {
                     ServerImportPanel(
                         Database.H2, ServerConnection(host = "", port = 9092, user = "sa"), "",
-                        read = { c, s -> asked = c to s; error("Wrong user name or password [28000-252]") },
+                        read = { c, s -> asked = c to s; error("Wrong user name or password [28000-260]") },
                         onImported = { _, _, _ -> }, onCancel = {},
                         chooseFile = { "/home/me/app/data.mv.db" },
                     )

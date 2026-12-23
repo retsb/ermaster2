@@ -226,7 +226,7 @@ SQLite-Modell ein. Die Datei wird nur gelesen, nie verändert; Daten (Zeilen) we
 #### H2
 
 **Datei → Importieren → H2-Datenbank…** liest das Schema einer H2-Datenbank als neues H2-Modell ein. Unterstützt wird
-H2 ab Version 2.3 (getestet mit 2.3 und 2.5). Bei H2 ist der Treiber die Datenbank selbst; ERMaster2 lädt H2 2.5.
+H2 ab Version 2.3 (getestet mit 2.3 und 2.6). Bei H2 ist der Treiber die Datenbank selbst; ERMaster2 lädt H2 2.6.
 
 ![H2-Import](images/h2-import.png)
 
@@ -449,7 +449,7 @@ diesen Abweichungen:
   nicht.
 
 Unterschiede bei **H2** (Java-Datenbank, eingebettet in eine Anwendung oder als Server; unterstützt ab Version 2.3,
-getestet mit 2.3.232 und 2.5.252):
+getestet mit 2.3.232 und 2.6.260):
 
 ![H2-Tabelle im Panel](images/h2-table.png)
 
@@ -473,7 +473,7 @@ getestet mit 2.3.232 und 2.5.252):
   nicht speichern; der Export lässt sie weg.
 - **Materialisierte Views** exportiert ERMaster2 als normale Views, und die Prüfung warnt. H2 kennt sie zwar, aber sie
   überstehen das Schließen einer Datenbankdatei nicht: H2 2.3 und 2.4 können die Datei danach gar nicht mehr öffnen,
-  H2 2.5 verliert die View.
+  H2 ab 2.5 verliert die View.
 
 Unterschiede bei **Oracle** (unterstützt ab Oracle Database 23ai, getestet mit Oracle Database Free 23.4 und 23.26.4,
 also 26ai):

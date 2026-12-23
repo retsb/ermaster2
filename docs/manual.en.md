@@ -226,7 +226,7 @@ file is only read, never changed; data (rows) are not taken over.
 #### H2
 
 **File → Import → H2 database…** reads the schema of an H2 database as a new H2 model. Supported is H2 from version 2.3
-(tested with 2.3 and 2.5). With H2 the driver is the database itself; ERMaster2 loads H2 2.5.
+(tested with 2.3 and 2.6). With H2 the driver is the database itself; ERMaster2 loads H2 2.6.
 
 ![H2 import](images/h2-import-en.png)
 
@@ -441,7 +441,7 @@ differences:
 - **Reserved words** differ a little: e.g. `offset` and `returning` are reserved, `function` and `row` are not.
 
 Differences with **H2** (a Java database, embedded in an application or as a server; supported from version 2.3,
-tested with 2.3.232 and 2.5.252):
+tested with 2.3.232 and 2.6.260):
 
 ![H2 table in the panel](images/h2-table-en.png)
 
@@ -463,7 +463,7 @@ tested with 2.3.232 and 2.5.252):
 - All five actions for ON DELETE/ON UPDATE, `SET DEFAULT` included. H2 (from 2.5) cannot store comments on view
   columns; the export leaves them out.
 - ERMaster2 exports **materialized views** as normal views, and the check warns. H2 has them, but they do not survive
-  closing a database file: H2 2.3 and 2.4 cannot open the file at all afterwards, H2 2.5 loses the view.
+  closing a database file: H2 2.3 and 2.4 cannot open the file at all afterwards, H2 2.5 and later lose the view.
 
 Differences with **Oracle** (supported from Oracle Database 23ai on, tested with Oracle Database Free 23.4 and 23.26.4,
 that is 26ai):

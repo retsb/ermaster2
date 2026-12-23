@@ -21,5 +21,9 @@ admins. 1.2.0 was made this way; correct these steps when a release shows that s
 5. Tag that merge commit on `main` as `v<version>` and push the tag. `release.yml` runs all tests on every system and
    database, builds the packages and creates a draft release (notes from `CHANGELOG.md` plus `.github/release-footer.md`,
    `SHA256SUMS.txt`).
-6. Watch the run. When only macOS got no runner: `gh run rerun <id> --failed`.
+6. Watch the run. When only macOS got no runner: `gh run rerun <id> --failed`, if need be several times (for 1.2.0 macOS
+   took four attempts; the finished jobs stay). When the last job fails while uploading (HTTP 408), run it again the same way: it
+   makes a new draft, and the incomplete one stays. The complete one has 7 files, all `uploaded`
+   (`gh api repos/retsb/ermaster2/releases`). After asking the user, delete the other one by its id before anything is published:
+   `gh api -X DELETE repos/retsb/ermaster2/releases/<id>`, never `gh release delete <tag>`, since both have the same tag.
 7. Check the draft (notes, packages of all three systems, checksums) and give the user the link; publishing stays manual.
