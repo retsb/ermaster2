@@ -3,6 +3,9 @@ package org.ermaster2.app
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -30,6 +33,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class ThemeUiTest {
@@ -81,6 +85,26 @@ class ThemeUiTest {
     @Test
     fun `theme setting keys are stable`() {
         assertEquals(listOf("system", "light", "dark"), ThemeSetting.entries.map { it.key })
+    }
+
+    @Test
+    fun `hints, key names and placeholders are readable in both schemes`() {
+        fun contrast(a: Color, b: Color) = (maxOf(a.luminance(), b.luminance()) + 0.05f) / (minOf(a.luminance(), b.luminance()) + 0.05f)
+        for ((name, scheme, extra) in listOf(Triple("light", AppColors, LightExtraColors), Triple("dark", AppDarkColors, DarkExtraColors))) {
+            fun check(what: String, color: Color, background: Color) =
+                assertTrue(contrast(color, background) >= 4.5f, "$name: $what has contrast ${contrast(color, background)}")
+            // fields lie on the surface, also in the grey box of an opened column
+            check("primary key", extra.primaryKey, scheme.surface)
+            check("foreign key", extra.foreignKey, scheme.surface)
+            check("foreign key in an opened column", extra.foreignKey, scheme.surfaceVariant)
+            check("placeholder", extra.placeholder, scheme.surface)
+            for ((kind, color) in listOf("error" to scheme.error, "warning" to extra.warning)) {
+                check(kind, color, scheme.surface)
+                check("$kind in its box", color, color.copy(alpha = HINT_BACKGROUND).compositeOver(scheme.surface))
+                check("$kind in an opened index", color, scheme.surfaceVariant)
+            }
+            check("warning in the bar of an external change", extra.warning, scheme.tertiaryContainer)
+        }
     }
 
     @Test

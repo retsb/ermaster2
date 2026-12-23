@@ -110,7 +110,7 @@ class ConvenienceUiTest {
 
         editor.selection = setOf("t2")
         waitForIdle()
-        val hint = "⚠ orders(customer_id) → customer: kein Index auf den Fremdschlüsselspalten"
+        val hint = "orders(customer_id) → customer: kein Index auf den Fremdschlüsselspalten"
         onNodeWithText(hint).assertExists()
         manualShot("fk-index-hint") { onRoot().captureToImage().toAwtImage() }
 
@@ -183,12 +183,13 @@ class ConvenienceUiTest {
         onNodeWithText("Hinweise (3)").assertExists()
 
         // a click on a hint selects the table and expands the column
-        onNodeWithText("✖ Spalte customer.birthday: Typ fehlt").performClick()
+        onNodeWithText("Spalte customer.birthday: Typ fehlt").performClick()
         waitForIdle()
         assertEquals(setOf("t1"), editor.selection)
         assertEquals("c2", editor.focusedColumnId)
-        onNodeWithText("✖ Spalte customer.Mail: ungültiger Typ „varchar(x)“").assertExists()
-        onNodeWithText("⚠ Spalte customer.Mail: Name muss in SQL in Anführungszeichen stehen (Großbuchstaben, Sonderzeichen oder reserviertes Wort)").assertExists()
+        onNodeWithTag("element-hints").performClick() // three hints: folded
+        onNodeWithText("Spalte customer.Mail: ungültiger Typ „varchar(x)“").assertExists()
+        onNodeWithText("Spalte customer.Mail: Name muss in SQL in Anführungszeichen stehen (Großbuchstaben, Sonderzeichen oder reserviertes Wort)").assertExists()
         manualShot("model-check") { onRoot().captureToImage().toAwtImage() }
 
         // fixing the type removes the error

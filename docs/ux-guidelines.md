@@ -32,8 +32,17 @@ selection and database, and putting rarely used settings behind a fold, not by l
   automatically (snapping, arranging, creating indexes …), first offer the command the user triggers on purpose;
   the automatic variant follows and can be switched off.
 - **Helpers snap only to meaningful targets.** Alignment snaps to tables and views, not to notes or category areas.
+- **An action shows its effect where the user is looking** (feedback 2026-12-23, #109): a double click on a name edits it
+  there, in a framed field on the canvas, and does not move the cursor into the panel. After an element is created, this
+  field is open at once, so creating several needs no detour with the mouse.
+- **A field with the cursor has a blue frame**, also in the panel.
+- **Shortcuts are visible where the command is**: every tool has a single key (the same in every language), shown beside
+  its name in the palette; menu entries show theirs. A tooltip alone is not enough.
 - Every change is one undo step (`EditorState.edit(mergeKey)`); typing into a field merges into one step.
-
+- **Dialogs end the same way** (decision 2026-12-23, #109): buttons at the bottom right, the main action rightmost and filled,
+  Cancel or Close to the left of the actions; what does not end the dialog, and its progress, at the bottom left. The footer
+  stays in view while the content scrolls, and Esc closes. Use `AppDialog`, `DialogBody` and `DialogFooter` (`AppDialog.kt`);
+  the questions of Swing follow the same order.
 - **Dialogs remember their last settings** (decision 2026-12-19): what belongs to the model (e.g. the SQL export
   options) is stored in the `.erm2` file; what belongs to the machine or the user (server connections, folders,
   the language) stays in the user's preferences, per database where it differs between databases. Passwords are never
@@ -62,6 +71,9 @@ selection and database, and putting rarely used settings behind a fold, not by l
   constraints are compact rows; a click opens the details of one element, and only one is open at a time. Rarely
   used settings that belong to no element (table options such as STRICT, storage parameters) go into a folded
   "Erweitert"/"Advanced" section. No fixed number of fields.
+- **What takes room in the panel has content** (decision 2026-12-23, #109): kind and name of the element stay in view while
+  it scrolls, sections without content share one row of "+ …" buttons, more than two hints are folded into one line with
+  their numbers, frequent row actions (up, down, delete) are icons with a tooltip.
 - Fields keep their content while it is invalid; the hint explains the problem. Never revert what the user typed.
 
 ## 5. Orientation on the canvas
@@ -70,6 +82,7 @@ selection and database, and putting rarely used settings behind a fold, not by l
   low contrast, the platform's standard behavior.
 - A step that changes the visible content must not leave an empty screen: switching to a category tab, opening a
   file or importing shows the content ("show everything" if it lies outside).
+- The widths of the side panes can be dragged; they and the size of the window are remembered per user.
 - Zoom with Ctrl+mouse wheel around the pointer; "show everything" and "actual size" are one shortcut away.
 
 ## 6. Look
@@ -81,6 +94,13 @@ selection and database, and putting rarely used settings behind a fold, not by l
 - Secondary elements (scroll bars, grid, handles, hints) stay in the background; the diagram is the content.
 - Light and dark appearance both work; check both. Color is never the only carrier of meaning (key symbols,
   `(NN)`/`(UNN)`, ✖/⚠).
+- **Colors have a fixed meaning** (decision 2026-12-23, #109): red only for errors, amber only for warnings, gold for
+  primary keys, teal for foreign keys, blue for the selection and what can be clicked. The key colors are defined once,
+  in `DiagramStyle.Colors`; the panel and the web viewer take them from there.
+- **Text is readable:** at least 4.5:1 against its background, placeholders and hints included (`ThemeUiTest`,
+  `DiagramColorsTest`).
+- **Symbols are drawn icons, not characters:** the system's emoji font shows ✖ and ⚠ in colors of its own
+  (`HintIcon`).
 - Icons are own vector drawings in the spirit of ERMaster's (`ToolIcons.kt`).
 - Screenshots for the manual show opaque menus and dialogs (no checkered transparency) in both languages.
 
@@ -88,6 +108,8 @@ selection and database, and putting rarely used settings behind a fold, not by l
 
 - Every step that has no visible result on the canvas (saving, export, import, copying) says what happened in the
   status bar, via `editor.say { Txt.… }` so that the message follows a language switch. Failures say why.
+- The right side of the status bar shows the lasting state, whatever is selected: errors, warnings, zoom, database. A
+  click leads to the matching list or commands; what is zero is not shown (decision 2026-12-23, #109).
 - Every visible text is a key in the text catalog (`core/model/src/commonMain/texts`, one file per language). Labels
   are short; a translation is not word for word. One term per concept in every language (see the manuals).
 - Menu entries show their keyboard shortcut; the common steps have one. Tab moves through the fields of the panel.

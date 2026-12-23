@@ -21,11 +21,12 @@ object ModelCheck {
 
     enum class Severity { ERROR, WARNING }
 
-    /** Input field of a column that a finding refers to. */
+    /** Input field of a column or of the element itself that a finding refers to. */
     enum class Field { NAME, TYPE }
 
     /**
-     * A finding. [elementId] is the table/view or relationship; [columnId] and [field] are set for findings in a column.
+     * A finding. [elementId] is the table/view or relationship; [columnId] is set for findings in a column,
+     * [field] when they are about its name or type, or without a column about the name of the table or view.
      */
     data class Issue(val severity: Severity, val elementId: String, val message: String, val columnId: String? = null, val field: Field? = null) {
         val isError: Boolean get() = severity == Severity.ERROR
@@ -42,8 +43,7 @@ object ModelCheck {
         fun warning(id: String, message: String, column: String? = null, field: Field? = null) { issues += Issue(Severity.WARNING, id, message, column, field) }
 
         /** Checks a name; [what] is e.g. "Tabelle customer" or "Spalte customer.id". */
-        fun name(id: String, name: String, what: String, column: String? = null) {
-            val field = column?.let { Field.NAME }
+        fun name(id: String, name: String, what: String, column: String? = null, field: Field? = column?.let { Field.NAME }) {
             fun error(id: String, message: String, column: String?) = error(id, message, column, field)
             fun warning(id: String, message: String, column: String?) = warning(id, message, column, field)
             when {
@@ -75,7 +75,7 @@ object ModelCheck {
         // tables and views share the namespace of their schema; indexes too
         val relations = d.tables.groupBy { it.namespace() to key(it.name) }
         relations.values.filter { it.size > 1 && it.first().name.isNotBlank() }.forEach { same ->
-            same.forEach { t -> error(t.id, Txt.modelCheck.nameOccursTimes(label = t.label(), sameCount = same.size)) }
+            same.forEach { t -> error(t.id, Txt.modelCheck.nameOccursTimes(label = t.label(), sameCount = same.size), field = Field.NAME) }
         }
         // the current schema may be the usual one: `customer` and `public.customer` are then the same table
         config.identifiers.defaultSchema?.let { usual ->
@@ -90,7 +90,7 @@ object ModelCheck {
         val takenCount = takenNames.groupingBy { it }.eachCount()
 
         for (t in d.tables) {
-            name(t.id, t.name, t.label())
+            name(t.id, t.name, t.label(), field = Field.NAME)
             t.schema?.takeIf { it.isNotBlank() }?.let {
                 if (features.schemas) name(t.id, it, Txt.modelCheck.schema(label = t.label())) else unsupported(t.id, t.label(), Txt.modelCheck.schemas)
             }

@@ -244,7 +244,7 @@ class EditorUiTest {
         assertEquals(listOf("t1", "t2"), category.nodeIds)
         assertEquals(setOf(category.id), editor.selection)
         onNodeWithText("Enthält 2 Element(e)").assertExists()
-        manualShot("category-all") { onRoot().captureToImage().toAwtImage() }
+        manualShot("category-all") { layeredCapture() }
 
         // dragging the title strip moves the members, not the other table
         val title = sharedRenderer.layout(editor.diagram).categories.single().title
@@ -276,7 +276,7 @@ class EditorUiTest {
         waitForIdle()
         assertEquals(3, editor.diagram.categories.single().nodeIds.size)
         assertEquals(3, editor.visibleDiagram.tables.size)
-        manualShot("category-tab") { onRoot().captureToImage().toAwtImage() }
+        manualShot("category-tab") { layeredCapture() }
 
         // undo removes the table and its membership in one step; back to "Alle"
         editor.undo()
@@ -313,7 +313,7 @@ class EditorUiTest {
         assertEquals("Anzahl Aufgaben", v.columns[1].comment)
         onNodeWithText("+ Spalte").assertDoesNotExist()
         onNodeWithText("Aus der Abfrage ermittelt. Typ nur änderbar, wo er sich nicht ergibt.").assertExists()
-        onNodeWithText("Materialisierte View").assertExists()
+        onNodeWithText("Materialisierte View", substring = true).assertExists()
         assertTrue("CREATE MATERIALIZED VIEW view1 AS\nSELECT p.id AS project_id" in PostgresDdlGenerator.generate(editor.diagram))
         manualShot("view") { onRoot().captureToImage().toAwtImage() }
 

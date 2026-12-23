@@ -7,18 +7,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,8 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindow
-import androidx.compose.ui.window.rememberDialogState
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.edit.DatabaseConversion.NoteKind
@@ -51,15 +45,8 @@ fun ConvertDialog(
     onSave: (Database, Map<String, Int>, DatabaseConversion.Result) -> Unit,
     onClose: () -> Unit,
 ) {
-    DialogWindow(
-        onCloseRequest = onClose, title = Txt.convertDialog.saveAnotherDatabase, icon = AppIcon.painter,
-        state = rememberDialogState(width = 900.dp, height = 780.dp),
-    ) {
-        AppTheme {
-            Surface(Modifier.fillMaxSize()) {
-                ConvertPanel(diagram, AppSettings.loadConvertTarget(diagram.database), AppSettings::loadConvertChoices, onSave, onClose)
-            }
-        }
+    AppDialog(Txt.convertDialog.saveAnotherDatabase, 900.dp, 780.dp, onClose) {
+        ConvertPanel(diagram, AppSettings.loadConvertTarget(diagram.database), AppSettings::loadConvertChoices, onSave, onClose)
     }
 }
 
@@ -78,7 +65,9 @@ internal fun ConvertPanel(
     // the report is text in the current language: recomputed when it changes
     val result = remember(diagram, target, choices, Texts.language) { DatabaseConversion.convert(diagram, target, choices) }
     val source = DialectConfig.of(diagram.database).name
-    Column(Modifier.padding(20.dp).fillMaxSize().testTag("convert")) {
+    DialogBody("convert", scroll = false, footer = {
+        DialogFooter(onCancel) { Button(onClick = { onSave(target, choices, result) }) { Text(Txt.common.saveAs) } }
+    }) {
         Text(Txt.convertDialog.whichDatabaseShouldModelSaved, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
@@ -145,12 +134,6 @@ internal fun ConvertPanel(
                 }
                 Spacer(Modifier.height(8.dp))
             }
-        }
-        HorizontalDivider()
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { onSave(target, choices, result) }) { Text(Txt.common.saveAs) }
-            OutlinedButton(onClick = onCancel) { Text(Txt.common.cancel) }
         }
     }
 }

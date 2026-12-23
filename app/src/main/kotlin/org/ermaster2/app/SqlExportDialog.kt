@@ -21,9 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,8 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindow
-import androidx.compose.ui.window.rememberDialogState
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialects.Dialects
 import org.ermaster2.model.DdlOptions
@@ -54,12 +50,8 @@ fun SqlExportDialog(
     onClose: () -> Unit,
 ) {
     val database = Dialects.of(editor.diagram.database).config.name
-    DialogWindow(onCloseRequest = onClose, title = Txt.sqlExportDialog.exportSql(database = database), icon = AppIcon.painter, state = rememberDialogState(width = 1100.dp, height = 760.dp)) {
-        AppTheme {
-            Surface(Modifier.fillMaxSize()) {
-                SqlExportPanel(editor, onSaveModel, { sql -> onSave(sql, window) }, onClose)
-            }
-        }
+    AppDialog(Txt.sqlExportDialog.exportSql(database = database), 1100.dp, 760.dp, onClose) {
+        SqlExportPanel(editor, onSaveModel, { sql -> onSave(sql, window) }, onClose)
     }
 }
 
@@ -101,83 +93,82 @@ internal fun SqlExportPanel(
     val offered = dialect.config.export.options
     var copied by remember(sql) { mutableStateOf(false) }
 
-    Row(Modifier.fillMaxSize().padding(16.dp)) {
-        Column(Modifier.width(300.dp).fillMaxHeight()) {
-            Text(Txt.sqlExportDialog.options, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            // only the options the database offers, with its SQL hints (configuration file, "export")
-            val hints = dialect.config.export.hints
-
-            @Composable
-            fun offer(key: String, label: String, checked: Boolean, change: (Boolean) -> DdlOptions) {
-                if (key in offered) Option(label, hints[key].orEmpty(), checked) { onOptionsChange(change(it)) }
-            }
-            offer("dropTables", Txt.sqlExportDialog.dropTablesFirst, options.dropTables) { options.copy(dropTables = it) }
-            // only when the model uses an extension; the hint names it
-            val extensions = remember(diagram) { dialect.config.extensionsUsed(diagram) }
-            if ("extensions" in offered && extensions.isNotEmpty()) {
-                Option(
-                    Txt.sqlExportDialog.createExtensions(list = extensions.joinToString { it.displayName }),
-                    hints["extensions"].orEmpty() + " " + extensions.joinToString { it.name }, options.extensions,
-                ) { onOptionsChange(options.copy(extensions = it)) }
-            }
-            offer("createSchemas", Txt.sqlExportDialog.createSchemas, options.createSchemas) { options.copy(createSchemas = it) }
-            offer("foreignKeys", Txt.common.foreignKeys, options.foreignKeys) { options.copy(foreignKeys = it) }
-            offer("indexes", Txt.common.indexes, options.indexes) { options.copy(indexes = it) }
-            offer("comments", Txt.common.comments, options.comments) { options.copy(comments = it) }
-            offer("serialAsIdentity", Txt.sqlExportDialog.serialIdentity, options.serialAsIdentity) { options.copy(serialAsIdentity = it) }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                Txt.sqlExportDialog.tablesViewsLines(tables = diagram.tables.count { !it.isView }, views = diagram.tables.count { it.isView }, linesCount = sql.lines().size),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Column(Modifier.weight(1f).padding(top = 8.dp).verticalScroll(rememberScrollState()).testTag("sql-issues")) {
-                val errors = issues.filter { it.isError }
-                val warnings = issues.filter { !it.isError }
-                if (errors.isNotEmpty()) {
-                    Text(
-                        Txt.sqlExportDialog.errorSqlWillFailLike(errorsCount = errors.size),
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error,
-                    )
-                    errors.forEach { IssueLine(it, MaterialTheme.colorScheme.error) { onShowIssue(it) } }
-                }
-                if (warnings.isNotEmpty()) {
-                    Text(
-                        Txt.sqlExportDialog.warning(warningsCount = warnings.size),
-                        style = MaterialTheme.typography.labelMedium, color = extraColors.warning, modifier = Modifier.padding(top = 6.dp),
-                    )
-                    warnings.forEach { IssueLine(it, extraColors.warning) { onShowIssue(it) } }
-                }
-            }
+    DialogBody("sql-export", scroll = false, footer = {
+        DialogFooter(onClose, Txt.common.close, start = {
             if (unsaved) {
-                Text(
-                    Txt.sqlExportDialog.modelHasUnsavedChangesSave,
-                    style = MaterialTheme.typography.bodySmall, color = extraColors.warning,
-                )
-                OutlinedButton(onClick = onSaveModel, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text(Txt.sqlExportDialog.saveModel) }
+                OutlinedButton(onClick = onSaveModel) { Text(Txt.sqlExportDialog.saveModel) }
+                HintText(isError = false, Txt.sqlExportDialog.modelHasUnsavedChangesSave)
             }
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = { onSave(sql) }, Modifier.fillMaxWidth(), enabled = !blocked) { Text(Txt.sqlExportDialog.save) }
-            Spacer(Modifier.height(6.dp))
+        }) {
             OutlinedButton(onClick = {
                 Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(sql), null)
                 copied = true
-            }, Modifier.fillMaxWidth(), enabled = !blocked) { Text(if (copied) Txt.sqlExportDialog.copied else Txt.sqlExportDialog.copyClipboard) }
-            Spacer(Modifier.height(6.dp))
-            TextButton(onClick = onClose, Modifier.fillMaxWidth()) { Text(Txt.common.close) }
+            }, enabled = !blocked) { Text(if (copied) Txt.sqlExportDialog.copied else Txt.sqlExportDialog.copyClipboard) }
+            Button(onClick = { onSave(sql) }, enabled = !blocked) { Text(Txt.sqlExportDialog.save) }
         }
-        Spacer(Modifier.width(16.dp))
-        Box(
-            Modifier.weight(1f).fillMaxHeight()
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                .verticalScroll(rememberScrollState())
-                .horizontalScroll(rememberScrollState())
-                .padding(12.dp)
-                .testTag("sql-preview")
-        ) {
-            SelectionContainer {
-                Text(highlighted, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, softWrap = false)
+    }) {
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.width(300.dp).fillMaxHeight()) {
+                Text(Txt.sqlExportDialog.options, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                // only the options the database offers, with its SQL hints (configuration file, "export")
+                val hints = dialect.config.export.hints
+
+                @Composable
+                fun offer(key: String, label: String, checked: Boolean, change: (Boolean) -> DdlOptions) {
+                    if (key in offered) Option(label, hints[key].orEmpty(), checked) { onOptionsChange(change(it)) }
+                }
+                offer("dropTables", Txt.sqlExportDialog.dropTablesFirst, options.dropTables) { options.copy(dropTables = it) }
+                // only when the model uses an extension; the hint names it
+                val extensions = remember(diagram) { dialect.config.extensionsUsed(diagram) }
+                if ("extensions" in offered && extensions.isNotEmpty()) {
+                    Option(
+                        Txt.sqlExportDialog.createExtensions(list = extensions.joinToString { it.displayName }),
+                        hints["extensions"].orEmpty() + " " + extensions.joinToString { it.name }, options.extensions,
+                    ) { onOptionsChange(options.copy(extensions = it)) }
+                }
+                offer("createSchemas", Txt.sqlExportDialog.createSchemas, options.createSchemas) { options.copy(createSchemas = it) }
+                offer("foreignKeys", Txt.common.foreignKeys, options.foreignKeys) { options.copy(foreignKeys = it) }
+                offer("indexes", Txt.common.indexes, options.indexes) { options.copy(indexes = it) }
+                offer("comments", Txt.common.comments, options.comments) { options.copy(comments = it) }
+                offer("serialAsIdentity", Txt.sqlExportDialog.serialIdentity, options.serialAsIdentity) { options.copy(serialAsIdentity = it) }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    Txt.sqlExportDialog.tablesViewsLines(tables = diagram.tables.count { !it.isView }, views = diagram.tables.count { it.isView }, linesCount = sql.lines().size),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(Modifier.weight(1f).padding(top = 8.dp).verticalScroll(rememberScrollState()).testTag("sql-issues")) {
+                    val errors = issues.filter { it.isError }
+                    val warnings = issues.filter { !it.isError }
+                    if (errors.isNotEmpty()) {
+                        Text(
+                            Txt.sqlExportDialog.errorSqlWillFailLike(errorsCount = errors.size),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error,
+                        )
+                        errors.forEach { IssueLine(it, MaterialTheme.colorScheme.error) { onShowIssue(it) } }
+                    }
+                    if (warnings.isNotEmpty()) {
+                        Text(
+                            Txt.sqlExportDialog.warning(warningsCount = warnings.size),
+                            style = MaterialTheme.typography.labelMedium, color = extraColors.warning, modifier = Modifier.padding(top = 6.dp),
+                        )
+                        warnings.forEach { IssueLine(it, extraColors.warning) { onShowIssue(it) } }
+                    }
+                }
+            }
+            Spacer(Modifier.width(16.dp))
+            Box(
+                Modifier.weight(1f).fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    .verticalScroll(rememberScrollState())
+                    .horizontalScroll(rememberScrollState())
+                    .padding(12.dp)
+                    .testTag("sql-preview")
+            ) {
+                SelectionContainer {
+                    Text(highlighted, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, softWrap = false)
+                }
             }
         }
     }

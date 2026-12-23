@@ -60,7 +60,7 @@ class PgvectorUiTest {
         waitForIdle()
         assertEquals("hnsw", editor.diagram.table("t1")!!.indexes.single().method)
         // the model check tells what is missing, right at the index
-        onNodeWithText("✖ Spalte embedding: Methode hnsw braucht eine Operator-Klasse (vector_l2_ops, vector_ip_ops, vector_cosine_ops, vector_l1_ops)").assertExists()
+        onNodeWithText("Spalte embedding: Methode hnsw braucht eine Operator-Klasse (vector_l2_ops, vector_ip_ops, vector_cosine_ops, vector_l1_ops)").assertExists()
 
         // the operator classes of hnsw for vector are suggested
         val opclass = onNodeWithTag("opclass-i1-0")
@@ -86,7 +86,7 @@ class PgvectorUiTest {
         // out of range: reported at the index
         onNodeWithTag("index-options-i1").performTextReplacement("m = 200")
         waitForIdle()
-        onNodeWithText("✖ Option m: Wert von 2 bis 100").assertExists()
+        onNodeWithText("Option m: Wert von 2 bis 100").assertExists()
     }
 
     @Test

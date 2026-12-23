@@ -2,9 +2,9 @@ package org.ermaster2.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,25 +15,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import org.ermaster2.dbimport.DbImportResult
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.JdbcDriver
@@ -59,6 +65,7 @@ import org.ermaster2.model.Txt
 import org.ermaster2.render.AutoArrange
 import org.ermaster2.render.ImageExport
 import org.ermaster2.render.svg
+import java.awt.GraphicsEnvironment
 import java.awt.Window
 import java.nio.file.Files
 import java.nio.file.Path
@@ -72,6 +79,7 @@ fun main(args: Array<String>) {
     // AI clients start the installed program as a stdio MCP server: no window, the tools work on .erm2 files
     if (args.firstOrNull() == STDIO_OPTION) return StdioServer.run(args.drop(1))
     Texts.language = AppSettings.loadLanguage().resolve()
+    orderQuestionButtons()
     app(args)
 }
 
@@ -113,11 +121,29 @@ private fun app(args: Array<String>) = application {
 
     // The window is only known inside the content, but the close confirmation needs it here already
     val windowRef = remember { arrayOfNulls<FrameWindowScope>(1) }
+    val savedSize = remember {
+        val screen = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+        AppSettings.loadWindowSize().fitted(screen.width.toFloat(), screen.height.toFloat())
+    }
+    val windowState = rememberWindowState(
+        placement = if (savedSize.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
+        width = savedSize.width.dp, height = savedSize.height.dp,
+    )
+    fun saveWindowSize() = AppSettings.saveWindowSize(
+        AppSettings.loadWindowSize().changed(windowState.size.width.value, windowState.size.height.value, windowState.placement != WindowPlacement.Floating),
+    )
+    LaunchedEffect(windowState) {
+        snapshotFlow { windowState.placement to windowState.size }.drop(1).collectLatest {
+            delay(500) // while the window is being resized
+            saveWindowSize()
+        }
+    }
     Window(
-        onCloseRequest = { if (windowRef[0]?.confirmDiscard(editor) != false) { mcp.stop(); exitApplication() } },
+        onCloseRequest = { if (windowRef[0]?.confirmDiscard(editor) != false) { saveWindowSize(); mcp.stop(); exitApplication() } },
         title = "ERMaster2 – ${editor.name}" + if (editor.dirty) " *" else "",
-        state = rememberWindowState(width = 1400.dp, height = 860.dp),
+        state = windowState,
         icon = AppIcon.painter,
+        onPreviewKeyEvent = { zoomByKey(editor, it) },
     ) {
         val window = this
         windowRef[0] = this
@@ -228,6 +254,9 @@ private fun app(args: Array<String>) = application {
                 Menu(Txt.appMain.view) {
                     Item(Txt.common.showEverything, shortcut = KeyShortcut(Key.Zero, ctrl = true)) { editor.view(ViewCommand.FIT_ALL) }
                     Item(Txt.appMain.actualSize100, shortcut = KeyShortcut(Key.One, ctrl = true)) { editor.view(ViewCommand.ACTUAL_SIZE) }
+                    // shortcuts only in the label, see zoomByKey
+                    Item(Txt.appMain.zoomIn) { editor.view(ViewCommand.ZOOM_IN) }
+                    Item(Txt.appMain.zoomOut) { editor.view(ViewCommand.ZOOM_OUT) }
                 }
                 Menu(Txt.common.export, enabled = editor.diagram.tables.isNotEmpty() || editor.diagram.notes.isNotEmpty()) {
                     // exports always reflect a saved state: unsaved changes are saved first (or the export is cancelled)
@@ -356,7 +385,7 @@ private fun app(args: Array<String>) = application {
             }
             AppTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    MainLayout(editor, onShowWarnings = { window.showWarnings(editor) })
+                    MainLayout(editor, remember { AppSettings.loadPanelWidths() }, AppSettings::savePanelWidths) { window.showWarnings(editor) }
                 }
             }
         }
@@ -405,44 +434,34 @@ internal fun importedEditor(result: DbImportResult, name: String, source: String
 }
 
 @Composable
-internal fun MainLayout(editor: EditorState, onShowWarnings: () -> Unit) {
+internal fun MainLayout(editor: EditorState, initialWidths: PanelWidths = PanelWidths(), onWidths: (PanelWidths) -> Unit = {}, onShowWarnings: () -> Unit) {
+    var widths by remember { mutableStateOf(initialWidths) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.weight(1f)) {
-            Palette(editor, Modifier.width(196.dp).fillMaxHeight())
-            VerticalDivider()
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                ExternalChangeBar(editor)
-                SearchBar(editor)
-                DiagramCanvas(editor, Modifier.weight(1f).fillMaxWidth())
-                HorizontalDivider()
-                CategoryTabs(editor)
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val total = maxWidth.value
+            val fitted = widths.fitted(total)
+            fun resize(palette: Dp = 0.dp, properties: Dp = 0.dp) {
+                val now = widths.fitted(total)
+                widths = PanelWidths(now.palette + palette.value, now.properties + properties.value).fitted(total)
             }
-            VerticalDivider()
-            PropertiesPanel(editor, Modifier.width(400.dp).fillMaxHeight())
+            Row(Modifier.fillMaxSize()) {
+                Palette(editor, Modifier.width(fitted.palette.dp).fillMaxHeight())
+                Splitter("splitter-palette", { resize(palette = it) }, { widths = widths.copy(palette = PanelWidths.PALETTE); onWidths(widths) }) { onWidths(widths) }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    ExternalChangeBar(editor)
+                    SearchBar(editor)
+                    DiagramCanvas(editor, Modifier.weight(1f).fillMaxWidth())
+                    HorizontalDivider()
+                    CategoryTabs(editor)
+                }
+                Splitter("splitter-properties", { resize(properties = -it) }, { widths = widths.copy(properties = PanelWidths.PROPERTIES); onWidths(widths) }) { onWidths(widths) }
+                PropertiesPanel(editor, Modifier.width(fitted.properties.dp).fillMaxHeight())
+            }
         }
         HorizontalDivider()
         StatusBar(editor, onShowWarnings)
     }
     ExistingColumnsDialog(editor)
-}
-
-@Composable
-private fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(editor.message ?: editor.tool.hint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        if (editor.importWarnings.isNotEmpty()) {
-            TextButton(onClick = onShowWarnings) {
-                Text(
-                    if (editor.imported) Txt.appMain.importNotes(importWarningsCount = editor.importWarnings.size)
-                    else Txt.appMain.notesCount(importWarningsCount = editor.importWarnings.size),
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(DialectConfig.of(editor.diagram.database).name, style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("status-database"))
-        Spacer(Modifier.width(8.dp))
-    }
 }
 
 // ------------------------------------------------------------ Files
@@ -623,7 +642,7 @@ internal fun Window.confirmDespiteErrors(editor: EditorState, question: String, 
 }
 
 private fun Window.showError(message: String) =
-    JOptionPane.showMessageDialog(this, message, Txt.appMain.error, JOptionPane.ERROR_MESSAGE)
+    JOptionPane.showMessageDialog(this, message, Txt.common.error, JOptionPane.ERROR_MESSAGE)
 
 private fun FrameWindowScope.showWarnings(editor: EditorState) {
     val text = JTextArea(editor.importWarnings.joinToString("\n"), 20, 80).apply { isEditable = false; lineWrap = true; wrapStyleWord = true }
@@ -648,10 +667,7 @@ internal fun ExternalChangeBar(editor: EditorState) {
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             if (change.problems.isNotEmpty()) {
-                Text(
-                    Txt.appMain.repairedFound(problems = change.problems.joinToString("; ") { it.message }),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2,
-                )
+                HintText(isError = false, Txt.appMain.repairedFound(problems = change.problems.joinToString("; ") { it.message }), maxLines = 2)
             }
         }
         TextButton(onClick = editor::keepExternalChange) { Text(Txt.appMain.keep) }

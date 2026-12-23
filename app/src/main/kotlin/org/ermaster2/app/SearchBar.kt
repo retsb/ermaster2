@@ -16,12 +16,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -47,6 +51,7 @@ internal fun SearchBar(editor: EditorState) {
         snapshotFlow { state.text.toString() }.collect { if (it != editor.searchQuery) editor.search(it) }
     }
     val matches = editor.searchMatches
+    var focused by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp, vertical = 4.dp).testTag("search"),
         verticalAlignment = Alignment.CenterVertically,
@@ -55,7 +60,7 @@ internal fun SearchBar(editor: EditorState) {
         Text(Txt.searchBar.find, style = MaterialTheme.typography.bodyMedium)
         BasicTextField(
             state = state,
-            modifier = Modifier.width(240.dp).focusRequester(focus).testTag("search-field")
+            modifier = Modifier.width(240.dp).focusRequester(focus).onFocusChanged { focused = it.isFocused }.testTag("search-field")
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (e.key) {
@@ -67,7 +72,10 @@ internal fun SearchBar(editor: EditorState) {
                     }
                 }
                 .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
+                .border(
+                    if (focused) 1.5.dp else 1.dp, if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(4.dp),
+                )
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
@@ -75,7 +83,7 @@ internal fun SearchBar(editor: EditorState) {
             decorator = { inner ->
                 Box {
                     if (state.text.isEmpty()) {
-                        Text(Txt.searchBar.nameColumnComment, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+                        Text(Txt.searchBar.nameColumnComment, style = MaterialTheme.typography.bodyMedium, color = extraColors.placeholder)
                     }
                     inner()
                 }
@@ -94,9 +102,9 @@ internal fun SearchBar(editor: EditorState) {
             color = if (query.isNotBlank() && matches.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (matches.size > 1) {
-            TinyButton("↑") { editor.showMatch(editor.searchIndex - 1) }
-            TinyButton("↓") { editor.showMatch(editor.searchIndex + 1) }
+            ActionIcon(RowAction.UP, Txt.searchBar.previous) { editor.showMatch(editor.searchIndex - 1) }
+            ActionIcon(RowAction.DOWN, Txt.searchBar.next) { editor.showMatch(editor.searchIndex + 1) }
         }
-        TinyButton("✕", editor::closeSearch)
+        ActionIcon(RowAction.REMOVE, Txt.common.close, onClick = editor::closeSearch)
     }
 }

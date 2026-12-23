@@ -9,6 +9,8 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -32,6 +36,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,13 +62,19 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -96,72 +107,118 @@ import org.ermaster2.model.Txt
 fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
     val diagram = editor.diagram
     val selection = editor.selection
-    Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
-        val single = selection.singleOrNull()
-        val table = single?.let { diagram.table(it) }
-        val note = single?.let { id -> diagram.notes.firstOrNull { it.id == id } }
-        val relationship = single?.let { id -> diagram.relationships.firstOrNull { it.id == id } }
-        val noteConnection = single?.let { id -> diagram.noteConnections.firstOrNull { it.id == id } }
-        // in a category tab, an empty selection shows the open category
-        val category = (single ?: editor.activeCategoryId.takeIf { selection.isEmpty() })
-            ?.let { id -> diagram.categories.firstOrNull { it.id == id } }
-        // separate field states per element so that nothing carries over when the selection changes
-        key(single ?: editor.activeCategoryId) {
+    val single = selection.singleOrNull()
+    val table = single?.let { diagram.table(it) }
+    val note = single?.let { id -> diagram.notes.firstOrNull { it.id == id } }
+    val relationship = single?.let { id -> diagram.relationships.firstOrNull { it.id == id } }
+    val noteConnection = single?.let { id -> diagram.noteConnections.firstOrNull { it.id == id } }
+    // in a category tab, an empty selection shows the open category
+    val category = (single ?: editor.activeCategoryId.takeIf { selection.isEmpty() })
+        ?.let { id -> diagram.categories.firstOrNull { it.id == id } }
+    Column(modifier.onKeyEvent { e -> (e.type == KeyEventType.KeyDown && e.key == Key.Escape).also { if (it) editor.focusCanvas() } }) {
+        // stays while the rest scrolls: what is being edited
+        PanelHeader(
             when {
-                table != null && table.isView -> ViewProperties(editor, table)
-                table != null -> TableProperties(editor, table)
-                note != null -> NoteProperties(editor, note)
-                relationship != null -> RelationshipProperties(editor, relationship)
-                noteConnection != null -> NoteConnectionProperties(editor, noteConnection)
-                category != null -> CategoryProperties(editor, category)
-                selection.size > 1 -> {
-                    Title(Txt.propertiesPanel.elementsSelected(selectionCount = selection.size))
-                    AlignSection(editor)
-                    CommonSchema(editor, selection.mapNotNull { diagram.table(it) })
-                    val colorable = selection.filter { id -> diagram.table(id) != null || diagram.notes.any { it.id == id } }.toSet()
-                    if (colorable.isNotEmpty()) {
-                        val colors = colorable.map { id -> diagram.table(id)?.let { it.color } ?: diagram.notes.firstOrNull { it.id == id }?.color }.toSet()
-                        ColorRow(editor, colorable, colors.singleOrNull())
-                        Spacer(Modifier.height(8.dp))
+                table != null && table.view?.materialized == true -> Txt.propertiesPanel.materializedView
+                table != null && table.isView -> Txt.common.view
+                table != null -> Txt.common.table
+                note != null -> Txt.common.note
+                relationship != null -> Txt.common.relationship
+                noteConnection != null -> Txt.propertiesPanel.noteConnection
+                category != null -> Txt.common.category
+                selection.size > 1 -> Txt.propertiesPanel.elementsSelected(selectionCount = selection.size)
+                else -> Txt.common.diagram
+            },
+            table?.name ?: category?.name
+                ?: relationship?.let { "${diagram.table(it.parentTableId)?.name} → ${diagram.table(it.childTableId)?.name}" },
+        )
+        ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+                // separate field states per element so that nothing carries over when the selection changes
+                key(single ?: editor.activeCategoryId) {
+                    when {
+                        table != null && table.isView -> ViewProperties(editor, table)
+                        table != null -> TableProperties(editor, table)
+                        note != null -> NoteProperties(editor, note)
+                        relationship != null -> RelationshipProperties(editor, relationship)
+                        noteConnection != null -> NoteConnectionProperties(editor, noteConnection)
+                        category != null -> CategoryProperties(editor, category)
+                        selection.size > 1 -> {
+                            AlignSection(editor)
+                            CommonSchema(editor, selection.mapNotNull { diagram.table(it) })
+                            val colorable = selection.filter { id -> diagram.table(id) != null || diagram.notes.any { it.id == id } }.toSet()
+                            if (colorable.isNotEmpty()) {
+                                val colors = colorable.map { id -> diagram.table(id)?.let { it.color } ?: diagram.notes.firstOrNull { it.id == id }?.color }.toSet()
+                                ColorRow(editor, colorable, colors.singleOrNull())
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            OutlinedButton(onClick = editor::deleteSelection) { Text(Txt.common.delete) }
+                        }
+                        else -> Overview(editor)
                     }
-                    OutlinedButton(onClick = editor::deleteSelection) { Text(Txt.common.delete) }
                 }
-                else -> Overview(editor)
             }
         }
     }
 }
 
+/** Kind and name of what the panel shows. */
+@Composable
+private fun PanelHeader(kind: String, name: String?) {
+    val nameColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+        Text(
+            buildAnnotatedString {
+                append(kind)
+                if (!name.isNullOrBlank()) withStyle(SpanStyle(color = nameColor)) { append("  $name") }
+            },
+            Modifier.testTag("panel-header"), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Overview(editor: EditorState) {
     val d = editor.diagram
-    Title(Txt.common.diagram)
     DatabaseRow(editor)
     DefaultSchemaSection(editor)
-    Text(Txt.common.tablesCount(count = d.tables.count { !it.isView }))
-    if (d.tables.any { it.isView }) Text(Txt.propertiesPanel.views(count = d.tables.count { it.isView }))
-    Text(Txt.common.relationshipsCount(relationshipsCount = d.relationships.size))
-    Text(Txt.common.notesCount(notesCount = d.notes.size))
-    if (d.categories.isNotEmpty()) Text(Txt.common.categoriesCount(categoriesCount = d.categories.size))
-    val missing = ForeignKeyIndexes.missing(d)
+    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(Txt.common.tablesCount(count = d.tables.count { !it.isView }))
+        if (d.tables.any { it.isView }) Text(Txt.propertiesPanel.views(count = d.tables.count { it.isView }))
+        Text(Txt.common.relationshipsCount(relationshipsCount = d.relationships.size))
+        Text(Txt.common.notesCount(notesCount = d.notes.size))
+        if (d.categories.isNotEmpty()) Text(Txt.common.categoriesCount(categoriesCount = d.categories.size))
+    }
+    val missing = editor.missingForeignKeyIndexes
     val issues = editor.issues
     if (missing.isNotEmpty() || issues.isNotEmpty()) {
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(Txt.propertiesPanel.hints(count = issues.size + missing.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            if (missing.size > 1) {
-                TextButton(onClick = {
-                    editor.edit { ForeignKeyIndexes.addAll(it) }
-                    editor.say { Txt.propertiesPanel.indexesForeignKeysCreated(missingCount = missing.size) }
-                }) { Text(Txt.propertiesPanel.createAllIndexes) }
+        val hints = remember { BringIntoViewRequester() }
+        LaunchedEffect(editor.hintsRequested) {
+            if (editor.hintsRequested) {
+                hints.bringIntoView()
+                editor.hintsRequested = false
             }
         }
-        Text(
-            Txt.propertiesPanel.errorsSavingExportingAskFirst,
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        IssueList(editor, issues, clickable = true)
-        ForeignKeyIndexHints(editor, missing, showTable = true)
+        Column(Modifier.bringIntoViewRequester(hints)) {
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(Txt.propertiesPanel.hints(count = issues.size + missing.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                if (missing.size > 1) {
+                    TextButton(onClick = {
+                        editor.edit { ForeignKeyIndexes.addAll(it) }
+                        editor.say { Txt.propertiesPanel.indexesForeignKeysCreated(missingCount = missing.size) }
+                    }) { Text(Txt.propertiesPanel.createAllIndexes) }
+                }
+            }
+            Text(
+                Txt.propertiesPanel.errorsSavingExportingAskFirst,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            IssueList(editor, issues, clickable = true)
+            ForeignKeyIndexHints(editor, missing, showTable = true)
+        }
     }
     Spacer(Modifier.height(16.dp))
     Text(
@@ -203,9 +260,8 @@ private fun TableProperties(editor: EditorState, table: Table) {
     fun change(key: String, f: (Table) -> Table) = editor.edit("$id.$key") { DiagramEdits.updateTable(it, id, f) }
     val fkColumns = editor.diagram.relationships.filter { it.childTableId == id }.flatMap { r -> r.columns.map { it.childColumnId } }.toSet()
 
-    Title(Txt.common.table)
     Labeled(Txt.common.name) {
-        CompactField(table.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth(), selectAllOnFocus = DiagramEdits.isGeneratedName(table.name))
+        CompactField(table.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth().leaveOnEnter(editor), selectAllOnFocus = DiagramEdits.isGeneratedName(table.name), tag = "element-name")
     }
     val config = DialectConfig.of(editor.diagram.database)
     // fields of features the database lacks stay visible only while they hold something (e.g. after an import)
@@ -223,8 +279,7 @@ private fun TableProperties(editor: EditorState, table: Table) {
     }
     ColorRow(editor, setOf(id), table.color)
     Memberships(editor, id)
-    IssueList(editor, editor.issues.filter { it.elementId == id })
-    ForeignKeyIndexHints(editor, ForeignKeyIndexes.missing(editor.diagram, id))
+    ElementHints(editor, editor.issues.filter { it.elementId == id }, ForeignKeyIndexes.missing(editor.diagram, id))
 
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -237,11 +292,11 @@ private fun TableProperties(editor: EditorState, table: Table) {
         }) { Text(Txt.common.addColumn) }
     }
     Row(Modifier.padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        HeaderCell("PK", Modifier.width(24.dp))
+        HeaderCell("PK", Modifier.width(24.dp), Txt.propertiesPanel.primaryKeyTooltip)
         HeaderCell(Txt.common.name, Modifier.weight(1f))
         HeaderCell(Txt.common.type, Modifier.weight(1f))
-        HeaderCell("NN", Modifier.width(24.dp))
-        HeaderCell("U", Modifier.width(24.dp))
+        HeaderCell("NN", Modifier.width(24.dp), Txt.propertiesPanel.notNullTooltip)
+        HeaderCell("U", Modifier.width(24.dp), Txt.propertiesPanel.uniqueTooltip)
     }
     table.columns.forEach { key(it.id) { ColumnRow(editor, table, it, it.id in fkColumns) } }
 
@@ -264,6 +319,13 @@ private fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: 
             editor.focusColumnName = null
         }
     }
+    val typeFocus = remember { FocusRequester() }
+    LaunchedEffect(editor.focusColumnType) {
+        if (editor.focusColumnType == c.id) {
+            typeFocus.requestFocus()
+            editor.focusColumnType = null
+        }
+    }
 
     Column(
         Modifier.fillMaxWidth()
@@ -284,7 +346,7 @@ private fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: 
                 focusRequester = nameFocus, tag = "name-${c.id}")
             Spacer(Modifier.width(4.dp))
             CompactField(c.type, { v -> change("type") { it.copy(type = v) } }, Modifier.weight(1f),
-                suggestions = { DialectConfig.of(editor.diagram.database).typeSystem.suggest(it, editor.diagram) }, tag = "type-${c.id}", error = ModelCheck.Field.TYPE in columnErrors)
+                suggestions = { DialectConfig.of(editor.diagram.database).typeSystem.suggest(it, editor.diagram) }, focusRequester = typeFocus, tag = "type-${c.id}", error = ModelCheck.Field.TYPE in columnErrors)
             SmallCheckbox(c.notNull, Modifier.width(24.dp)) { v -> change("nn") { it.copy(notNull = v) } }
             SmallCheckbox(c.unique, Modifier.width(24.dp)) { v -> change("unique") { it.copy(unique = v) } }
         }
@@ -307,7 +369,17 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
             asExpression -> ColumnDefault.Expression(text)
             else -> ColumnDefault.Literal(text)
         }
-        Labeled(Txt.propertiesPanel.defaultValue) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(Txt.propertiesPanel.defaultValue, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val position = table.columns.indexOfFirst { it.id == c.id }
+            ActionIcon(RowAction.UP, Txt.propertiesPanel.up, enabled = position > 0) { editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, -1) } }
+            ActionIcon(RowAction.DOWN, Txt.propertiesPanel.down, enabled = position < table.columns.lastIndex) { editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, 1) } }
+            ActionIcon(RowAction.REMOVE, Txt.common.delete) {
+                editor.edit { DiagramEdits.deleteColumns(it, table.id, setOf(c.id)) }
+                editor.focusedColumnId = null
+            }
+        }
+        run {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CompactField(defaultText, { v -> change("default") { it.copy(default = default(v, expression)) } }, Modifier.weight(1f),
                     placeholder = Txt.propertiesPanel.noDefault)
@@ -338,15 +410,6 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
         Labeled(Txt.common.comment) {
             CompactField(c.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, -1) } }) { Text(Txt.propertiesPanel.up) }
-            TextButton(onClick = { editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, 1) } }) { Text(Txt.propertiesPanel.down) }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = {
-                editor.edit { DiagramEdits.deleteColumns(it, table.id, setOf(c.id)) }
-                editor.focusedColumnId = null
-            }) { Text(Txt.common.delete) }
-        }
     }
 }
 
@@ -354,11 +417,10 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
 
 @Composable
 private fun NoteProperties(editor: EditorState, note: Note) {
-    Title(Txt.common.note)
     ColorRow(editor, setOf(note.id), note.color)
     Memberships(editor, note.id)
     CompactField(note.text, { v -> editor.edit("${note.id}.text") { DiagramEdits.updateNote(it, note.id) { n -> n.copy(text = v) } } },
-        Modifier.fillMaxWidth(), singleLine = false, minLines = 6)
+        Modifier.fillMaxWidth(), singleLine = false, minLines = 6, tag = "element-name")
     Spacer(Modifier.height(16.dp))
     OutlinedButton(onClick = editor::deleteSelection) { Text(Txt.propertiesPanel.deleteNote) }
 }
@@ -370,9 +432,8 @@ private fun ViewProperties(editor: EditorState, v: Table) {
     fun change(key: String, f: (Table) -> Table) = editor.edit("$id.$key") { DiagramEdits.updateTable(it, id, f) }
     fun column(c: Column, key: String, f: (Column) -> Column) = editor.edit("$id.${c.id}.$key") { DiagramEdits.updateColumn(it, id, c.id, f) }
 
-    Title(if (definition.materialized) Txt.propertiesPanel.materializedView else Txt.common.view)
     Labeled(Txt.common.name) {
-        CompactField(v.name, { s -> change("name") { it.copy(name = s) } }, Modifier.fillMaxWidth(), selectAllOnFocus = DiagramEdits.isGeneratedName(v.name))
+        CompactField(v.name, { s -> change("name") { it.copy(name = s) } }, Modifier.fillMaxWidth().leaveOnEnter(editor), selectAllOnFocus = DiagramEdits.isGeneratedName(v.name), tag = "element-name")
     }
     val config = DialectConfig.of(editor.diagram.database)
     if (config.features.schemas || !v.schema.isNullOrBlank()) Labeled(Txt.propertiesPanel.schema) {
@@ -434,8 +495,8 @@ private fun ViewProperties(editor: EditorState, v: Table) {
             }
             CompactField(c.comment, { s -> column(c, "comment") { it.copy(comment = s) } }, Modifier.weight(1.3f).testTag("view-column-comment-$i"))
             if (derived == null) {
-                TinyButton("↑") { if (i > 0) editor.edit { DiagramEdits.moveColumn(it, id, c.id, -1) } }
-                TinyButton("✕") { editor.edit { DiagramEdits.deleteColumns(it, id, setOf(c.id)) } }
+                ActionIcon(RowAction.UP, Txt.propertiesPanel.up, enabled = i > 0) { editor.edit { DiagramEdits.moveColumn(it, id, c.id, -1) } }
+                ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { editor.edit { DiagramEdits.deleteColumns(it, id, setOf(c.id)) } }
             }
         }
     }
@@ -447,9 +508,8 @@ private fun ViewProperties(editor: EditorState, v: Table) {
 private fun CategoryProperties(editor: EditorState, c: Category) {
     val d = editor.diagram
     fun change(key: String, f: (Category) -> Category) = editor.edit("${c.id}.$key") { CategoryEdits.update(it, c.id, f) }
-    Title(Txt.common.category)
     Labeled(Txt.common.name) {
-        CompactField(c.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth(), selectAllOnFocus = DiagramEdits.isGeneratedName(c.name))
+        CompactField(c.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth().leaveOnEnter(editor), selectAllOnFocus = DiagramEdits.isGeneratedName(c.name), tag = "element-name")
     }
     ColorRow(editor, setOf(c.id), c.color)
     Spacer(Modifier.height(8.dp))
@@ -458,7 +518,7 @@ private fun CategoryProperties(editor: EditorState, c: Category) {
         val label = d.table(id)?.name ?: d.notes.firstOrNull { it.id == id }?.text?.lineSequence()?.first()?.take(40)?.let { Txt.propertiesPanel.note(text = it) } ?: return@forEach
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TinyButton("✕") { editor.edit { CategoryEdits.setMembership(it, c.id, listOf(id), member = false) } }
+            ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { editor.edit { CategoryEdits.setMembership(it, c.id, listOf(id), member = false) } }
         }
     }
     Text(
@@ -499,7 +559,6 @@ private fun NoteConnectionProperties(editor: EditorState, c: NoteConnection) {
     val d = editor.diagram
     fun label(id: String) = d.table(id)?.let { Txt.common.tableNamed(name = it.name) }
         ?: d.notes.firstOrNull { it.id == id }?.let { Txt.propertiesPanel.note(text = it.text.lineSequence().first().take(40)) } ?: "?"
-    Title(Txt.propertiesPanel.noteConnection)
     Text("${label(c.noteId)} → ${label(c.targetId)}")
     Spacer(Modifier.height(16.dp))
     OutlinedButton(onClick = editor::deleteSelection) { Text(Txt.propertiesPanel.deleteConnection) }
@@ -512,14 +571,12 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
     val child = d.table(r.childTableId)
     fun change(key: String, f: (Relationship) -> Relationship) = editor.edit("${r.id}.$key") { DiagramEdits.updateRelationship(it, r.id, f) }
 
-    Title(Txt.common.relationship)
     Text(Txt.common.parentChild(parentName = parent?.name, childName = child?.name))
     r.columns.forEach { p ->
         Text("${child?.column(p.childColumnId)?.name} → ${parent?.column(p.parentColumnId)?.name}",
             style = MaterialTheme.typography.bodySmall, color = extraColors.foreignKey)
     }
-    IssueList(editor, editor.issues.filter { it.elementId == r.id })
-    if (ForeignKeyIndexes.missing(d).any { it.id == r.id }) ForeignKeyIndexHints(editor, listOf(r))
+    ElementHints(editor, editor.issues.filter { it.elementId == r.id }, editor.missingForeignKeyIndexes.filter { it.id == r.id })
     Spacer(Modifier.height(8.dp))
     Labeled(Txt.propertiesPanel.constraintName) {
         CompactField(r.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(),
@@ -554,6 +611,11 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
 }
 
 // ------------------------------------------------------------ Building blocks
+
+/** Enter ends a name: the keys of the canvas work again. */
+private fun Modifier.leaveOnEnter(editor: EditorState) = onPreviewKeyEvent { e ->
+    (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)).also { if (it) editor.focusCanvas() }
+}
 
 /** Placeholder of the schema field: what a table without a schema of its own gets. */
 private fun schemaPlaceholder(d: Diagram): String =
@@ -632,18 +694,14 @@ internal fun CheckLine(label: String, checked: Boolean, tag: String, onChange: (
 }
 
 @Composable
-internal fun Title(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium)
-    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+internal fun HeaderCell(text: String, modifier: Modifier, tooltip: String? = null) {
+    val cell = @Composable { Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    if (tooltip == null) cell() else Tooltip(tooltip, cell)
 }
 
 @Composable
-internal fun HeaderCell(text: String, modifier: Modifier) =
-    Text(text, modifier, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-@Composable
 internal fun Labeled(label: String, content: @Composable () -> Unit) {
-    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
     content()
 }
@@ -674,6 +732,7 @@ internal fun CompactField(
      */
     selectAllOnFocus: Boolean = false,
     focusRequester: FocusRequester? = null,
+    textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
 ) {
     val state = rememberTextFieldState(value)
     val currentValue by rememberUpdatedState(value)
@@ -737,15 +796,23 @@ internal fun CompactField(
                     }
                 }
                 .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
-                .border(if (error) 1.5.dp else 1.dp, if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
+                .border(
+                    if (error || focused) 1.5.dp else 1.dp,
+                    when {
+                        error -> MaterialTheme.colorScheme.error
+                        focused -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.outlineVariant
+                    },
+                    RoundedCornerShape(4.dp),
+                )
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = minLines),
-            textStyle = MaterialTheme.typography.bodyMedium.copy(color = color),
+            textStyle = textStyle.copy(color = color),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             decorator = { inner ->
                 Box {
                     if (state.text.isEmpty() && placeholder.isNotEmpty()) {
-                        Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+                        Text(placeholder, style = textStyle, color = extraColors.placeholder)
                     }
                     inner()
                 }
@@ -798,7 +865,7 @@ internal fun SmallCheckbox(checked: Boolean, modifier: Modifier = Modifier, onCh
 internal fun <T> Choice(label: String, value: T, options: List<T>, text: (T) -> String, enabled: Boolean = true, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp))
         Box {
             TextButton(onClick = { open = true }, enabled = enabled) { Text(text(value) + if (enabled) " ▾" else "") }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -830,7 +897,7 @@ internal fun <T> Dropdown(text: String, options: List<T>, optionText: (T) -> Str
     }
 }
 
-/** Small text button for row actions (↑, ✕ …). */
+/** Small text button in a row. */
 @Composable
 internal fun TinyButton(label: String, onClick: () -> Unit) {
     Text(
@@ -841,16 +908,18 @@ internal fun TinyButton(label: String, onClick: () -> Unit) {
     )
 }
 
+/** What the analysis of a view's query could not settle. */
 @Composable
-private fun Hint(text: String) {
-    Text(
-        text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.padding(top = 4.dp),
-    )
-}
+private fun Hint(text: String) = HintText(isError = false, text, Modifier.padding(top = 4.dp))
 
 // the panel builds all rows at once: thousands of hints of a large model would make it slow
 private const val MAX_HINTS = 100
+
+/** Up to so many hints of an element are shown unfolded. */
+private const val MAX_OPEN_HINTS = 2
+
+/** Opacity of the color behind a hint. */
+internal const val HINT_BACKGROUND = 0.08f
 
 /**
  * Foreign keys without an index ([ForeignKeyIndexes]), each with a button that creates the index.
@@ -861,14 +930,13 @@ private fun ForeignKeyIndexHints(editor: EditorState, relationships: List<Relati
     relationships.take(MAX_HINTS).forEach { r ->
         Row(
             Modifier.fillMaxWidth().padding(top = 4.dp)
-                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                .background(extraColors.warning.copy(alpha = HINT_BACKGROUND), RoundedCornerShape(4.dp))
                 .padding(start = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "⚠ " + ForeignKeyIndexes.message(editor.diagram, r),
+            HintText(
+                isError = false, ForeignKeyIndexes.message(editor.diagram, r),
                 Modifier.weight(1f).let { if (showTable) it.clickable { editor.reveal(r.childTableId) } else it },
-                style = MaterialTheme.typography.bodySmall,
             )
             TextButton(onClick = {
                 val target = ForeignKeyIndexes.message(editor.diagram, r).substringBefore(":")
@@ -882,18 +950,44 @@ private fun ForeignKeyIndexHints(editor: EditorState, relationships: List<Relati
     MoreHints(relationships.size - MAX_HINTS)
 }
 
+/**
+ * Hints of the selected element. A few are shown at once; more are folded into one line with their numbers, so that they
+ * do not push the columns away.
+ */
+@Composable
+private fun ElementHints(editor: EditorState, issues: List<ModelCheck.Issue>, missing: List<Relationship>) {
+    val count = issues.size + missing.size
+    var open by remember { mutableStateOf(false) }
+    if (count > MAX_OPEN_HINTS) {
+        val errors = issues.count { it.isError }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp)
+                .background(hintColor(errors > 0).copy(alpha = HINT_BACKGROUND), RoundedCornerShape(4.dp))
+                .clickable { open = !open }.testTag("element-hints").padding(horizontal = 6.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(Txt.propertiesPanel.hints(count = count), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            if (errors > 0) HintText(isError = true, errors.toString())
+            if (count > errors) HintText(isError = false, (count - errors).toString())
+            Text(if (open) "▾" else "▸", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    if (open || count <= MAX_OPEN_HINTS) {
+        IssueList(editor, issues, clickable = true)
+        ForeignKeyIndexHints(editor, missing)
+    }
+}
+
 /** Findings of the model check, errors (red) before warnings (amber); with [clickable], a click shows the place. */
 @Composable
 private fun IssueList(editor: EditorState, issues: List<ModelCheck.Issue>, clickable: Boolean = false) {
     issues.sortedBy { !it.isError }.take(MAX_HINTS).forEach { issue ->
-        val color = if (issue.isError) MaterialTheme.colorScheme.error else extraColors.warning
-        Text(
-            (if (issue.isError) "✖ " else "⚠ ") + issue.message,
+        HintText(
+            issue.isError, issue.message,
             Modifier.fillMaxWidth().padding(top = 4.dp)
-                .background(color.copy(alpha = 0.08f), RoundedCornerShape(4.dp))
+                .background(hintColor(issue.isError).copy(alpha = HINT_BACKGROUND), RoundedCornerShape(4.dp))
                 .let { if (clickable) it.clickable { editor.showIssue(issue) } else it }
                 .padding(horizontal = 6.dp, vertical = 3.dp),
-            style = MaterialTheme.typography.bodySmall, color = color,
         )
     }
     MoreHints(issues.size - MAX_HINTS)

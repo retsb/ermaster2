@@ -26,19 +26,33 @@ Contents:
 ![Editor with a selected table](images/editor-en.png)
 
 - **Palette (left):** tools for creating tables, views, relationships, notes and categories, each with an icon in the
-  style of the old ERMaster. After creating an element the palette switches back to **Select**; **Esc** cancels a tool.
+  style of the old ERMaster. After creating an element the palette switches back to **Select**; **Esc** cancels a tool. Every tool has a
+  [key](#keyboard-shortcuts) while the canvas has the keyboard focus; it stands to the right of the name.
+- **Changing names in the diagram:** a **double click** on a table, view, note, category (title) or column opens a
+  field for the name right there (of a note: for the text), and so does **F2** for the selected element. After creating
+  an element it is open at once. **Enter** (not in notes), **Esc** or a click beside it closes it; what was typed stays.
+  So work goes on without a detour: **T**, click, type the name, **Enter**. Everything else is in the panel on the right.
+
+  ![Changing a column name in the diagram](images/inline-name-en.png)
 - **Canvas (center):** the diagram. **Scrollbars** on the right and at the bottom show where the visible part lies in
   the diagram and whether there is more outside; they can be dragged. Below them are the **tabs** "All" and one per
   category.
 - **Properties (right):** shows and edits the selected element. There are no modal dialogs; changes take effect at once
   and can be undone with **Ctrl+Z**. With nothing selected, the panel shows an overview of the diagram and the most
-  important usage hints.
+  important usage hints. The kind and name of the element stay at
+  the top, also when the panel is scrolled.
+- **Dialogs:** the buttons are always at the bottom right, the main action rightmost; **Esc** closes the dialog.
+- **Widths:** the lines beside the palette and the properties can be dragged; a double click restores the usual width.
+  ERMaster2 remembers the widths and the size of the window.
 - **Fonts:** ERMaster2 ships its font (Noto Sans), so diagrams look the same on every system. An SVG file does not contain
   the font: where it is missing, another one without serifs appears. Characters it lacks, such as Japanese names and comments, are drawn with a matching font
   of the system, also in the PNG and SVG export. If the system has none, boxes appear; on Linux e.g. the package
   `fonts-noto-cjk` helps.
-- **Status bar (bottom):** hint for the active tool or message about the last action; on the right the database of the
-  model.
+- **Status bar (bottom):** on the left the hint for the active tool or the message about the last action; on the right
+  the number of [errors and warnings](#input-checks) (a click opens the list of hints), the zoom (a click offers zooming
+  in and out, actual size and "Show everything") and the database of the model.
+
+  ![Status bar with errors, warnings and zoom](images/status-bar-en.png)
 - **Language:** The user interface is available in German, English and Japanese. Switch it under **Settings →
   Language**: "System language" (default: German on a German, Japanese on a Japanese operating system, otherwise
   English), "Deutsch", "English" or "日本語"; the menu names each language in its own script. The switch takes effect
@@ -594,7 +608,7 @@ Another program may edit an open `.erm2` file at the same time, for example an A
   with editing or Ctrl+Z also ends the highlighting.
 - **Save** confirms the change in the file, including positions set automatically and repairs.
 - Tables and notes without a position (`bounds`) are placed below the existing content.
-- The file is checked: references to missing tables or columns are removed and named in red in the bar. Duplicate IDs
+- The file is checked: references to missing tables or columns are removed and named as a warning in the bar. Duplicate IDs
   or names are only reported. The same check runs when opening a file; findings are then listed under **notes** in the
   status bar.
 - ERMaster2's own saving does not count as a change from outside.
@@ -864,10 +878,12 @@ ERMaster2 checks views only for their names; their columns are derived from the 
 
 Where the findings appear:
 
-- in the panel of the table or relationship concerned; the input field with the error has a red border,
+- in the panel of the table or relationship concerned (more than two are folded into one line with their number, a click
+  unfolds them); the input field with the error has a red border,
+- as a number in the status bar; a click on it opens the overview with the hints,
 - in the overview (nothing selected) under **Hints**, together with the [foreign keys without an index](#hint-foreign-keys-without-an-index)
   (the first 100 of each kind, errors first);
-  a click shows the place and expands the column,
+  a click shows the place, expands the column and puts the cursor into the field,
 - in the question when saving and exporting, and in the SQL export window.
 
 ## Tables and columns
@@ -882,7 +898,7 @@ In the panel of a table:
   **STRICT** and **WITHOUT ROWID** (see [Database](#database)).
 - **Categories:** a check box for each category the table belongs to (only visible if there are categories).
 - **Columns:** per row **PK**, **Name**, **Type** (as written in the database, e.g. `varchar(128)`, `bigint[]`,
-  `jsonb`), **NN** (NOT NULL) and **U** (UNIQUE). Primary key columns appear in red, foreign key columns in green.
+  `jsonb`), **NN** (NOT NULL) and **U** (UNIQUE). Primary key columns appear in golden brown, foreign key columns in teal.
   **+ Column** inserts a new column after the expanded one and puts the cursor into its name field.
 - **Default names** such as `table1`, `view2`, `column3` or `Category 1` are fully selected when you click into them
   (and after **+ Column**): typing replaces them. For names of your own, a click just places the cursor as usual.
@@ -902,10 +918,12 @@ In the panel of a table:
   - **Autoincrement** (SQLite): `AUTOINCREMENT` on the single `INTEGER` primary key. (MySQL, MariaDB): `AUTO_INCREMENT`
     on one integer column per table, which must be the first column of a key or index. (SQL Server): `IDENTITY` on
     integers and `decimal`/`numeric` without decimal places, one column per table, not together with a default.
-  - **Comment**, **↑ up**, **↓ down**, **Delete**.
+  - **Comment**; the icons **↑**, **↓** and **✕** at the top right move or delete the column.
 
 ![Editing an index in the panel](images/index-editor-en.png)
 
+- Indexes and constraints have a section of their own with their number once there are any; the buttons for adding the
+  others share one row below.
 - **Indexes (+ Index):** name, UNIQUE, method (btree, hash, gin, gist, brin, spgist; with
   [pgvector](#vectors-pgvector) also hnsw and ivfflat), elements as a column or an expression (e.g. `lower(name)`) with
   operator class and DESC, **INCLUDE** columns, **WHERE** for partial indexes, **NULLS NOT DISTINCT**, **Options
@@ -1017,7 +1035,7 @@ In the panel of a view:
     and `t.*` are resolved. Casts (`::date`), `count`, texts and numbers give a type too. Where no type follows (e.g.
     `sum(…)`, `CASE`), the type field stays free for entering one.
   - **Comments** are entered per column; they are kept by column name, even when the query changes.
-  - Hints appear in red below, e.g. about tables that are not in the diagram, or duplicate column names.
+  - Hints appear as warnings below, e.g. about tables that are not in the diagram, or duplicate column names.
   - If the query cannot be analyzed (syntax error, `*` on an unknown table), the columns stay unchanged and can be
     maintained by hand (**+ Column**).
   - In the SQL export, only the column comments produce statements of their own (`COMMENT ON COLUMN`).
@@ -1093,7 +1111,7 @@ Connect the two tables with **N:M relationship**. In the middle between them the
 
 ![Selected relationship with an orthogonal line](images/orthogonal-en.png)
 
-- A selected relationship highlights the columns involved: referenced ones in red, FK columns in green.
+- A selected relationship highlights the columns involved: referenced ones in yellow, FK columns in teal.
 - **Constraint name** (empty: assigned by the database), **ON UPDATE**, **ON DELETE**, cardinality **Parent** and
   **Child**.
 - **Delete FK columns with the relationship:** decides whether deleting the relationship also removes its FK columns.
@@ -1140,7 +1158,7 @@ Categories are named partial views of the diagram, e.g. for subject areas.
   is not completely within the visible part when switching, the view jumps to its beginning (top left).
 - **Working in the tab:** whatever is created, pasted or duplicated in the tab of a category (also the junction table of
   an N:M relationship) belongs to this category automatically.
-- Relationships to tables outside the category are not drawn in the tab; the FK columns stay marked in green, though.
+- Relationships to tables outside the category are not drawn in the tab; the FK columns stay marked in teal, though.
 
 ## Export
 
@@ -1318,3 +1336,18 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
 | Ctrl+Shift+E | SQL export |
 | Mouse wheel, Shift+mouse wheel, Ctrl+mouse wheel | scroll, scroll horizontally, zoom |
 | Ctrl+0, Ctrl+1 | show everything, actual size (100 %) |
+| Ctrl++, Ctrl+- | zoom in, zoom out |
+| Double click, F2 | change the name of the element (double click also: of the column) in the diagram (Enter or Esc: done) |
+
+Tools, while the canvas has the keyboard focus (after opening a file or a click into it):
+
+| Key | Tool |
+|---|---|
+| V | Select |
+| T, W | Table, view |
+| R | 1:N relationship |
+| E | Relationship over columns |
+| M | N:M relationship |
+| S | Self relationship |
+| N, C | Note, connect note |
+| K | Category |

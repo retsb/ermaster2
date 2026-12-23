@@ -49,6 +49,17 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   A tutorial builds a model with it by hand and with an AI (#83) (#141).
 
 ### Changed
+- The user interface is tidier and easier to read (#109) (#149):
+  - Colors: key columns, hints and placeholders have enough contrast in light and dark; red means an error, amber a
+    warning, each with a drawn icon.
+  - Status bar: the numbers of errors and warnings lead to the hints, the zoom level is a menu; Ctrl++ and Ctrl+- zoom.
+  - A double click or F2 edits the name of a table, column, category or note right in the diagram. Every tool has a key,
+    shown beside its name in the palette.
+  - Properties panel: kind and name stay in view, sections without content share one row of buttons, more than two hints
+    are folded into one line, and a click on a hint leads into the field. Columns are moved and deleted with icons.
+  - Palette and properties panel can be made wider or narrower; their widths and the size of the window are remembered.
+  - Dialogs have their buttons at the bottom right, the main action rightmost, and close with Esc. The questions, such as
+    the one about unsaved changes, follow the same order.
 - Import from Oracle is some seconds faster (#144) (#145).
 - Edit → Arrange all automatically, also after an import: no line runs behind a table it does not belong to any more. Tables
   stand closer to those they are connected with, lines cross less, and bendpoints lead a line around tables in its way

@@ -60,8 +60,9 @@ class DiagramStyle(
         val tableFill: Int = Color.WHITE,
         val tableBorder: Int = Color.makeRGB(0x55, 0x5E, 0x70),
         val text: Int = Color.makeRGB(0x22, 0x22, 0x22),
-        val primaryKeyText: Int = Color.makeRGB(0xC6, 0x28, 0x28),
-        val foreignKeyText: Int = Color.makeRGB(0x2E, 0x7D, 0x32),
+        /** Gold and teal: red would look like an error. */
+        val primaryKeyText: Int = Color.makeRGB(0x7D, 0x5C, 0x00),
+        val foreignKeyText: Int = Color.makeRGB(0x00, 0x69, 0x5C),
         val primaryKeyIcon: Int = Color.makeRGB(0xE0, 0xA8, 0x00),
         val foreignKeyIcon: Int = Color.makeRGB(0x8A, 0x8A, 0x8A),
         val line: Int = Color.makeRGB(0x30, 0x30, 0x30),
@@ -72,9 +73,9 @@ class DiagramStyle(
         /** Halo around the hits of the search. */
         val searchHighlight: Int = Color.makeARGB(0x90, 0xFF, 0xB3, 0x00),
         /** Highlight of the referenced columns of a selected relationship. */
-        val referencedHighlight: Int = Color.makeRGB(0xFF, 0xD6, 0xD6),
+        val referencedHighlight: Int = Color.makeRGB(0xFF, 0xED, 0xB8),
         /** Highlight of the FK columns of a selected relationship. */
-        val referencingHighlight: Int = Color.makeRGB(0xD4, 0xF5, 0xD4),
+        val referencingHighlight: Int = Color.makeRGB(0xCD, 0xEE, 0xE8),
         val defaultCategory: Int = Color.makeRGB(0xB0, 0xB8, 0xD0),
         /** Opacity of the category areas (0–255). */
         val categoryAlpha: Int = 0x70,
@@ -98,8 +99,8 @@ class DiagramStyle(
                 tableFill = Color.makeRGB(0x2A, 0x2D, 0x33),
                 tableBorder = Color.makeRGB(0x80, 0x89, 0x9A),
                 text = Color.makeRGB(0xE1, 0xE4, 0xE8),
-                primaryKeyText = Color.makeRGB(0xFF, 0x8A, 0x80),
-                foreignKeyText = Color.makeRGB(0x81, 0xC7, 0x84),
+                primaryKeyText = Color.makeRGB(0xE6, 0xC6, 0x5C),
+                foreignKeyText = Color.makeRGB(0x7F, 0xD1, 0xC4),
                 primaryKeyIcon = Color.makeRGB(0xE8, 0xB4, 0x1C),
                 foreignKeyIcon = Color.makeRGB(0x9A, 0xA0, 0xA8),
                 line = Color.makeRGB(0xB8, 0xBE, 0xC8),
@@ -107,8 +108,8 @@ class DiagramStyle(
                 selection = Color.makeRGB(0x5A, 0xA9, 0xF5),
                 changeHighlight = Color.makeARGB(0x90, 0x43, 0xC0, 0x5A),
                 searchHighlight = Color.makeARGB(0xB0, 0xFF, 0xB3, 0x00),
-                referencedHighlight = Color.makeRGB(0x5C, 0x2B, 0x2B),
-                referencingHighlight = Color.makeRGB(0x26, 0x4D, 0x2B),
+                referencedHighlight = Color.makeRGB(0x4D, 0x3F, 0x17),
+                referencingHighlight = Color.makeRGB(0x1D, 0x4A, 0x44),
                 defaultCategory = Color.makeRGB(0x8C, 0x96, 0xB4),
                 categoryAlpha = 0x48,
                 categoryStripAlpha = 0x80,

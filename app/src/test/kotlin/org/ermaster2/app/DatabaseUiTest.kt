@@ -523,7 +523,7 @@ class DatabaseUiTest {
     }
 
     @Test
-    fun `a missing JDBC driver is downloaded or taken from a local jar`() = runDesktopComposeUiTest(width = 520, height = 380) {
+    fun `a missing JDBC driver is downloaded or taken from a local jar`() = runDesktopComposeUiTest(width = 620, height = 380) {
         var ready: java.sql.Driver? = null
         var attempt = 0
         var localJar: java.nio.file.Path? = null
@@ -613,7 +613,7 @@ class DatabaseUiTest {
         setContent { AppTheme { Surface { TsvPanel(editor.diagram, text, "", { applied = it }, {}) } } }
         onNodeWithText("Neue Tabelle „invoice“: id bigint (PK), customer_id bigint, total numeric(10,2)").assertExists()
         onNodeWithText("„customer“ ergänzen: email varchar(200)").assertExists()
-        onNodeWithText("⚠ Zeile 3: „customer.id“ gibt es schon, bleibt unverändert.").assertExists()
+        onNodeWithText("Zeile 3: „customer.id“ gibt es schon, bleibt unverändert.").assertExists()
         manualShot("tsv-insert") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("Einfügen (1 Tabelle, 4 Spalten)").performClick()
 
