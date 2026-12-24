@@ -43,6 +43,7 @@ internal fun TableItems(editor: EditorState, table: Table) {
         var id: String? = null
         editor.edit { d -> add(d).also { id = it.second }.first }
         editor.expandedItemId = id
+        editor.focusCanvas()
     }
     val focusedColumn = editor.focusedColumnId?.takeIf { table.column(it) != null }
     val examples = DialectConfig.of(editor.diagram.database).examples
@@ -51,7 +52,7 @@ internal fun TableItems(editor: EditorState, table: Table) {
     val addIndex = { expandNew { DiagramEdits.addIndex(it, tid, listOfNotNull(focusedColumn)) } }
     val addUnique = { expandNew { DiagramEdits.addUniqueConstraint(it, tid, listOfNotNull(focusedColumn)) } }
     val addCheck = { expandNew { DiagramEdits.addCheckConstraint(it, tid) } }
-    val addFreeText = { editor.edit { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints + "") } } }
+    val addFreeText = { editor.edit { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints + "") } }; editor.focusCanvas() }
 
     SectionHeader(Txt.common.indexes, table.indexes.size, Txt.tableItems.addIndex, addIndex)
     table.indexes.forEach { key(it.id) { IndexEditor(editor, table, it) } }
@@ -73,6 +74,7 @@ internal fun TableItems(editor: EditorState, table: Table) {
                 )
                 ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) {
                     editor.edit { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints.filterIndexed { j, _ -> j != i }) } }
+                    editor.focusCanvas()
                 }
             }
         }
@@ -195,7 +197,7 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
                     }
                 }
                 ActionIcon(RowAction.UP, Txt.propertiesPanel.up, enabled = i > 0) { editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns.moved(i, -1)) } } }
-                ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns.filterIndexed { j, _ -> j != i }) } } }
+                ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { editor.edit { d -> DiagramEdits.updateIndex(d, tid, index.id) { it.copy(columns = it.columns.filterIndexed { j, _ -> j != i }) } }; editor.focusCanvas() }
             }
         }
         Row {
@@ -212,7 +214,7 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 index.includeColumnIds.forEach { id ->
                     Text(table.columnName(id), style = MaterialTheme.typography.bodySmall)
-                    ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { change("include") { it.copy(includeColumnIds = it.includeColumnIds - id) } }
+                    ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { change("include") { it.copy(includeColumnIds = it.includeColumnIds - id) }; editor.focusCanvas() }
                 }
                 val candidates = table.columns.filter { it.id !in index.includeColumnIds }
                 if (candidates.isNotEmpty()) {
@@ -243,7 +245,7 @@ private fun IndexEditor(editor: EditorState, table: Table, index: Index) {
         Labeled(Txt.common.comment) {
             CompactField(index.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth())
         }
-        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, index.id) } }) { Text(Txt.tableItems.deleteIndex) }
+        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, index.id) }; editor.focusCanvas() }) { Text(Txt.tableItems.deleteIndex) }
     }
 }
 
@@ -268,7 +270,7 @@ private fun UniqueEditor(editor: EditorState, table: Table, u: UniqueConstraint)
                     change("col$i") { it.copy(columnIds = it.columnIds.toMutableList().apply { set(i, col.id) }) }
                 }
                 ActionIcon(RowAction.UP, Txt.propertiesPanel.up, enabled = i > 0) { editor.edit { d -> DiagramEdits.updateUniqueConstraint(d, tid, u.id) { it.copy(columnIds = it.columnIds.moved(i, -1)) } } }
-                ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { editor.edit { d -> DiagramEdits.updateUniqueConstraint(d, tid, u.id) { it.copy(columnIds = it.columnIds.filterIndexed { j, _ -> j != i }) } } }
+                ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { editor.edit { d -> DiagramEdits.updateUniqueConstraint(d, tid, u.id) { it.copy(columnIds = it.columnIds.filterIndexed { j, _ -> j != i }) } }; editor.focusCanvas() }
             }
         }
         TextButton(onClick = {
@@ -283,7 +285,7 @@ private fun UniqueEditor(editor: EditorState, table: Table, u: UniqueConstraint)
             CheckRow("DEFERRABLE", u.deferrable) { v -> change("def") { it.copy(deferrable = v, initiallyDeferred = v && it.initiallyDeferred) } }
         }
         if (u.deferrable) CheckRow(Txt.tableItems.initiallyDeferredCheckEndTransaction, u.initiallyDeferred) { v -> change("idef") { it.copy(initiallyDeferred = v) } }
-        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, u.id) } }) { Text(Txt.tableItems.deleteConstraint) }
+        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, u.id) }; editor.focusCanvas() }) { Text(Txt.tableItems.deleteConstraint) }
     }
 }
 
@@ -300,7 +302,7 @@ private fun CheckEditor(editor: EditorState, table: Table, c: CheckConstraint) {
         Labeled(Txt.tableItems.condition) {
             CompactField(c.expression, { v -> change("expr") { it.copy(expression = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2, placeholder = Txt.tableItems.conditionExample)
         }
-        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, c.id) } }) { Text(Txt.tableItems.deleteConstraint) }
+        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, c.id) }; editor.focusCanvas() }) { Text(Txt.tableItems.deleteConstraint) }
     }
 }
 

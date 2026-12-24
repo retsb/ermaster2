@@ -38,6 +38,10 @@ selection and database, and putting rarely used settings behind a fold, not by l
 - **A field with the cursor has a blue frame**, also in the panel.
 - **Shortcuts are visible where the command is**: every tool has a single key (the same in every language), shown beside
   its name in the palette; menu entries show theirs. A tooltip alone is not enough.
+- **A click must not switch the keys off** (2026-12-24, #165): a control that acts on the diagram or the view (palette, category
+  tabs, status bar, align, color, delete …) gives the keyboard focus back to the canvas with `editor.focusCanvas()`. So does a
+  button that disappears with its click, because the focus would be nowhere. Fields, check boxes and lists of the panel keep it, so
+  that Tab goes on from there; Esc leads back to the canvas.
 - Every change is one undo step (`EditorState.edit(mergeKey)`); typing into a field merges into one step.
 - **Dialogs end the same way** (decision 2026-12-23, #109): buttons at the bottom right, the main action rightmost and filled,
   Cancel or Close to the left of the actions; what does not end the dialog, and its progress, at the bottom left. The footer

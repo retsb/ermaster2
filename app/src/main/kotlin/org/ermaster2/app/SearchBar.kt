@@ -102,8 +102,9 @@ internal fun SearchBar(editor: EditorState) {
             color = if (query.isNotBlank() && matches.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (matches.size > 1) {
-            ActionIcon(RowAction.UP, Txt.searchBar.previous) { editor.showMatch(editor.searchIndex - 1) }
-            ActionIcon(RowAction.DOWN, Txt.searchBar.next) { editor.showMatch(editor.searchIndex + 1) }
+            // the field keeps the keyboard: Enter goes on, Esc closes
+            ActionIcon(RowAction.UP, Txt.searchBar.previous) { editor.showMatch(editor.searchIndex - 1); editor.openSearch() }
+            ActionIcon(RowAction.DOWN, Txt.searchBar.next) { editor.showMatch(editor.searchIndex + 1); editor.openSearch() }
         }
         ActionIcon(RowAction.REMOVE, Txt.common.close, onClick = editor::closeSearch)
     }

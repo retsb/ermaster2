@@ -1370,7 +1370,8 @@ speichern.
 | Strg++, Strg+- | vergrößern, verkleinern |
 | Doppelklick, F2 | Namen des Elements (Doppelklick auch: der Spalte) im Diagramm ändern (Enter oder Esc: fertig) |
 
-Werkzeuge, solange die Zeichenfläche den Tastaturfokus hat (nach dem Öffnen oder einem Klick hinein):
+Werkzeuge, solange die Zeichenfläche den Tastaturfokus hat: nach dem Öffnen, einem Klick hinein oder der Wahl eines
+Werkzeugs, Kategorie-Reiters oder Befehls mit der Maus. Aus dem Panel (Felder, Häkchen, Listen) führt **Esc** zurück:
 
 | Taste | Werkzeug |
 |---|---|

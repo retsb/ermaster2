@@ -33,7 +33,7 @@ fun Palette(editor: EditorState, modifier: Modifier) {
                 val active = editor.tool == tool
                 Tooltip(Txt.palette.toolKey(hint = tool.hint, key = tool.keyLabel)) {
                     TextButton(
-                        onClick = { editor.tool = tool },
+                        onClick = { editor.tool = tool; editor.focusCanvas() },
                         modifier = Modifier.fillMaxWidth(),
                         // tool names in the text colour; the active tool is highlighted in the accent colour
                         colors = if (active) ButtonDefaults.textButtonColors(

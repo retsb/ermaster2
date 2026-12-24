@@ -681,7 +681,7 @@ internal fun ExternalChangeBar(editor: EditorState) {
                 HintText(isError = false, Txt.appMain.repairedFound(problems = change.problems.joinToString("; ") { it.message }), maxLines = 2)
             }
         }
-        TextButton(onClick = editor::keepExternalChange) { Text(Txt.appMain.keep) }
-        TextButton(onClick = editor::discardExternalChange) { Text(Txt.appMain.discard) }
+        TextButton(onClick = { editor.keepExternalChange(); editor.focusCanvas() }) { Text(Txt.appMain.keep) }
+        TextButton(onClick = { editor.discardExternalChange(); editor.focusCanvas() }) { Text(Txt.appMain.discard) }
     }
 }

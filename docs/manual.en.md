@@ -1342,7 +1342,8 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
 | Ctrl++, Ctrl+- | zoom in, zoom out |
 | Double click, F2 | change the name of the element (double click also: of the column) in the diagram (Enter or Esc: done) |
 
-Tools, while the canvas has the keyboard focus (after opening a file or a click into it):
+Tools, while the canvas has the keyboard focus: after opening a file, a click into it, or choosing a tool, a category tab
+or a command with the mouse. From the panel (fields, check boxes, lists), **Esc** leads back:
 
 | Key | Tool |
 |---|---|
