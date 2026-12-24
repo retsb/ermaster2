@@ -209,6 +209,7 @@ private fun Overview(editor: EditorState) {
                     TextButton(onClick = {
                         editor.edit { ForeignKeyIndexes.addAll(it) }
                         editor.say { Txt.propertiesPanel.indexesForeignKeysCreated(missingCount = missing.size) }
+                        editor.focusCanvas()
                     }) { Text(Txt.propertiesPanel.createAllIndexes) }
                 }
             }
@@ -377,6 +378,7 @@ private fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignK
             ActionIcon(RowAction.REMOVE, Txt.common.delete) {
                 editor.edit { DiagramEdits.deleteColumns(it, table.id, setOf(c.id)) }
                 editor.focusedColumnId = null
+                editor.focusCanvas()
             }
         }
         run {
@@ -496,7 +498,7 @@ private fun ViewProperties(editor: EditorState, v: Table) {
             CompactField(c.comment, { s -> column(c, "comment") { it.copy(comment = s) } }, Modifier.weight(1.3f).testTag("view-column-comment-$i"))
             if (derived == null) {
                 ActionIcon(RowAction.UP, Txt.propertiesPanel.up, enabled = i > 0) { editor.edit { DiagramEdits.moveColumn(it, id, c.id, -1) } }
-                ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { editor.edit { DiagramEdits.deleteColumns(it, id, setOf(c.id)) } }
+                ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { editor.edit { DiagramEdits.deleteColumns(it, id, setOf(c.id)) }; editor.focusCanvas() }
             }
         }
     }
@@ -518,7 +520,7 @@ private fun CategoryProperties(editor: EditorState, c: Category) {
         val label = d.table(id)?.name ?: d.notes.firstOrNull { it.id == id }?.text?.lineSequence()?.first()?.take(40)?.let { Txt.propertiesPanel.note(text = it) } ?: return@forEach
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { editor.edit { CategoryEdits.setMembership(it, c.id, listOf(id), member = false) } }
+            ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) { editor.edit { CategoryEdits.setMembership(it, c.id, listOf(id), member = false) }; editor.focusCanvas() }
         }
     }
     Text(
@@ -527,10 +529,10 @@ private fun CategoryProperties(editor: EditorState, c: Category) {
     )
     Spacer(Modifier.height(8.dp))
     if (c.bounds != null && c.nodeIds.isNotEmpty()) {
-        TinyButton(Txt.propertiesPanel.fitAreaContent) { change("bounds") { it.copy(bounds = null) } }
+        TinyButton(Txt.propertiesPanel.fitAreaContent) { change("bounds") { it.copy(bounds = null) }; editor.focusCanvas() }
     }
     Spacer(Modifier.height(16.dp))
-    OutlinedButton(onClick = { editor.edit { DiagramEdits.delete(it, setOf(c.id)) } }) { Text(Txt.propertiesPanel.deleteCategory) }
+    OutlinedButton(onClick = { editor.edit { DiagramEdits.delete(it, setOf(c.id)) }; editor.focusCanvas() }) { Text(Txt.propertiesPanel.deleteCategory) }
     Text(Txt.propertiesPanel.tablesNotesKept, style = MaterialTheme.typography.bodySmall)
 }
 
@@ -591,8 +593,8 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
     Labeled(Txt.propertiesPanel.line) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // a self relationship's loop is always rectangular; its corner is dragged on the canvas
-            if (r.parentTableId != r.childTableId) TinyButton(Txt.common.orthogonal) { editor.orthogonalize(r.id) }
-            TinyButton(Txt.propertiesPanel.reset) { editor.edit { DiagramEdits.resetRoute(it, r.id) } }
+            if (r.parentTableId != r.childTableId) TinyButton(Txt.common.orthogonal) { editor.orthogonalize(r.id); editor.focusCanvas() }
+            TinyButton(Txt.propertiesPanel.reset) { editor.edit { DiagramEdits.resetRoute(it, r.id) }; editor.focusCanvas() }
         }
     }
     Row(
@@ -643,7 +645,7 @@ private fun DefaultSchemaSection(editor: EditorState) {
         own.forEach { (schema, tables) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(Txt.propertiesPanel.schemaTables(schema = schema, count = tables.size), Modifier.weight(1f))
-                TextButton(onClick = { editor.selection = tables.map { it.id }.toSet() }, Modifier.testTag("select-schema-$schema")) { Text(Txt.propertiesPanel.selectTables) }
+                TextButton(onClick = { editor.selection = tables.map { it.id }.toSet(); editor.focusCanvas() }, Modifier.testTag("select-schema-$schema")) { Text(Txt.propertiesPanel.selectTables) }
             }
         }
         IntoDefaultSchemaButton(editor, own.values.flatten(), Txt.propertiesPanel.allIntoDefaultSchema)
@@ -657,6 +659,7 @@ private fun IntoDefaultSchemaButton(editor: EditorState, tables: List<Table>, la
     TextButton(onClick = {
         editor.edit { DiagramEdits.setSchema(it, tables.map { t -> t.id }.toSet(), null) }
         editor.say { Txt.propertiesPanel.movedIntoDefaultSchema(count = tables.size) }
+        editor.focusCanvas()
     }, Modifier.testTag("into-default-schema")) { Text(label) }
 }
 
@@ -936,7 +939,7 @@ private fun ForeignKeyIndexHints(editor: EditorState, relationships: List<Relati
         ) {
             HintText(
                 isError = false, ForeignKeyIndexes.message(editor.diagram, r),
-                Modifier.weight(1f).let { if (showTable) it.clickable { editor.reveal(r.childTableId) } else it },
+                Modifier.weight(1f).let { if (showTable) it.clickable { editor.reveal(r.childTableId); editor.focusCanvas() } else it },
             )
             TextButton(onClick = {
                 val target = ForeignKeyIndexes.message(editor.diagram, r).substringBefore(":")
@@ -944,6 +947,7 @@ private fun ForeignKeyIndexHints(editor: EditorState, relationships: List<Relati
                 editor.edit { d -> ForeignKeyIndexes.addIndex(d, r.id)?.also { created = it.second }?.first ?: d }
                 if (!showTable) editor.expandedItemId = created
                 editor.say { Txt.propertiesPanel.indexCreated(target = target) }
+                editor.focusCanvas()
             }) { Text(Txt.common.createIndex, style = MaterialTheme.typography.bodySmall) }
         }
     }

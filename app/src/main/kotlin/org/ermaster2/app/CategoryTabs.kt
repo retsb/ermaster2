@@ -33,9 +33,9 @@ fun CategoryTabs(editor: EditorState, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp).testTag("category-tabs"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Tab(Txt.common.all, null, editor.activeCategoryId == null) { editor.showCategory(null) }
+        Tab(Txt.common.all, null, editor.activeCategoryId == null) { editor.showCategory(null); editor.focusCanvas() }
         editor.diagram.categories.forEach { c ->
-            Tab("${c.name} (${c.nodeIds.size})", c.color, editor.activeCategoryId == c.id) { editor.showCategory(c.id) }
+            Tab("${c.name} (${c.nodeIds.size})", c.color, editor.activeCategoryId == c.id) { editor.showCategory(c.id); editor.focusCanvas() }
         }
     }
 }

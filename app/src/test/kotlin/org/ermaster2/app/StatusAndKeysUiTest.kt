@@ -9,20 +9,28 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import org.ermaster2.model.Bounds
@@ -35,6 +43,7 @@ import org.ermaster2.model.Relationship
 import org.ermaster2.model.Table
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Status bar, tool keys, zoom by key, and the cursor in the name of new and double-clicked elements. */
 @OptIn(ExperimentalTestApi::class)
@@ -119,6 +128,107 @@ class StatusAndKeysUiTest {
         canvas.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.C) } }
         waitForIdle()
         assertEquals(Tool.SELECT, editor.tool)
+    }
+
+    /** Clicks with the mouse, then presses keys wherever the focus is, as a user does. */
+    private fun ComposeUiTest.keysWorkAfter(editor: EditorState, what: String, click: () -> Unit) {
+        editor.tool = Tool.SELECT
+        onNodeWithTag("diagram").requestFocus()
+        waitForIdle()
+        click()
+        waitForIdle()
+        fun press(key: Key) {
+            onNode(isFocused()).performKeyInput { pressKey(key) }
+            waitForIdle()
+        }
+        assertTrue(onAllNodes(hasTestTag("diagram") and isFocused()).fetchSemanticsNodes().isNotEmpty(), "canvas focused after: $what")
+        press(Key.K)
+        assertEquals(Tool.CATEGORY, editor.tool, "tool key after: $what")
+        press(Key.Escape)
+        assertEquals(Tool.SELECT, editor.tool, "Esc after: $what")
+    }
+
+    private fun SemanticsNodeInteraction.mouseClick() = performMouseInput { click() }
+
+    @Test
+    fun `the keys of the canvas work after a click on the palette, a tab or the status bar`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+        val editor = editor()
+        show(editor)
+        keysWorkAfter(editor, "palette") {
+            onNodeWithText("Tabelle").mouseClick()
+            waitForIdle()
+            assertEquals(Tool.TABLE, editor.tool)
+        }
+        keysWorkAfter(editor, "category tab") { onNodeWithText("Planning (1)").mouseClick() }
+        keysWorkAfter(editor, "tab of everything") { onNodeWithText("Alle").mouseClick() }
+        keysWorkAfter(editor, "errors") { onNodeWithTag("status-errors").mouseClick() }
+        keysWorkAfter(editor, "zoom") {
+            onNodeWithTag("status-zoom").mouseClick()
+            onNodeWithText("Originalgröße (100 %)").mouseClick()
+        }
+        keysWorkAfter(editor, "splitter") { onNodeWithTag("splitter-palette").mouseClick() }
+    }
+
+    @Test
+    fun `the keys of the canvas work after a command of the panel, a check box keeps the focus`() = runDesktopComposeUiTest(width = 1400, height = 1000) {
+        val editor = editor()
+        show(editor)
+        fun select(vararg ids: String) {
+            editor.selection = ids.toSet()
+            waitForIdle()
+        }
+        keysWorkAfter(editor, "hint without an index") { onNodeWithText("orders(customer_id)", substring = true).mouseClick() }
+        assertEquals(emptySet(), editor.selection) // Esc
+        select("t1", "t2")
+        keysWorkAfter(editor, "align") { onNodeWithText("Links").mouseClick() }
+        select("t1", "t2")
+        keysWorkAfter(editor, "color") { onNodeWithTag("color-#dddddd").mouseClick() }
+        select("r1")
+        keysWorkAfter(editor, "line") { onNodeWithText("Rechtwinklig").mouseClick() }
+        select("t1")
+        onNodeWithTag("diagram").requestFocus()
+        onAllNodes(isToggleable())[0].mouseClick()
+        waitForIdle()
+        onNodeWithTag("diagram").assertIsNotFocused()
+        onNode(isFocused()).performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithTag("diagram").assertIsFocused()
+        // buttons that disappear with their click
+        keysWorkAfter(editor, "add an index") { onNodeWithText("+ Index").performScrollTo().mouseClick() }
+        select("t1")
+        assertEquals(1, editor.diagram.table("t1")!!.indexes.size)
+        keysWorkAfter(editor, "delete the index") { onNodeWithText("Index löschen").performScrollTo().mouseClick() }
+        assertEquals(0, editor.diagram.table("t1")!!.indexes.size)
+        select("t1")
+        editor.focusedColumnId = "c2"
+        waitForIdle()
+        keysWorkAfter(editor, "delete a column") { onNodeWithContentDescription("Löschen").performScrollTo().mouseClick() }
+        assertEquals(1, editor.diagram.table("t1")!!.columns.size)
+        select("n1")
+        keysWorkAfter(editor, "delete") { onNodeWithText("Notiz löschen").performScrollTo().mouseClick() }
+        assertEquals(0, editor.diagram.notes.size)
+    }
+
+    @Test
+    fun `the arrows of the search bar leave the keyboard in its field, Del works after a tab`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+        val editor = editor()
+        show(editor)
+        editor.openSearch()
+        editor.search("id")
+        waitForIdle()
+        onNodeWithContentDescription("Nächster Treffer").mouseClick()
+        waitForIdle()
+        assertEquals(1, editor.searchIndex)
+        onNodeWithTag("search-field").assertIsFocused().performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        assertEquals(null, editor.searchQuery)
+
+        editor.selection = setOf("t1")
+        onNodeWithText("Planning (1)").mouseClick()
+        waitForIdle()
+        onNode(isFocused()).performKeyInput { pressKey(Key.Delete) }
+        waitForIdle()
+        assertEquals(listOf("t2"), editor.diagram.tables.map { it.id })
     }
 
     @Test

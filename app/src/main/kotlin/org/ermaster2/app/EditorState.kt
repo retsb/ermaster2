@@ -112,10 +112,15 @@ class EditorState(
     /** Name being edited on the canvas ([InlineNameField]); `null` = none. */
     var inlineEdit by mutableStateOf<InlineEdit?>(null)
 
-    /** Counts requests to give the keyboard focus back to the canvas. */
+    /** Counts requests to give the keyboard focus to the canvas. */
     var canvasFocusRequests by mutableStateOf(0)
         private set
 
+    /**
+     * Gives the keyboard focus to the canvas, so that its keys (tools, Esc, Del …) work. A clicked control takes the focus:
+     * whatever acts on the diagram or the view calls this afterwards, and so does a button that
+     * disappears with its click (the focus would be nowhere); fields, check boxes and lists of the panel keep it.
+     */
     fun focusCanvas() {
         canvasFocusRequests++
     }
@@ -271,6 +276,7 @@ class EditorState(
         val ids = selection
         edit { DiagramEdits.delete(it, ids) }
         selection = emptySet()
+        focusCanvas() // a button of the panel went with the selection
     }
 
     // ------------------------------------------------------------ Clipboard
@@ -335,6 +341,7 @@ class EditorState(
 
     private fun inserted(fragment: Diagram, ids: Set<String>) {
         selection = ids
+        focusCanvas()
         say { Txt.editorState.tableNotePasted(tablesCount = fragment.tables.size, notesCount = fragment.notes.size) }
     }
 
@@ -370,6 +377,7 @@ class EditorState(
     fun selectAll() {
         val d = visibleDiagram
         selection = (d.tables.map { it.id } + d.notes.map { it.id }).toSet()
+        focusCanvas()
     }
 
     /** Restricts the selection to elements that still exist (after undo, delete etc.). */
@@ -495,16 +503,18 @@ class EditorState(
         // a finding about the diagram itself (its default schema) belongs to no element
         if (issue.elementId.isEmpty()) {
             selection = emptySet()
+            focusCanvas()
             return
         }
         reveal(issue.elementId)
         if (issue.columnId != null) focusedColumnId = issue.columnId
         // straight into the field, where there is one (the columns of a view follow its query)
-        if (issue.columnId == null && issue.field == ModelCheck.Field.NAME) editName(issue.elementId)
-        if (issue.columnId != null && diagram.table(issue.elementId)?.isView == false) when (issue.field) {
-            ModelCheck.Field.NAME -> focusColumnName = issue.columnId
-            ModelCheck.Field.TYPE -> focusColumnType = issue.columnId
-            null -> Unit
+        val inColumn = issue.columnId != null && diagram.table(issue.elementId)?.isView == false
+        when {
+            issue.columnId == null && issue.field == ModelCheck.Field.NAME -> editName(issue.elementId)
+            inColumn && issue.field == ModelCheck.Field.NAME -> focusColumnName = issue.columnId
+            inColumn && issue.field == ModelCheck.Field.TYPE -> focusColumnType = issue.columnId
+            else -> focusCanvas()
         }
     }
 
@@ -533,15 +543,18 @@ class EditorState(
     fun align(alignment: AlignEdits.Alignment) {
         val boxes = selectedBoxes()
         edit { AlignEdits.align(it, boxes, alignReference, alignment) }
+        focusCanvas()
     }
 
     fun sameWidth() {
         val boxes = selectedBoxes()
         edit { AlignEdits.sameWidth(it, boxes, alignReference) }
+        focusCanvas()
     }
 
     fun distribute(horizontal: Boolean) {
         val boxes = selectedBoxes()
         edit { AlignEdits.distribute(it, boxes, horizontal) }
+        focusCanvas()
     }
 }

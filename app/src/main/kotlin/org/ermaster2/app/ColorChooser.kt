@@ -31,7 +31,10 @@ internal val SWATCHES = listOf(
 /** Color choice for tables and notes: default, fixed colors, custom color. */
 @Composable
 internal fun ColorRow(editor: EditorState, ids: Set<String>, current: Rgb?) {
-    fun set(c: Rgb?) = editor.edit { DiagramEdits.setColor(it, ids, c) }
+    fun set(c: Rgb?) {
+        editor.edit { DiagramEdits.setColor(it, ids, c) }
+        editor.focusCanvas()
+    }
     Labeled(Txt.colorChooser.color) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Swatch(null, current == null, Txt.common.default) { set(null) }
@@ -40,6 +43,7 @@ internal fun ColorRow(editor: EditorState, ids: Set<String>, current: Rgb?) {
             Swatch(if (custom) current else null, custom, Txt.colorChooser.custom, label = "…") {
                 val initial = current?.let { java.awt.Color(it.r, it.g, it.b) } ?: java.awt.Color.WHITE
                 JColorChooser.showDialog(null, Txt.colorChooser.chooseColor, initial)?.let { set(Rgb(it.red, it.green, it.blue)) }
+                editor.focusCanvas() // also when cancelled
             }
         }
     }
