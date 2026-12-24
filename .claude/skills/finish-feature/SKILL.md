@@ -1,6 +1,6 @@
 ---
 name: finish-feature
-description: Definition of done for ERMaster2. Use when a feature, fix or issue is about to be committed, pushed or turned into a pull request ("commit", "push", "PR", "fertig", "committen und pushen"), and before telling the user a change is finished. Walks through tests, texts, manuals, format, docs, changelog, issue and PR in the right order. Also use after the pull request is merged ("PR ist gemerged", "merged") for the follow-up: issue, branches, project, CI, clean-up.
+description: Definition of done for ERMaster2. Use when a feature, fix or issue is about to be committed, pushed or turned into a pull request ("commit", "push", "PR", "fertig", "committen und pushen"), and before telling the user a change is finished. Walks through tests, texts, manuals, format, docs, changelog, issue and PR in the right order. Also use after the pull request is merged ("PR ist gemerged", "merged") for the follow-up (issue, branches, project, CI, clean-up).
 ---
 
 # Finish a change in ERMaster2

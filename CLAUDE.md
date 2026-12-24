@@ -22,12 +22,8 @@ texts up to date while working on them (details, dated decisions, links to commi
     The user picks the language under "Einstellungen → Sprache" (default: system language).
   - The **user manual** exists twice: `docs/manual.md` (German, describes the German UI; the original) and
     `docs/manual.en.md` (English translation with the English UI labels from `en.properties`). Keep both in step.
-    The same holds for the tutorial `docs/tutorial-cli.md`/`docs/tutorial-cli.en.md` (`TutorialTest` in `cli` runs its commands, also those of
-    the recorded AI session, and writes its images; the title image comes from `TutorialShotTest` in `app`) and for its appendix `docs/conversion.md`/`docs/conversion.en.md` (what "save for another database"
-    does per target database), which changes with `DatabaseConversion` and the dialect configurations.
-  - The **website** (`site/`, #94) also exists twice: `site/index.html` (English) and `site/de/index.html`; keep both in step, and their claims
-    in step with the README. Look at it after `./gradlew :web:wasmJsBrowserDistribution` and `sh .github/assemble-site.sh` in `build/site/`.
-    Its SQL examples are exports of the models in `site/examples/` (`SiteExamplesTest` in `cli` compares them); its clip comes from `AiClipTest` in `app` (`.claude/rules/app.md`).
+    The tutorial, its appendix and the website (`site/`) exist twice as well: before changing them, `DatabaseConversion`, a dialect configuration or a claim
+    in the README, read `.claude/rules/docs-site.md`.
   - Older commits (up to `06fcbc1`) have German messages; history is not rewritten for that.
 - Only newly created files go into the repository. `legacy/` and the old manual
   (`ER Master.html`, `ER Master_files/`) are local only and are never committed.
@@ -76,7 +72,7 @@ texts up to date while working on them (details, dated decisions, links to commi
 
 **Before working in a module, read its file in `.claude/rules/`** (it loads by itself only when a matching file is opened with the
 Read tool, not through the shell): `app.md`, `web.md` (also `render`), `erm-import.md`, `mcp-cli.md` (also the launchers in `app`),
-`database-tests.md` (dialects, `core/dialect`, `core/db-import`, the corpus scripts), `ci.md` (`.github`, failed CI runs).
+`docs-site.md` (tutorial, conversion appendix, website), `database-tests.md` (dialects, `core/dialect`, `core/db-import`, the corpus scripts), `ci.md` (`.github`, failed CI runs).
 
 Adding a database: follow the checklist `docs/adding-a-database.md` and extend it.
 
@@ -140,10 +136,8 @@ while working, and Oracle once at the end, in the background.
   a release merges `develop` into `main` and tags it there.
 - Remote `origin` = `git@github.com:retsb/ermaster2.git`, branches `main` and `develop`. The repo uses **SHA-256 object IDs** (a GitHub repo for it must be
   created via REST with `hash_algorithm=sha256`; `gh repo create` makes SHA-1 repos, and the algorithm cannot be changed).
-- GitHub project: https://github.com/users/retsb/projects/2 (views "Board" and "Backlog", fields Status Todo/In Progress/Done
-  and Priority Very high/High/Normal/Low/Very low; README/short description via GraphQL `updateProjectV2`, status and priority via
-  `updateProjectV2ItemFieldValue`). Work items are repository issues (since 2026-12-18, the former drafts converted; finished
-  ones closed as completed); new items are created as issues and added to the project (`addProjectV2ItemById`).
+- GitHub project: https://github.com/users/retsb/projects/2; work items are repository issues. Creating one, or setting its type,
+  status or priority: skill `new-issue`.
   **Every issue has a priority** (since 2026-12-19): set it when creating the issue; Normal unless the user says otherwise.
   **Every issue has an issue type** (Feature, Bug or Task; GraphQL `updateIssueIssueType`) instead of labels such as
   `enhancement` or `bug`. Top-level issues are Features or Bugs only; a **Task is always a sub-issue** of a Feature or
@@ -159,10 +153,6 @@ while working, and Oracle once at the end, in the background.
   `main` and `develop` are protected: no force push, no deletion (also for admins); `develop` also requires the check
   `issue-links` (workflow "Pull request", since 2026-12-21), so changes reach it only through pull requests.
   `gh pr edit` fails on this repo (Projects classic is deprecated); change pull requests with `gh api -X PATCH repos/retsb/ermaster2/pulls/<n>`.
-- Pull request check (`.github/workflows/pull-request.yml`, #115): the branch is `<type>/<number>-<name>` after an
-  existing issue, the description has `Closes #…`/`Part of #…`, every commit passes `.githooks/commit-msg`; Dependabot
-  and `release/*` branches are exempt. Fix a refused commit message with a new commit only if history is not shared yet
-  (`git rebase` with `reword`, then push with `--force-with-lease` on the feature branch).
 - CI (details: `.claude/rules/ci.md`): pull requests test what a change probably affects, `develop` Linux and Windows without databases,
   everything runs weekly, by hand and for a release. Documentation-only changes are skipped. The version lives in `gradle.properties` only;
   the Windows `upgradeUuid` in `app/build.gradle.kts` must never change. Check results with `gh run list` / `gh run view <id> --log-failed`;
