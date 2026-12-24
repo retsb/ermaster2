@@ -8,7 +8,10 @@ description: Prepare a release of ERMaster2 (version, changelog section, merge i
 Only when the user asks for it. `main` holds releases only; `develop` takes changes only through pull requests, also from
 admins. 1.2.0 was made this way; correct these steps when a release shows that something is different.
 
+0. Run the skill `security-check` on what changed since the last release. An open finding is decided by the user before going on.
 1. Branch `release/<version>` from the current `develop` (such branches need no issue: the check `issue-links` exempts them).
+   A release that closes a hole nobody knows of takes the fix along in this branch (one pull request, `Closes #<issue>`), so that
+   little time passes between the first push and the packages (1.2.1).
 2. Raise `version` in `gradle.properties` (the only place; `release.yml` refuses a tag that differs from it).
    In `CHANGELOG.md` turn `## [Unreleased]` into `## [<version>] – <date>`, with a new empty `## [Unreleased]` above it:
    the release notes are the section whose heading contains `[<version>]`, and a missing one shows only in the last job,
