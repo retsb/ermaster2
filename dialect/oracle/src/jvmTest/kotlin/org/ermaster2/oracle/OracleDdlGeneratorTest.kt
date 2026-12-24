@@ -44,6 +44,13 @@ class OracleDdlGeneratorTest {
     }
 
     @Test
+    fun `a line break in a schema name does not end the comment that lists it`() {
+        val table = Table("t1", "item", Bounds(0, 0), schema = "a\nDROP TABLE x;", columns = listOf(Column("c1", "id", "number")))
+        val sql = OracleDdlGenerator.generate(Diagram(tables = listOf(table), database = Database.ORACLE))
+        assertTrue("-- \"a DROP TABLE x;\"\n" in sql, sql)
+    }
+
+    @Test
     fun `a foreign key into another schema grants the right to reference the parent`() {
         val parent = Table("t1", "branch", Bounds(0, 0), columns = listOf(Column("p1", "id", "number", primaryKey = true)))
         val child = Table("t2", "copy", Bounds(0, 0), schema = "lending", columns = listOf(Column("c1", "branch_id", "number")))

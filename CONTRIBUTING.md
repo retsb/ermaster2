@@ -64,6 +64,8 @@ Requirement: JDK 25; Gradle comes with the wrapper.
 - Every commit message names its issue in the subject, e.g. `Add the minimap (#8)`, so that `git blame` leads from a line to the
   issue. The `commit-msg` hook in `.githooks/` checks this (merges, reverts, `fixup!`/`squash!` and `Release <version>`
   are exempt); `./gradlew build` activates it (`core.hooksPath`), `./gradlew installGitHooks` does only that.
+- Your mail address in a commit is public for good. The hooks ask before one is used that is not a
+  [noreply address of GitHub](https://github.com/settings/emails), and remember a yes for your clone (`ermaster2.allowedMail`).
 - A check on every pull request makes sure of the same: the branch is named after an existing issue, the description
   says `Closes #<number>` (or `Part of #<number>`), and every commit names an issue.
 

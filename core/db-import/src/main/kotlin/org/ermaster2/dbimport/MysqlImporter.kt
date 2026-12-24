@@ -61,6 +61,7 @@ object MysqlImporter {
             setProperty("password", connection.password)
             setProperty("connectTimeout", "10000")
             setProperty("sslMode", ssl)
+            setProperty("allowLocalInfile", "false") // a server cannot ask for files of this computer
         }) ?: error("${driver.javaClass.name}: no MariaDB/MySQL driver")
         val jdbc = try {
             connect("trust")

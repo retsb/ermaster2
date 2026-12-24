@@ -39,6 +39,9 @@ texts up to date while working on them (details, dated decisions, links to commi
   Check its claims against the code of today, look for what is missing or done already, decide what is worth doing.
   Improve the issue text, propose larger changes of its scope to the user, and only then begin to work.
 - Commit and push only when the user asks.
+- Mail addresses: commits use GitHub's noreply address. Before any other one goes into a commit (author, message, `Co-Authored-By`, a file)
+  or onto GitHub, ask the user, naming the address. The hooks `pre-commit` and `pre-push` (`.githooks/check-mail`, #169) refuse other authors; set
+  `ermaster2.allowedMail` only after the user has said yes, and never go around them with `--no-verify`. Made-up ones (`example.org`) are fine.
 - Every feature and bug fix gets an independent technical review by a fresh agent before the commit (2026-12-22; skill `finish-feature`, step 5a).
 - Every pull request ends with a review: findings (what went wrong or surprised) and follow-ups collected explicitly,
   follow-ups done in the same pull request where possible (a new issue is the last choice, see the skill), lasting lessons into this file, a skill or `docs/decisions.md`, all listed in the PR body
@@ -159,5 +162,6 @@ while working, and Oracle once at the end, in the background.
   everything runs weekly, by hand and for a release. Documentation-only changes are skipped. The version lives in `gradle.properties` only;
   the Windows `upgradeUuid` in `app/build.gradle.kts` must never change. Check results with `gh run list` / `gh run view <id> --log-failed`;
   a macOS job cancelled without any step got no runner: `gh run rerun <id> --failed`.
-- Release: skill `release`; publishing stays manual.
+- Release: skill `release`; publishing stays manual. Security: skill `security-check`, before every release; a hole in a released version
+  is never described in public (issue, commit, pushed branch) before the fixed release.
 - Packages are built with Temurin 25 (`javaHome` in `app/build.gradle.kts`), not with whatever JDK is installed locally.

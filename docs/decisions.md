@@ -127,6 +127,18 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 - Palette icons are own vector drawings in the spirit of ERMaster's (`ToolIcons.kt`, diagram colors); the original
   icons are not taken over (rule: reference only; some come from third-party icon sets).
 
+### Security
+
+- Importing an H2 database file runs H2's own engine, which would execute what is stored in the file, also when it is opened
+  read-only. `JdbcDrivers` therefore loads the driver without the classes for linked tables, Java source and CSV files, and without access to
+  Java classes; `H2ActiveContentTest` holds the attacks (2026-12-24, #169). The driver also sees only the JDK beside its own jar, never
+  the classes of the app, so that serialized objects in a file find nothing to work with. Check it with every H2 update.
+- The connections of the database import do not check the server's certificate, as the command line clients of the databases
+  do by default; PostgreSQL and MariaDB also go on without encryption if the server has none. Import over an untrusted
+  network only through a tunnel (2026-12-24, #169).
+- An AI connected over MCP may write exports and models wherever the user may: only `.sql`, `.png`, `.svg` and `.erm2`, an existing
+  file only with `overwrite`, never through a symbolic link. The AI client asks the user before a tool runs (2026-12-24, #169).
+
 ### Model and SQL
 
 - Unqualified names in free text (view queries, checks, defaults) stay as written when the export qualifies tables with the

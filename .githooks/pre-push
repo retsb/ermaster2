@@ -1,8 +1,16 @@
 #!/bin/sh
-# With core.hooksPath = .githooks git no longer looks into .git/hooks; this hook only runs the local hook of the
-# same name there (e.g. a personal check before committing or pushing), if there is one (#108).
+# Asks before commits with a mail address other than GitHub's noreply one are pushed (check-mail, #169): also merges and rebased
+# commits, which pre-commit does not see. Commits the remote has already do not count. A hook of the same name in .git/hooks
+# (local only) runs first and gets the same input (#108).
+refs=$(cat)
 local_hook="$(git rev-parse --git-common-dir)/hooks/pre-push"
 if [ -x "$local_hook" ]; then
-    exec "$local_hook" "$@"
+    printf '%s\n' "$refs" | "$local_hook" "$@" || exit $?
 fi
-exit 0
+printf '%s\n' "$refs" | while read -r _ sha _ _; do
+    case "$sha" in
+        "" | *[!0]*) ;;
+        *) continue ;; # a deleted branch
+    esac
+    if [ -n "$sha" ]; then git log --format='%ae%n%ce' "$sha" --not --remotes="$1"; fi
+done | sh "$(dirname "$0")/check-mail"
