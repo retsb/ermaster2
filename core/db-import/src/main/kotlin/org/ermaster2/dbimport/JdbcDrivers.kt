@@ -62,7 +62,10 @@ object JdbcDrivers {
 
     /** The driver if it is loaded already or on the class path (tests, development); `null` = it has to be fetched. */
     fun available(driver: JdbcDriver): Driver? = loaded[driver] ?: runCatching {
-        Class.forName(driver.driverClass, true, JdbcDrivers::class.java.classLoader).getDeclaredConstructor().newInstance() as Driver
+        val type = Class.forName(driver.driverClass, driver != JdbcDriver.H2, JdbcDrivers::class.java.classLoader)
+        // H2 always comes from its jar through the guarded class loader, see BLOCKED_IN_H2
+        if (driver == JdbcDriver.H2) load(driver, Path.of(type.protectionDomain.codeSource.location.toURI()))
+        else type.getDeclaredConstructor().newInstance() as Driver
     }.getOrNull()?.also { loaded[driver] = it }
 
     /**
@@ -126,9 +129,32 @@ object JdbcDrivers {
     /** Loads the driver from a jar the user chose (any version; not checked against the pinned checksum). */
     fun loadLocal(driver: JdbcDriver, jar: Path): Driver = load(driver, jar)
 
+    /**
+     * H2's driver is the database itself: opening a file runs what is stored in it, also when it is opened read-only
+     * (linked tables connect, aliases in generated columns are called, views read files and addresses). A database file
+     * may come from anyone, so the classes behind that do not exist for the driver; H2 then marks such an object as invalid
+     * or leaves it out and opens the rest. Together with the empty `h2.allowedClasses`, which keeps aliases and triggers from calling
+     * Java classes. New in an H2 version: check with the files of `H2ActiveContentTest`.
+     */
+    private val BLOCKED_IN_H2 = listOf(
+        "org.h2.table.TableLink", "org.h2.table.TableLinkConnection", "org.h2.util.SourceCompiler", "org.h2.tools.Csv",
+        "org.h2.expression.function.CSVWriteFunction", "org.h2.expression.function.table.CSVReadFunction",
+        "org.h2.expression.function.table.LinkSchemaFunction",
+    )
+
+    private class DriverLoader(name: String, jar: Path, private val blocked: List<String>) :
+        URLClassLoader(name, arrayOf(jar.toUri().toURL()), getPlatformClassLoader()) {
+        override fun findClass(name: String): Class<*> {
+            if (blocked.any { name == it || name.startsWith("$it$") }) throw ClassNotFoundException("$name is switched off in ERMaster2")
+            return super.findClass(name)
+        }
+    }
+
     /** In a class loader of its own, without the app's classes: the jar has to contain the driver itself. */
     private fun load(driver: JdbcDriver, jar: Path): Driver {
-        val loader = URLClassLoader("jdbc-${driver.name.lowercase()}", arrayOf(jar.toUri().toURL()), ClassLoader.getPlatformClassLoader())
+        // read by H2 when its classes are loaded, so it has to be set before
+        if (driver == JdbcDriver.H2) System.setProperty("h2.allowedClasses", "")
+        val loader = DriverLoader("jdbc-${driver.name.lowercase()}", jar, if (driver == JdbcDriver.H2) BLOCKED_IN_H2 else emptyList())
         val instance = try {
             Class.forName(driver.driverClass, true, loader).getDeclaredConstructor().newInstance() as Driver
         } catch (e: ReflectiveOperationException) {
@@ -140,6 +166,16 @@ object JdbcDrivers {
         }
         loaded[driver] = instance
         return instance
+    }
+
+    /**
+     * The path of a database [file] for a JDBC URL. There, [separator] starts the driver's options and cannot be escaped: a file
+     * name could switch options on or (H2) run SQL, so such a path is refused.
+     */
+    internal fun urlPath(file: Path, separator: Char): String {
+        val path = file.toAbsolutePath().toString()
+        require(separator !in path) { Txt.jdbcDrivers.characterNotAllowedInPath(path = path, character = separator) }
+        return path
     }
 
     /** For tests: forget the drivers of this session. */

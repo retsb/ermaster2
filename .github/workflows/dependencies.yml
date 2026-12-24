@@ -1,0 +1,26 @@
+name: Dependencies
+
+# Tells GitHub which libraries the Gradle build uses (#169): GitHub cannot read them from the build files itself, so
+# without this Dependabot reports no known vulnerabilities in them.
+on:
+  push:
+    branches: [develop]
+    paths: ['gradle/**', '**/*.gradle.kts', 'gradle.properties', '.github/workflows/dependencies.yml']
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the dependency graph; there is no narrower right
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/dependency-submission@v6

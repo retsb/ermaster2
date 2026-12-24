@@ -44,7 +44,7 @@ object H2Importer {
     private const val READ_ONLY = ";ACCESS_MODE_DATA=r;IFEXISTS=TRUE"
 
     /** URL of a database file: the path without H2's `.mv.db` ending. */
-    fun url(file: Path): String = "jdbc:h2:" + file.toAbsolutePath().toString().removeSuffix(".mv.db") + READ_ONLY
+    fun url(file: Path): String = "jdbc:h2:" + JdbcDrivers.urlPath(file, ';').removeSuffix(".mv.db") + READ_ONLY
 
     /** URL of a database on an H2 server; [ServerConnection.database] is its name or path on the server. */
     fun url(c: ServerConnection): String = "jdbc:h2:tcp://${c.urlHost}:${c.port}/${c.database.trim()}$READ_ONLY"

@@ -17,6 +17,8 @@ import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
 import org.ermaster2.sqlite.SqliteDdlGenerator
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.OS
 import java.nio.file.Files
 import java.sql.Connection
 import java.sql.DriverManager
@@ -199,5 +201,20 @@ class SqliteImporterTest {
         assertEquals(listOf("item"), SqliteImporter.import(file, org.sqlite.JDBC()).diagram.tables.map { it.name })
         assertTrue(before.contentEquals(Files.readAllBytes(file)))
         dir.toFile().deleteRecursively()
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Windows allows no question mark in file names")
+    fun `a file name cannot add options to the connection`() {
+        val dir = Files.createTempDirectory("sqlite-import")
+        try {
+            val file = dir.resolve("shop.db?enable_load_extension=true")
+            DriverManager.getConnection("jdbc:sqlite:${dir.resolve("shop.db")}").use { c -> c.createStatement().use { it.executeUpdate("CREATE TABLE item (id INTEGER)") } }
+            Files.copy(dir.resolve("shop.db"), file)
+            val message = assertFailsWith<IllegalArgumentException> { SqliteImporter.import(file, org.sqlite.JDBC()) }.message
+            assertEquals("„$file“: Im Pfad darf kein „?“ vorkommen. Bitte die Datei umbenennen oder verschieben.", message)
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
     }
 }
