@@ -437,11 +437,18 @@ object SqlServerImporter {
 
     /** [sql] without the parentheses SQL Server puts around what it stores: `((1))` → `1`. */
     private fun unwrapped(sql: String): String {
-        var text = sql.trim()
-        while (text.startsWith("(") && SqlTokens.tokenize(text).filter { !it.isComment }.let { SqlTokens.closing(it, 0) == it.lastIndex }) {
-            text = text.substring(1, text.length - 1).trim()
+        val tokens = SqlTokens.tokenize(sql)
+        // the closing parenthesis of each opening one, found in one pass: a script may nest thousands
+        val closing = IntArray(tokens.size) { -1 }
+        val open = ArrayDeque<Int>()
+        tokens.forEachIndexed { i, t ->
+            if (t.isSymbol("(")) open.addLast(i)
+            if (t.isSymbol(")")) open.removeLastOrNull()?.let { closing[it] = i }
         }
-        return text
+        var first = 0
+        var last = tokens.lastIndex
+        while (first < last && closing[first] == last) { first++; last-- }
+        return if (first == 0) sql.trim() else sql.substring(tokens[first - 1].end, tokens[last + 1].start).trim()
     }
 
     /**

@@ -407,7 +407,7 @@ private fun app(args: Array<String>) = application {
 private fun newEditor(database: Database) = EditorState(Diagram(database = database))
 
 /** Opens a file in the native format or imports an ERMaster file (.erm, read-only). */
-private fun open(path: Path): EditorState =
+internal fun open(path: Path): EditorState =
     if (path.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) {
         // a file written by hand or by an AI may contain dangling references: repaired and reported
         val file = NativeFormat.read(path)
@@ -681,7 +681,7 @@ internal fun ExternalChangeBar(editor: EditorState) {
                 HintText(isError = false, Txt.appMain.repairedFound(problems = change.problems.joinToString("; ") { it.message }), maxLines = 2)
             }
         }
-        TextButton(onClick = editor::keepExternalChange) { Text(Txt.appMain.keep) }
-        TextButton(onClick = editor::discardExternalChange) { Text(Txt.appMain.discard) }
+        TextButton(onClick = { editor.keepExternalChange(); editor.focusCanvas() }) { Text(Txt.appMain.keep) }
+        TextButton(onClick = { editor.discardExternalChange(); editor.focusCanvas() }) { Text(Txt.appMain.discard) }
     }
 }

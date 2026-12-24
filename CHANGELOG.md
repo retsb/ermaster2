@@ -5,9 +5,21 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 
 ## [Unreleased]
 
+## [1.2.1] – 2026-12-24
+
+### Security
+- Importing a crafted H2 database file could run code or write files, although the file was opened read-only. Active content in
+  such a file is now switched off (#169) (#171).
+- The names of SQLite and H2 files can no longer add options to the connection; the MySQL and MariaDB import never sends local files to the
+  server; a line break in an Oracle schema name no longer ends the comment that lists it in the export (#169) (#171).
+
 ### Changed
 - The import from H2 uses H2 2.6 as its driver, so it reads files of the current H2 version; files written by H2 2.3 and
   later are read as before. Tested against H2 2.3 and 2.6 (#161) (#163).
+
+### Fixed
+- The keys of the diagram (tools, Esc, Del, arrow keys …) go on working after a click on the palette, a category tab, the
+  status bar or a command of the properties panel; before, they needed a click into the diagram first (#165) (#166).
 
 ## [1.2.0] – 2026-12-23
 

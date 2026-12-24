@@ -21,6 +21,8 @@ ktor = "3.5.2"
 # code format: Spotless runs ktlint (rules in .editorconfig)
 spotless = "8.12.0"
 ktlint = "1.8.0"
+# test coverage, only with -Pcoverage
+kover = "0.9.11"
 
 [libraries]
 compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose" }
@@ -55,3 +57,4 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose = { id = "org.jetbrains.compose", version.ref = "compose" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }

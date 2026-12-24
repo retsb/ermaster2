@@ -27,6 +27,10 @@ Requirement: JDK 25; Gradle comes with the wrapper.
   `-PdatabaseVersions=all`. You rarely need all: `sh .github/affected.sh` names the databases your change affects, and
   `./gradlew :dialect:oracle:databaseTest` runs one of them.
   SQLite runs in-process.
+- Test coverage: `./gradlew coverageReport -Pcoverage` prints a table per module and writes an HTML report to
+  `build/reports/kover/html`. The current numbers are in the summary of the newest
+  [build of `develop`](https://github.com/retsb/ermaster2/actions/workflows/build.yml?query=branch%3Adevelop), the HTML report
+  among its artifacts. The tests in database servers do not count, so the importers for servers look worse than they are.
 - UI tests run headless and write screenshots to `app/build/test-output/`.
 - Tests with real models use the test corpus in `corpus/` (see its `README.md`). `corpus/erm/` holds anonymized
   files of the old ERMaster and stays as it is; `corpus/showcase/` is maintained by hand: when the model gains a
@@ -60,6 +64,8 @@ Requirement: JDK 25; Gradle comes with the wrapper.
 - Every commit message names its issue in the subject, e.g. `Add the minimap (#8)`, so that `git blame` leads from a line to the
   issue. The `commit-msg` hook in `.githooks/` checks this (merges, reverts, `fixup!`/`squash!` and `Release <version>`
   are exempt); `./gradlew build` activates it (`core.hooksPath`), `./gradlew installGitHooks` does only that.
+- Your mail address in a commit is public for good. The hooks ask before one is used that is not a
+  [noreply address of GitHub](https://github.com/settings/emails), and remember a yes for your clone (`ermaster2.allowedMail`).
 - A check on every pull request makes sure of the same: the branch is named after an existing issue, the description
   says `Closes #<number>` (or `Part of #<number>`), and every commit names an issue.
 

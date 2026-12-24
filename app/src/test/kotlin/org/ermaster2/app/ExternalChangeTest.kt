@@ -3,11 +3,13 @@ package org.ermaster2.app
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.read
@@ -73,8 +75,9 @@ class ExternalChangeTest {
         manualShot("external-change") { onRoot().captureToImage().toAwtImage() }
 
         // discard: back to the state before, saving would overwrite the file
-        onNodeWithText("Verwerfen").performClick()
+        onNodeWithText("Verwerfen").performMouseInput { click() }
         waitForIdle()
+        onNodeWithTag("diagram").assertIsFocused()
         assertNull(editor.externalChange)
         assertEquals(start, editor.diagram)
         assertTrue(editor.dirty)
@@ -83,8 +86,9 @@ class ExternalChangeTest {
         // a second change, kept; undo still goes back
         editor.onFileChanged(changed.copy(relationships = changed.relationships.take(1)))
         waitForIdle()
-        onNodeWithText("Behalten").performClick()
+        onNodeWithText("Behalten").performMouseInput { click() }
         waitForIdle()
+        onNodeWithTag("diagram").assertIsFocused()
         assertNull(editor.externalChange)
         assertFalse(editor.dirty, "file and editor agree")
         editor.undo()

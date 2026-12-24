@@ -1,0 +1,26 @@
+#!/bin/sh
+# Mail addresses in commits are public for good (#169). GitHub's noreply addresses are always fine; any other one is used only
+# after a yes, which is kept in the settings of this clone (ermaster2.allowedMail). Without a terminal (an IDE, an AI) it refuses.
+# Called by pre-commit and pre-push with one address per line on stdin.
+status=0
+for mail in $(sort -u); do
+    case "$mail" in
+        *@users.noreply.github.com | noreply@github.com) continue ;;
+    esac
+    if git config --get-all ermaster2.allowedMail | grep -qxF -- "$mail"; then continue; fi
+    answer=
+    if (: > /dev/tty) 2> /dev/null; then # in a subshell: a failed redirection ends some shells
+        printf 'Commit with the mail address %s? Everyone can read it on GitHub. [y/N] ' "$mail" > /dev/tty
+        read -r answer < /dev/tty
+    fi
+    case "$answer" in
+        [yYjJ]*) git config --add ermaster2.allowedMail "$mail" ;;
+        *)
+            echo "The commit would publish the mail address $mail. Use your noreply address (github.com/settings/emails):" >&2
+            echo "  git config user.email <id>+<name>@users.noreply.github.com" >&2
+            echo "or, if its owner agrees, allow it in this clone: git config --add ermaster2.allowedMail $mail" >&2
+            status=1
+            ;;
+    esac
+done
+exit $status

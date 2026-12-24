@@ -47,7 +47,7 @@ object SqliteImporter {
         }
         // open_mode 1 = SQLITE_OPEN_READONLY
         val properties = Properties().apply { setProperty("open_mode", "1") }
-        val connection = driver.connect("jdbc:sqlite:" + path.toAbsolutePath(), properties)
+        val connection = driver.connect("jdbc:sqlite:" + JdbcDrivers.urlPath(path, '?'), properties)
             ?: error("${driver.javaClass.name}: no SQLite driver")
         return connection.use(::import)
     }

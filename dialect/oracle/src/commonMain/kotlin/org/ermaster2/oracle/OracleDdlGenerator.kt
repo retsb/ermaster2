@@ -41,7 +41,8 @@ object OracleDdlGenerator {
             val schemas = (tables + views).mapNotNull { it.schema?.takeIf(String::isNotBlank) }.distinct()
             if (schemas.isNotEmpty()) section(Txt.common.schemasSection) {
                 line(Txt.oracleDdlGenerator.oracleSchemaUserTheseUsers)
-                schemas.forEach { line("-- ${quoteIdentifier(it)}") }
+                // a line break in a name must not end the comment
+                schemas.forEach { line("-- " + quoteIdentifier(it).replace(Regex("""\s*\R\s*"""), " ")) }
             }
             if (o.dropTables) section(Txt.common.dropTables) {
                 views.asReversed().forEach { line("DROP ${it.viewKind()} IF EXISTS ${it.qualifiedName()};") }

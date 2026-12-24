@@ -232,6 +232,8 @@ H2 ab Version 2.3 (getestet mit 2.3 und 2.6). Bei H2 ist der Treiber die Datenba
 
 - **Datei:** die Datenbankdatei (`….mv.db`) auswählen. H2 öffnet sie schreibgeschützt und verändert sie nicht, auch nicht,
   wenn eine Anwendung sie gerade geöffnet hat; eine fehlende Datei wird nicht angelegt. Der übliche Benutzer ist `sa`.
+  Was in der Datei Code ausführt oder nach außen greift (verknüpfte Tabellen, Java-Funktionen, `CSVREAD`), ist beim Import
+  abgeschaltet; je nach H2-Version fehlen solche Tabellen und Views dann oder H2 lehnt die Datei ab.
 - **Server:** Host, Port (Standard 9092) und die Datenbank, wie der H2-Server sie nennt (z. B. `~/app` oder ein Name).
 - **Schemas:** leer liest alle Schemas außer `INFORMATION_SCHEMA`;
   das aktuelle Schema der Verbindung (meist `PUBLIC`) wird zum [Standardschema](#standardschema).
@@ -1370,7 +1372,8 @@ speichern.
 | Strg++, Strg+- | vergrößern, verkleinern |
 | Doppelklick, F2 | Namen des Elements (Doppelklick auch: der Spalte) im Diagramm ändern (Enter oder Esc: fertig) |
 
-Werkzeuge, solange die Zeichenfläche den Tastaturfokus hat (nach dem Öffnen oder einem Klick hinein):
+Werkzeuge, solange die Zeichenfläche den Tastaturfokus hat: nach dem Öffnen, einem Klick hinein oder der Wahl eines
+Werkzeugs, Kategorie-Reiters oder Befehls mit der Maus. Aus dem Panel (Felder, Häkchen, Listen) führt **Esc** zurück:
 
 | Taste | Werkzeug |
 |---|---|

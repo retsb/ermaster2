@@ -47,7 +47,7 @@ internal fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
             Text(
                 if (editor.imported) Txt.appMain.importNotes(importWarningsCount = editor.importWarnings.size)
                 else Txt.appMain.notesCount(importWarningsCount = editor.importWarnings.size),
-                Modifier.clickable(onClick = onShowWarnings).padding(horizontal = 8.dp, vertical = 3.dp),
+                Modifier.clickable { onShowWarnings(); editor.focusCanvas() }.padding(horizontal = 8.dp, vertical = 3.dp),
                 style = style, color = MaterialTheme.colorScheme.primary,
             )
         }
@@ -67,22 +67,26 @@ internal fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
 private fun FindingCount(editor: EditorState, isError: Boolean, count: Int, tag: String) {
     if (count == 0) return
     Tooltip(Txt.statusBar.showHints) {
-        HintText(isError, count.toString(), Modifier.clickable(onClick = editor::showHints).padding(horizontal = 8.dp, vertical = 3.dp).testTag(tag))
+        HintText(isError, count.toString(), Modifier.clickable { editor.showHints(); editor.focusCanvas() }.padding(horizontal = 8.dp, vertical = 3.dp).testTag(tag))
     }
 }
 
 @Composable
 private fun ZoomMenu(editor: EditorState) {
     var open by remember { mutableStateOf(false) }
+    fun close() {
+        open = false
+        editor.focusCanvas()
+    }
     Box {
         Text(
             Txt.statusBar.zoom(percent = (editor.zoom * 100).roundToInt()),
             Modifier.clickable { open = true }.padding(horizontal = 8.dp, vertical = 3.dp).testTag("status-zoom"),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = ::close) {
             @Composable
-            fun entry(label: String, command: ViewCommand) = DropdownMenuItem(text = { Text(label) }, onClick = { open = false; editor.view(command) })
+            fun entry(label: String, command: ViewCommand) = DropdownMenuItem(text = { Text(label) }, onClick = { close(); editor.view(command) })
             entry(Txt.appMain.zoomIn, ViewCommand.ZOOM_IN)
             entry(Txt.appMain.zoomOut, ViewCommand.ZOOM_OUT)
             entry(Txt.appMain.actualSize100, ViewCommand.ACTUAL_SIZE)

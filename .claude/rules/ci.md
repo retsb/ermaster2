@@ -13,6 +13,10 @@ paths:
 - **`develop`:** Linux and Windows, no databases.
 - **Weekly** (Saturday), **by hand** (`gh workflow run build.yml --ref <branch>`) and **release:** Linux, Windows, macOS and every
   database in every version, without the build cache.
+- **Test coverage** (#56): the job `coverage` on `develop`, weekly and in runs by hand writes a table per module into the summary of the
+  run and offers the HTML report as the artifact `coverage-report`. No minimum, no badge (reasons in the issue). It does not run in
+  pull requests: after adding generated code, run `./gradlew coverageReport -Pcoverage` locally, which fails until the filter in
+  `build.gradle.kts` leaves it out.
 - Documentation-only changes and pushes to `main` are skipped (the tag tests the release).
 - The Gradle build cache comes from the `develop` builds; pull requests only read it.
 - Packages and the web viewer are built on `develop`, weekly and by hand, not in pull requests: Linux (`.deb`, `.rpm`),

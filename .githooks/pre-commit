@@ -1,8 +1,10 @@
 #!/bin/sh
-# With core.hooksPath = .githooks git no longer looks into .git/hooks; this hook only runs the local hook of the
-# same name there (e.g. a personal check before committing or pushing), if there is one (#108).
+# Asks before a commit with a mail address other than GitHub's noreply one (check-mail, #169). A hook of the same name in
+# .git/hooks (local only, e.g. a personal check) runs first, since git no longer looks there with core.hooksPath = .githooks (#108).
 local_hook="$(git rev-parse --git-common-dir)/hooks/pre-commit"
 if [ -x "$local_hook" ]; then
-    exec "$local_hook" "$@"
+    "$local_hook" "$@" || exit $?
 fi
-exit 0
+for ident in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+    git var "$ident" | sed 's/.*<\(.*\)>.*/\1/'
+done | sh "$(dirname "$0")/check-mail"
