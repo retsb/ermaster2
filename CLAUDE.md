@@ -101,6 +101,8 @@ with JSqlParser); tests live in `jvmTest`.
   (`./gradlew :dialect:oracle:databaseTest`, all four: `./gradlew databaseTest`): the newest version, every version with
   `-PdatabaseVersions=all`. **Run those a change affects before committing: `sh .github/affected.sh` names them** (CI decides with
   the same script; keep it in step when modules or files move).
+- Test coverage (#56): `./gradlew coverageReport -Pcoverage` (Kover; table per module, HTML in `build/reports/kover/html`); in CI in
+  the summary of every `develop` build. Without the database tests: the server importers in `core/db-import` look worse than they are.
 - Images to look at: `render/build/test-output/` (exports), `app/build/test-output/` (screenshots from UI tests).
 
 ### Which tests for which change
