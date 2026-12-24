@@ -6,6 +6,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,6 +19,9 @@ import kotlin.test.assertTrue
 class H2ActiveContentTest {
     private val dir: Path = Files.createTempDirectory("h2-active")
     private val written = dir.resolve("written")
+
+    /** [written] for the settings of an H2 URL, where a backslash (Windows) escapes the next character. */
+    private val writtenInUrl = written.invariantSeparatorsPathString
     private val requests = AtomicInteger()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { exchange ->
@@ -66,14 +70,14 @@ class H2ActiveContentTest {
         val call = "mark('$MARKER', '1')"
         val write = "FILE_WRITE('x', '$written')"
         val cases = mapOf(
-            "link" to listOf("CREATE LINKED TABLE l ('', '$target;INIT=CALL FILE_WRITE(''x'', ''$written'')', 'sa', '', 'X')"),
+            "link" to listOf("CREATE LINKED TABLE l ('', '$target;INIT=CALL FILE_WRITE(''x'', ''$writtenInUrl'')', 'sa', '', 'X')"),
             "generated" to listOf(alias, "CREATE TABLE g (id integer, s varchar GENERATED ALWAYS AS ($call))"),
             "view" to listOf(alias, "CREATE VIEW v AS SELECT $call AS x"),
             "csv" to listOf("CREATE VIEW v AS SELECT * FROM CSVREAD('$csv')"),
             "csvwrite" to listOf("CREATE VIEW v AS SELECT CSVWRITE('$written', 'SELECT 1') AS x"),
             "write" to listOf("CREATE TABLE g (id integer, s bigint DEFAULT $write, t bigint GENERATED ALWAYS AS ($write), CHECK (id < $write))", "CREATE VIEW v AS SELECT $write AS x"),
             "read" to listOf("CREATE VIEW v AS SELECT FILE_READ('$csv') AS x"),
-            "schema" to listOf("CREATE VIEW v AS SELECT * FROM LINK_SCHEMA('Q', '', '$target;INIT=CALL FILE_WRITE(''x'', ''$written'')', 'sa', '', 'PUBLIC')"),
+            "schema" to listOf("CREATE VIEW v AS SELECT * FROM LINK_SCHEMA('Q', '', '$target;INIT=CALL FILE_WRITE(''x'', ''$writtenInUrl'')', 'sa', '', 'PUBLIC')"),
             "source" to listOf(
                 "CREATE TABLE s (id integer)",
                 "CREATE TRIGGER tr BEFORE INSERT ON s FOR EACH ROW AS 'org.h2.api.Trigger create() { System.setProperty(\"$MARKER\", \"1\"); " +
@@ -91,7 +95,7 @@ class H2ActiveContentTest {
     fun `the test files are dangerous without the guard`() {
         val target = dir.resolve("target")
         DriverManager.getConnection("jdbc:h2:$target", "sa", "").use { it.createStatement().execute("CREATE TABLE x (id integer)") }
-        val file = file("link", "CREATE LINKED TABLE l ('', 'jdbc:h2:$target;INIT=CALL FILE_WRITE(''x'', ''$written'')', 'sa', '', 'X')")
+        val file = file("link", "CREATE LINKED TABLE l ('', 'jdbc:h2:$target;INIT=CALL FILE_WRITE(''x'', ''$writtenInUrl'')', 'sa', '', 'X')")
         H2Importer.import(file, "sa", "", org.h2.Driver())
         assertTrue(Files.exists(written))
     }
