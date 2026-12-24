@@ -12,6 +12,8 @@ paths:
   headless. Bring off-screen nodes into view with `performScrollTo()` before clicking. Screenshots go to
   `app/build/test-output/`; images for the manual are taken with `manualShot(name)` (`ManualShots.kt`: `<name>.png`
   German, `<name>-en.png` English) and copied to `docs/images/`.
+- Tests keep the app's settings (`AppSettings`) in memory (`MemoryPreferences`), never in the user's; a test that stores some calls
+  `MemoryPreferences.clear()` before and after.
 - The clip of the work with an AI (README, website; #96) is made by `AiClipTest`: after a visible change of the user interface run
   `./gradlew :app:test --tests '*AiClipTest*' --rerun`, watch `ai-clip.gif` and `ai-clip-en.gif` in `app/build/test-output/` and copy
   them with their still pictures (`.png`, for visitors who turned animations off) to `docs/images/`.

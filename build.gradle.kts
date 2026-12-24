@@ -1,3 +1,4 @@
+import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
@@ -10,6 +11,7 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.compose) apply false
     alias(libs.plugins.spotless)
+    alias(libs.plugins.kover) apply false
 }
 
 // Code format (#108): ktlint for Kotlin, configured in .editorconfig; other text files only get the basics, their
@@ -80,6 +82,71 @@ val installGitHooks = tasks.register("installGitHooks") {
 
 // `./gradlew build` runs the build task of every project, so the root project's own one activates the hooks
 tasks.named("build") { dependsOn(installGitHooks) }
+
+// Test coverage (#56): `./gradlew coverageReport -Pcoverage` runs the tests of `build` and writes the HTML report to
+// build/reports/kover/html and a table per module to build/reports/kover/summary.md. Only with the property, because
+// Kover changes how every test runs. The tests in database servers do not count, so the importers for servers look bad.
+if (providers.gradleProperty("coverage").isPresent) {
+    apply(plugin = "org.jetbrains.kotlinx.kover")
+    extensions.configure<KoverProjectExtension> {
+        merge {
+            // Without the projects that hold no code: Kover refuses :dialect beside :core:dialect (same group and name).
+            // The web viewer has no tests.
+            subprojects { it.path !in setOf(":core", ":dialect", ":web") }
+            sources { excludedSourceSets.add("testFixtures") }
+        }
+        // generated at build time: the text catalog and the embedded dialect configurations
+        reports { filters { excludes { classes("org.ermaster2.model.Txt", "org.ermaster2.model.Txt$*", "org.ermaster2.dialect.DialectSources") } } }
+    }
+    tasks.register("coverageReport") {
+        group = "verification"
+        description = "Measures the test coverage: HTML report and a table per module (needs -Pcoverage)."
+        dependsOn("koverXmlReport", "koverHtmlReport")
+        val root = rootDir
+        val modules = subprojects.filter { it.projectDir.resolve("src").exists() }.associate { it.path.drop(1).replace(':', '/') to it.projectDir.resolve("src") }
+        val reports = layout.buildDirectory.dir("reports/kover").get().asFile
+        doLast {
+            // the report knows packages and files, not modules
+            val moduleOf = modules.flatMap { (module, src) ->
+                src.walk().filter { it.extension == "kt" }.map { file ->
+                    val pkg = file.useLines { lines -> lines.firstOrNull { it.startsWith("package ") } }?.removePrefix("package ")?.trim().orEmpty()
+                    "${pkg.replace('.', '/')}/${file.name}" to module
+                }
+            }.toMap()
+            val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+            val files = factory.newDocumentBuilder().parse(reports.resolve("report.xml")).getElementsByTagName("sourcefile")
+            val lines = sortedMapOf<String, Pair<Int, Int>>() // module → covered and all lines
+            for (i in 0 until files.length) {
+                val file = files.item(i) as org.w3c.dom.Element
+                val name = "${(file.parentNode as org.w3c.dom.Element).getAttribute("name")}/${file.getAttribute("name")}"
+                val module = moduleOf[name] ?: throw GradleException("Coverage: no source file for $name. Generated code belongs in the filter in build.gradle.kts.")
+                val counters = file.getElementsByTagName("counter")
+                for (c in 0 until counters.length) {
+                    val counter = counters.item(c) as org.w3c.dom.Element
+                    if (counter.getAttribute("type") != "LINE") continue
+                    val covered = counter.getAttribute("covered").toInt()
+                    val (oldCovered, oldAll) = lines[module] ?: (0 to 0)
+                    lines[module] = (oldCovered + covered) to (oldAll + covered + counter.getAttribute("missed").toInt())
+                }
+            }
+            check(lines.isNotEmpty()) { "The coverage report is empty." }
+            fun row(name: String, value: Pair<Int, Int>) =
+                "| $name | ${"%.1f".format(java.util.Locale.ROOT, 100.0 * value.first / value.second)} % | ${value.first} | ${value.second} |"
+            val total = lines.values.sumOf { it.first } to lines.values.sumOf { it.second }
+            val table = listOf("| Module | Lines covered | Covered | All |", "|---|---:|---:|---:|") +
+                lines.map { (module, value) -> row("`$module`", value) } + row("**Total**", total)
+            val summary = reports.resolve("summary.md")
+            summary.writeText(
+                "## Test coverage\n\n${table.joinToString("\n")}\n\n" +
+                    "Without the tests in database servers (`databaseTest`), which are what mainly covers the importers for servers in " +
+                    "`core/db-import`. The web viewer has no tests and is not listed.\n",
+            )
+            logger.lifecycle(summary.readText())
+            logger.lifecycle("Line by line: ${reports.resolve("html/index.html").relativeTo(root)}")
+        }
+    }
+}
 
 /** Whether a Docker daemon is likely reachable (needed by `databaseTest`). `File`, not Gradle's `file()`, which breaks the path of the Windows pipe. */
 val dockerAvailable: Boolean = System.getenv("DOCKER_HOST") != null ||

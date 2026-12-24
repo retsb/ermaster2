@@ -27,6 +27,10 @@ Requirement: JDK 25; Gradle comes with the wrapper.
   `-PdatabaseVersions=all`. You rarely need all: `sh .github/affected.sh` names the databases your change affects, and
   `./gradlew :dialect:oracle:databaseTest` runs one of them.
   SQLite runs in-process.
+- Test coverage: `./gradlew coverageReport -Pcoverage` prints a table per module and writes an HTML report to
+  `build/reports/kover/html`. The current numbers are in the summary of the newest
+  [build of `develop`](https://github.com/retsb/ermaster2/actions/workflows/build.yml?query=branch%3Adevelop), the HTML report
+  among its artifacts. The tests in database servers do not count, so the importers for servers look worse than they are.
 - UI tests run headless and write screenshots to `app/build/test-output/`.
 - Tests with real models use the test corpus in `corpus/` (see its `README.md`). `corpus/erm/` holds anonymized
   files of the old ERMaster and stays as it is; `corpus/showcase/` is maintained by hand: when the model gains a
