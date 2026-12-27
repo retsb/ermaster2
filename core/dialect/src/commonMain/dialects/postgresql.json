@@ -118,6 +118,10 @@
     { "name": "hstore", "types": ["hstore"] },
     { "name": "ltree", "types": ["ltree"] }
   ],
+  "suggestedExtensions": [
+    "bloom", "cube", "earthdistance", "fuzzystrmatch", "intarray", "isn", "lo", "moddatetime", "pgcrypto", "postgres_fdw", "seg", "tablefunc",
+    "unaccent", "uuid-ossp", "pgrouting", "postgis", "postgis_raster", "postgis_topology"
+  ],
   "keyGeneration": ["ALWAYS", "BY_DEFAULT"],
   "features": {
     "schemas": true,

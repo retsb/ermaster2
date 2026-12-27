@@ -584,14 +584,15 @@ Some types and indexes exist in PostgreSQL only with an extension. The SQL expor
   | `btree_gist`, `btree_gin` | gist or gin index without an operator class over a simple type (`uuid`, `integer`, `text`, `date` …), also in `EXCLUDE USING gist (room_id WITH =, …)` |
   | `citext`, `hstore`, `ltree` | columns of this type |
 
-- **Others** are in the field **Extensions** of the overview (nothing selected), separated by commas, e.g. `postgis` or one that
-  only an expression, a view or a gist or gin index over an enum needs. Only PostgreSQL has the field. If such an
+- **Others** are chosen in the overview (nothing selected) with **Add extension**. Typing filters the list, and a name that is not in it
+  can be added just as well. The icon beside an extension removes it again. This is needed e.g. for `postgis` or one that
+  only an expression, a view or a gist or gin index over an enum needs. Only PostgreSQL has this choice. If such an
   extension needs others, the export creates them too (`CASCADE`).
-- **Import from an SQL file:** every `CREATE EXTENSION` goes into the field, except `plpgsql`, which every database has.
-- **Import from a database:** the extensions that the tables, indexes or views read depend on go into the field. The import notes name
+- **Import from an SQL file:** every `CREATE EXTENSION` goes into the list, except `plpgsql`, which every database has.
+- **Import from a database:** the extensions that the tables, indexes or views read depend on go into the list. The import notes name
   the others (e.g. `pg_stat_statements`).
 - The import does not take over a schema of an extension's own and its version.
-- **Copying into another model** does not take the field along; add extensions that are not found automatically there by hand.
+- **Copying into another model** does not take the list along; add extensions that are not found automatically there by hand.
 
 ### Save for another database
 

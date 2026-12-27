@@ -171,6 +171,7 @@
         }
       }
     },
+    "suggestedExtensions": { "description": "Names of further extensions a model may need, offered for its list; the export creates them with CASCADE.", "$ref": "#/$defs/words" },
     "extensions": {
       "description": "Extensions the configuration knows (PostgreSQL CREATE EXTENSION): their types count as known, and the export creates an extension the model uses.",
       "type": "array",

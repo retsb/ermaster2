@@ -10,6 +10,7 @@ import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ExtensionsTest {
 
@@ -62,7 +63,6 @@ class ExtensionsTest {
     @Test
     fun `names of extensions are read as in SQL`() {
         assertEquals(listOf("postgis", "uuid-ossp", "Odd\"Name"), listOf(" PostGIS ", "\"uuid-ossp\"", "\"Odd\"\"Name\"").map(config::extensionName))
-        assertEquals(listOf("postgis", "uuid-ossp", "\"MyExt\""), listOf("postgis", "uuid-ossp", "MyExt").map(config::writtenExtensionName))
     }
 
     @Test
@@ -77,6 +77,10 @@ class ExtensionsTest {
         assertEquals(listOf("vector", "hstore", "postgis"), used(d))
         assertEquals("pgvector", config.extensionsUsed(d).first().displayName)
         assertEquals(listOf("hstore"), config.extensionsDetected(d).map { it.name })
+        // offered are those the export would not create yet
+        val choices = config.extensionChoices(d)
+        assertEquals(choices.sorted(), choices)
+        assertTrue("unaccent" in choices && "btree_gist" in choices && choices.none { it in listOf("vector", "hstore", "postgis") }, "$choices")
         // columns of views are not part of the DDL, other databases have no extensions
         assertEquals(emptyList(), used(Diagram(tables = listOf(table.copy(view = ViewDefinition("SELECT 1"))))))
         assertEquals(emptyList(), DialectConfig.of(Database.MYSQL).extensionsUsed(d))

@@ -598,14 +598,15 @@ Manche Typen und Indizes gibt es in PostgreSQL erst mit einer Erweiterung. Der S
   | `btree_gist`, `btree_gin` | gist- bzw. gin-Index ohne Operator-Klasse über einem einfachen Typ (`uuid`, `integer`, `text`, `date` …), auch in `EXCLUDE USING gist (raum_id WITH =, …)` |
   | `citext`, `hstore`, `ltree` | Spalten dieses Typs |
 
-- **Weitere** stehen im Feld **Erweiterungen** in der Übersicht (nichts ausgewählt), durch Kommas getrennt, z. B. `postgis` oder
-  eine, die nur ein Ausdruck, eine View oder ein gist- oder gin-Index über einem Enum braucht. Das Feld gibt es nur bei PostgreSQL. Braucht eine
+- **Weitere** wählst du in der Übersicht (nichts ausgewählt) unter **Erweiterung hinzufügen** aus. Tippen filtert die Liste, und ein Name,
+  der nicht darin steht, lässt sich ebenso hinzufügen. Das Symbol neben einer Erweiterung entfernt sie wieder. Nötig ist das z. B. für `postgis` oder
+  eine, die nur ein Ausdruck, eine View oder ein gist- oder gin-Index über einem Enum braucht. Die Auswahl gibt es nur bei PostgreSQL. Braucht eine
   solche Erweiterung weitere, legt der Export sie mit an (`CASCADE`).
-- **Import aus einer SQL-Datei:** Jedes `CREATE EXTENSION` kommt in das Feld, außer `plpgsql`, das jede Datenbank hat.
-- **Import aus einer Datenbank:** In das Feld kommen die Erweiterungen, von denen gelesene Tabellen, Indizes oder Views abhängen. Die
+- **Import aus einer SQL-Datei:** Jedes `CREATE EXTENSION` kommt in die Liste, außer `plpgsql`, das jede Datenbank hat.
+- **Import aus einer Datenbank:** In die Liste kommen die Erweiterungen, von denen gelesene Tabellen, Indizes oder Views abhängen. Die
   übrigen (z. B. `pg_stat_statements`) nennen die Import-Hinweise.
 - Ein eigenes Schema einer Erweiterung und ihre Version übernimmt der Import nicht.
-- **Kopieren in ein anderes Modell** nimmt das Feld nicht mit; dort nicht automatisch erkannte Erweiterungen von Hand ergänzen.
+- **Kopieren in ein anderes Modell** nimmt die Liste nicht mit; dort nicht automatisch erkannte Erweiterungen von Hand ergänzen.
 
 ### Für andere Datenbank speichern
 

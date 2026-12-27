@@ -283,6 +283,15 @@ class PostgresDatabaseTest {
                         ),
                         more.warnings.filter { "Erweiterung" in it },
                     )
+                    // the suggested ones exist under this name, apart from those of other projects
+                    val available = conn.createStatement().use { st ->
+                        st.executeQuery("SELECT name FROM pg_available_extensions").use { rs -> buildSet { while (rs.next()) add(rs.getString(1)) } }
+                    }
+                    val others = listOf("pgrouting", "postgis", "postgis_raster", "postgis_topology")
+                    val suggested = PostgresDialect.config.suggestedExtensions
+                    assertEquals(others, suggested - available)
+                    reset(conn)
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(Diagram(extensions = suggested - others))) }
                     // an extension that needs another one
                     reset(conn)
                     conn.createStatement().use { it.execute("CREATE SCHEMA ext; CREATE EXTENSION cube SCHEMA ext; CREATE EXTENSION earthdistance; CREATE TABLE place (at earth)") }

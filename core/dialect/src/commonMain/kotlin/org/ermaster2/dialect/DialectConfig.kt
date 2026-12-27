@@ -30,6 +30,8 @@ data class DialectConfig(
     val sql: SqlRules = SqlRules(),
     /** Extensions (PostgreSQL `CREATE EXTENSION`) whose types and index methods the configuration knows. */
     val extensions: List<Extension> = emptyList(),
+    /** Further extensions a model may need, offered for its list ([Diagram.extensions]); nothing more is known about them. */
+    val suggestedExtensions: List<String> = emptyList(),
     /** Kinds of generated keys; empty = the database has no identity columns. */
     val keyGeneration: List<Identity> = emptyList(),
     /** How the DDL writes [Identity.AUTOINCREMENT]. */
@@ -79,8 +81,9 @@ data class DialectConfig(
         if (name.length > 1 && name.startsWith('"') && name.endsWith('"')) name.substring(1, name.length - 1).replace("\"\"", "\"") else name.lowercase()
     }
 
-    /** [name] as [extensionName] reads it back: in quotes only where it needs them for that. */
-    fun writtenExtensionName(name: String): String = if (extensionName(name) == name && ',' !in name) name else "\"" + name.replace("\"", "\"\"") + "\""
+    /** Extensions to choose from for the list of [diagram]: those the export would not create yet, sorted. */
+    fun extensionChoices(diagram: Diagram): List<String> =
+        ((extensions.map { it.name } + suggestedExtensions).distinct() - extensionsUsed(diagram).map { it.name }.toSet()).sorted()
 
     /** Extensions the export of [diagram] creates: those its tables use ([extensionsDetected]) and those it lists itself. */
     fun extensionsUsed(diagram: Diagram): List<Extension> {

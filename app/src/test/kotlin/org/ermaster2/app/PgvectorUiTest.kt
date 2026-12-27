@@ -7,13 +7,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
@@ -27,6 +29,7 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Table
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -115,29 +118,88 @@ class PgvectorUiTest {
         val editor = EditorState(Diagram(tables = listOf(booking)))
         setContent { AppTheme { Surface { MainLayout(editor) {} } } }
         onNodeWithText("Automatisch erkannt: btree_gist").assertExists()
-        onNodeWithTag("extensions").performTextInput("postgis,")
+        // from the list, without the one that is created anyway
+        onNodeWithTag("add-extension").performClick()
+        waitForIdle()
+        onNodeWithText("btree_gist").assertDoesNotExist()
+        onNodeWithText("postgis").performScrollTo().performClick()
         waitForIdle()
         assertEquals(listOf("postgis"), editor.diagram.extensions)
-        onNodeWithTag("extensions").performTextInput(" pg_t")
+        // typing filters the list, Enter takes the first match
+        onNodeWithTag("add-extension").performClick()
+        onNodeWithTag("extension-name").performTextInput("trg")
         waitForIdle()
-        onNodeWithText("postgis, pg_trgm").performClick()
+        onNodeWithText("unaccent").assertDoesNotExist()
+        onNodeWithTag("extension-scrollbar").assertDoesNotExist()
+        manualShot("extensions") { layeredCapture() }
+        onNodeWithTag("extension-name").performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
         assertEquals(listOf("postgis", "pg_trgm"), editor.diagram.extensions)
-        manualShot("extensions") { onRoot().captureToImage().toAwtImage() }
+        // a name that is not in the list, typed as in SQL; one that is listed already is not offered again
+        onNodeWithTag("add-extension").performClick()
+        onNodeWithTag("extension-name").performTextInput("PostGIS")
+        waitForIdle()
+        onNodeWithText("„postgis“ hinzufügen").assertDoesNotExist()
+        onNodeWithText("„postgis“ wird schon angelegt").assertExists()
+        // Enter does not add postgis_raster instead
+        onNodeWithTag("extension-name").performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        assertEquals(listOf("postgis", "pg_trgm"), editor.diagram.extensions)
+        onNodeWithTag("extension-name").performTextReplacement("btree_gist")
+        waitForIdle()
+        onNodeWithText("„btree_gist“ wird schon angelegt").assertExists()
+        // no name: an open quote, two names at once
+        for (text in listOf("\"MyExt", "\"", "\"\"", "\" \"", "one, two")) {
+            onNodeWithTag("extension-name").performTextReplacement(text)
+            onNodeWithTag("extension-name").performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(listOf("postgis", "pg_trgm"), editor.diagram.extensions, text)
+        }
+        onNodeWithTag("extension-name").performTextReplacement("\"MyExt\"")
+        waitForIdle()
+        onNodeWithText("„MyExt“ hinzufügen").performClick()
+        waitForIdle()
+        assertEquals(listOf("postgis", "pg_trgm", "MyExt"), editor.diagram.extensions)
+        onNodeWithTag("remove-extension-postgis").performClick()
+        waitForIdle()
+        assertEquals(listOf("pg_trgm", "MyExt"), editor.diagram.extensions)
+        // each of them is one step
         editor.undo()
+        editor.undo()
+        assertEquals(listOf("postgis", "pg_trgm"), editor.diagram.extensions)
+        // the arrow keys choose, a second one from the list of two
+        onNodeWithTag("add-extension").performClick()
+        onNodeWithTag("extension-name").performTextInput("postgis_")
         waitForIdle()
-        assertEquals(emptyList(), editor.diagram.extensions)
-        onNodeWithTag("extensions").assertTextContains("")
-        // typed as in SQL
-        onNodeWithTag("extensions").performTextInput("PostGIS, \"uuid-ossp\"")
+        onNodeWithTag("extension-name").performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.Enter) }
         waitForIdle()
-        assertEquals(listOf("postgis", "uuid-ossp"), editor.diagram.extensions)
-        // a name with upper-case letters keeps them when another one is added
-        editor.edit { it.copy(extensions = listOf("MyExt")) }
+        assertEquals("postgis_topology", editor.diagram.extensions.last())
+        // the marked entry stays in view in the long list
+        onNodeWithTag("add-extension").performClick()
+        onNodeWithTag("extension-name").performKeyInput { pressKey(Key.DirectionUp) }
         waitForIdle()
-        onNodeWithTag("extensions").performTextInput(", postgis")
+        onNodeWithText("uuid-ossp").assertIsDisplayed()
+        // the field above does not scroll away, a scrollbar shows that there is more
+        onNodeWithTag("extension-name").assertIsDisplayed()
+        onNodeWithTag("extension-scrollbar").assertIsDisplayed()
+        ImageIO.write(layeredCapture(), "png", Files.createDirectories(Path.of("build/test-output")).resolve("extensions-list.png").toFile())
+        onNodeWithTag("extension-name").performKeyInput { pressKey(Key.DirectionDown) }
         waitForIdle()
-        assertEquals(listOf("MyExt", "postgis"), editor.diagram.extensions)
+        onNodeWithTag("extension-name").assertIsDisplayed()
+        onNodeWithText("bloom").assertIsDisplayed()
+        onNodeWithTag("extension-name").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithTag("extension-name").assertDoesNotExist()
+        // the keyboard goes on from the list, which starts empty again
+        onNodeWithTag("add-extension").assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithText("bloom").assertIsDisplayed()
+        onNodeWithTag("extension-name").performTextInput("isn")
+        onNodeWithTag("extension-name").performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        assertEquals("isn", editor.diagram.extensions.last())
+        onNodeWithTag("extension-name").assertDoesNotExist()
+        onNodeWithTag("add-extension").assertIsFocused()
         // another database has no extensions
         editor.edit { it.copy(tables = emptyList()) }
         waitForIdle()
@@ -145,6 +207,6 @@ class PgvectorUiTest {
         onNodeWithText("MySQL").performClick()
         waitForIdle()
         assertEquals(emptyList(), editor.diagram.extensions)
-        onNodeWithTag("extensions").assertDoesNotExist()
+        onNodeWithTag("add-extension").assertDoesNotExist()
     }
 }

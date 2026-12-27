@@ -6,7 +6,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 ## [Unreleased]
 
 ### Added
-- PostgreSQL extensions are part of the model: a field in the overview, taken over by the imports from an SQL file (`CREATE EXTENSION`) and from a
+- PostgreSQL extensions are part of the model: a choice in the overview, which also takes names it does not know, taken over by the imports from an SQL file (`CREATE EXTENSION`) and from a
   database (those something depends on), and set by an AI with `set_extensions`. `citext`, `hstore` and `ltree` are known types (#175) (#180).
 
 ### Fixed
