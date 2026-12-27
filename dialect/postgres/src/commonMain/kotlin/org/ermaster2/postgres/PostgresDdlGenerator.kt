@@ -57,7 +57,11 @@ object PostgresDdlGenerator {
             }
             val extensions = config.extensionsUsed(diagram)
             if (o.extensions && extensions.isNotEmpty()) section(Txt.postgresDdlGenerator.extensions) {
-                extensions.forEach { line("CREATE EXTENSION IF NOT EXISTS ${quoteIdentifier(it.name)};") }
+                extensions.forEach {
+                    // one the configuration does not know may need others (earthdistance: cube)
+                    val cascade = if (config.extensions.any { known -> known.name == it.name }) "" else " CASCADE"
+                    line("CREATE EXTENSION IF NOT EXISTS ${quoteIdentifier(it.name)}$cascade;")
+                }
             }
             val schemas = config.schemasToCreate(tables + views)
             if (o.createSchemas && schemas.isNotEmpty()) section(Txt.common.schemasSection) {

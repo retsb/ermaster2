@@ -3,6 +3,7 @@
 -- diagram has (notes, categories, colors, cardinalities). Written for ERMaster2's test corpus; free to use.
 
 CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 CREATE SCHEMA IF NOT EXISTS lending;
 
@@ -133,6 +134,7 @@ CREATE TABLE 蔵書
 /* Indexes */
 
 CREATE UNIQUE INDEX member_email_idx ON member (lower(email));
+CREATE INDEX member_name_trgm_idx ON member USING gin (display_name gin_trgm_ops);
 CREATE INDEX member_tags_idx ON member USING gin (tags);
 CREATE INDEX member_branch_idx ON member (home_branch_id DESC, created_at) INCLUDE (display_name) WHERE status <> 'left';
 CREATE UNIQUE INDEX member_sponsor_idx ON member (sponsor_id) NULLS NOT DISTINCT;

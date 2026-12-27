@@ -311,6 +311,13 @@ object McpTools {
             listOf("schema"),
         ) { host, a -> host.change { ModelOps.setDefaultSchema(it, a.string("schema")) } },
         Tool(
+            "set_extensions",
+            "Sets the extensions the DDL creates (PostgreSQL CREATE EXTENSION), as a complete list. Needed only for those it cannot find itself by the " +
+                "column types and indexes that use them, e.g. postgis; get_model lists both.",
+            props { strings("extensions", "Names of the extensions; empty for none") },
+            listOf("extensions"),
+        ) { host, a -> host.change { ModelOps.setExtensions(it, a.strings("extensions")) } },
+        Tool(
             "drop_tables", "Deletes tables or views with their relationships.",
             props { strings("tables", "Names") }, listOf("tables"), destructive = true,
         ) { host, a -> host.change { ModelOps.dropTables(it, a.strings("tables")) } },

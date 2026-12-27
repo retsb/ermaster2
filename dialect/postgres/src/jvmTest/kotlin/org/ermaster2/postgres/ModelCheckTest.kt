@@ -49,7 +49,7 @@ class ModelCheckTest {
         invalidTypes.forEach { assertEquals(TypeCheck.Invalid, types.classify(it), it) }
         assertEquals(TypeCheck.Known("varchar"), types.classify("Character Varying(20)[]"))
         assertEquals(TypeCheck.Known("interval"), types.classify("interval year to month"))
-        listOf("citext", "geometry(Point, 4326)", "public.mood", "\"MyType\"").forEach { assertEquals(TypeCheck.Unknown, types.classify(it), it) }
+        listOf("isbn", "geometry(Point, 4326)", "public.mood", "\"MyType\"").forEach { assertEquals(TypeCheck.Unknown, types.classify(it), it) }
         listOf("", "  ", "?").forEach { assertEquals(TypeCheck.Missing, types.classify(it), it) }
     }
 
@@ -62,7 +62,7 @@ class ModelCheckTest {
                 Column("c2", "", "text"),
                 Column("c3", "name", ""),
                 Column("c4", "name", "varchar(x)"),
-                Column("c5", "Mail Address", "citext"),
+                Column("c5", "Mail Address", "isbn"),
                 Column("c6", "order ", "text"),
             ),
         )
@@ -75,7 +75,7 @@ class ModelCheckTest {
                 Triple(ERROR, "c3", "Spalte customer.name: Typ fehlt"),
                 Triple(ERROR, "c4", "Spalte customer.name: ungültiger Typ „varchar(x)“"),
                 Triple(WARNING, "c5", "Spalte customer.Mail Address: Name muss in SQL in Anführungszeichen stehen (Großbuchstaben, Sonderzeichen oder reserviertes Wort)"),
-                Triple(WARNING, "c5", "Spalte customer.Mail Address: unbekannter Typ „citext“ (eigener Typ oder Erweiterung?)"),
+                Triple(WARNING, "c5", "Spalte customer.Mail Address: unbekannter Typ „isbn“ (eigener Typ oder Erweiterung?)"),
                 Triple(ERROR, "c6", "Spalte customer.order : Leerzeichen am Anfang oder Ende des Namens"),
             ).sortedBy { it.toString() },
             ModelCheck.check(Diagram(tables = listOf(t))).map { Triple(it.severity, it.columnId, it.message) }.sortedBy { it.toString() },

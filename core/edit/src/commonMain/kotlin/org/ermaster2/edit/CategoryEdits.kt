@@ -56,6 +56,7 @@ object CategoryEdits {
             database = d.database,
             defaultSchema = d.defaultSchema,
             exportOptions = d.exportOptions,
+            extensions = d.extensions,
         )
     }
 }

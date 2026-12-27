@@ -3,6 +3,7 @@ package org.ermaster2.edit
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.edit.DatabaseConversion.NoteKind
 import org.ermaster2.model.Bounds
+import org.ermaster2.model.Category
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -887,5 +888,17 @@ class DatabaseConversionTest {
         val source = Diagram(exportOptions = DdlOptions(dropTables = true, indexes = false, createSchemas = false, extensions = false, serialAsIdentity = true))
         assertEquals(DdlOptions(dropTables = true, indexes = false), DatabaseConversion.convert(source, Database.MYSQL).diagram.exportOptions)
         assertEquals(DdlOptions(dropTables = true, indexes = false, createSchemas = false), DatabaseConversion.convert(source, Database.H2).diagram.exportOptions)
+    }
+
+    @Test
+    fun `extensions stay behind when the target has none`() {
+        val source = Diagram(extensions = listOf("postgis", "pg_trgm"))
+        val result = DatabaseConversion.convert(source, Database.MYSQL)
+        assertEquals(emptyList(), result.diagram.extensions)
+        assertEquals(listOf("Erweiterungen entfernt: postgis, pg_trgm"), result.messages(NoteKind.REMOVED))
+        // a category's view keeps them, and a change of them is named
+        val category = source.copy(categories = listOf(Category("k", "k", emptyList())))
+        assertEquals(source.extensions, CategoryEdits.view(category, "k").extensions)
+        assertEquals(listOf("Erweiterungen geändert"), listOf(DiagramDiff.of(Diagram(), source).summary))
     }
 }

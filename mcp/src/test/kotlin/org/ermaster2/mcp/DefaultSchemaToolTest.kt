@@ -51,4 +51,18 @@ class DefaultSchemaToolTest {
         assertEquals(false to false, ddl("""{"drop_tables": false}""").let { ("DROP TABLE" in it) to ("Buyers" in it) })
         assertEquals(stored, NativeFormat.read(file).exportOptions)
     }
+
+    @Test
+    fun `extensions are set and emptied`() {
+        val file = dir.resolve("shop.erm2")
+        NativeFormat.write(Diagram(), file)
+        val host = FileHost(file)
+        fun call(json: String) = runBlocking {
+            McpTools.tools.single { it.name == "set_extensions" }.run(host, McpTools.Args(Json.parseToJsonElement(json) as JsonObject))
+        }
+        call("""{"extensions": ["postgis"]}""")
+        assertEquals(listOf("postgis"), NativeFormat.read(file).extensions)
+        call("""{"extensions": []}""")
+        assertEquals(emptyList(), NativeFormat.read(file).extensions)
+    }
 }

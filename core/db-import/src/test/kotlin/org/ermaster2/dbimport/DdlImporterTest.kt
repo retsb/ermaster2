@@ -797,4 +797,22 @@ class DdlImporterTest {
             DdlImporter.import(script + "GRANT SELECT ON a TO shop;", Database.ORACLE).warnings,
         )
     }
+
+    @Test
+    fun `extensions of a script come into the model`() {
+        val sql = """
+            CREATE EXTENSION IF NOT EXISTS plpgsql WITH SCHEMA pg_catalog;
+            CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;
+            CREATE EXTENSION "uuid-ossp";
+            CREATE EXTENSION old;
+            DROP EXTENSION IF EXISTS old, other;
+            CREATE EXTENSION postgis VERSION '3.5' SCHEMA gis CASCADE;
+            CREATE EXTENSION btree_gist;
+            COMMENT ON EXTENSION btree_gist IS 'support for indexing common datatypes in GiST';
+            CREATE TABLE t (id int);
+        """.trimIndent()
+        val result = DdlImporter.import(sql, Database.POSTGRESQL)
+        assertEquals(listOf("btree_gist", "uuid-ossp", "postgis"), result.diagram.extensions)
+        assertEquals(listOf("Zeile 6: Erweiterung „postgis“: Schema „gis“ nicht übernommen; der Export legt sie im aktuellen Schema an."), result.warnings)
+    }
 }

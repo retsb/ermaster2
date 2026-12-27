@@ -184,6 +184,7 @@ private fun Overview(editor: EditorState) {
     val d = editor.diagram
     DatabaseRow(editor)
     DefaultSchemaSection(editor)
+    ExtensionsSection(editor)
     FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(Txt.common.tablesCount(count = d.tables.count { !it.isView }))
         if (d.tables.any { it.isView }) Text(Txt.propertiesPanel.views(count = d.tables.count { it.isView }))
@@ -243,7 +244,7 @@ private fun DatabaseRow(editor: EditorState) {
         Labeled(Txt.common.database) {
             Dropdown(name, Database.entries, { DialectConfig.of(it).name }, Modifier.width(160.dp).testTag("database-choice")) { db ->
                 if (db != d.database) {
-                    editor.edit { it.copy(database = db, defaultSchema = it.defaultSchema.takeIf { DialectConfig.of(db).features.schemas }) }
+                    editor.edit { it.copy(database = db, defaultSchema = it.defaultSchema.takeIf { DialectConfig.of(db).features.schemas }, extensions = it.extensions.takeIf { DialectConfig.of(db).hasExtensions }.orEmpty()) }
                     editor.say { Txt.propertiesPanel.databaseSwitched(ofName = DialectConfig.of(db).name) }
                 }
             }
@@ -649,6 +650,40 @@ private fun DefaultSchemaSection(editor: EditorState) {
             }
         }
         IntoDefaultSchemaButton(editor, own.values.flatten(), Txt.propertiesPanel.allIntoDefaultSchema)
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+/** The extensions the model lists (PostgreSQL), and those the export creates anyway because tables use them. */
+@Composable
+private fun ExtensionsSection(editor: EditorState) {
+    val d = editor.diagram
+    val config = DialectConfig.of(d.database)
+    if (!config.hasExtensions) return
+    fun written(names: List<String>) = names.joinToString(", ", transform = config::writtenExtensionName)
+    fun names(text: String) = text.split(',').map(config::extensionName).filter { it.isNotEmpty() }.distinct()
+    // the text as typed: a comma at its end is no name yet
+    var text by remember { mutableStateOf("") }
+    if (names(text) != d.extensions) text = written(d.extensions)
+    Labeled(Txt.propertiesPanel.extensions) {
+        CompactField(
+            text, { v -> text = v; if (names(v) != d.extensions) editor.edit("extensions") { it.copy(extensions = names(v)) } }, Modifier.fillMaxWidth(),
+            placeholder = Txt.propertiesPanel.extensionsPlaceholder, tag = "extensions",
+            suggestions = { typed ->
+                val start = typed.lastIndexOf(',') + 1
+                val word = typed.substring(start).trim()
+                if (word.isEmpty()) emptyList()
+                else config.extensions.map { it.name }.filter { it.startsWith(word, ignoreCase = true) && it != word && it !in names(typed.take(start)) }
+                    .map { written(names(typed.take(start)) + it) }
+            },
+        )
+    }
+    val detected = remember(d) { config.extensionsDetected(d).map { it.name } - d.extensions.toSet() }
+    if (detected.isNotEmpty()) {
+        Text(
+            Txt.propertiesPanel.extensionsDetected(names = detected.joinToString(", ")), Modifier.testTag("extensions-detected"),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     Spacer(Modifier.height(8.dp))
 }

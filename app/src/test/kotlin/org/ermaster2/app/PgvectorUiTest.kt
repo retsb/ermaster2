@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -102,5 +103,48 @@ class PgvectorUiTest {
         onNodeWithText("Erweiterungen anlegen (pgvector)").performClick()
         waitForIdle()
         assertFalse(options.extensions)
+    }
+
+    @Test
+    fun `extensions are listed in the overview, those tables use are named`() = runDesktopComposeUiTest(width = 1100, height = 640) {
+        val booking = Table(
+            "t1", "room_booking", Bounds(60, 60),
+            columns = listOf(Column("c1", "id", "uuid", notNull = true, primaryKey = true), Column("c2", "room_id", "uuid", notNull = true), Column("c3", "period", "tstzrange", notNull = true)),
+            rawConstraints = listOf("EXCLUDE USING gist (room_id WITH =, period WITH &&)"),
+        )
+        val editor = EditorState(Diagram(tables = listOf(booking)))
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        onNodeWithText("Automatisch erkannt: btree_gist").assertExists()
+        onNodeWithTag("extensions").performTextInput("postgis,")
+        waitForIdle()
+        assertEquals(listOf("postgis"), editor.diagram.extensions)
+        onNodeWithTag("extensions").performTextInput(" pg_t")
+        waitForIdle()
+        onNodeWithText("postgis, pg_trgm").performClick()
+        waitForIdle()
+        assertEquals(listOf("postgis", "pg_trgm"), editor.diagram.extensions)
+        manualShot("extensions") { onRoot().captureToImage().toAwtImage() }
+        editor.undo()
+        waitForIdle()
+        assertEquals(emptyList(), editor.diagram.extensions)
+        onNodeWithTag("extensions").assertTextContains("")
+        // typed as in SQL
+        onNodeWithTag("extensions").performTextInput("PostGIS, \"uuid-ossp\"")
+        waitForIdle()
+        assertEquals(listOf("postgis", "uuid-ossp"), editor.diagram.extensions)
+        // a name with upper-case letters keeps them when another one is added
+        editor.edit { it.copy(extensions = listOf("MyExt")) }
+        waitForIdle()
+        onNodeWithTag("extensions").performTextInput(", postgis")
+        waitForIdle()
+        assertEquals(listOf("MyExt", "postgis"), editor.diagram.extensions)
+        // another database has no extensions
+        editor.edit { it.copy(tables = emptyList()) }
+        waitForIdle()
+        onNodeWithTag("database-choice").performClick()
+        onNodeWithText("MySQL").performClick()
+        waitForIdle()
+        assertEquals(emptyList(), editor.diagram.extensions)
+        onNodeWithTag("extensions").assertDoesNotExist()
     }
 }

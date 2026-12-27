@@ -5,7 +5,13 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 
 ## [Unreleased]
 
+### Added
+- PostgreSQL extensions are part of the model: a field in the overview, taken over by the imports from an SQL file (`CREATE EXTENSION`) and from a
+  database (those something depends on), and set by an AI with `set_extensions`. `citext`, `hstore` and `ltree` are known types (#175) (#180).
+
 ### Fixed
+- The PostgreSQL export creates the extensions `pg_trgm`, `btree_gist` and `btree_gin` when an index or an exclusion constraint needs
+  them; before, the script failed in an empty database (#175) (#180).
 - The import from an SQL file no longer drops row-level security and privileges without a word: the import notes name the tables with
   row-level security and their policies and give the number of `GRANT` and `REVOKE` statements. The import from a PostgreSQL database names the tables
   with row-level security and their policies (#176) (#179).

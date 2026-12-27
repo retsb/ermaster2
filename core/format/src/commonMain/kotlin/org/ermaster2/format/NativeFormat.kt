@@ -109,6 +109,7 @@ private data class DiagramDto(
     val noteConnections: List<NoteConnectionDto> = emptyList(),
     val defaultSchema: String? = null,
     val exportOptions: ExportOptionsDto? = null,
+    val extensions: List<String> = emptyList(),
 )
 
 /** Options of the SQL export; only those that differ from the default are written. */
@@ -254,7 +255,7 @@ private data class AnchorDto(@SerialName("x") val xPercent: Double, @SerialName(
 private fun Diagram.toDto() = DiagramDto(
     tables.map { it.toDto() }, relationships.map { it.toDto() }, notes.map { it.toDto() }, categories.map { it.toDto() },
     noteConnections.map { NoteConnectionDto(it.id, it.noteId, it.targetId) }, defaultSchema,
-    exportOptions.takeIf { it != DdlOptions() }?.toDto(),
+    exportOptions.takeIf { it != DdlOptions() }?.toDto(), extensions,
 )
 
 private fun DdlOptions.toDto() = ExportOptionsDto(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity)
@@ -264,7 +265,7 @@ private fun ExportOptionsDto.toModel() = DdlOptions(dropTables, extensions, crea
 private fun DiagramDto.toModel(database: Database) = Diagram(
     tables.map { it.toModel() }, relationships.map { it.toModel() }, notes.map { it.toModel() }, categories.map { it.toModel() },
     noteConnections.map { NoteConnection(it.id, it.note, it.target) }, database, defaultSchema?.ifBlank { null },
-    exportOptions?.toModel() ?: DdlOptions(),
+    exportOptions?.toModel() ?: DdlOptions(), extensions.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
 )
 
 private fun Table.toDto() = TableDto(

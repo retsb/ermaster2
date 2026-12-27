@@ -160,7 +160,9 @@ matching JDBC driver:
   `shop.mood`), standalone sequences, partitions (only the partitioned table), inheritance (INHERITS), UNLOGGED, row-level security and its policies, foreign
   keys to tables in schemas that were not chosen, and on index columns a collation of their own (`COLLATE`) and a place
   of the NULLs that differs from the default (`NULLS FIRST`/`NULLS LAST`). Objects of extensions (e.g. PostGIS) are skipped silently; columns
-  keep their types. Privileges (`GRANT`) are not taken over either, without a note. The export creates the extension itself again only for pgvector.
+  keep their types. Privileges (`GRANT`) are not taken over either, without a note.
+- **Extensions:** those a table, an index or a view depends on are taken over. The import notes name the others, see
+  [Extensions](#extensions-postgresql).
 - PostgreSQL writes expressions back in its own form, e.g. `CHECK (price >= 0::numeric)` or view queries with fully
   written-out joins. This means the same as the original text.
 
@@ -566,6 +568,31 @@ without a schema of their own. It is in the overview (nothing selected).
 - **SQL text stays as it is:** names without a schema in the queries of views, check constraints and defaults do not get
   one. For a view that works whatever the connection, name the schema in the query (`FROM sales.customer`).
 
+### Extensions (PostgreSQL)
+
+Some types and indexes exist in PostgreSQL only with an extension. The SQL export creates them at the beginning of the script
+(`CREATE EXTENSION IF NOT EXISTS …`), so that it also runs in an empty database. They must be installed on the server.
+
+![Extensions in the overview](images/extensions-en.png)
+
+- **Found automatically** are the common ones, as soon as a table needs them:
+
+  | Extension | Found by |
+  |---|---|
+  | `vector` | types and index methods of [pgvector](#vectors-pgvector) |
+  | `pg_trgm` | operator class `gin_trgm_ops` or `gist_trgm_ops` |
+  | `btree_gist`, `btree_gin` | gist or gin index without an operator class over a simple type (`uuid`, `integer`, `text`, `date` …), also in `EXCLUDE USING gist (room_id WITH =, …)` |
+  | `citext`, `hstore`, `ltree` | columns of this type |
+
+- **Others** are in the field **Extensions** of the overview (nothing selected), separated by commas, e.g. `postgis` or one that
+  only an expression, a view or a gist or gin index over an enum needs. Only PostgreSQL has the field. If such an
+  extension needs others, the export creates them too (`CASCADE`).
+- **Import from an SQL file:** every `CREATE EXTENSION` goes into the field, except `plpgsql`, which every database has.
+- **Import from a database:** the extensions that the tables, indexes or views read depend on go into the field. The import notes name
+  the others (e.g. `pg_stat_statements`).
+- The import does not take over a schema of an extension's own and its version.
+- **Copying into another model** does not take the field along; add extensions that are not found automatically there by hand.
+
 ### Save for another database
 
 **File → Save for another database…** creates a copy of the model for another database as a new `.erm2` file, e.g. a
@@ -651,6 +678,7 @@ The AI's tools:
 | `show_diagram` | the diagram as an image for the AI itself, e.g. to look at the layout after `auto_arrange` (large diagrams scaled down to at most 2000 pixels) |
 | `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
 | `set_default_schema` | set or empty the [default schema](#default-schema) of the model |
+| `set_extensions` | set the [extensions](#extensions-postgresql) the export creates besides those found automatically (PostgreSQL) |
 | `add_columns`, `update_column`, `drop_columns` | add, change and delete columns |
 | `add_relationship`, `drop_relationship` | create foreign keys (with new or existing columns) and delete them |
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | create and delete indexes, add missing indexes on foreign key columns |
@@ -863,7 +891,7 @@ probable mistake.
 
 | Warning | Example |
 |---|---|
-| unknown type (own type or extension?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
+| unknown type (own type or extension?) | `isbn`, `geometry(Point, 4326)`, `public.mood` |
 | name needs quotes in SQL (upper case, special characters, reserved word); Japanese names and lower-case umlauts need none (`顧客`, `größe`), in H2 and Oracle only `ß` and upper-case umlauts do | `Mail Address`, `order`, `ステータス・区分` |
 | name longer than 63 bytes (PostgreSQL truncates it), constraints too | |
 | MySQL and MariaDB: a foreign key has the name of an index of its table; without a fitting index the database creates one with the foreign key's name, which is then a duplicate | foreign key and index `by_customer` |
@@ -878,7 +906,7 @@ probable mistake.
 
 Known types (PostgreSQL) include the common spellings: `int`, `int8`, `character varying(20)`,
 `timestamp(3) with time zone`, `double precision`, `interval day to second`, arrays such as `text[]` or `bigint ARRAY`,
-plus the types of pgvector (`vector(n)`, `halfvec(n)`, `sparsevec(n)`).
+plus the types of pgvector (`vector(n)`, `halfvec(n)`, `sparsevec(n)`) and `citext`, `hstore` and `ltree`.
 ERMaster2 checks views only for their names; their columns are derived from the query.
 
 Where the findings appear:
@@ -1182,7 +1210,7 @@ model.
 | Option (PostgreSQL) | Effect |
 |---|---|
 | Drop tables first | `DROP VIEW` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` before creating |
-| Create extensions | `CREATE EXTENSION IF NOT EXISTS vector` at the beginning; only offered if the model uses [pgvector](#vectors-pgvector) |
+| Create extensions | `CREATE EXTENSION IF NOT EXISTS …` at the beginning; only offered if the model needs [extensions](#extensions-postgresql) |
 | Create schemas | `CREATE SCHEMA IF NOT EXISTS` for all schemas used except `public` |
 | Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` |
 | Indexes | `CREATE INDEX` |

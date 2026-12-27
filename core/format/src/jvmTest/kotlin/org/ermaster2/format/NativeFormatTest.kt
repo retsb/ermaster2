@@ -337,4 +337,11 @@ class NativeFormatTest {
         target.toFile().setWritable(true)
         dir.toFile().deleteRecursively()
     }
+
+    @Test
+    fun `extensions are kept, a file without them has none`() {
+        val d = sample.copy(extensions = listOf("pg_trgm", "postgis"))
+        assertEquals(d, NativeFormat.read(NativeFormat.write(d)))
+        assertTrue("extensions" !in NativeFormat.write(sample))
+    }
 }

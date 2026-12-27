@@ -52,6 +52,7 @@
         "categories": { "type": "array", "items": { "$ref": "#/$defs/category" } },
         "noteConnections": { "type": "array", "items": { "$ref": "#/$defs/noteConnection" } },
         "defaultSchema": { "type": "string", "minLength": 1, "description": "Schema of tables and views without one of their own (PostgreSQL, H2, Oracle, SQL Server). Omitted = the current schema of the connection." },
+        "extensions": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "PostgreSQL: names of extensions the SQL export creates (CREATE EXTENSION) besides those it finds by the column types and indexes that use them." },
         "exportOptions": {
           "type": "object",
           "description": "Options of the SQL export; an omitted one has its default. The app offers those the database knows.",

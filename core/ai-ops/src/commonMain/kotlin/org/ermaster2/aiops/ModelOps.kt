@@ -89,6 +89,9 @@ object ModelOps {
         if (config.features.schemas) {
             appendLine("Default schema: " + (d.defaultSchema?.ifBlank { null }?.let { "$it (of tables and views without a schema)" } ?: "none (tables without a schema go into the connection's current schema)"))
         }
+        config.extensionsUsed(d).ifEmpty { null }?.let { used ->
+            appendLine("Extensions the DDL creates: " + used.joinToString(", ") { if (it.name in d.extensions) it.name else "${it.name} (found by its use)" })
+        }
         exportOptions(d).ifEmpty { null }?.let { appendLine("SQL export options stored in the model: " + it.joinToString(", ")) }
         val tables = d.tables.filter { !it.isView }
         val views = d.tables.filter { it.isView }
@@ -197,6 +200,15 @@ object ModelOps {
         if (clashes.isNotEmpty()) fail("These names exist in $name already: " + clashes.joinToString(", ") { it.name } + ". Rename or move one of each first.")
         val result = d.copy(defaultSchema = name, tables = d.tables.map { if (name != null && it.schema == name) it.copy(schema = null) else it })
         return OpResult(result, (if (name == null) "The model has no default schema now" else "The default schema is $name") + "; it holds for $moved table(s) and view(s) without a schema of their own.")
+    }
+
+    /** Sets the extensions the model lists itself (all of them, empty = none); those its tables use are found without it. */
+    fun setExtensions(d: Diagram, names: List<String>): OpResult {
+        val config = DialectConfig.of(d.database)
+        if (!config.hasExtensions) fail("${config.name} has no extensions a script creates.")
+        val result = d.copy(extensions = names.map(config::extensionName).filter { it.isNotEmpty() }.distinct())
+        val created = config.extensionsUsed(result)
+        return OpResult(result, if (created.isEmpty()) "The DDL creates no extensions." else "The DDL creates these extensions: " + created.joinToString(", ") { it.name } + ".")
     }
 
     /** Deletes tables and views with their relationships (FK columns the relationships created go along). */
@@ -443,7 +455,7 @@ object ModelOps {
         val existing = d.tables.map { it.id }.toSet()
         val added = imported.tables.filter { it.id !in existing }
         val notes = if (warnings.isEmpty()) "" else "\nWarnings:\n" + warnings.joinToString("\n") { "- $it" }
-        if (added.isEmpty() && imported.relationships.isEmpty()) fail("The script creates no tables or views.$notes")
+        if (added.isEmpty() && imported.relationships.isEmpty() && (imported.extensions - d.extensions.toSet()).isEmpty()) fail("The script creates no tables or views.$notes")
         val tableIds = added.associate { it.id to DiagramEdits.newId("t") }
         val columnIds = added.associate { t -> t.id to t.columns.associate { it.id to DiagramEdits.newId("c") } }
         fun column(tableId: String, columnId: String) = columnIds[tableId]?.get(columnId) ?: columnId
@@ -473,9 +485,10 @@ object ModelOps {
         }
         // the first tables of a model bring its default schema along
         val defaultSchema = d.defaultSchema ?: imported.defaultSchema.takeIf { d.tables.isEmpty() }
-        val result = AutoPlacement.place(d.copy(tables = d.tables + tables, relationships = d.relationships + relationships, defaultSchema = defaultSchema), tables.map { it.id }.toSet())
+        val result = AutoPlacement.place(d.copy(tables = d.tables + tables, relationships = d.relationships + relationships, defaultSchema = defaultSchema, extensions = (d.extensions + imported.extensions).distinct()), tables.map { it.id }.toSet())
         val names = tables.joinToString(", ") { qualified(it) }.ifEmpty { "no tables" }
-        return OpResult(result, "Added $names and ${relationships.size} relationship(s).$notes")
+        val extensions = (imported.extensions - d.extensions.toSet()).ifEmpty { null }?.let { " Extensions: " + it.joinToString(", ") + "." }.orEmpty()
+        return OpResult(result, "Added $names and ${relationships.size} relationship(s).$extensions$notes")
     }
 
     /** Indexes on the FK columns of every relationship that has none (databases that do not create them themselves). */

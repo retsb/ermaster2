@@ -213,6 +213,17 @@
             ]
           },
           {
+            "id": "i_name_trgm",
+            "name": "member_name_trgm_idx",
+            "method": "gin",
+            "columns": [
+              {
+                "column": "c16",
+                "operatorClass": "gin_trgm_ops"
+              }
+            ]
+          },
+          {
             "id": "i81",
             "name": "member_tags_idx",
             "method": "gin",
@@ -1028,6 +1039,10 @@
         "note": "n_more",
         "target": "n_about"
       }
+    ],
+    "extensions": [
+      "vector",
+      "pg_trgm"
     ]
   }
 }

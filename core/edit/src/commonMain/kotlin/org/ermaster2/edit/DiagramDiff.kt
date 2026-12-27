@@ -44,6 +44,7 @@ data class DiagramDiff(
             compare(before.categories, after.categories, { it.id }) { Txt.diagramDiff.categories }
             compare(before.noteConnections, after.noteConnections, { it.id }) { Txt.diagramDiff.noteConnections }
             if (before.defaultSchema != after.defaultSchema) parts += Translated.of { Txt.diagramDiff.defaultSchema }
+            if (before.extensions != after.extensions) parts += Translated.of { Txt.diagramDiff.extensions }
             if (before.exportOptions != after.exportOptions) parts += Translated.of { Txt.diagramDiff.exportOptions }
             return DiagramDiff(added, changed, removed, parts)
         }

@@ -32,6 +32,9 @@ current schema of the connection. Versions before 1.2.0 ignore it.
 `false`), `extensions`, `createSchemas`, `foreignKeys`, `indexes` and `comments` (default `true`). Only options that
 differ from the default are written. Versions before 1.2.0 ignore it.
 
+`diagram.extensions` (optional, PostgreSQL) lists the names of extensions the SQL export creates besides those it finds by the
+column types and indexes that use them, e.g. `["postgis"]`. Versions before 1.3.0 ignore it.
+
 | Element | Required | Notes |
 |---|---|---|
 | table | `id`, `name` | `columns`, `indexes`, `uniqueConstraints`, `checkConstraints`, `comment`, `schema` (not in SQLite, MySQL and MariaDB), `color` (`#rrggbb`), `bounds`; SQLite: `strict`, `withoutRowid`. With `view` it is a view. |
