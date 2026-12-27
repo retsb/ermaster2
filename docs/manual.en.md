@@ -157,10 +157,10 @@ matching JDBC driver:
 - **Constraint names** that PostgreSQL generated itself (`orders_pkey`, `orders_customer_id_fkey` …) stay empty in the
   model; on export PostgreSQL generates them the same way again. Names chosen by hand are taken over.
 - **Not taken over** (listed in the import notes): triggers, functions, own types (columns keep the type name, e.g.
-  `shop.mood`), standalone sequences, partitions (only the partitioned table), inheritance (INHERITS), UNLOGGED, foreign
+  `shop.mood`), standalone sequences, partitions (only the partitioned table), inheritance (INHERITS), UNLOGGED, row-level security and its policies, foreign
   keys to tables in schemas that were not chosen, and on index columns a collation of their own (`COLLATE`) and a place
   of the NULLs that differs from the default (`NULLS FIRST`/`NULLS LAST`). Objects of extensions (e.g. PostGIS) are skipped silently; columns
-  keep their types. The export creates the extension itself again only for pgvector.
+  keep their types. Privileges (`GRANT`) are not taken over either, without a note. The export creates the extension itself again only for pgvector.
 - PostgreSQL writes expressions back in its own form, e.g. `CHECK (price >= 0::numeric)` or view queries with fully
   written-out joins. This means the same as the original text.
 
@@ -350,9 +350,9 @@ or a hand-written script. The file is only read.
   as it is, and the export writes it the same way. The import notes name the table. This holds for every import, also
   those from a database.
 - **Not taken over** (listed in the import notes, with line number): triggers, functions, comments on constraints, own types, standalone
-  sequences, partitions, data (`INSERT`, `COPY`), `COLLATE` and `NULLS FIRST`/`NULLS LAST` on index columns where they
+  sequences, partitions, row-level security and policies (PostgreSQL), privileges (`GRANT`, `REVOKE`; only their number, without the usual lines of `pg_dump` for the schema `public` and `GRANT REFERENCES ON …` in Oracle), data (`INSERT`, `COPY`), `COLLATE` and `NULLS FIRST`/`NULLS LAST` on index columns where they
   differ from the usual (for SQLite, `name COLLATE NOCASE` stays as an expression), unknown statements and parts that ERMaster2 does not understand. The
-  other statements are read anyway. Statements without effect on the diagram (`SET`, `GRANT`, `DROP`, `OWNER TO` …) and
+  other statements are read anyway. Statements without effect on the diagram (`SET`, `DROP`, `OWNER TO` …) and
   commands of the command-line tools (psql: `\connect`, SQL*Plus: `prompt`, `rem`, sqlcmd: `:setvar`) are skipped silently.
 - The file may be UTF-8 or Windows-1252.
 
