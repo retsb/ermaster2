@@ -30,7 +30,7 @@ import java.util.Properties
  * foreign keys, indexes (method, expressions, operator classes, DESC, INCLUDE, WHERE, NULLS NOT DISTINCT, WITH), table
  * options (`WITH (…)`, `PARTITION BY`). Names PostgreSQL chose itself (`orders_pkey`, `orders_customer_id_fkey` …)
  * stay unset in the model, so that the export leaves the choice to PostgreSQL again. Objects of extensions are
- * left out; triggers, functions, own types, sequences of their own and partitions are reported.
+ * left out; triggers, functions, own types, sequences of their own, partitions, row-level security and its policies are reported.
  * The connection is read-only.
  */
 object PostgresImporter {
@@ -381,6 +381,11 @@ object PostgresImporter {
                     ORDER BY 1
                     """.trimIndent(),
                 ) - adoptedSequences, Txt.common.standaloneSequence,
+            )
+            val secured = names("SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE (c.relrowsecurity OR c.relforcerowsecurity) AND $schemaFilter AND ${notExtension("c.oid", "pg_class")} ORDER BY 1")
+            if (secured.isNotEmpty()) warn(Txt.common.rowLevelSecurityNotTakenOver(count = secured.size, names = secured.joinToString(", ")))
+            report(
+                names("SELECT n.nspname || '.' || p.polname || ' (' || c.relname || ')' FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE $schemaFilter AND ${notExtension("c.oid", "pg_class")} ORDER BY 1"), Txt.common.rowLevelSecurityPolicy,
             )
         }
 

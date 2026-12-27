@@ -30,7 +30,7 @@ import org.ermaster2.model.ViewDefinition
  * `/`. Scripts of ERMaster2's export and of `pg_dump --schema-only` / `sqlite3 .schema` / `mysqldump --no-data` / H2's
  * `SCRIPT NODATA` / Oracle's `DBMS_METADATA.GET_DDL` are read completely. A later `DROP TABLE`/`DROP VIEW` removes what an
  * earlier statement created (mysqldump creates every view twice). Statements that do not describe the model are skipped: silently if they change nothing a diagram shows
- * (SET, GRANT, DROP, OWNER TO …), otherwise with a warning (triggers, functions, data, anything not understood).
+ * (SET, DROP, OWNER TO …), otherwise with a warning (triggers, functions, row-level security, grants, data, anything not understood).
  *
  * Unquoted names are stored as the database stores them (PostgreSQL: lower case); H2 names come as the H2 import
  * reads them (`CUSTOMER` and `customer` as `customer`, see [UpperCaseNames]), Oracle names likewise. Comments:
@@ -222,8 +222,13 @@ object DdlImporter {
     private val MYSQL_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("CHARACTER", "CHARSET", "AUTO_INCREMENT", "COMMENT", "ON", "INVISIBLE", "VISIBLE",
         "KEY", "SRID", "STORAGE", "COLUMN_FORMAT", "ENGINE_ATTRIBUTE", "SECONDARY_ENGINE_ATTRIBUTE")
     private val SILENT = setOf("SET", "RESET", "SELECT", "BEGIN", "COMMIT", "END", "ROLLBACK", "START", "SAVEPOINT", "RELEASE", "PRAGMA",
-        "GRANT", "REVOKE", "ANALYZE", "VACUUM", "REINDEX", "REFRESH", "CLUSTER", "CHECKPOINT", "DISCARD", "LOCK", "SECURITY",
+        "ANALYZE", "VACUUM", "REINDEX", "REFRESH", "CLUSTER", "CHECKPOINT", "DISCARD", "LOCK", "SECURITY",
         "UNLOCK", "USE", "FLUSH")
+
+    private val GRANTS = setOf("GRANT", "REVOKE", "DENY")
+    private val USUAL_GRANT = Regex(
+        """(GRANT|REVOKE) (ALL|USAGE) ON SCHEMA "?public"? (TO|FROM) (PUBLIC|postgres|pg_database_owner)""", RegexOption.IGNORE_CASE,
+    )
 
     /** What `CREATE` makes that is no routine, although a word such as `event` or `type` may follow. */
     private val NO_ROUTINE = setOf("TABLE", "VIEW", "INDEX", "SEQUENCE", "SYNONYM")
@@ -301,6 +306,10 @@ object DdlImporter {
 
         /** Attached as a partition (pg_dump: CREATE TABLE, then ALTER TABLE … ATTACH PARTITION): left out at the end. */
         var partition = false
+
+        /** `ENABLE` and `FORCE ROW LEVEL SECURITY`: not in the model, but reported. */
+        var rowSecurity = false
+        var rowSecurityForced = false
     }
 
     private class Reader(source: String, val database: Database, val existing: List<Table>, val defaultSchema: String?) {
@@ -358,6 +367,8 @@ object DdlImporter {
         private val sequencesOwned = mutableMapOf<String, Pair<String, String>>()
         private val sequences = mutableListOf<Pair<String, String>>()
         private val triggers = mutableListOf<String>()
+        private val secured = mutableListOf<String>()
+        private val policies = mutableListOf<String>()
         private val routines = mutableListOf<String>()
         private val types = mutableListOf<String>()
         private val partitions = mutableListOf<String>()
@@ -366,6 +377,7 @@ object DdlImporter {
         private val synonyms = mutableListOf<String>()
         private val others = mutableListOf<String>()
         private var data = 0
+        private var grants = 0
 
         /** Schema of unqualified names: the last `SET search_path` (or the like) of the script; `null` = not known. */
         private var currentSchema: String? = defaultSchema?.ifBlank { null }
@@ -388,6 +400,7 @@ object DdlImporter {
             if (oracle) tables.values.filter { it.external == null }.forEach(::dropKeyIndexes)
             if (sqlServer) tables.values.filter { it.external == null }.forEach(::sqlServerUniques)
             if (identitySteps.isNotEmpty()) warn(null, Txt.sqlServerImporter.identityStartStepNotTaken(columns = identitySteps.joinToString(", ")))
+            tables.values.filter { it.rowSecurity || it.rowSecurityForced }.forEach { secured += display(it.table.schema to it.table.name) }
             tables.values.filter { it.partition }.forEach { partitions += display(it.table.schema to it.table.name) }
             tables.values.removeAll { it.partition }
             val relationships = tables.values.flatMap { foreignKeys(it) }
@@ -495,14 +508,17 @@ object DdlImporter {
                 val comment = next()?.name?.lowercase() in setOf("sys", "sp_addextendedproperty")
                 return comment && current.any { c -> listOf("PRINT", "RAISERROR", "SET", "EXEC", "EXECUTE").any { c.isWord(it) } }
             }
-            return startsStatement(first, t, nextIs, afterOr = code.size == 2 && code[1].isWord("OR"))
+            return startsStatement(first, t, nextIs, afterOr = code.size == 2 && code[1].isWord("OR"),
+                granteeNamed = GRANTS.any { first.isWord(it) } && current.any { it.isWord("TO") || it.isWord("FROM") })
         }
 
-        private fun startsStatement(first: Token, t: Token, nextIs: (Array<out String>) -> Boolean, afterOr: Boolean): Boolean = when {
+        private fun startsStatement(first: Token, t: Token, nextIs: (Array<out String>) -> Boolean, afterOr: Boolean, granteeNamed: Boolean): Boolean = when {
             // CREATE OR ALTER VIEW
             afterOr -> false
-            // GRANT CREATE TABLE TO …
-            first.isWord("GRANT") || first.isWord("DENY") || first.isWord("REVOKE") -> false
+            // GRANT CREATE TABLE TO …: what stands before TO or FROM belongs to it
+            GRANTS.any { first.isWord(it) } && !granteeNamed -> false
+            // not WITH GRANT OPTION, REVOKE GRANT OPTION FOR
+            GRANTS.any { t.isWord(it) } -> !nextIs(arrayOf("OPTION"))
             t.isWord("CREATE") -> true
             t.isWord("BULK") -> nextIs(arrayOf("INSERT"))
             t.isWord("INSERT") -> !first.isWord("BULK")
@@ -522,6 +538,10 @@ object DdlImporter {
                 word == "ALTER" -> alter(s, c.also { it.k = 1 })
                 word == "COMMENT" && c.at("COMMENT", "ON") -> comment(s, c.also { it.k = 2 })
                 word in DATA -> data++
+                // the Oracle export writes this one itself, for a foreign key into another schema
+                oracle && c.at("GRANT", "REFERENCES", "ON") -> Unit
+                postgres && usualGrant(s) -> Unit
+                word in GRANTS -> grants++
                 word == "DROP" -> drop(c.also { it.k = 1 })
                 word == "SET" || word == "RESET" -> sessionSchema(c)
                 word in SILENT -> Unit
@@ -533,6 +553,13 @@ object DdlImporter {
                 else -> other(s)
             }
         }
+
+        /**
+         * `GRANT`/`REVOKE … ON SCHEMA public` for everyone or the usual owners: pg_dump writes them by itself where the schema
+         * has other rights than its version expects, also if nobody has ever granted anything.
+         */
+        private fun usualGrant(s: Statement): Boolean =
+            USUAL_GRANT.matches(SqlTokens.text(sql, s.code).replace(Regex("""\s+"""), " "))
 
         /**
          * The schema of the names that follow: PostgreSQL `SET search_path TO a, b` (the first one that can hold tables)
@@ -625,7 +652,8 @@ object DdlImporter {
                 c.accept("VIEW") -> createView(s, c, materialized = false)
                 c.accept("SEQUENCE") -> createSequence(s, c)
                 c.accept("VIRTUAL", "TABLE") -> { c.accept("IF", "NOT", "EXISTS"); virtualTables += display(qualifiedName(c)) }
-                c.accept("TRIGGER") -> trigger(c)
+                c.accept("TRIGGER") -> triggers += nameWithTable(c)
+                postgres && c.accept("POLICY") -> policies += nameWithTable(c)
                 c.accept("FUNCTION") || c.accept("PROCEDURE") || (sqlServer && c.accept("PROC")) || c.accept("AGGREGATE") || c.accept("EVENT") -> {
                     c.accept("IF", "NOT", "EXISTS")
                     routines += display(qualifiedName(c))
@@ -642,14 +670,14 @@ object DdlImporter {
             }
         }
 
-        /** `trigger (table)`, in the schema of its table, as the database import names it. */
-        private fun trigger(c: Cursor) {
+        /** `trigger (table)`, also of a policy, in the schema of its table, as the database import names it. */
+        private fun nameWithTable(c: Cursor): String {
             c.accept("IF", "NOT", "EXISTS")
             val name = qualifiedName(c).second
             while (!c.done && !c.at("ON")) c.k++
-            if (!c.accept("ON")) { triggers += name; return }
+            if (!c.accept("ON")) return name
             val table = qualifiedName(c)
-            triggers += display(table.first to name) + " (${table.second})"
+            return display(table.first to name) + " (${table.second})"
         }
 
         // ------------------------------------------------------------ Names
@@ -1280,6 +1308,8 @@ object DdlImporter {
                     ownedBy(sequence, c)
                 }
                 oracle && c.accept("SESSION") -> sessionSchema(c)
+                // grants on what will be created later
+                postgres && c.accept("DEFAULT", "PRIVILEGES") -> grants++
                 // another query, name or schema of something the diagram shows
                 (c.at("VIEW") || c.at("MATERIALIZED") || c.at("INDEX")) && c.rest().any { it.isWord("AS") || it.isWord("RENAME") || it.isWord("SCHEMA") } -> other(s)
                 // OWNER TO, ATTACH PARTITION, SET … of other objects: nothing a diagram shows
@@ -1321,6 +1351,10 @@ object DdlImporter {
                         alterColumn(s, holder, ident(a.next()), a)
                     }
                     a.accept("ATTACH", "PARTITION") -> table(qualifiedName(a))?.partition = true
+                    postgres && a.accept("ENABLE", "ROW", "LEVEL", "SECURITY") -> holder.rowSecurity = true
+                    postgres && a.accept("DISABLE", "ROW", "LEVEL", "SECURITY") -> holder.rowSecurity = false
+                    postgres && a.accept("FORCE", "ROW", "LEVEL", "SECURITY") -> holder.rowSecurityForced = true
+                    postgres && a.accept("NO", "FORCE", "ROW", "LEVEL", "SECURITY") -> holder.rowSecurityForced = false
                     // a part that changes nothing a diagram shows; SET SCHEMA does
                     !a.at("SET", "SCHEMA") && a.peek()?.let { w ->
                         listOf("OWNER", "ENABLE", "DISABLE", "REPLICA", "CLUSTER", "SET", "RESET", "FORCE", "NO", "INHERIT",
@@ -1840,6 +1874,9 @@ object DdlImporter {
             report(types, Txt.common.ownTypeColumnsKeepType)
             report(sequences.map { it.first }, Txt.common.standaloneSequence)
             report(others, Txt.ddlImporter.otherStatement)
+            if (secured.isNotEmpty()) warn(null, Txt.common.rowLevelSecurityNotTakenOver(count = secured.size, names = secured.joinToString(", ")))
+            report(policies, Txt.common.rowLevelSecurityPolicy)
+            if (grants > 0) warn(null, Txt.ddlImporter.grantsNotTakenOver(count = grants))
             if (constraintComments > 0) warn(null, Txt.ddlImporter.constraintCommentsNotTakenOver(count = constraintComments))
             if (data + copies > 0) warn(null, Txt.ddlImporter.dataNotTakenOverStatement(count = data + copies))
         }

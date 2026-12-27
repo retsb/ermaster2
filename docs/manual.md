@@ -157,9 +157,9 @@ es nach dem passenden JDBC-Treiber:
   Modell leer; beim Export vergibt PostgreSQL sie dann wieder genauso. Selbst gewählte Namen werden übernommen.
 - **Nicht übernommen** (steht in den Import-Hinweisen): Trigger, Funktionen, eigene Typen (Spalten behalten den
   Typnamen, z. B. `shop.mood`), eigenständige Sequenzen, Partitionen (nur die partitionierte Tabelle), Vererbung
-  (INHERITS), UNLOGGED, Fremdschlüssel auf Tabellen in nicht gewählten Schemas, bei Indexspalten eine eigene Collation
+  (INHERITS), UNLOGGED, Row-Level Security und ihre Policies, Fremdschlüssel auf Tabellen in nicht gewählten Schemas, bei Indexspalten eine eigene Collation
   (`COLLATE`) und eine vom Standard abweichende Stelle der NULL-Werte (`NULLS FIRST`/`NULLS LAST`). Objekte von Erweiterungen (z. B.
-  PostGIS) werden still übergangen; Spalten behalten deren Typen. Die Erweiterung selbst legt der Export nur für
+  PostGIS) werden still übergangen; Spalten behalten deren Typen. Auch Rechte (`GRANT`) übernimmt der Import ohne Hinweis nicht. Die Erweiterung selbst legt der Export nur für
   pgvector wieder an.
 - PostgreSQL schreibt Ausdrücke in seiner eigenen Form zurück, z. B. `CHECK (price >= 0::numeric)` oder View-Abfragen
   mit voll ausgeschriebenen Joins. Das ist gleichbedeutend mit dem ursprünglichen Text.
@@ -355,10 +355,10 @@ Management Studio („Skripts generieren“) oder ein von Hand geschriebenes Skr
   zeigt das Diagramm den Schlüssel, wie er ist, und der Export schreibt ihn genauso. Die Import-Hinweise nennen die Tabelle. Das gilt für
   alle Importe, auch die aus einer Datenbank.
 - **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Trigger, Funktionen, Kommentare an Constraints, eigene Typen,
-  eigenständige Sequenzen, Partitionen, Daten (`INSERT`, `COPY`), `COLLATE` und `NULLS FIRST`/`NULLS LAST` an
+  eigenständige Sequenzen, Partitionen, Row-Level Security und Policies (PostgreSQL), Rechte (`GRANT`, `REVOKE`; nur ihre Anzahl, ohne die üblichen Zeilen von `pg_dump` zum Schema `public` und `GRANT REFERENCES ON …` bei Oracle), Daten (`INSERT`, `COPY`), `COLLATE` und `NULLS FIRST`/`NULLS LAST` an
   Indexspalten, wenn sie vom Üblichen abweichen (bei SQLite bleibt `name COLLATE NOCASE` als Ausdruck erhalten), unbekannte Anweisungen und Bestandteile, die
   ERMaster2 nicht versteht. Die übrigen Anweisungen werden trotzdem gelesen. Anweisungen ohne Einfluss auf das Diagramm
-  (`SET`, `GRANT`, `DROP`, `OWNER TO` …) und Befehle der Kommandozeilenprogramme (psql: `\connect`, SQL*Plus: `prompt`, `rem`, sqlcmd: `:setvar`) werden still übergangen.
+  (`SET`, `DROP`, `OWNER TO` …) und Befehle der Kommandozeilenprogramme (psql: `\connect`, SQL*Plus: `prompt`, `rem`, sqlcmd: `:setvar`) werden still übergangen.
 - Die Datei darf UTF-8 oder Windows-1252 sein.
 
 #### Automatisch anordnen

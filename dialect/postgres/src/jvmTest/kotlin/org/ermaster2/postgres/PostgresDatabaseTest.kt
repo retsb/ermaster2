@@ -331,6 +331,9 @@ class PostgresDatabaseTest {
                             "1 Funktion(en)/Prozedur(en) nicht übernommen: shop.touch",
                             "1 eigene(r) Typ(en) (Spalten behalten den Typnamen) nicht übernommen: shop.mood",
                             "1 eigenständige Sequenz(en) nicht übernommen: shop.ticket_numbers",
+                            "Row-Level Security von 3 Tabelle(n) nicht übernommen: shop.item, shop.event_2025, shop.room",
+                            "1 Policy/Policies der Row-Level Security nicht übernommen: shop.item_read (item)",
+                            "Rechte nicht übernommen (1 Anweisung(en) wie GRANT oder REVOKE).",
                         ),
                         fromDump.warnings.map { it.replace(Regex("^Zeile \\d+: "), "") },
                     )
@@ -344,6 +347,8 @@ class PostgresDatabaseTest {
                             "1 Funktion(en)/Prozedur(en) nicht übernommen: shop.touch",
                             "1 eigene(r) Typ(en) (Spalten behalten den Typnamen) nicht übernommen: shop.mood",
                             "1 eigenständige Sequenz(en) nicht übernommen: shop.ticket_numbers",
+                            "Row-Level Security von 3 Tabelle(n) nicht übernommen: shop.event_2025, shop.item, shop.room",
+                            "1 Policy/Policies der Row-Level Security nicht übernommen: shop.item_read (item)",
                         ),
                         result.warnings,
                     )
@@ -527,6 +532,11 @@ class PostgresDatabaseTest {
         COMMENT ON MATERIALIZED VIEW shop.cheap_items IS 'Below 10';
         CREATE FUNCTION shop.touch() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN NEW.created := now(); RETURN NEW; END';
         CREATE TRIGGER item_touch BEFORE UPDATE ON shop.item FOR EACH ROW EXECUTE FUNCTION shop.touch();
+        ALTER TABLE shop.item ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE shop.event_2025 ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE shop.room FORCE ROW LEVEL SECURITY;
+        CREATE POLICY item_read ON shop.item FOR SELECT USING (price > 0);
+        GRANT SELECT ON shop.item TO PUBLIC;
     """.trimIndent()
 
     /** `pg_dump --schema-only` of the test database, run inside the container. */

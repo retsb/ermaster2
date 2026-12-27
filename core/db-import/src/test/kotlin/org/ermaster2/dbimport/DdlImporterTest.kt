@@ -724,4 +724,77 @@ class DdlImporterTest {
         assertEquals(emptyList(), d.warnings)
         assertEquals("serial", d.diagram.tables.single().columns.single().type)
     }
+
+    @Test
+    fun `row-level security and grants are reported`() {
+        val sql = """
+            CREATE TABLE doc (id uuid PRIMARY KEY, tenant_id uuid NOT NULL);
+            CREATE TABLE note (id uuid PRIMARY KEY);
+            CREATE TABLE plain (id uuid PRIMARY KEY);
+            GRANT SELECT, INSERT ON doc TO app;
+            REVOKE ALL ON note FROM PUBLIC;
+            ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO app;
+            ALTER TABLE doc ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+            ALTER TABLE ONLY note FORCE ROW LEVEL SECURITY;
+            ALTER TABLE plain ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE plain DISABLE ROW LEVEL SECURITY;
+            ALTER TABLE plain FORCE ROW LEVEL SECURITY;
+            ALTER TABLE plain NO FORCE ROW LEVEL SECURITY;
+            ALTER TABLE note DISABLE ROW LEVEL SECURITY;
+            ALTER TABLE plain ENABLE TRIGGER ALL;
+            CREATE POLICY doc_read ON doc FOR SELECT USING (tenant_id = current_tenant());
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                "Row-Level Security von 2 Tabelle(n) nicht übernommen: doc, note",
+                "1 Policy/Policies der Row-Level Security nicht übernommen: doc_read (doc)",
+                "Rechte nicht übernommen (3 Anweisung(en) wie GRANT oder REVOKE).",
+            ),
+            DdlImporter.import(sql, Database.POSTGRESQL).warnings,
+        )
+        assertEquals(
+            listOf("Rechte nicht übernommen (3 Anweisung(en) wie GRANT oder REVOKE)."),
+            DdlImporter.import("CREATE TABLE t (id int)\nGO\nGRANT SELECT ON t TO app\nGO\nDENY DELETE ON t TO app\nGO\nREVOKE INSERT ON t FROM app\nGO\n", Database.SQLSERVER).warnings,
+        )
+    }
+
+    @Test
+    fun `T-SQL grants need no semicolon`() {
+        val sql = """
+            CREATE TABLE a (id int)
+            GRANT SELECT, INSERT, UPDATE, DELETE ON a TO app WITH GRANT OPTION
+            GRANT CREATE TABLE TO app
+            DENY DELETE ON a TO guest
+            REVOKE GRANT OPTION FOR SELECT ON a FROM app CASCADE
+            CREATE TABLE b (id int)
+        """.trimIndent()
+        val result = DdlImporter.import(sql, Database.SQLSERVER)
+        assertEquals(listOf("a", "b"), result.diagram.tables.map { it.name })
+        assertEquals(listOf("Rechte nicht übernommen (4 Anweisung(en) wie GRANT oder REVOKE)."), result.warnings)
+    }
+
+    @Test
+    fun `rights on the schema public that pg_dump writes by itself are not reported`() {
+        val usual = """
+            CREATE TABLE t (id int);
+            REVOKE USAGE ON SCHEMA public FROM PUBLIC;
+            REVOKE ALL ON SCHEMA public FROM postgres;
+            GRANT ALL ON SCHEMA public TO PUBLIC;
+        """.trimIndent()
+        assertEquals(emptyList(), DdlImporter.import(usual, Database.POSTGRESQL).warnings)
+        assertEquals(
+            listOf("Rechte nicht übernommen (2 Anweisung(en) wie GRANT oder REVOKE)."),
+            DdlImporter.import("$usual\nREVOKE CREATE ON SCHEMA public FROM PUBLIC;\nGRANT USAGE ON SCHEMA public TO app;", Database.POSTGRESQL).warnings,
+        )
+    }
+
+    @Test
+    fun `the right to reference a table, as the Oracle export writes it, is not reported`() {
+        val script = "CREATE TABLE a (id number(9) PRIMARY KEY);\nGRANT REFERENCES ON a TO shop;\n"
+        assertEquals(emptyList(), DdlImporter.import(script, Database.ORACLE).warnings)
+        assertEquals(
+            listOf("Rechte nicht übernommen (1 Anweisung(en) wie GRANT oder REVOKE)."),
+            DdlImporter.import(script + "GRANT SELECT ON a TO shop;", Database.ORACLE).warnings,
+        )
+    }
 }

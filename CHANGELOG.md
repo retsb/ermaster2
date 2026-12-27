@@ -5,6 +5,13 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 
 ## [Unreleased]
 
+### Fixed
+- The import from an SQL file no longer drops row-level security and privileges without a word: the import notes name the tables with
+  row-level security and their policies and give the number of `GRANT` and `REVOKE` statements. The import from a PostgreSQL database names the tables
+  with row-level security and their policies (#176) (#179).
+- The import of a SQL Server script no longer loses a table that follows a `GRANT`, `DENY` or `REVOKE` without `;` or `GO`
+  (#176) (#179).
+
 ## [1.2.1] – 2026-12-24
 
 ### Security
