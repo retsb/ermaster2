@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -184,6 +186,7 @@ private fun Overview(editor: EditorState) {
     val d = editor.diagram
     DatabaseRow(editor)
     DefaultSchemaSection(editor)
+    ExtensionsSection(editor)
     FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(Txt.common.tablesCount(count = d.tables.count { !it.isView }))
         if (d.tables.any { it.isView }) Text(Txt.propertiesPanel.views(count = d.tables.count { it.isView }))
@@ -243,7 +246,7 @@ private fun DatabaseRow(editor: EditorState) {
         Labeled(Txt.common.database) {
             Dropdown(name, Database.entries, { DialectConfig.of(it).name }, Modifier.width(160.dp).testTag("database-choice")) { db ->
                 if (db != d.database) {
-                    editor.edit { it.copy(database = db, defaultSchema = it.defaultSchema.takeIf { DialectConfig.of(db).features.schemas }) }
+                    editor.edit { it.copy(database = db, defaultSchema = it.defaultSchema.takeIf { DialectConfig.of(db).features.schemas }, extensions = it.extensions.takeIf { DialectConfig.of(db).hasExtensions }.orEmpty()) }
                     editor.say { Txt.propertiesPanel.databaseSwitched(ofName = DialectConfig.of(db).name) }
                 }
             }
@@ -652,6 +655,137 @@ private fun DefaultSchemaSection(editor: EditorState) {
     }
     Spacer(Modifier.height(8.dp))
 }
+
+/** The extensions the model lists (PostgreSQL), and those the export creates anyway because tables use them. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExtensionsSection(editor: EditorState) {
+    val d = editor.diagram
+    val config = DialectConfig.of(d.database)
+    if (!config.hasExtensions) return
+    Labeled(Txt.propertiesPanel.extensions) {
+        Column {
+            if (d.extensions.isNotEmpty()) {
+                FlowRow(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    d.extensions.forEach { name ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, style = MaterialTheme.typography.bodyMedium)
+                            ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove, Modifier.testTag("remove-extension-$name")) {
+                                editor.edit { it.copy(extensions = it.extensions - name) }
+                                editor.focusCanvas()
+                            }
+                        }
+                    }
+                }
+            }
+            ExtensionChoice(remember(d) { config.extensionChoices(d) }, remember(d) { config.extensionsUsed(d).map { it.name } }, config::extensionName) { name ->
+                editor.edit { it.copy(extensions = (it.extensions + name).distinct()) }
+            }
+        }
+    }
+    val detected = remember(d) { config.extensionsDetected(d).map { it.name } - d.extensions.toSet() }
+    if (detected.isNotEmpty()) {
+        Text(
+            Txt.propertiesPanel.extensionsDetected(names = detected.joinToString(", ")), Modifier.testTag("extensions-detected"),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+/**
+ * Drop-down list of the extensions in [choices] with a field on top: typing filters the list, and a name that is not in it can be
+ * added too ([nameOf] reads it as SQL does). ↑/↓ choose, Enter takes over. For one of [present], which the export creates already,
+ * no entry is marked, so that Enter does not add a similar one.
+ */
+@Composable
+private fun ExtensionChoice(choices: List<String>, present: List<String>, nameOf: (String) -> String, onAdd: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    // chosen with the arrow keys; null = none yet
+    var chosen by remember { mutableStateOf<Int?>(null) }
+    val button = remember { FocusRequester() }
+    val field = remember { FocusRequester() }
+    val name = nameOf(typed)
+    val quoted = '"' in typed
+    val matches = choices.filter { !(quoted && name.isBlank()) && it.contains(name, ignoreCase = !quoted) }.sortedBy { !it.startsWith(name, ignoreCase = true) }
+    // a name of its own comes last, so that Enter prefers a known one that begins like it
+    val own = name.takeIf { it.isNotBlank() && EXTENSION_NAME.matches(typed.trim()) && it !in choices && it !in present }
+    val options = matches + listOfNotNull(own)
+    val active = chosen?.coerceAtMost(options.lastIndex) ?: if (name in present) -1 else 0
+    fun show() {
+        typed = ""
+        chosen = null
+        open = true
+    }
+    fun close() {
+        open = false
+        button.requestFocus()
+    }
+    fun add(option: String) {
+        // the menu still takes keys and clicks while it fades out
+        if (!open) return
+        close()
+        onAdd(option)
+    }
+    Box(Modifier.fillMaxWidth()) {
+        Text(
+            Txt.propertiesPanel.addExtension + " ▾",
+            Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
+                .focusRequester(button).clickable(onClick = ::show).testTag("add-extension").padding(horizontal = 6.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+        )
+        DropdownMenu(expanded = open, onDismissRequest = ::close) {
+            LaunchedEffect(Unit) { field.requestFocus() }
+            // only the list below the field scrolls; the marked entry stays in view
+            val scroll = rememberScrollState()
+            val marked = remember { BringIntoViewRequester() }
+            LaunchedEffect(active) { marked.bringIntoView() }
+            Box(
+                Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp).width(260.dp).onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (e.key == Key.Escape) {
+                        close()
+                        return@onPreviewKeyEvent true
+                    }
+                    if (options.isEmpty()) return@onPreviewKeyEvent false
+                    when (e.key) {
+                        Key.DirectionDown -> { chosen = (active + 1) % options.size; true }
+                        Key.DirectionUp -> { chosen = if (active <= 0) options.lastIndex else active - 1; true }
+                        Key.Enter, Key.NumPadEnter -> { options.getOrNull(active)?.let(::add); true }
+                        else -> false
+                    }
+                },
+            ) {
+                CompactField(typed, { typed = it; chosen = null }, Modifier.fillMaxWidth(), placeholder = Txt.propertiesPanel.extensionsPlaceholder, tag = "extension-name", focusRequester = field)
+            }
+            if (name in present) {
+                Text(
+                    Txt.propertiesPanel.extensionPresent(name = name), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val height = minOf(32.dp * options.size, 320.dp)
+            Box(Modifier.width(276.dp).height(height)) {
+                Column(Modifier.verticalScroll(scroll)) {
+                    options.forEachIndexed { i, option ->
+                        DropdownMenuItem(
+                            text = { Text(if (option == own) Txt.propertiesPanel.addOwnExtension(name = option) else option) }, onClick = { add(option) },
+                            modifier = (if (i == active) Modifier.bringIntoViewRequester(marked) else Modifier).height(32.dp)
+                                .background(if (i == active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),
+                        )
+                    }
+                }
+                if (scroll.maxValue > 0) {
+                    VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).height(height).padding(end = 2.dp).testTag("extension-scrollbar"))
+                }
+            }
+        }
+    }
+}
+
+/** A name as in SQL: in complete quotes, or without any and without a comma. */
+private val EXTENSION_NAME = Regex("""[^",]+|"([^"]|"")+"""")
 
 /** Takes the schema of their own from [tables], so that they are in the diagram's default one. */
 @Composable

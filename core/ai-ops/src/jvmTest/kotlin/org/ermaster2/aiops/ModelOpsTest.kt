@@ -264,4 +264,17 @@ class ModelOpsTest {
         // an option the database does not offer has no effect and is not named
         assertTrue("SQL export options" !in ModelOps.summary(shop().copy(database = Database.SQLITE, exportOptions = DdlOptions(serialAsIdentity = true))))
     }
+
+    @Test
+    fun `extensions are set as a list and come along with an imported script`() {
+        val d = ModelOps.setExtensions(shop(), listOf("postgis", " PostGIS ", "")).diagram
+        assertEquals(listOf("postgis"), d.extensions)
+        assertContains(ModelOps.ddl(d), "CREATE EXTENSION IF NOT EXISTS postgis CASCADE;")
+        assertContains(ModelOps.summary(d), "Extensions the DDL creates: postgis\n")
+        val added = ModelOps.addImported(d, Diagram(extensions = listOf("postgis", "unaccent")), emptyList())
+        assertEquals(listOf("postgis", "unaccent"), added.diagram.extensions)
+        assertContains(added.message, "Extensions: unaccent.")
+        assertEquals(emptyList(), ModelOps.setExtensions(d, emptyList()).diagram.extensions)
+        assertFailsWith<AiOpException> { ModelOps.setExtensions(Diagram(database = Database.MYSQL), listOf("postgis")) }
+    }
 }

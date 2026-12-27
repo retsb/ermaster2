@@ -103,13 +103,14 @@ object DatabaseConversion {
 
         fun run(): Result {
             defaultSchemaNote()
+            if (!to.hasExtensions && source.extensions.isNotEmpty()) note(NoteKind.REMOVED, null, Txt.databaseConversion.extensionsRemoved(names = source.extensions.joinToString(", ")))
             var tables = source.tables.map { structure(it) }
             tables = names(tables)
             tables = tables.map { columnNamesInSql(sourceTables.getValue(it.id), it) }
             val structured = constraintNames(
                 source.copy(
                     database = target, tables = tables, relationships = relationships(), defaultSchema = defaultSchema,
-                    exportOptions = to.export.offered(source.exportOptions),
+                    exportOptions = to.export.offered(source.exportOptions), extensions = source.extensions.takeIf { to.hasExtensions }.orEmpty(),
                 ),
             )
             val typed = structured.copy(tables = structured.tables.map { dateLiterals(booleanValues(valueChecks(sqlSpelling(types(structured, it))))) })

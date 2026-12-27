@@ -246,6 +246,79 @@ class PostgresDatabaseTest {
                     assertEquals(actual, configured)
                 }
             }
+            val extensions = DynamicTest.dynamicTest("extensions") {
+                // an operator class, default classes for scalar types and an enum, column types: the DDL runs in an empty database
+                val sql = """
+                    CREATE TYPE mood AS ENUM ('ok', 'bad');
+                    CREATE TABLE room_booking (
+                      id uuid PRIMARY KEY, room_id uuid NOT NULL, title text NOT NULL, period tstzrange NOT NULL, state mood,
+                      EXCLUDE USING gist (room_id WITH =, period WITH &&), EXCLUDE USING gist (state WITH =, period WITH &&)
+                    );
+                    CREATE INDEX room_booking_title_idx ON room_booking USING gin (title gin_trgm_ops);
+                    CREATE INDEX room_booking_room_idx ON room_booking USING gin (room_id);
+                    CREATE TABLE word (id int PRIMARY KEY, name citext, forms citext[], path ltree, more hstore);
+                """.trimIndent()
+                val diagram = DdlImporter.import(sql, Database.POSTGRESQL).diagram
+                val names = listOf("pg_trgm", "btree_gist", "btree_gin", "citext", "hstore", "ltree")
+                assertEquals(names, PostgresDialect.config.extensionsUsed(diagram).map { it.name })
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { it.execute("CREATE TYPE mood AS ENUM ('ok', 'bad')") }
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(diagram)) }
+                    val back = PostgresImporter.import(conn)
+                    storedModel.assertKeeps(diagram, back.diagram)
+                    assertEquals(names.sorted(), back.diagram.extensions)
+                    assertEquals(names.sorted(), DdlImporter.import(dump(db), Database.POSTGRESQL).diagram.extensions.sorted())
+                    // one nothing depends on is only named, one in a schema of its own is reported
+                    conn.createStatement().use {
+                        it.execute("CREATE EXTENSION unaccent; CREATE SCHEMA ext; CREATE EXTENSION isn SCHEMA ext; CREATE TABLE book (id ext.isbn);" +
+                            "CREATE TABLE words (w text); ALTER EXTENSION unaccent ADD TABLE words; CREATE INDEX ON words (w)")
+                    }
+                    val more = PostgresImporter.import(conn)
+                    assertEquals((names + "isn").sorted(), more.diagram.extensions)
+                    assertEquals(
+                        listOf(
+                            "Erweiterung „isn“: Schema „ext“ nicht übernommen; der Export legt sie im aktuellen Schema an.",
+                            "1 Erweiterung(en) nicht übernommen, weil keine Tabelle oder View sie braucht: unaccent",
+                        ),
+                        more.warnings.filter { "Erweiterung" in it },
+                    )
+                    // the suggested ones exist under this name, apart from those of other projects
+                    val available = conn.createStatement().use { st ->
+                        st.executeQuery("SELECT name FROM pg_available_extensions").use { rs -> buildSet { while (rs.next()) add(rs.getString(1)) } }
+                    }
+                    val others = listOf("pgrouting", "postgis", "postgis_raster", "postgis_topology")
+                    val suggested = PostgresDialect.config.suggestedExtensions
+                    assertEquals(others, suggested - available)
+                    reset(conn)
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(Diagram(extensions = suggested - others))) }
+                    // an extension that needs another one
+                    reset(conn)
+                    conn.createStatement().use { it.execute("CREATE SCHEMA ext; CREATE EXTENSION cube SCHEMA ext; CREATE EXTENSION earthdistance; CREATE TABLE place (at earth)") }
+                    val place = PostgresImporter.import(conn)
+                    assertEquals(listOf("earthdistance") to listOf("Erweiterung „cube“: Schema „ext“ nicht übernommen; der Export legt sie im aktuellen Schema an."), place.diagram.extensions to place.warnings.filter { "Erweiterung" in it })
+                    reset(conn)
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(place.diagram)) }
+                    storedModel.assertKeeps(place.diagram, PostgresImporter.import(conn).diagram)
+                }
+            }
+            val defaultClasses = DynamicTest.dynamicTest("types an extension makes indexable") {
+                // every type of the configuration: an index over it runs with the extension and fails without
+                db.createConnection("").use { conn ->
+                    for (e in PostgresDialect.config.extensions) {
+                        val (method, types) = e.defaultClasses ?: continue
+                        reset(conn)
+                        types.forEachIndexed { i, type -> conn.createStatement().use { it.execute("CREATE TABLE probe_$i (x $type)") } }
+                        types.forEachIndexed { i, type ->
+                            // PostgreSQL 19 has a class of its own for them
+                            if (method == "gist" && type in setOf("inet", "cidr")) return@forEachIndexed
+                            assertFailsWith<SQLException>("$method $type") { conn.createStatement().use { it.execute("CREATE INDEX ON probe_$i USING $method (x)") } }
+                        }
+                        conn.createStatement().use { it.execute("CREATE EXTENSION ${e.name}") }
+                        types.forEachIndexed { i, _ -> conn.createStatement().use { it.execute("CREATE INDEX ON probe_$i USING $method (x)") } }
+                    }
+                }
+            }
             val methodRules = DynamicTest.dynamicTest("index method rules and option ranges") {
                 // every method of the configuration: what its rules forbid fails, each option range ends where PostgreSQL's does
                 val rules = PostgresDialect.config.indexMethods.rules
@@ -375,7 +448,7 @@ class PostgresDatabaseTest {
                     assertEquals(listOf(IndexColumn(item.columns[4].id, operatorClass = "array_ops")).map { it.copy(operatorClass = null) }, index.columns.map { it.copy(operatorClass = null) })
                     assertEquals("tags of items", index.comment)
                     val room = d.tables.single { it.name == "room" }
-                    assertEquals(listOf("CONSTRAINT no_overlap EXCLUDE USING gist (during WITH &&)"), room.rawConstraints)
+                    assertEquals(listOf("CONSTRAINT no_overlap EXCLUDE USING gist (id WITH =, during WITH &&)"), room.rawConstraints)
                     assertEquals("WITH (fillfactor=70)", room.rawOptions)
                     assertEquals("PARTITION BY RANGE (at)", d.tables.single { it.name == "event" }.rawOptions)
                     val view = d.tables.single { it.name == "cheap_items" }.view!!
@@ -388,7 +461,7 @@ class PostgresDatabaseTest {
                     assertTrue(!itemRooms.view!!.materialized && "LEFT JOIN shop.room r ON r.id = i.id" in itemRooms.view!!.sql, itemRooms.view!!.sql)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
+            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, extensions, defaultClasses, methodRules, checkedTypes, handWritten) + files.map { file ->
                 DynamicTest.dynamicTest(TestCorpus.label(file)) {
                     val diagram = TestCorpus.loadFor(file, Database.POSTGRESQL)
                     Files.createDirectories(outDir)
@@ -520,7 +593,7 @@ class PostgresDatabaseTest {
         COMMENT ON COLUMN shop.item.status IS 'how it feels';
         CREATE INDEX item_tags ON shop.item USING gin (tags);
         COMMENT ON INDEX shop.item_tags IS 'tags of items';
-        CREATE TABLE shop.room (id int PRIMARY KEY, label text COLLATE "C", during tstzrange, CONSTRAINT no_overlap EXCLUDE USING gist (during WITH &&)) WITH (fillfactor = 70);
+        CREATE TABLE shop.room (id int PRIMARY KEY, label text COLLATE "C", during tstzrange, CONSTRAINT no_overlap EXCLUDE USING gist (id WITH =, during WITH &&)) WITH (fillfactor = 70);
         CREATE INDEX room_label ON shop.room (label COLLATE "POSIX" DESC NULLS LAST, id DESC NULLS FIRST, lower(label) COLLATE "default");
         CREATE TABLE shop.event (at date NOT NULL, what text) PARTITION BY RANGE (at);
         CREATE TABLE shop.event_2025 PARTITION OF shop.event FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');

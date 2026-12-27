@@ -163,8 +163,11 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   With the export option "Indizes" switched off, such a foreign key fails in the database.
 - Deferrable unique constraints are not offered as FK targets (PostgreSQL rejects them).
 - pgvector: the rule that hnsw's `ef_construction` must be at least twice `m` is not checked (a relation between two
-  options, not data of one option). Only pgvector is known as an extension; other extensions' types stay "unknown"
-  (warning) and the export does not create them.
+  options, not data of one option).
+- Extensions (PostgreSQL, 2026-12-27, #175): the model lists names, and the export also finds the common ones by the types, operator classes and
+  indexes that use them (rules in `postgresql.json`). A gist or gin index over an own type is not taken as a sign of `btree_gist` or `btree_gin`: the type may be an
+  enum, but also one with a class of its own (PostGIS). Types of extensions the configuration does not know stay "unknown" (warning).
+  Schema and version of an extension are not modeled, and copying tables into another model does not take the list along. The import from a database takes over only the extensions that something it reads depends on.
 - MySQL: `SET DEFAULT` is accepted by MySQL but not applied, so it is not offered; a self-referencing `ON UPDATE CASCADE`
   is refused by MySQL at run time; MySQL 9.7 does not check a foreign key whose supporting composite unique index has
   a NULL in a later column (8.4 does). View comments cannot be stored in MySQL (dropped by the export); a primary key

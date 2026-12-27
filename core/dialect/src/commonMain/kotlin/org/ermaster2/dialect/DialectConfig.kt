@@ -30,6 +30,8 @@ data class DialectConfig(
     val sql: SqlRules = SqlRules(),
     /** Extensions (PostgreSQL `CREATE EXTENSION`) whose types and index methods the configuration knows. */
     val extensions: List<Extension> = emptyList(),
+    /** Further extensions a model may need, offered for its list ([Diagram.extensions]); nothing more is known about them. */
+    val suggestedExtensions: List<String> = emptyList(),
     /** Kinds of generated keys; empty = the database has no identity columns. */
     val keyGeneration: List<Identity> = emptyList(),
     /** How the DDL writes [Identity.AUTOINCREMENT]. */
@@ -71,15 +73,68 @@ data class DialectConfig(
     fun schemasToCreate(tables: List<Table>): List<String> = tables.mapNotNull { it.schema?.ifBlank { null } }.distinct()
         .filterNot { it.equals(identifiers.defaultSchema, ignoreCase = identifiers.caseInsensitive) }
 
-    /**
-     * Extensions [diagram] uses, in configuration order: a table column has one of their types (also as an array),
-     * or an index one of their methods. View columns do not count, they are not part of the DDL.
-     */
+    /** The database has extensions a script creates (PostgreSQL `CREATE EXTENSION`). */
+    val hasExtensions: Boolean get() = extensions.isNotEmpty()
+
+    /** The name of an extension as the model keeps it, [written] as in SQL: without quotes in lower case. */
+    fun extensionName(written: String): String = written.trim().let { name ->
+        if (name.length > 1 && name.startsWith('"') && name.endsWith('"')) name.substring(1, name.length - 1).replace("\"\"", "\"") else name.lowercase()
+    }
+
+    /** Extensions to choose from for the list of [diagram]: those the export would not create yet, sorted. */
+    fun extensionChoices(diagram: Diagram): List<String> =
+        ((extensions.map { it.name } + suggestedExtensions).distinct() - extensionsUsed(diagram).map { it.name }.toSet()).sorted()
+
+    /** Extensions the export of [diagram] creates: those its tables use ([extensionsDetected]) and those it lists itself. */
     fun extensionsUsed(diagram: Diagram): List<Extension> {
+        if (!hasExtensions) return emptyList()
+        val detected = extensionsDetected(diagram)
+        val listed = diagram.extensions.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        return extensions.filter { it in detected || it.name in listed } + listed.filter { name -> extensions.none { it.name == name } }.map { Extension(it) }
+    }
+
+    /**
+     * Extensions the tables of [diagram] use, in configuration order: a column has one of their types (also as an array), or
+     * an index or `EXCLUDE` constraint one of their methods or operator classes, or needs the default operator class
+     * they give a type. View columns do not count, they are not part of the DDL.
+     */
+    fun extensionsDetected(diagram: Diagram): List<Extension> {
+        if (!hasExtensions) return emptyList()
         val tables = diagram.tables.filter { !it.isView }
         val types = tables.flatMap { t -> t.columns.mapNotNull { (typeSystem.classify(it.type) as? TypeCheck.Known)?.base } }.toSet()
-        val methods = tables.flatMap { t -> t.indexes.mapNotNull { it.method?.trim()?.lowercase() } }.toSet()
-        return extensions.filter { e -> e.types.any { it.lowercase() in types } || e.indexMethods.any { it.lowercase() in methods } }
+        val elements = tables.flatMap(::indexElements)
+        val methods = elements.map { it.method }.toSet()
+        val classes = elements.mapNotNull { it.operatorClass }.toSet()
+        return extensions.filter { e ->
+            e.types.any { it.lowercase() in types } || e.indexMethods.any { it.lowercase() in methods } || e.operatorClasses.any { it.lowercase() in classes } ||
+                e.defaultClasses?.let { d -> elements.any { it.needsDefault(d) } } == true
+        }
+    }
+
+    /** An element of an index or an `EXCLUDE` constraint; [type]: of its column, `null` for an expression; [equality]: excluded `WITH =`. */
+    private class IndexElement(val method: String, val operatorClass: String?, val type: String?, val equality: Boolean = false)
+
+    private fun IndexElement.needsDefault(d: DefaultClasses): Boolean {
+        if (method != d.method || operatorClass != null || type == null || typeSystem.isArray(type)) return false
+        return when (val check = typeSystem.classify(type)) {
+            is TypeCheck.Known -> d.types.any { it.equals(check.base, ignoreCase = true) }
+            // an enum or a domain; not in an index, where it may as well be a type with a class of its own (PostGIS geometry)
+            TypeCheck.Unknown -> equality
+            else -> false
+        }
+    }
+
+    private fun indexElements(t: Table): List<IndexElement> {
+        val columns = t.columns.associateBy { it.id }
+        val byName = t.columns.associateBy { it.name.lowercase() }
+        fun className(written: String) = written.substringBefore('(').trim().substringAfterLast('.').trim('"').lowercase().ifEmpty { null }
+        val ofIndexes = t.indexes.flatMap { i ->
+            val method = i.method?.trim()?.lowercase()?.ifEmpty { null } ?: indexMethods.default.orEmpty()
+            i.columns.map { IndexElement(method, it.operatorClass?.let(::className), columns[it.columnId]?.type) }
+        }
+        return ofIndexes + (t.rawConstraints + t.columns.map { it.rawConstraint }).flatMap(ExcludeConstraint::parse).map {
+            IndexElement(it.method, it.operatorClass?.let(::className), it.column?.let { name -> byName[name.lowercase()]?.type }, it.equality)
+        }
     }
 
     /** An extension: [name] as in `CREATE EXTENSION`, [label] for display (pgvector for `vector`). */
@@ -89,9 +144,16 @@ data class DialectConfig(
         val label: String? = null,
         val types: List<String> = emptyList(),
         val indexMethods: List<String> = emptyList(),
+        /** Operator classes that are named in an index (`gin_trgm_ops`). */
+        val operatorClasses: List<String> = emptyList(),
+        val defaultClasses: DefaultClasses? = null,
     ) {
         val displayName: String get() = label ?: name
     }
+
+    /** The extension makes the index [method] take columns of [types] without naming an operator class (`btree_gist`). */
+    @Serializable
+    data class DefaultClasses(val method: String, val types: List<String>)
 
     @Serializable
     data class IdentifierRules(

@@ -159,8 +159,9 @@ es nach dem passenden JDBC-Treiber:
   Typnamen, z. B. `shop.mood`), eigenständige Sequenzen, Partitionen (nur die partitionierte Tabelle), Vererbung
   (INHERITS), UNLOGGED, Row-Level Security und ihre Policies, Fremdschlüssel auf Tabellen in nicht gewählten Schemas, bei Indexspalten eine eigene Collation
   (`COLLATE`) und eine vom Standard abweichende Stelle der NULL-Werte (`NULLS FIRST`/`NULLS LAST`). Objekte von Erweiterungen (z. B.
-  PostGIS) werden still übergangen; Spalten behalten deren Typen. Auch Rechte (`GRANT`) übernimmt der Import ohne Hinweis nicht. Die Erweiterung selbst legt der Export nur für
-  pgvector wieder an.
+  PostGIS) werden still übergangen; Spalten behalten deren Typen. Auch Rechte (`GRANT`) übernimmt der Import ohne Hinweis nicht.
+- **Erweiterungen:** Übernommen werden die, von denen eine Tabelle, ein Index oder eine View abhängt. Die übrigen nennen die
+  Import-Hinweise, siehe [Erweiterungen](#erweiterungen-postgresql).
 - PostgreSQL schreibt Ausdrücke in seiner eigenen Form zurück, z. B. `CHECK (price >= 0::numeric)` oder View-Abfragen
   mit voll ausgeschriebenen Joins. Das ist gleichbedeutend mit dem ursprünglichen Text.
 
@@ -581,6 +582,32 @@ Views, die kein eigenes Schema haben. Es steht in der Übersicht (nichts ausgew�
   keines. Damit eine View unabhängig von der Verbindung funktioniert, das Schema in der Abfrage angeben
   (`FROM sales.kunde`).
 
+### Erweiterungen (PostgreSQL)
+
+Manche Typen und Indizes gibt es in PostgreSQL erst mit einer Erweiterung. Der SQL-Export legt sie am Anfang des Skripts an
+(`CREATE EXTENSION IF NOT EXISTS …`), damit es auch in einer leeren Datenbank läuft. Installiert sein müssen sie auf dem Server.
+
+![Erweiterungen in der Übersicht](images/extensions.png)
+
+- **Automatisch erkannt** werden die gängigen, sobald eine Tabelle sie braucht:
+
+  | Erweiterung | Erkannt an |
+  |---|---|
+  | `vector` | Typen und Index-Methoden von [pgvector](#vektoren-pgvector) |
+  | `pg_trgm` | Operator-Klasse `gin_trgm_ops` oder `gist_trgm_ops` |
+  | `btree_gist`, `btree_gin` | gist- bzw. gin-Index ohne Operator-Klasse über einem einfachen Typ (`uuid`, `integer`, `text`, `date` …), auch in `EXCLUDE USING gist (raum_id WITH =, …)` |
+  | `citext`, `hstore`, `ltree` | Spalten dieses Typs |
+
+- **Weitere** wählst du in der Übersicht (nichts ausgewählt) unter **Erweiterung hinzufügen** aus. Tippen filtert die Liste, und ein Name,
+  der nicht darin steht, lässt sich ebenso hinzufügen. Das Symbol neben einer Erweiterung entfernt sie wieder. Nötig ist das z. B. für `postgis` oder
+  eine, die nur ein Ausdruck, eine View oder ein gist- oder gin-Index über einem Enum braucht. Die Auswahl gibt es nur bei PostgreSQL. Braucht eine
+  solche Erweiterung weitere, legt der Export sie mit an (`CASCADE`).
+- **Import aus einer SQL-Datei:** Jedes `CREATE EXTENSION` kommt in die Liste, außer `plpgsql`, das jede Datenbank hat.
+- **Import aus einer Datenbank:** In die Liste kommen die Erweiterungen, von denen gelesene Tabellen, Indizes oder Views abhängen. Die
+  übrigen (z. B. `pg_stat_statements`) nennen die Import-Hinweise.
+- Ein eigenes Schema einer Erweiterung und ihre Version übernimmt der Import nicht.
+- **Kopieren in ein anderes Modell** nimmt die Liste nicht mit; dort nicht automatisch erkannte Erweiterungen von Hand ergänzen.
+
 ### Für andere Datenbank speichern
 
 **Datei → Für andere Datenbank speichern…** legt eine Kopie des Modells für eine andere Datenbank als neue `.erm2`-Datei
@@ -672,6 +699,7 @@ Die Werkzeuge der KI:
 | `show_diagram` | das Diagramm als Bild für die KI selbst, z. B. um nach `auto_arrange` das Layout anzusehen (große Diagramme verkleinert auf höchstens 2000 Pixel) |
 | `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
 | `set_default_schema` | das [Standardschema](#standardschema) des Modells setzen oder leeren |
+| `set_extensions` | die [Erweiterungen](#erweiterungen-postgresql) festlegen, die der Export zusätzlich zu den automatisch erkannten anlegt (PostgreSQL) |
 | `add_columns`, `update_column`, `drop_columns` | Spalten anlegen, ändern, löschen |
 | `add_relationship`, `drop_relationship` | Fremdschlüssel anlegen (mit neuen oder vorhandenen Spalten) und löschen |
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | Indizes anlegen und löschen, fehlende Indizes auf Fremdschlüsselspalten ergänzen |
@@ -886,7 +914,7 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 
 | Warnung | Beispiel |
 |---|---|
-| unbekannter Typ (eigener Typ oder Erweiterung?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
+| unbekannter Typ (eigener Typ oder Erweiterung?) | `isbn`, `geometry(Point, 4326)`, `public.mood` |
 | Name braucht in SQL Anführungszeichen (Großbuchstaben, Sonderzeichen, reserviertes Wort); japanische Namen und Umlaute in Kleinbuchstaben brauchen keine (`顧客`, `größe`), bei H2 und Oracle nur `ß` und große Umlaute | `Mail Address`, `order`, `ステータス・区分` |
 | Name länger als 63 Byte (PostgreSQL kürzt ihn), auch bei Constraints | |
 | MySQL und MariaDB: Fremdschlüssel heißt wie ein Index seiner Tabelle; ohne passenden Index legt die Datenbank einen mit seinem Namen an, der dann doppelt ist | Fremdschlüssel und Index `by_customer` |
@@ -901,7 +929,7 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 
 Bekannte Typen (PostgreSQL) schließen die gängigen Schreibweisen ein: `int`, `int8`, `character varying(20)`,
 `timestamp(3) with time zone`, `double precision`, `interval day to second`, Arrays wie `text[]` oder `bigint ARRAY`,
-dazu die Typen von pgvector (`vector(n)`, `halfvec(n)`, `sparsevec(n)`).
+dazu die Typen von pgvector (`vector(n)`, `halfvec(n)`, `sparsevec(n)`) und `citext`, `hstore` und `ltree`.
 Views prüft ERMaster2 nur auf Namen; ihre Spalten werden aus der Abfrage ermittelt.
 
 Wo die Funde erscheinen:
@@ -1208,7 +1236,7 @@ einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und gehör
 | Option (PostgreSQL) | Wirkung |
 |---|---|
 | Tabellen vorher löschen | `DROP VIEW` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` vor dem Anlegen |
-| Erweiterungen anlegen | `CREATE EXTENSION IF NOT EXISTS vector` am Anfang; nur angeboten, wenn das Modell [pgvector](#vektoren-pgvector) verwendet |
+| Erweiterungen anlegen | `CREATE EXTENSION IF NOT EXISTS …` am Anfang; nur angeboten, wenn das Modell [Erweiterungen](#erweiterungen-postgresql) braucht |
 | Schemas anlegen | `CREATE SCHEMA IF NOT EXISTS` für alle verwendeten Schemas außer `public` |
 | Fremdschlüssel | `ALTER TABLE … ADD FOREIGN KEY` |
 | Indizes | `CREATE INDEX` |

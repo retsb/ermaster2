@@ -378,6 +378,7 @@ object DdlImporter {
         private val others = mutableListOf<String>()
         private var data = 0
         private var grants = 0
+        private val extensions = linkedSetOf<String>()
 
         /** Schema of unqualified names: the last `SET search_path` (or the like) of the script; `null` = not known. */
         private var currentSchema: String? = defaultSchema?.ifBlank { null }
@@ -408,7 +409,7 @@ object DdlImporter {
                 warn(null, Txt.ddlImporter.changesExistingTableNotTaken(tableName = it.table.name))
             }
             report()
-            val diagram = Diagram(tables = tables.values.filter { it.external == null }.map { it.table }, relationships = relationships, database = database)
+            val diagram = Diagram(tables = tables.values.filter { it.external == null }.map { it.table }, relationships = relationships, database = database, extensions = extensions.toList())
             return DbImportResult(withDefaultSchema(diagram), warnings)
         }
 
@@ -584,6 +585,11 @@ object DdlImporter {
 
         /** `DROP TABLE|VIEW [IF EXISTS] a, b`: removes what the script created before (mysqldump creates views twice). */
         private fun drop(c: Cursor) {
+            if (postgres && c.accept("EXTENSION")) {
+                c.accept("IF", "EXISTS")
+                do extensions -= ident(c.next()) while (c.acceptSymbol(","))
+                return
+            }
             if (!(c.accept("TABLE") || c.accept("VIEW") || c.accept("MATERIALIZED", "VIEW"))) return
             c.accept("IF", "EXISTS")
             while (!c.done && c.peek()!!.kind != Token.Kind.SYMBOL) {
@@ -665,9 +671,23 @@ object DdlImporter {
                 oracle && c.accept("PACKAGE") -> if (!c.accept("BODY")) routines += display(qualifiedName(c))
                 oracle && (c.accept("SYNONYM") || c.accept("PUBLIC", "SYNONYM")) -> synonyms += display(qualifiedName(c))
                 oracle && (c.accept("USER") || c.accept("ROLE") || c.accept("DIRECTORY") || c.accept("DATABASE", "LINK")) -> Unit
-                c.accept("SCHEMA") || c.accept("EXTENSION") || c.accept("DATABASE") -> Unit
+                postgres && c.accept("EXTENSION") -> extension(s, c)
+                c.accept("SCHEMA") || c.accept("DATABASE") -> Unit
                 else -> other(s)
             }
+        }
+
+        /** `CREATE EXTENSION [IF NOT EXISTS] name [WITH] [SCHEMA s] [VERSION v] [CASCADE]`: its name; every database has `plpgsql`. */
+        private fun extension(s: Statement, c: Cursor) {
+            c.accept("IF", "NOT", "EXISTS")
+            val name = ident(c.next())
+            if (name == PostgresImporter.LANGUAGE_EXTENSION) return
+            extensions += name
+            // WITH, VERSION and CASCADE may stand before it
+            while (!c.done && !c.at("SCHEMA")) c.k++
+            if (!c.accept("SCHEMA")) return
+            val schema = ident(c.next())
+            if (schema != config.identifiers.defaultSchema && schema != "pg_catalog") warn(s.line, Txt.common.extensionSchemaNotTakenOver(name = name, schema = schema))
         }
 
         /** `trigger (table)`, also of a policy, in the schema of its table, as the database import names it. */

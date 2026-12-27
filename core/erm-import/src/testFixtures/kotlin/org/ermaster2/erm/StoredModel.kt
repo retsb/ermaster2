@@ -16,7 +16,7 @@ import kotlin.test.assertEquals
  * the export with the import of the database's own dump, by [assertKeeps]. The lines are the same for every database;
  * the parameters say what the database spells its own way and what it does not keep (`null` or `false`: not compared).
  *
- * Lines: `table`/`view`, `column`, `primary key` (its order, from two columns), `unique`, `check` (or `checks` with a count), `index`, `fk`.
+ * Lines: `extension` (listed in the model or used by its tables), `table`/`view`, `column`, `primary key` (its order, from two columns), `unique`, `check` (or `checks` with a count), `index`, `fk`.
  */
 class StoredModel(
     /** The database's name in failure messages. */
@@ -84,7 +84,8 @@ class StoredModel(
         val tables = d.tables.associateBy { it.id }
         val columnNames = d.tables.flatMap { t -> t.columns.map { it.id to it.name } }.toMap()
         return (
-            d.tables.flatMap { t -> if (t.isView) view(t) else table(t, columnNames) } +
+            DialectConfig.of(d.database).extensionsUsed(d).map { "extension ${it.name}" } +
+                d.tables.flatMap { t -> if (t.isView) view(t) else table(t, columnNames) } +
                 d.relationships.map { r ->
                     listOfNotNull(
                         "fk",

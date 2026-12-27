@@ -35,6 +35,9 @@ import java.util.Properties
  */
 object PostgresImporter {
 
+    /** The extension every database has. */
+    internal const val LANGUAGE_EXTENSION = "plpgsql"
+
     const val DEFAULT_PORT = 5432
 
     fun url(c: ServerConnection): String = "jdbc:postgresql://${c.urlHost}:${c.port}/${c.database}"
@@ -129,7 +132,8 @@ object PostgresImporter {
             val byOid = read.associateBy { it.relation.oid }
             val relationships = read.filter { !it.table.isView }.flatMap { foreignKeys(it, byOid) }
             reportOtherObjects()
-            return DbImportResult(Diagram(tables = read.map { it.table }, relationships = relationships, database = Database.POSTGRESQL).withDefaultSchemaOfTables(searchPath.firstOrNull()), warnings)
+            val extensions = extensions()
+            return DbImportResult(Diagram(tables = read.map { it.table }, relationships = relationships, database = Database.POSTGRESQL, extensions = extensions).withDefaultSchemaOfTables(searchPath.firstOrNull()), warnings)
         }
 
         // ------------------------------------------------------------ Tables
@@ -387,6 +391,47 @@ object PostgresImporter {
             report(
                 names("SELECT n.nspname || '.' || p.polname || ' (' || c.relname || ')' FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE $schemaFilter AND ${notExtension("c.oid", "pg_class")} ORDER BY 1"), Txt.common.rowLevelSecurityPolicy,
             )
+        }
+
+        /**
+         * The extensions the tables, indexes, constraints and views read here depend on: through a type, an operator class, a
+         * function … The others installed in the database are only reported (monitoring tools and the like).
+         */
+        private fun extensions(): List<String> {
+            val used = query(
+                """
+                WITH relation AS (
+                    -- an index of an extension's table is no member of the extension itself
+                    SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace LEFT JOIN pg_index i ON i.indexrelid = c.oid
+                    WHERE $schemaFilter AND ${notExtension("coalesce(i.indrelid, c.oid)", "pg_class")}
+                ), needed AS (
+                    SELECT d.refclassid AS class, d.refobjid AS object FROM pg_depend d JOIN relation r ON d.classid = 'pg_class'::regclass AND d.objid = r.oid
+                    UNION SELECT d.refclassid, d.refobjid FROM pg_depend d JOIN pg_constraint c ON d.classid = 'pg_constraint'::regclass AND d.objid = c.oid JOIN relation r ON r.oid = c.conrelid
+                    UNION SELECT d.refclassid, d.refobjid FROM pg_depend d JOIN pg_attrdef a ON d.classid = 'pg_attrdef'::regclass AND d.objid = a.oid JOIN relation r ON r.oid = a.adrelid
+                    UNION SELECT d.refclassid, d.refobjid FROM pg_depend d JOIN pg_rewrite w ON d.classid = 'pg_rewrite'::regclass AND d.objid = w.oid JOIN relation r ON r.oid = w.ev_class
+                    -- the element type of an array
+                    UNION SELECT 'pg_type'::regclass, t.typelem FROM pg_attribute a JOIN relation r ON r.oid = a.attrelid JOIN pg_type t ON t.oid = a.atttypid WHERE t.typelem <> 0
+                )
+                SELECT DISTINCT x.extname FROM pg_extension x
+                JOIN pg_depend e ON e.refclassid = 'pg_extension'::regclass AND e.refobjid = x.oid AND e.deptype = 'e'
+                JOIN needed ON needed.class = e.classid AND needed.object = e.objid
+                ORDER BY 1
+                """.trimIndent(),
+                *schemaArgs,
+            ) { it.getString(1) }
+            val installed = query("SELECT x.extname, n.nspname FROM pg_extension x JOIN pg_namespace n ON n.oid = x.extnamespace ORDER BY 1") { it.getString(1) to it.getString(2) }
+            // what a used one needs itself comes with it (the export writes CASCADE)
+            val requires = query(
+                "SELECT x.extname, y.extname FROM pg_depend d JOIN pg_extension x ON x.oid = d.objid JOIN pg_extension y ON y.oid = d.refobjid " +
+                    "WHERE d.classid = 'pg_extension'::regclass AND d.refclassid = 'pg_extension'::regclass",
+            ) { it.getString(1) to it.getString(2) }
+            val needed = used.toMutableSet()
+            while (needed.addAll(requires.filter { it.first in needed }.map { it.second })) Unit
+            installed.filter { (name, schema) -> name in needed && schema != "public" && schema != "pg_catalog" }
+                .forEach { (name, schema) -> warn(Txt.common.extensionSchemaNotTakenOver(name = name, schema = schema)) }
+            val unused = installed.map { it.first } - needed - LANGUAGE_EXTENSION
+            if (unused.isNotEmpty()) warn(Txt.postgresImporter.unusedExtensionNotTakenOver(count = unused.size, names = unused.joinToString(", ")))
+            return used - LANGUAGE_EXTENSION
         }
 
         private fun numbers(rs: ResultSet, column: Int): List<Int> =

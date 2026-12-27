@@ -171,6 +171,7 @@
         }
       }
     },
+    "suggestedExtensions": { "description": "Names of further extensions a model may need, offered for its list; the export creates them with CASCADE.", "$ref": "#/$defs/words" },
     "extensions": {
       "description": "Extensions the configuration knows (PostgreSQL CREATE EXTENSION): their types count as known, and the export creates an extension the model uses.",
       "type": "array",
@@ -180,7 +181,16 @@
           "name": { "description": "Name in CREATE EXTENSION.", "type": "string" },
           "label": { "description": "Display name, e.g. pgvector.", "type": "string" },
           "types": { "description": "Column types the extension brings; a column of such a type (also as an array) uses the extension.", "$ref": "#/$defs/words" },
-          "indexMethods": { "description": "Index methods the extension brings (also listed in indexMethods.all); an index with such a method uses the extension.", "$ref": "#/$defs/words" }
+          "indexMethods": { "description": "Index methods the extension brings (also listed in indexMethods.all); an index with such a method uses the extension.", "$ref": "#/$defs/words" },
+          "operatorClasses": { "description": "Operator classes the extension brings that an index has to name; an index or EXCLUDE constraint with one uses the extension.", "$ref": "#/$defs/words" },
+          "defaultClasses": {
+            "description": "The extension gives these types a default operator class for an index method that has none for them: an index or EXCLUDE constraint over such a column without an operator class uses the extension.",
+            "type": "object", "additionalProperties": false, "required": ["method", "types"],
+            "properties": {
+              "method": { "type": "string" },
+              "types": { "$ref": "#/$defs/words" }
+            }
+          }
         }
       }
     },
