@@ -307,7 +307,7 @@ class OracleDatabaseTest {
                 Table("v", "answer", Bounds(0, 0), view = ViewDefinition("SELECT twice(id) AS n, state FROM ticket")),
             ),
             sqlBlocks = listOf(
-                SqlBlock("s1", "place", SqlPosition.BEFORE_TABLES, "CREATE TYPE place AS OBJECT (x number, y number);"),
+                SqlBlock("s1", "place", SqlPosition.BEFORE_TABLES, "CREATE TYPE place AS OBJECT (x number, y number);\n/ -- a comment\nCREATE TABLE spare (\n\n  a int\n); -- and another"),
                 SqlBlock("s2", "ticket_no", SqlPosition.BEFORE_TABLES, "SET SERVEROUTPUT ON\nPROMPT it's\nCREATE PROCEDURE nothing IS\nBEGIN\n  NULL;\nEND;\n/\nCREATE SEQUENCE ticket_no START WITH 21 -- the first one"),
                 SqlBlock("s3", "twice", SqlPosition.BEFORE_VIEWS, "CREATE OR REPLACE FUNCTION twice(n number) RETURN number IS\n  r number;\nBEGIN\n  r := 2 * n;\n  RETURN r;\nEND;"),
                 SqlBlock("s4", "state", SqlPosition.AT_END, "CREATE TRIGGER ticket_state BEFORE INSERT ON ticket FOR EACH ROW\nBEGIN\n  :NEW.id := ticket_no.NEXTVAL;\n  :NEW.state := 'new';\nEND;\n/"),

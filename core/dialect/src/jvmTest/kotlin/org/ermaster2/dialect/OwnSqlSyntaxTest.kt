@@ -24,6 +24,7 @@ class OwnSqlSyntaxTest {
         assertEquals(listOf("„TABEL“ nach CREATE TYPE … AS unbekannt, erwartet: TABLE"), found("CREATE TYPE [a b] AS TABEL (x int)", Database.SQLSERVER))
         assertEquals(listOf("„TRIGER“ nach CREATE unbekannt"), found("CREATE DEFINER='a'@'%' TRIGER t BEFORE INSERT ON a FOR EACH ROW SET NEW.a = 1", Database.MYSQL))
         // behind a routine the next statement is seen again
+        assertEquals(listOf("unbekannte Anweisung „INSRT“"), found("CREATE PROCEDURE IF NOT EXISTS p(x int) BEGIN IF x <> IF(x, 1, 0) THEN SELECT 1; END IF; IF (x) THEN SELECT 2; END IF; END;\nINSRT INTO a VALUES (1)", Database.MYSQL))
         assertEquals(listOf("unbekannte Anweisung „INSRT“"), found("CREATE TRIGGER t AFTER INSERT ON a BEGIN UPDATE a SET b = CASE WHEN 1 THEN 2 END; END; INSRT INTO a VALUES (1)", Database.SQLITE))
         assertEquals(listOf("unbekannte Anweisung „INSRT“"), found("CREATE FUNCTION f RETURN number IS BEGIN RETURN 1; END;\n/\nINSRT INTO a VALUES (1);", Database.ORACLE))
         assertEquals(listOf("unbekannte Anweisung „INSRT“"), found("DELIMITER //\nCREATE PROCEDURE p() BEGIN SELECT 1; END//\nINSRT INTO a VALUES (1)//\nDELIMITER ;", Database.MYSQL))
@@ -46,6 +47,10 @@ class OwnSqlSyntaxTest {
             Database.POSTGRESQL to "SELECT E'it\\'s', a\$b, \"(\" /* a /* b */ ' */; BEGIN; \\connect x\nCOMMIT; CREATE FOREIGN DATA WRAPPER w; CREATE FOREIGN TABLE t (a int)",
             Database.POSTGRESQL to "COPY a (b) FROM stdin;\nBerlin\t1\nit's (\n\\.\n\\echo it's done\nSELECT ARRAY[coalesce(v[1], 0)] FROM a; CREATE RULE r AS ON INSERT TO v DO INSTEAD (INSERT INTO a VALUES (1); INSERT INTO b VALUES (2);); SELECT 1",
             Database.ORACLE to "SET SERVEROUTPUT ON\n  PROMPT it's\nBEGIN\n  IF 1 = 1 THEN NULL; END IF;\nEND;\n/\nSET ROLE a;\nSELECT nq'[it's]' FROM dual;\nCREATE TABLE a (b int,\n  prompt clob);\nCREATE USECASE DOMAIN d AS (a AS number);",
+            Database.POSTGRESQL to "SELECT 'x' \\gexec\n\\copy a from stdin\nit's (\n\\.\nSELECT 1 \\gset\nSELECT 2",
+            Database.ORACLE to "EXEC p( -\n  'x')\nHOST echo it's\nCREATE VIEW v AS WITH FUNCTION f RETURN number IS BEGIN RETURN 1; END; SELECT f() x FROM dual;\n/",
+            Database.SQLITE to ".print it's\nSELECT 1;\n.read a.sql", Database.MARIADB to "CREATE PACKAGE p FUNCTION f() RETURNS INT; PROCEDURE q(); END; SELECT 1",
+            Database.MYSQL to "CREATE FUNCTION g(x INT) RETURNS INT NO SQL LANGUAGE JAVASCRIPT AS $$ let y = x; return y; $$; SELECT 1",
             Database.H2 to "// it's a comment\n/* a /* b */ it's */ DECLARE GLOBAL TEMPORARY TABLE t (a int)",
             Database.MYSQL to "CREATE TRIGGER e BEFORE UPDATE ON t FOR EACH ROW BEGIN IF NEW.end IS NULL THEN SET NEW.end = NOW(); END IF; SET NEW.b = 2; END ;\nCREATE TABLE event (id int, begin date); CREATE TABLE y (a int)",
             Database.ORACLE to "PROMPT it's (\nREM don't\nSELECT q'[it's (]', sys\$a\$b FROM dual;\nDECLARE\n  rem number;\nBEGIN\n  NULL;\nEND;\n/\nCREATE TYPE BODY a AS MEMBER FUNCTION f RETURN number IS BEGIN RETURN 1; END; END;\n/",
@@ -65,6 +70,8 @@ class OwnSqlSyntaxTest {
             Database.MYSQL to "CREATE TRIGGER t BEFORE INSERT ON a FOR EACH ROW BEGIN SET NEW.b = 1; END;\n".repeat(4500), Database.MYSQL to "-- a comment\n".repeat(27_000) + "SELECT 1",
             Database.SQLSERVER to "CREATE ASSEMBLY a FROM 0x" + "4DFA".repeat(75_000), Database.SQLSERVER to "GRANT EXECUTE TO app\n".repeat(14_000),
             Database.ORACLE to "/*" + "a\n".repeat(30_000) + "*/ SELECT 1 FROM dual", Database.ORACLE to "x a%ROWTYPE;\n".repeat(20_000),
+            Database.SQLSERVER to "GRANT SELECT ON a\n".repeat(4000), Database.ORACLE to (1..8000).joinToString("\n") { "v$it a$it%ROWTYPE;" },
+            Database.ORACLE to "CREATE SEQUENCE a; -- one\n\n".repeat(8000), Database.POSTGRESQL to "SELECT 1 \\gexec\n".repeat(14_000),
             Database.SQLITE to "CREATE TABLE t (a int);\n".repeat(12_000),
         )
         blocks.forEach { (database, sql) ->

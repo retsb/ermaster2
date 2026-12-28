@@ -24,18 +24,22 @@ object OwnSql {
         val batches = diagram.database == Database.SQLSERVER
         // a function may read what the script creates only later; at the end everything is there and PostgreSQL may check it
         val unchecked = diagram.database == Database.POSTGRESQL && position != SqlPosition.AT_END && blocks.any { CREATE_ROUTINE.containsMatchIn(SqlText.withoutComments(it.sql, diagram.database)) }
+        // SQL*Plus ends a statement at an empty line
+        val blankLines = diagram.database == Database.ORACLE && blocks.any { hasBlankLines(it.sql) }
         return buildString {
             append("/* ").append(Txt.common.ownSql).append(" */\n\n")
             if (batches) append("GO\n")
             if (unchecked) append("SET check_function_bodies = false;\n\n")
+            if (blankLines) append("SET SQLBLANKLINES ON\n\n")
             blocks.forEach { b ->
                 // a line break in a name must not end the comment
                 if (b.name.isNotBlank()) append("-- ").append(b.name.trim().replace(LINE_BREAK, " ")).append('\n')
-                append(script(b.sql.trim(), diagram.database)).append('\n')
+                append(script(b.sql.replace("\r\n", "\n").trim(), diagram.database)).append('\n')
                 if (batches) append("GO\n")
                 append('\n')
             }
             if (unchecked) append("RESET check_function_bodies;\n\n")
+            if (blankLines) append("SET SQLBLANKLINES OFF\n\n")
         }
     }
 
@@ -43,7 +47,8 @@ object OwnSql {
      * [sql] as the command line client of [database] needs it: a routine with `;` inside ends with `/` (SQL*Plus) or stands between
      * `DELIMITER` lines (mysql), and a forgotten `;` at the end would take the next statement along. What is there already stays.
      */
-    private fun script(sql: String, database: Database): String {
+    private fun script(text: String, database: Database): String {
+        val sql = if (database == Database.ORACLE) onOwnLines(text) else text
         val code = SqlText.withoutComments(sql, database, strings = true)
         val statements = SqlText.statements(code, database)
         val last = statements.lastOrNull()
@@ -59,15 +64,42 @@ object OwnSql {
         }
     }
 
+    /** SQL*Plus takes a `;` or `/` as the end only with nothing behind it in the line, not even a comment. */
+    private fun onOwnLines(sql: String): String {
+        val code = SqlText.withoutComments(sql, Database.ORACLE, strings = true)
+        val slashes = SqlText.SLASH_LINE.findAll(code).map { code.indexOf('/', it.range.first) }.toList()
+        val breaks = slashes.filter { sql.substring(sql.lastIndexOf('\n', it) + 1, it).isNotBlank() } + slashes.map { it + 1 } +
+            SqlText.statements(code, Database.ORACLE).filter { it.closed && it.kind == SqlText.Kind.PLAIN && code[it.next - 1] == ';' }.map { it.next }
+        return buildString {
+            var from = 0
+            breaks.distinct().sorted().forEach { at ->
+                append(sql, from, at)
+                from = at
+                val rest = sql.substring(at, sql.indexOf('\n', at).let { if (it < 0) sql.length else it })
+                if (rest.isNotBlank()) {
+                    append('\n')
+                    while (sql[from] == ' ' || sql[from] == '\t') from++
+                }
+            }
+            append(sql, from, sql.length)
+        }
+    }
+
+    private fun hasBlankLines(sql: String): Boolean = SqlText.statements(SqlText.withoutComments(sql, Database.ORACLE, strings = true), Database.ORACLE)
+        .any { it.kind == SqlText.Kind.PLAIN && BLANK_LINE.containsMatchIn(sql.substring(it.start, it.end)) }
+
+    private val BLANK_LINE = Regex("""\n[ \t\r]*\n""")
+
     /** Each statement between `DELIMITER` lines, for routines with a `;` inside. */
     private fun delimited(sql: String, statements: List<SqlText.Statement>): String = buildString {
-        append("DO 0;\nDELIMITER $$\n")
+        val delimiter = listOf("$$", "//", ";;", "@@@").firstOrNull { it !in sql } ?: "$$"
+        append("DO 0;\nDELIMITER $delimiter\n")
         var from = 0
         statements.forEachIndexed { i, s ->
             // comments go with the statement behind them, the last ones with the one before
-            append(sql.substring(from, if (s.closed) s.next - 1 else s.next).trim())
-            if (i == statements.lastIndex) sql.substring(s.next).trim().let { if (it.isNotEmpty()) append(' ').append(it) }
-            append("\n$$\n")
+            append(sql.substring(from, if (s.closed) s.next - 1 else s.next).trimEnd().trimStart(*EMPTY))
+            if (i == statements.lastIndex) sql.substring(s.next).trimEnd().trimStart(*EMPTY).let { if (it.isNotEmpty()) append(' ').append(it) }
+            append("\n$delimiter\n")
             from = s.next
         }
         append("DELIMITER ;")
@@ -104,6 +136,8 @@ object OwnSql {
     fun simpleName(type: String): String =
         NAME_PART.findAll(type.trim().replace(MODIFIERS, "")).lastOrNull()?.value.orEmpty().trim('"', '[', ']').lowercase()
 
+    /** Blanks and the `;` of empty statements. */
+    private val EMPTY = charArrayOf(';', ' ', '\t', '\n')
     private val MODIFIERS = Regex("""\([^)]*\)|\[\d*\]""")
     private val LINE_BREAK = Regex("""\s*[\r\n]+\s*""")
 }

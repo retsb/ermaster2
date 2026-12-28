@@ -62,7 +62,7 @@ internal object SqlText {
         var k = 0
         while (k < sql.length) {
             val c = sql[k]
-            if (c == '\n' && clientLine) { clientLine = false; atStart = true }
+            if (c == '\n' && clientLine && sql.substring(maxOf(0, k - 2), k).trimEnd('\r').lastOrNull() != '-') { clientLine = false; atStart = true }
             if (c == ';') {
                 atStart = true
                 val copies = database == Database.POSTGRESQL && COPY_DATA.containsMatchIn(out.substring(statement, k).trimStart())
@@ -76,8 +76,19 @@ internal object SqlText {
                     continue
                 }
             }
-            // `\connect x`, `\echo it's done` (psql)
-            if (c == '\\' && database == Database.POSTGRESQL && sql.substring(sql.lastIndexOf('\n', k) + 1, k).isBlank()) {
+            // `\connect x`, `\echo it's done`, `SELECT … \gexec` (psql): up to the end of the line, and it ends the statement
+            if (c == '\\' && database == Database.POSTGRESQL && k + 1 < sql.length && (sql[k + 1].isLetter() || sql[k + 1] == '!')) {
+                val line = lineEnd(k)
+                val end = if (COPY_CLIENT.containsMatchIn(sql.substring(k, line))) COPY_END.find(sql, line)?.range?.last?.plus(1) ?: line else line
+                blank(k, end)
+                out[k] = ';'
+                atStart = true
+                statement = end
+                k = end
+                continue
+            }
+            // `.read file` (sqlite3)
+            if (c == '.' && database == Database.SQLITE && atStart) {
                 val end = lineEnd(k)
                 blank(k, end)
                 k = end
@@ -95,7 +106,9 @@ internal object SqlText {
             val inWord = k > 0 && isWordPart(sql[k - 1])
             // nq'…' (Oracle)
             val national = k > 0 && sql[k - 1] in "nN" && (k == 1 || !isWordPart(sql[k - 2]))
-            val dollar = if (c == '$' && dollars && !inWord) DOLLAR_QUOTE.matchAt(sql, k)?.value else null
+            // JavaScript functions of MySQL 9; elsewhere there `$$` is the usual delimiter
+            val script = c == '$' && database == Database.MYSQL && SCRIPT_BODY.containsMatchIn(out.substring(maxOf(0, k - 20), k))
+            val dollar = if (c == '$' && (dollars || script) && !inWord) DOLLAR_QUOTE.matchAt(sql, k)?.value else null
             val prefix = if ((!inWord || national) && !mysql && k + 1 < sql.length && sql[k + 1] == '\'') c.lowercaseChar() else ' '
             val comment = sql.startsWith("--", k) || sql.startsWith("/*", k)
             if (!c.isWhitespace() && c != ';' && !comment) atStart = c == '/' && database == Database.ORACLE && SLASH_AT.matchesAt(sql, k)
@@ -152,9 +165,9 @@ internal object SqlText {
             while (start < to) {
                 while (start < to && code[start].isWhitespace()) start++
                 val client = database == Database.ORACLE && SQLPLUS_LINE.matchesAt(code, start)
-                val routine = whole != null && whole.matchesAt(code, start)
+                val routine = whole != null && (whole.matchesAt(code, start) || (database == Database.ORACLE && WITH_FUNCTION.matchesAt(code, start)))
                 val end = when {
-                    client -> code.indexOf('\n', start).let { if (it < 0 || it > to) to else it }
+                    client -> endOfClientLine(code, start, to)
                     routine -> to
                     else -> endOfStatement(code, start, to, database)
                 }
@@ -198,6 +211,17 @@ internal object SqlText {
         return found
     }
 
+    /** A `-` at the end of the line continues a command of SQL*Plus. */
+    private fun endOfClientLine(code: String, start: Int, to: Int): Int {
+        var from = start
+        while (true) {
+            val end = code.indexOf('\n', from)
+            if (end < 0 || end >= to) return to
+            if (!code.substring(from, end).trimEnd().endsWith('-')) return end
+            from = end + 1
+        }
+    }
+
     /** The words and signs of [code] from [start] on, read only as far as they are asked for. */
     private class Tokens(private val code: String, private val start: Int, private val to: Int, private val token: Regex) {
         private val found = mutableListOf<MatchResult>()
@@ -223,7 +247,10 @@ internal object SqlText {
         }
         if (!body) return code.indexOf(';', start).let { if (it < 0 || it > to) to else it }
         val tokens = Tokens(code, start, to, if (database == Database.SQLITE) TOKEN_BRACKETS else TOKEN)
-        var depth = 0
+        // a package has an END, but no BEGIN
+        var depth = if (mysql && PACKAGE.matchesAt(code, start)) 1 else 0
+        // the depth at each open parenthesis: in there only CASE has an END, everything else is a name
+        val parentheses = ArrayDeque<Int>()
         var k = 0
         while (true) {
             val word = tokens.word(k) ?: return to
@@ -231,16 +258,16 @@ internal object SqlText {
             when (word) {
                 ";" -> if (depth <= 0) return tokens.position(k)
                 // CREATE RULE … DO (INSERT …; INSERT …)
-                "(" -> if (rule) depth++
-                ")" -> if (rule) depth--
-                "BEGIN" -> if (database != Database.POSTGRESQL || next == "ATOMIC") depth++
+                "(" -> if (rule) depth++ else parentheses.addLast(depth)
+                ")" -> if (rule) depth-- else parentheses.removeLastOrNull()
+                "BEGIN" -> if (parentheses.isEmpty() && (database != Database.POSTGRESQL || next == "ATOMIC")) depth++
                 "CASE" -> if (!rule && (depth > 0 || mysql)) depth++
                 "LOOP", "WHILE" -> if (mysql) depth++
                 "REPEAT" -> if (mysql && next != "(") depth++
                 // FOR i IN … DO (MariaDB)
                 "FOR" -> if (database == Database.MARIADB && tokens.word(k + 2) == "IN") depth++
                 "IF" -> if (mysql && (k == 0 || tokens.word(k - 1) != "WHEN") && opensIf(tokens, k)) depth++
-                "END" -> if (!rule) {
+                "END" -> if (!rule && parentheses.lastOrNull().let { it == null || it < depth }) {
                     depth--
                     if (mysql && next in BLOCK_WORDS) k++
                 }
@@ -251,6 +278,10 @@ internal object SqlText {
 
     /** `IF … THEN`, not the function `IF(a, b, c)` or `IF EXISTS`. */
     private fun opensIf(tokens: Tokens, at: Int): Boolean {
+        val next = tokens.word(at + 1)
+        if (next == "NOT" && tokens.word(at + 2) == "EXISTS" && tokens.word(at + 3) != "(") return false
+        if (next == "EXISTS" && tokens.word(at + 2) != "(") return false
+        if (next == "(" && at > 0 && tokens.word(at - 1) !in BEFORE_IF) return false
         var depth = 0
         var k = at + 1
         while (true) {
@@ -273,17 +304,26 @@ internal object SqlText {
     private val CLOSING = mapOf('[' to ']', '(' to ')', '{' to '}', '<' to '>')
 
     /** Lines of SQL*Plus with free text. */
-    private val SQLPLUS_TEXT = Regex("""(?:REM|REMARK|PROMPT)(?:[ \t]+(?!:=)|(?=\r?\n|$))""", RegexOption.IGNORE_CASE)
+    private val SQLPLUS_TEXT = Regex("""(?:REM|REMARK|PROMPT|HOST)(?:[ \t]+(?!:=)|(?=\r?\n|$))""", RegexOption.IGNORE_CASE)
 
     /** Other commands of SQL*Plus, which end with the line; `SET ROLE` and the like are SQL. */
     private val SQLPLUS_LINE = Regex(
-        """(?:SET[ \t]+(?!ROLE\b|TRANSACTION\b|CONSTRAINTS?\b)\w|(?:WHENEVER|SHOW?|EXEC(?:UTE)?|SPO(?:OL)?|DEF(?:INE)?|UNDEF(?:INE)?|CONN(?:ECT)?|DISC(?:ONNECT)?|VAR(?:IABLE)?|PRINT|COL(?:UMN)?|BRE(?:AK)?|BTITLE|TTITLE|CL(?:EAR)?|ACC(?:EPT)?|PAUSE|HOST|EXIT|QUIT|START|DESC(?:RIBE)?|TIMING|STORE|ARCHIVE)\b|@)""",
+        """(?:SET[ \t]+(?!ROLE\b|TRANSACTION\b|CONSTRAINTS?\b)\w|(?:WHENEVER|SHOW?|EXEC(?:UTE)?|SPO(?:OL)?|DEF(?:INE)?|UNDEF(?:INE)?|CONN(?:ECT)?|DISC(?:ONNECT)?|VAR(?:IABLE)?|PRINT|COL(?:UMN)?|BRE(?:AK)?|BTITLE|TTITLE|CL(?:EAR)?|ACC(?:EPT)?|PAUSE|EXIT|QUIT|START|DESC(?:RIBE)?|TIMING|STORE|ARCHIVE)\b|@)""",
         RegexOption.IGNORE_CASE,
     )
     private val SLASH_AT = Regex("""/[ \t\r]*(?=\n|$)""")
     private val COPY_DATA = Regex("""^COPY\b[\s\S]*\bFROM\s+STDIN\b""", RegexOption.IGNORE_CASE)
+    private val COPY_CLIENT = Regex("""^\\copy\b.*\bfrom\s+stdin\b""", RegexOption.IGNORE_CASE)
+    private val SCRIPT_BODY = Regex("""\bAS\s*$""", RegexOption.IGNORE_CASE)
+
+    /** A function within a query: SQL*Plus reads such a statement up to `/`, too. */
+    private val WITH_FUNCTION = Regex("""\w[^;]{0,4000}?\bWITH\s+(?:FUNCTION|PROCEDURE)\b""", RegexOption.IGNORE_CASE)
+    private val PACKAGE = Regex("""CREATE\s+(?:OR\s+REPLACE\s+)?(?:DEFINER\s*=[^;]{0,200}?\s)?PACKAGE\b""", RegexOption.IGNORE_CASE)
+
+    /** What stands before a statement `IF (…) THEN`; behind anything else it is the function. */
+    private val BEFORE_IF = setOf(";", "THEN", "ELSE", "DO", "BEGIN", "LOOP", "REPEAT", "ROW", ")", "DETERMINISTIC", "DATA", "SQL")
     private val COPY_END = Regex("""\n\\\.[ \t\r]*(?=\n|$)""")
-    private val SLASH_LINE = Regex("""^[ \t]*/[ \t\r]*$""", RegexOption.MULTILINE)
+    val SLASH_LINE = Regex("""^[ \t]*/[ \t\r]*$""", RegexOption.MULTILINE)
     private val GO_LINE = Regex("""^[ \t]*GO(?:[ \t]+\d+)?[ \t;\r]*$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
 
     /** `DELIMITER $$`, a command of the client of MySQL and MariaDB. */

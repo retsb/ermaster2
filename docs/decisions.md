@@ -173,7 +173,7 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   "Drop tables first" does not drop what they create. The check warns about missing tables only where a table must stand (`OwnSqlReferences`), not in the bodies of functions, where
   variables, `WITH` names and temporary tables would give false warnings. Typing errors are found only where few words are possible, at the start of a statement (`OwnSqlSyntax`, word lists
   in `statements` of the dialect configuration); a parser per database would be out of proportion. All of it is a warning, since a list may lack a word of a newer version.
-  Known limit: a column named `begin` or `end` without a table name before it, inside a MySQL routine, can make the export split the routine at the wrong place; `DELIMITER` lines in the block help.
+  Known limit: a column named `begin` or `end` without a table name before it and outside of parentheses, inside a MySQL routine, can make the export split the routine at the wrong place; `DELIMITER` lines in the block help.
 - MySQL: `SET DEFAULT` is accepted by MySQL but not applied, so it is not offered; a self-referencing `ON UPDATE CASCADE`
   is refused by MySQL at run time; MySQL 9.7 does not check a foreign key whose supporting composite unique index has
   a NULL in a later column (8.4 does). View comments cannot be stored in MySQL (dropped by the export); a primary key

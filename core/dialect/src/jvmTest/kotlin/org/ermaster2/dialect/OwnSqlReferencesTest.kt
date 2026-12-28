@@ -63,6 +63,9 @@ class OwnSqlReferencesTest {
         assertEquals(emptyList(), found("DECLARE TYPE t_cur IS REF CURSOR; c t_cur; r c%ROWTYPE; BEGIN NULL; END;", database = Database.ORACLE))
         assertEquals(emptyList(), found("GRANT REFERENCES TO app", database = Database.SQLSERVER))
         assertEquals(listOf("x", "y"), found("GRANT SELECT ON x TO app\nGRANT SELECT ON y TO app", database = Database.SQLSERVER))
+        assertEquals(emptyList(), found("DECLARE r user_tables%ROWTYPE; s session_privs%ROWTYPE; BEGIN NULL; END;", database = Database.ORACLE))
+        assertEquals(emptyList(), found("GRANT SELECT ON spatial_ref_sys TO app; SELECT 1 AS a INTO y; GRANT SELECT ON y TO app"))
+        assertEquals(emptyList(), OwnSqlReferences.check(model(Database.ORACLE, AT_END to "CREATE PACKAGE p IS CURSOR c IS SELECT 1 FROM dual; END;", AT_END to "CREATE PACKAGE BODY p IS r c%ROWTYPE; END;")))
         // another block creates it
         assertEquals(emptyList(), OwnSqlReferences.check(model(Database.POSTGRESQL, BEFORE_TABLES to "CREATE UNLOGGED TABLE cache (a int)", AT_END to "GRANT SELECT ON cache TO app")))
     }

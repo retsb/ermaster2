@@ -279,8 +279,8 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             sqlBlocks = listOf(
                 SqlBlock("s1", "twice", SqlPosition.BEFORE_VIEWS, "CREATE FUNCTION twice(n int) RETURNS int DETERMINISTIC\nBEGIN\n  DECLARE r int;\n  SET r = 2 * n;\n  RETURN r;\nEND"),
                 SqlBlock("s2", "state", SqlPosition.AT_END, "CREATE TRIGGER ticket_state BEFORE INSERT ON ticket FOR EACH ROW\nBEGIN\n  SET NEW.state = 'new';\nEND;"),
-                SqlBlock("s4", "own delimiter", SqlPosition.AT_END, "-- mine\nDELIMITER ;;\nCREATE PROCEDURE p()\nBEGIN\n  SELECT 1;\nEND;;\n-- done"),
-                SqlBlock("s5", "without BEGIN", SqlPosition.AT_END, "CREATE TRIGGER ticket_id BEFORE UPDATE ON ticket FOR EACH ROW IF NEW.id < 0 THEN SET NEW.id = 0; END IF ;\n-- two in one block\nCREATE TRIGGER ticket_gone BEFORE DELETE ON ticket FOR EACH ROW SET @gone = OLD.id;"),
+                SqlBlock("s4", "own delimiter", SqlPosition.AT_END, "-- mine\r\nDELIMITER ;;\r\nCREATE PROCEDURE p()\r\nBEGIN\r\n  SELECT 1;\nEND;;\n-- done"),
+                SqlBlock("s5", "without BEGIN", SqlPosition.AT_END, "CREATE TRIGGER ticket_id BEFORE UPDATE ON ticket FOR EACH ROW IF NEW.id < 0 THEN SET NEW.id = 0; END IF ;\n-- two in one block\nCREATE TRIGGER ticket_gone BEFORE DELETE ON ticket FOR EACH ROW SET @gone = OLD.id;;"),
                 SqlBlock("s3", "first ticket", SqlPosition.AT_END, "INSERT INTO ticket (id) VALUES (21) -- the answer"),
             ),
         )

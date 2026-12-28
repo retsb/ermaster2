@@ -83,6 +83,38 @@ class OwnSqlTest {
     }
 
     @Test
+    fun `SQL Plus sees every end of a statement`() {
+        assertEquals("CREATE SEQUENCE a;\n-- one\nCREATE SEQUENCE b;\n/* two */", body(Database.ORACLE, "CREATE SEQUENCE a; -- one\nCREATE SEQUENCE b; /* two */"))
+        assertEquals("CREATE SEQUENCE a;\nCREATE SEQUENCE b;", body(Database.ORACLE, "CREATE SEQUENCE a; CREATE SEQUENCE b;"))
+        val f = "CREATE FUNCTION f RETURN number IS\nBEGIN RETURN 1; -- one\nEND;"
+        assertEquals("$f\n/\n-- done", body(Database.ORACLE, "$f\n/ -- done"))
+        assertEquals("$f -- end\n/", body(Database.ORACLE, "$f -- end"))
+        val v = "CREATE VIEW v AS WITH FUNCTION f RETURN number IS BEGIN RETURN 1; END; SELECT f() x FROM dual;"
+        assertEquals("$v\n/", body(Database.ORACLE, v))
+        assertEquals("SET SQLBLANKLINES ON\n\nCREATE TABLE a (\n\n  b int\n);\n\nSET SQLBLANKLINES OFF", body(Database.ORACLE, "CREATE TABLE a (\n\n  b int\n)"))
+    }
+
+    @Test
+    fun `commands of psql and sqlite3 get no semicolon`() {
+        assertEquals("SELECT 'CREATE ROLE a' WHERE true\\gexec", body(Database.POSTGRESQL, "SELECT 'CREATE ROLE a' WHERE true\\gexec"))
+        assertEquals("SELECT 1\n\\gset", body(Database.POSTGRESQL, "SELECT 1\n\\gset"))
+        assertEquals(".read other.sql", body(Database.SQLITE, ".read other.sql"))
+    }
+
+    @Test
+    fun `MySQL, Windows line ends, empty statements, packages and JavaScript`() {
+        val t = "CREATE TRIGGER a BEFORE INSERT ON t FOR EACH ROW BEGIN SET NEW.b = 1; END"
+        assertEquals("DO 0;\nDELIMITER $$\n$t$$\nDELIMITER ;", body(Database.MYSQL, "DELIMITER $$\r\n$t$$\r\nDELIMITER ;"))
+        assertEquals("DO 0;\nDELIMITER $$\n$t\n$$\nCREATE VIEW v AS SELECT 1\n$$\nDELIMITER ;", body(Database.MYSQL, "$t;\n;\nCREATE VIEW v AS SELECT 1;;"))
+        val p = "CREATE PACKAGE p FUNCTION f() RETURNS INT; PROCEDURE q(); END"
+        assertEquals("DO 0;\nDELIMITER $$\n$p\n$$\nDELIMITER ;", body(Database.MARIADB, "$p;"))
+        val js = "CREATE FUNCTION g(x INT) RETURNS INT NO SQL LANGUAGE JAVASCRIPT AS $$ let y = x; return y; $$"
+        assertEquals("DO 0;\nDELIMITER //\n$js\n//\n$t\n//\nDELIMITER ;", body(Database.MYSQL, "$js;\n$t;"))
+        val e = "CREATE TRIGGER e BEFORE INSERT ON t FOR EACH ROW BEGIN INSERT INTO log (start, end) VALUES (1, CASE WHEN 1 THEN 2 END); SET NEW.b = 1; END"
+        assertEquals("DO 0;\nDELIMITER $$\n$e\n$$\nDELIMITER ;", body(Database.MYSQL, "$e;"))
+    }
+
+    @Test
     fun `MySQL, routines without BEGIN and DELIMITER behind comments`() {
         val t = "CREATE TRIGGER t BEFORE INSERT ON a FOR EACH ROW IF NEW.b IS NULL THEN SET NEW.b = 1; END IF"
         assertEquals("DO 0;\nDELIMITER $$\n$t\n$$\nDELIMITER ;", body(Database.MYSQL, "$t;"))

@@ -39,7 +39,14 @@ internal object OwnSqlReferences {
     private val GRANT = regex("""^[ \t]*(?:GRANT|REVOKE|DENY)\b([^;]{0,4000}?)\bON\s+([^;]{0,4000}?)\s+(?:TO|FROM)\b""")
 
     /** SQL Server needs no `;` between the statements. */
-    private val GRANT_LINES = Regex(GRANT.pattern, setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+    private val GRANT_START = Regex("""^[ \t]*(?:GRANT|REVOKE|DENY)\b""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+
+    /** `SELECT … INTO t` creates a table (PostgreSQL, SQL Server). */
+    private val SELECT_INTO = regex("""\bSELECT\b[^;]{0,4000}?\bINTO\s+($NAME)""")
+
+    /** A name with a word behind it, as in a declaration: `c t_cursor`. */
+    private val DECLARED = Regex("""\b([\p{L}_][\p{L}\p{N}_$#]*)\s+[\p{L}_]""")
+    private val CURSOR = regex("""\bCURSOR\s+($PART)""")
     private val RENAMED = regex("""\bRENAME\s+TO\s+($NAME)""")
     private val GRANT_PREFIX = regex("""^(?:TABLE\s+|OBJECT\s*::\s*)""")
 
@@ -61,13 +68,27 @@ internal object OwnSqlReferences {
         "aclitem", "pg_lsn", "regclass", "regproc", "regprocedure", "regtype", "regrole", "regnamespace", "jsonpath", "timestamp", "time", "interval", "character", "hstore",
         "geometry", "geography", "geometry_dump", "geomval", "raster", "box2d", "box3d")
     private val SYSTEM_SCHEMAS = setOf("pg_catalog", "information_schema", "sys", "system", "mysql", "performance_schema")
-    private val SYSTEM_NAME = regex("""(?:pg_|sqlite_|v\$|v_\$|dba_|all_|sys|dual$).*""")
+    private val SYSTEM_NAME = regex("""(?:pg_|sqlite_|v\$|v_\$|dba_|all_|sys|nls_|dual$).*""")
+
+    /** Views of the Oracle catalog behind `user_`: the prefix alone could be a table of the model. */
+    private val USER_VIEWS = (
+        "tables tab_columns tab_cols views objects constraints cons_columns indexes ind_columns sequences triggers source errors users segments extents tab_privs " +
+            "role_privs sys_privs synonyms jobs scheduler_jobs sdo_geom_metadata sdo_index_metadata procedures arguments types type_attrs tablespaces free_space " +
+            "tab_comments col_comments dependencies mviews lobs db_links tab_partitions ind_partitions tab_statistics recyclebin"
+        ).split(' ').map { "user_$it" }.toSet() + setOf("session_privs", "session_roles", "role_tab_privs", "role_role_privs", "role_sys_privs", "dictionary", "dict", "cat", "tab")
+
+    /** Tables and views PostGIS creates. */
+    private val POSTGIS = setOf("spatial_ref_sys", "geometry_columns", "geography_columns", "raster_columns", "raster_overviews")
 
     fun check(d: Diagram): List<Pair<SqlBlock, Finding>> {
         if (d.sqlBlocks.isEmpty()) return emptyList()
         val config = DialectConfig.of(d.database)
         val code = d.sqlBlocks.associateWith { SqlText.withoutComments(it.sql, d.database, strings = true) }
-        val created = code.values.flatMap { c -> (CREATED.findAll(c) + RENAMED.findAll(c)).map { parts(it.groupValues[1]).last() } }.toMutableSet()
+        val created = code.values.flatMap { c -> (CREATED.findAll(c) + RENAMED.findAll(c) + (if (d.database == Database.POSTGRESQL || d.database == Database.SQLSERVER) SELECT_INTO.findAll(c) else emptySequence())).map { parts(it.groupValues[1]).last() } }.toMutableSet()
+        if (d.database == Database.ORACLE) created += USER_VIEWS
+        if (d.database == Database.POSTGRESQL) created += POSTGIS
+        // cursors and variables, which may be declared in the block of the package
+        val declared = if (d.database != Database.ORACLE) emptySet() else code.values.flatMap { c -> (CURSOR.findAll(c) + DECLARED.findAll(c)).map { parts(it.groupValues[1]).last() } }.toSet()
         // the sequences behind serial columns
         if (d.database == Database.POSTGRESQL) d.tables.forEach { t -> t.columns.mapTo(created) { "${t.name}_${it.name}_seq".lowercase() } }
         val tables = d.tables.groupBy { it.name.lowercase() }
@@ -91,10 +112,11 @@ internal object OwnSqlReferences {
                 for (r in listOf(TRIGGER, POLICY, ALTER, REFERENCES)) r.findAll(c).map { it.groupValues[1] }.filter { it.lowercase() !in NO_TABLE }.forEach { add(finding(b, it)) }
                 SETOF.findAll(c).map { it.groupValues[1] }.filter { isRelation(it, d, config) }.forEach { add(finding(b, it)) }
                 // Oracle compiles the function again when the table is there
-                if (d.database == Database.ORACLE) rowTypes(c).forEach { add(finding(b, it, early = true)) }
+                if (d.database == Database.ORACLE) rowTypes(c).filter { '.' in it || it.trim('"').lowercase() !in declared }.forEach { add(finding(b, it, early = true)) }
                 SqlText.statements(c, d.database).forEach { s ->
                     val statement = c.substring(s.start, s.end)
-                    val grants = if (d.database == Database.SQLSERVER) GRANT_LINES.findAll(statement) else listOfNotNull(GRANT.find(statement)).asSequence()
+                    val starts = if (d.database == Database.SQLSERVER) GRANT_START.findAll(statement).map { it.range.first }.toList() else listOf(0)
+                    val grants = starts.mapIndexedNotNull { i, at -> GRANT.find(statement.substring(at, starts.getOrElse(i + 1) { statement.length })) }
                     grants.forEach { m -> grantedOn(m.groupValues[1], m.groupValues[2]).forEach { add(finding(b, it)) } }
                 }
             }
@@ -102,10 +124,9 @@ internal object OwnSqlReferences {
         }
     }
 
-    /** What `%ROWTYPE` stands behind, but for cursors and cursor variables, which are declared in the same place (`CURSOR c`, `c t_cursor`). */
+    /** What `%ROWTYPE` stands behind. */
     private fun rowTypes(code: String): List<String> = ROWTYPE.findAll(code)
-        .mapNotNull { NAME_AT_END.find(code.substring(maxOf(0, it.range.first - 200), it.range.first))?.groupValues?.get(1) }.distinct()
-        .filterNot { name -> '.' !in name && regex("""\bCURSOR\s+${Regex.escape(name)}\b|\b${Regex.escape(name)}\s+[\p{L}_]""").containsMatchIn(code) }.toList()
+        .mapNotNull { NAME_AT_END.find(code.substring(maxOf(0, it.range.first - 200), it.range.first))?.groupValues?.get(1) }.distinct().toList()
 
     /** The tables in the list behind `ON`; none if the rights or the list are about something else. */
     private fun grantedOn(rights: String, objects: String): List<String> {
