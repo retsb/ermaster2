@@ -19,6 +19,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - Properties in dialogs instead of the side panel, as a choice under Settings → Edit properties: a double click opens the element, on the empty canvas the model; a table has
   tabs for columns, indexes, constraints, policies and general properties. OK makes one undo step of all changes, Cancel takes them back (#184) (#185).
 - In dialogs, a view and the model have tabs too, and the search bar opens the properties of the hit (#184) (#188).
+- SQL is colored in the fields where it is written: the query of a view, own SQL, conditions, expressions and free text. The preview of the SQL export also knows the quotes and comments of each database (`[name]`, `` `name` ``, `E'…'`, `q'[…]'`, `#`) (#187) (#189).
 
 ### Fixed
 - The PostgreSQL export creates the extensions `pg_trgm`, `btree_gist` and `btree_gin` when an index or an exclusion constraint needs

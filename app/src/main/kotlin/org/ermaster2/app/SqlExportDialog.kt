@@ -89,7 +89,7 @@ internal fun SqlExportPanel(
     val sql = remember(diagram, Texts.language) { dialect.generate(diagram) }
     // expand tabs only for display; saving and copying keep them
     val colors = extraColors
-    val highlighted = remember(sql, colors) { SqlHighlighter.highlight(sql.replace("\t", "    "), dialect.config.keywords, colors) }
+    val highlighted = remember(sql, colors) { SqlHighlighter.highlight(sql.replace("\t", "    "), diagram.database, colors) }
     val offered = dialect.config.export.options
     var copied by remember(sql) { mutableStateOf(false) }
 

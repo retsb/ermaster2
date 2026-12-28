@@ -329,7 +329,7 @@ private fun FreeTextFields(editor: EditorState, table: Table, position: Int) {
         CompactField(
             table.rawConstraints[position],
             { v -> editor.edit("${table.id}.raw$position") { DiagramEdits.updateTable(it, table.id) { t -> t.copy(rawConstraints = t.rawConstraints.toMutableList().apply { set(position, v) }) } } },
-            Modifier.fillMaxWidth(), singleLine = false, minLines = 4, placeholder = example?.let { Txt.tableItems.example(example = it) }.orEmpty(), tag = "free-text",
+            Modifier.fillMaxWidth(), singleLine = false, minLines = 4, placeholder = example?.let { Txt.tableItems.example(example = it) }.orEmpty(), tag = "free-text", outputTransformation = sqlColors(editor),
         )
     }
     TextButton(onClick = {

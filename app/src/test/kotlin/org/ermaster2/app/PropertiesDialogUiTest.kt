@@ -7,6 +7,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
@@ -25,9 +26,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import org.ermaster2.aiops.AiOpException
 import org.ermaster2.dialect.ModelCheck
@@ -281,7 +286,6 @@ class PropertiesDialogUiTest {
         waitForIdle()
         val added = editor.diagram.sqlBlocks.last()
         assertEquals("later", added.name)
-        manualShot("properties-dialog-model") { onNodeWithTag("properties-dialog").captureToImage().toAwtImage() }
         // a hint about own SQL stays in this dialog
         onNodeWithTag("tab-hints").performClick()
         waitForIdle()
@@ -579,5 +583,68 @@ class PropertiesDialogUiTest {
         assertEquals(listOf<String?>("sales", "sales"), editor.diagram.tables.map { it.schema })
         editor.undo()
         assertEquals(diagram, editor.diagram)
+    }
+
+    @Test
+    fun `SQL is colored while it is typed, and stays the text it is`() = runDesktopComposeUiTest(1300, 760) {
+        val view = Table("v1", "names", Bounds(60, 420), view = ViewDefinition("select id"))
+        val editor = editor(diagram.copy(tables = diagram.tables + view))
+        show(editor)
+        editor.openDialog(setOf("v1"))
+        waitForIdle()
+        fun sql() = editor.diagram.table("v1")!!.view!!.sql
+        onNodeWithTag("view-sql").performClick()
+        onNodeWithTag("view-sql").performTextInput(" from customer")
+        waitForIdle()
+        assertEquals("select id from customer", sql())
+        // in the middle: the cursor stands where it is seen
+        onNodeWithTag("view-sql").performTextInputSelection(TextRange(6, 9))
+        onNodeWithTag("view-sql").performTextInput(" 'x',")
+        waitForIdle()
+        assertEquals("select 'x', from customer", sql())
+        onNodeWithTag("view-sql").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
+        waitForIdle()
+        assertEquals("select id from customer", sql())
+        // the color of the keywords is on the screen
+        val image = onNodeWithTag("view-sql").captureToImage().toAwtImage()
+        val keyword = LightExtraColors.sqlKeyword.toArgb()
+        assertTrue((0 until image.height).any { y -> (0 until image.width).any { x -> image.getRGB(x, y) == keyword } })
+    }
+
+    @Test
+    fun `own SQL with a function for the manual`() = runDesktopComposeUiTest(1300, 760) {
+        val function = """
+            CREATE FUNCTION open_orders(customer bigint)
+            RETURNS SETOF orders LANGUAGE sql STABLE AS ${'$'}${'$'}
+              -- only what is not paid yet
+              SELECT * FROM orders
+              WHERE customer_id = customer AND status = 'open';
+            ${'$'}${'$'};
+        """.trimIndent()
+        val editor = editor(
+            diagram.copy(
+                sqlBlocks = listOf(
+                    SqlBlock("s0", "order_state", SqlPosition.BEFORE_TABLES, "CREATE TYPE order_state AS ENUM ('open', 'paid');"),
+                    SqlBlock("s1", "open_orders", SqlPosition.BEFORE_VIEWS, function), SqlBlock("s2", "rights", SqlPosition.AT_END, "GRANT SELECT ON orders TO PUBLIC;"),
+                ),
+            ),
+        )
+        show(editor)
+        editor.openDialog(setOf("s1"))
+        waitForIdle()
+        onNodeWithTag("sql-block-text").assertTextContains(function)
+        manualShot("properties-dialog-model") { onNodeWithTag("properties-dialog").captureToImage().toAwtImage() }
+    }
+
+    @Test
+    fun `a constraint of two lines keeps its colors in the panel`() = runDesktopComposeUiTest(1300, 1400) {
+        val editor = EditorState(diagram.copy(tables = listOf(orders.copy(rawConstraints = listOf("EXCLUDE USING gist\n(id WITH =)"), rowSecurity = RowSecurity()), customer)))
+        show(editor)
+        editor.selection = setOf("t1")
+        waitForIdle()
+        val field = onNodeWithText("EXCLUDE USING gist\n(id WITH =)").performScrollTo()
+        assertTrue(field.fetchSemanticsNode().size.height > 30)
+        val image = field.captureToImage().toAwtImage()
+        assertTrue((0 until image.height).any { y -> (0 until image.width).any { x -> image.getRGB(x, y) == LightExtraColors.sqlKeyword.toArgb() } })
     }
 }

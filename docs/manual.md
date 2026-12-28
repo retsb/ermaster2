@@ -68,6 +68,9 @@ Inhalt:
   sind immer hell. Die Menüleiste und die Dialoge des Systems (Dateiauswahl, Farbauswahl, Rückfragen) bleiben hell.
 
   ![Dunkle Darstellung](images/editor-dark.png)
+- **SQL in Farbe:** Felder, in denen SQL steht (Abfrage einer View, eigenes SQL, Bedingungen, Ausdrücke, Freitext), heben Schlüsselwörter, Texte, Kommentare und Namen in
+  Anführungszeichen hervor. Wörter, die in der Datenbank des Modells auch ein Name sein dürfen, z. B. `TYPE`, werden meist nur in Großbuchstaben gefärbt. Die Farben sind eine
+  Lesehilfe, keine Prüfung.
 - **Seitenleiste oder Dialoge:** Unter **Einstellungen → Eigenschaften bearbeiten** lässt sich wählen, wo die Eigenschaften
   stehen: „In der Seitenleiste“ (Standard) oder „In Dialogen“, siehe [Eigenschaften in Dialogen](#eigenschaften-in-dialogen).
 - **Hilfe:** **Hilfe → Handbuch (im Browser)** öffnet dieses Handbuch auf GitHub, in der eingestellten Sprache.

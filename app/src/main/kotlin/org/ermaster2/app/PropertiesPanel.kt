@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -459,7 +460,7 @@ internal fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreign
         run {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CompactField(defaultText, { v -> change("default") { it.copy(default = default(v, expression)) } }, Modifier.weight(1f),
-                    placeholder = Txt.propertiesPanel.noDefault)
+                    placeholder = Txt.propertiesPanel.noDefault, outputTransformation = if (expression) sqlColors(editor) else null)
                 SmallCheckbox(expression, Modifier.width(24.dp)) { v -> change("defaultKind") { it.copy(default = default(defaultText, v)) } }
                 Text("SQL", style = MaterialTheme.typography.bodySmall)
             }
@@ -547,7 +548,7 @@ internal fun ViewQueryField(editor: EditorState, v: Table, minLines: Int, textSt
     Labeled(Txt.propertiesPanel.querySqlAfter) {
         CompactField(
             definition.sql, { s -> change("sql") { it.copy(view = it.view!!.copy(sql = s)) } }, Modifier.fillMaxWidth().testTag("view-sql"),
-            singleLine = false, minLines = minLines, textStyle = textStyle, placeholder = "SELECT … FROM …",
+            singleLine = false, minLines = minLines, textStyle = textStyle, placeholder = "SELECT … FROM …", outputTransformation = sqlColors(editor),
         )
     }
 }
@@ -976,6 +977,8 @@ internal fun CompactField(
     selectAllOnFocus: Boolean = false,
     focusRequester: FocusRequester? = null,
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
+    /** Colors of the text while it is shown, e.g. [sqlColors]. */
+    outputTransformation: OutputTransformation? = null,
 ) {
     val state = rememberTextFieldState(value)
     val currentValue by rememberUpdatedState(value)
@@ -1049,8 +1052,10 @@ internal fun CompactField(
                     RoundedCornerShape(4.dp),
                 )
                 .padding(horizontal = 6.dp, vertical = 4.dp),
-            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = minLines),
+            // a text of several lines in a one-line field would lose its colors (and is hard to read)
+            lineLimits = if (singleLine && (outputTransformation == null || '\n' !in value)) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = minLines),
             textStyle = textStyle.copy(color = color),
+            outputTransformation = outputTransformation,
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             decorator = { inner ->
                 Box {

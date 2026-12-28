@@ -118,7 +118,7 @@ internal fun SqlBlockFields(editor: EditorState, b: SqlBlock) {
         Labeled(Txt.propertiesPanel.sql) {
             CompactField(
                 b.sql, { s -> change("sql") { it.copy(sql = s) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 16, tag = "sql-block-text",
-                placeholder = "CREATE …", textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                placeholder = "CREATE …", textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), outputTransformation = sqlColors(editor, script = true),
             )
         }
         ElementHints(editor, editor.issues.filter { it.elementId == b.id }, emptyList())
