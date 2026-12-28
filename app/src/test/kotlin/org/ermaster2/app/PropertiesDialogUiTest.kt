@@ -3,6 +3,7 @@ package org.ermaster2.app
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -13,6 +14,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,7 +30,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import org.ermaster2.aiops.AiOpException
+import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.edit.CategoryEdits
+import org.ermaster2.edit.SqlBlockEdits
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Category
 import org.ermaster2.model.CheckConstraint
@@ -43,6 +48,7 @@ import org.ermaster2.model.Policy
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
@@ -86,7 +92,7 @@ class PropertiesDialogUiTest {
             Surface {
                 Box(contentAlignment = Alignment.Center) {
                     MainLayout(editor) {}
-                    editor.dialog?.let { Surface(Modifier.size(920.dp, 630.dp), shadowElevation = 8.dp) { PropertiesDialogContent(editor) } }
+                    editor.dialog?.let { key(it) { Surface(Modifier.size(920.dp, 630.dp), shadowElevation = 8.dp) { PropertiesDialogContent(editor) } } }
                 }
             }
         }
@@ -119,7 +125,7 @@ class PropertiesDialogUiTest {
 
         doubleClickAt(700f, 500f)
         assertEquals(emptySet(), editor.dialog?.targets)
-        onNodeWithText("Diagramm").assertExists()
+        onNodeWithTag("default-schema").assertExists()
     }
 
     @Test
@@ -260,28 +266,96 @@ class PropertiesDialogUiTest {
     }
 
     @Test
-    fun `the dialog of the model leads to own SQL and back, and from a hint to its element`() = runDesktopComposeUiTest(1300, 760) {
+    fun `the dialog of the model has own SQL and hints in tabs, a hint leads to its element`() = runDesktopComposeUiTest(1300, 760) {
         val editor = editor(diagram.copy(tables = listOf(orders.copy(columns = orders.columns.map { if (it.id == "c4") it.copy(name = "") else it }), customer)))
         show(editor)
-        editor.showCategory(null)
-        editor.showHints()
+        editor.openDialog(emptySet())
         waitForIdle()
-        assertEquals(emptySet(), editor.dialog?.targets)
-        onNodeWithTag("sql-block-rights").performScrollTo().performClick()
-        waitForIdle()
+        onNodeWithTag("tab-sql").performClick()
         onNodeWithTag("sql-block-text").performTextReplacement("GRANT ALL ON orders TO app;")
-        onNodeWithText("Zur Übersicht").performScrollTo().performClick()
+        onNodeWithTag("add-sql-block").assertDoesNotExist() // the one of the panel
+        onNodeWithText("+ Eigenes SQL").performClick()
         waitForIdle()
-        onNodeWithTag("sql-block-rights").assertExists()
-        assertNotNull(editor.dialog)
-        // the click on a finding ends this dialog, its changes stay, and opens the one of the table
+        onNodeWithTag("sql-block-name").assertIsFocused()
+        onNodeWithTag("sql-block-name").performTextReplacement("later")
+        waitForIdle()
+        val added = editor.diagram.sqlBlocks.last()
+        assertEquals("later", added.name)
+        manualShot("properties-dialog-model") { onNodeWithTag("properties-dialog").captureToImage().toAwtImage() }
+        // a hint about own SQL stays in this dialog
+        onNodeWithTag("tab-hints").performClick()
+        waitForIdle()
+        val dialog = editor.dialog
+        editor.showIssue(editor.issues.first { it.elementId == added.id })
+        waitForIdle()
+        assertTrue(editor.dialog === dialog)
+        onNodeWithTag("sql-block-name").assertTextContains("later")
+        onNodeWithText("SQL-Block löschen").performScrollTo().performClick()
+        waitForIdle()
+        assertEquals(1, editor.diagram.sqlBlocks.size)
+        // the click on another finding ends this dialog, its changes stay, and opens the one of the table
         editor.showIssue(editor.issues.first { it.columnId == "c4" })
         waitForIdle()
         assertEquals(setOf("t1"), editor.dialog?.targets)
         onNodeWithTag("name-c4").assertIsFocused()
-        assertEquals("GRANT ALL ON orders TO app;", editor.diagram.sqlBlocks.single().sql)
         editor.cancelDialog()
         assertEquals("GRANT ALL ON orders TO app;", editor.diagram.sqlBlocks.single().sql)
+        editor.undo()
+        assertEquals("GRANT SELECT ON orders TO app;", editor.diagram.sqlBlocks.single().sql)
+        // the number in the status bar opens the hints at once
+        editor.showHints()
+        waitForIdle()
+        onNodeWithTag("tab-hints").assertIsSelected()
+        editor.cancelDialog()
+        waitForIdle()
+        editor.openDialog(emptySet())
+        waitForIdle()
+        onNodeWithTag("tab-general").assertIsSelected()
+    }
+
+    @Test
+    fun `a view has its query, columns and general properties in tabs`() = runDesktopComposeUiTest(1300, 760) {
+        val view = Table("v1", "names", Bounds(60, 420), columns = listOf(Column("e1", "id", "bigint")), view = ViewDefinition("SELECT id FROM customer"))
+        val editor = editor(diagram.copy(tables = diagram.tables + view))
+        show(editor)
+        editor.openDialog(setOf("v1"))
+        waitForIdle()
+        onNodeWithTag("view-sql").performTextReplacement("SELECT id, id AS again\nFROM customer")
+        waitForIdle()
+        manualShot("properties-dialog-view") { onNodeWithTag("properties-dialog").captureToImage().toAwtImage() }
+        assertEquals(listOf("id", "again"), editor.diagram.table("v1")!!.columns.map { it.name })
+        onNodeWithTag("tab-columns").performClick()
+        onNodeWithTag("view-column-comment-1").performTextReplacement("twice")
+        onNodeWithTag("tab-general").performClick()
+        onNodeWithTag("materialized").performClick()
+        waitForIdle()
+        editor.acceptDialog()
+        val changed = editor.diagram.table("v1")!!
+        assertTrue(changed.view!!.materialized)
+        assertEquals("twice", changed.columns[1].comment)
+        editor.undo()
+        assertEquals("SELECT id FROM customer", editor.diagram.table("v1")!!.view!!.sql)
+        // a column of the view leads to the columns
+        editor.openDialog(setOf("v1"), "e1")
+        waitForIdle()
+        onNodeWithTag("tab-columns").assertIsSelected()
+        assertNull(editor.focusColumnName)
+    }
+
+    @Test
+    fun `the search bar opens the hit, own SQL in the dialog of the model`() = runDesktopComposeUiTest(1300, 760) {
+        val editor = editor()
+        show(editor)
+        editor.openSearch()
+        waitForIdle()
+        onNodeWithTag("search-field").performTextReplacement("rights")
+        waitForIdle()
+        onNodeWithText("Eigenschaften…").performClick()
+        waitForIdle()
+        assertEquals(emptySet(), editor.dialog?.targets)
+        onNodeWithTag("tab-sql").assertIsSelected()
+        onNodeWithTag("sql-block-name").assertTextContains("rights")
+        assertEquals(emptySet(), editor.selection)
     }
 
     @Test
@@ -353,13 +427,8 @@ class PropertiesDialogUiTest {
     }
 
     @Test
-    fun `own SQL opened in the dialog of the model is not left selected`() {
+    fun `Del leaves own SQL alone that only the search has selected`() {
         val editor = editor()
-        editor.openDialog(emptySet())
-        editor.selection = setOf("s1")
-        editor.acceptDialog()
-        assertEquals(emptySet(), editor.selection)
-        // found by the search: nothing shows it, so Del leaves it alone
         editor.selection = setOf("s1")
         editor.deleteSelection()
         assertEquals(diagram, editor.diagram)
@@ -442,5 +511,73 @@ class PropertiesDialogUiTest {
         // the name field on the canvas would lose the focus and close
         assertEquals("t2", editor.inlineEdit?.elementId)
         assertEquals(requests, editor.canvasFocusRequests)
+    }
+
+    @Test
+    fun `the block shown first stays the shown one when it moves`() = runDesktopComposeUiTest(1300, 760) {
+        val editor = editor(diagram.copy(sqlBlocks = listOf(SqlBlock("s1", "first", sql = "SELECT 1;"), SqlBlock("s2", "second", sql = "SELECT 2;"))))
+        show(editor)
+        editor.openDialog(emptySet())
+        waitForIdle()
+        onNodeWithTag("tab-sql").performClick()
+        waitForIdle()
+        onNodeWithTag("sql-block-down-first").performClick()
+        waitForIdle()
+        assertEquals(listOf("second", "first"), editor.diagram.sqlBlocks.map { it.name })
+        onNodeWithTag("sql-block-name").assertTextContains("first")
+        editor.edit { d -> SqlBlockEdits.update(d, "s1") { it.copy(position = SqlPosition.AT_END) } }
+        waitForIdle()
+        onNodeWithTag("sql-block-name").assertTextContains("first")
+    }
+
+    @Test
+    fun `the search bar opens its hit, whatever is selected by now`() {
+        val editor = editor()
+        editor.search("rights")
+        repeat(2) {
+            editor.openMatch()
+            assertEquals("s1", editor.expandedItemId)
+            editor.cancelDialog()
+        }
+        editor.search("status")
+        editor.selection = setOf("t2")
+        editor.openMatch()
+        assertEquals(setOf("t1"), editor.dialog?.targets)
+        assertEquals("c3", editor.focusedColumnId)
+        editor.cancelDialog()
+        assertNull(editor.focusedColumnId)
+    }
+
+    @Test
+    fun `a hint about the default schema leads into its field, one about a view's column to the columns`() = runDesktopComposeUiTest(1300, 760) {
+        val view = Table("v1", "names", Bounds(60, 420), columns = listOf(Column("e1", "id", "bigint")), view = ViewDefinition("SELECT id FROM customer"))
+        val editor = editor(diagram.copy(tables = diagram.tables + view, defaultSchema = "sales "))
+        show(editor)
+        editor.showHints()
+        waitForIdle()
+        editor.showIssue(editor.issues.first { it.elementId.isEmpty() })
+        waitForIdle()
+        onNodeWithTag("default-schema").assertIsFocused()
+        editor.cancelDialog()
+        editor.openDialog(setOf("v1"))
+        waitForIdle()
+        onNodeWithTag("tab-query").assertIsSelected()
+        editor.showIssue(ModelCheck.Issue(ModelCheck.Severity.ERROR, "v1", "", columnId = "e1"))
+        waitForIdle()
+        onNodeWithTag("tab-columns").assertIsSelected()
+    }
+
+    @Test
+    fun `the schema of several elements is changed in their dialog`() = runDesktopComposeUiTest(1300, 760) {
+        val editor = editor()
+        show(editor)
+        editor.openDialog(setOf("t1", "t2"))
+        waitForIdle()
+        onNodeWithTag("common-schema").performTextReplacement("sales")
+        waitForIdle()
+        editor.acceptDialog()
+        assertEquals(listOf<String?>("sales", "sales"), editor.diagram.tables.map { it.schema })
+        editor.undo()
+        assertEquals(diagram, editor.diagram)
     }
 }

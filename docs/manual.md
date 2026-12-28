@@ -896,6 +896,17 @@ Farbe, Kategorien, Tabellenoptionen). Links steht jeweils die Liste, rechts das 
 
 ![Dialog einer Tabelle, Reiter „Indizes“](images/properties-dialog-indexes.png)
 
+Eine View hat die Reiter **Abfrage**, **Spalten** und **Allgemein**:
+
+![Dialog einer View, Reiter „Abfrage“](images/properties-dialog-view.png)
+
+Das Modell hat die Reiter **Allgemein** (Datenbank, Standardschema, Erweiterungen), **Eigenes SQL** und **Hinweise**. Ein Klick auf die Hinweise in der Statusleiste
+öffnet gleich diesen Reiter:
+
+![Dialog des Modells, Reiter „Eigenes SQL“](images/properties-dialog-model.png)
+
+Beziehungen, Notizen und Kategorien haben einen einfachen Dialog ohne Reiter. In der Suchleiste (Strg+F) öffnet **Eigenschaften…** den Dialog des aktuellen Treffers, bei eigenem SQL den des Modells.
+
 - Änderungen sind sofort im Diagramm zu sehen und werden sofort geprüft. **OK** macht aus allen zusammen **einen
   Rückgängig-Schritt**.
 - **Abbrechen** oder Esc stellt den Stand vor dem Öffnen wieder her. War das ein Versehen, holt **Wiederholen** (Strg+Y) die Änderungen zurück.

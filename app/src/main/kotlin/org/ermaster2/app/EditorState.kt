@@ -110,6 +110,9 @@ class EditorState(
     /** New block of own SQL whose name field should get the keyboard focus (cleared by the field). */
     var focusSqlBlockName by mutableStateOf<String?>(null)
 
+    /** The default schema should get the keyboard focus (a finding about it was clicked, properties in dialogs; cleared by the field). */
+    var focusDefaultSchema by mutableStateOf(false)
+
     /** Column whose type field should get the keyboard focus (a finding about it was clicked). */
     var focusColumnType by mutableStateOf<String?>(null)
 
@@ -144,13 +147,20 @@ class EditorState(
     fun openDialog(targets: Set<String>, columnId: String? = focusedColumnId) {
         acceptDialog()
         inlineEdit = null
-        selection = targets
-        expandedItemId = null
-        val column = columnId?.takeIf { id -> targets.singleOrNull()?.let { diagram.table(it) }?.takeIf { !it.isView }?.column(id) != null }
+        // own SQL belongs to the model: its dialog opens with the block
+        val block = targets.singleOrNull()?.takeIf(::isSqlBlock)
+        val shown = if (block == null) targets else emptySet()
+        selection = shown
+        expandedItemId = block
+        focusDefaultSchema = false
+        val table = shown.singleOrNull()?.let { diagram.table(it) }
+        val column = columnId?.takeIf { table?.column(it) != null }
         focusedColumnId = column
-        focusColumnName = column
-        dialog = PropertiesDialog(targets, history, externalChange)
+        focusColumnName = column.takeIf { table?.isView == false }
+        dialog = PropertiesDialog(shown, history, externalChange)
     }
+
+    private fun isSqlBlock(id: String) = diagram.sqlBlocks.any { it.id == id }
 
     /** OK: everything done in the dialog becomes one undo step. */
     fun acceptDialog() = endDialog { it.start.push(diagram) }
@@ -164,11 +174,10 @@ class EditorState(
     private fun endDialog(result: (PropertiesDialog) -> History<Diagram>) {
         val ended = dialog ?: return
         dialog = null
+        focusedColumnId = null // the next dialog begins anew
         val changed = diagram != ended.start.present
         history = if (changed) result(ended) else ended.start
         if (diagram == ended.start.present) externalChange = ended.external
-        // own SQL opened in the dialog: selected, it would be nowhere to be seen
-        selection = selection - diagram.sqlBlocks.map { it.id }.toSet()
         cleanSelection()
         focusCanvas()
     }
@@ -510,6 +519,13 @@ class EditorState(
         if (match.columnId != null) focusedColumnId = match.columnId
     }
 
+    /** Opens the current hit in a dialog, whatever has been selected since. */
+    fun openMatch() {
+        val match = searchMatches.let { it.getOrNull(searchIndex.coerceAtMost(it.lastIndex)) } ?: return
+        reveal(match.elementId)
+        openDialog(setOf(match.elementId), match.columnId)
+    }
+
     /** Selects an element and scrolls it into view; opens "Alle" if the open category does not contain it. */
     fun reveal(elementId: String) {
         fun Diagram.has(id: String) = tables.any { it.id == id } || notes.any { it.id == id } || relationships.any { it.id == id } || sqlBlocks.any { it.id == id }
@@ -548,30 +564,33 @@ class EditorState(
 
     /** The overview, which shows when nothing is selected and no category is open. */
     fun showOverview() {
-        if (dialog == null) showCategory(null)
+        showCategory(null)
         selection = emptySet()
         focusCanvas()
     }
 
     /** Opens the list of all hints: the overview, which shows when nothing is selected and no category is open. */
     fun showHints() {
-        if (propertiesInDialogs) openDialog(emptySet())
-        else {
-            showCategory(null)
-            selection = emptySet()
-        }
         hintsRequested = true
+        if (propertiesInDialogs) return openDialog(emptySet())
+        showCategory(null)
+        selection = emptySet()
     }
 
     /** Selects the element of a finding, scrolls it into view and expands the affected column. */
     fun showIssue(issue: ModelCheck.Issue) {
         // a finding about the diagram itself (its default schema) belongs to no element
         if (issue.elementId.isEmpty()) {
-            if (propertiesInDialogs) { if (dialog == null || selection.isNotEmpty()) openDialog(emptySet()); return }
+            if (propertiesInDialogs) {
+                if (dialog == null || selection.isNotEmpty()) openDialog(emptySet())
+                focusDefaultSchema = true
+                return
+            }
             selection = emptySet()
             focusCanvas()
             return
         }
+        if (dialog?.targets?.isEmpty() == true && isSqlBlock(issue.elementId)) { expandedItemId = issue.elementId; return }
         // a hint in the element's own dialog only leads into the field; from elsewhere (the hints of the model) its dialog opens
         val here = dialog != null && selection == setOf(issue.elementId)
         if (!here) reveal(issue.elementId)
