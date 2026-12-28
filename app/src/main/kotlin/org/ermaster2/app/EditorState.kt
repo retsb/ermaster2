@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.nativeKeyCode
+import org.ermaster2.aiops.AiOpException
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.edit.AlignEdits
@@ -128,6 +129,50 @@ class EditorState(
         canvasFocusRequests++
     }
 
+    // ------------------------------------------------------------ Properties in dialogs
+
+    /** The properties open in dialogs, there is no panel beside the canvas (setting of the app). */
+    var propertiesInDialogs by mutableStateOf(false)
+
+    /** Dialog with the properties of [targets] (none: the model); its changes work at once, [start] is the state to go back to. */
+    class PropertiesDialog internal constructor(val targets: Set<String>, internal val start: History<Diagram>, internal val external: ExternalChange?)
+
+    var dialog by mutableStateOf<PropertiesDialog?>(null)
+        private set
+
+    /** Opens the properties of [targets] (none: the model) in a dialog, those of a table with the cursor in its column [columnId]. */
+    fun openDialog(targets: Set<String>, columnId: String? = focusedColumnId) {
+        acceptDialog()
+        inlineEdit = null
+        selection = targets
+        expandedItemId = null
+        val column = columnId?.takeIf { id -> targets.singleOrNull()?.let { diagram.table(it) }?.takeIf { !it.isView }?.column(id) != null }
+        focusedColumnId = column
+        focusColumnName = column
+        dialog = PropertiesDialog(targets, history, externalChange)
+    }
+
+    /** OK: everything done in the dialog becomes one undo step. */
+    fun acceptDialog() = endDialog { it.start.push(diagram) }
+
+    /** Cancel: back to the state before; redo brings the changes back (instead of what it led to before the dialog). */
+    fun cancelDialog() = endDialog {
+        say { Txt.editorState.dialogChangesDiscarded }
+        it.start.withRedo(diagram)
+    }
+
+    private fun endDialog(result: (PropertiesDialog) -> History<Diagram>) {
+        val ended = dialog ?: return
+        dialog = null
+        val changed = diagram != ended.start.present
+        history = if (changed) result(ended) else ended.start
+        if (diagram == ended.start.present) externalChange = ended.external
+        // own SQL opened in the dialog: selected, it would be nowhere to be seen
+        selection = selection - diagram.sqlBlocks.map { it.id }.toSet()
+        cleanSelection()
+        focusCanvas()
+    }
+
     /** Edits the name of a table, view, note or category on the canvas, or the one of the table's column [columnId]. */
     fun editName(elementId: String, columnId: String? = null) {
         val d = diagram
@@ -228,6 +273,7 @@ class EditorState(
             externalChange = null
             return
         }
+        acceptDialog() // its changes stay a step of their own, below the one of the file
         val before = diagram
         history = history.push(next)
         externalChange = ExternalChange(diff, result.problems, next, before = before)
@@ -239,8 +285,10 @@ class EditorState(
      * Change by an AI client (MCP tool call): [change] works on the current model and either returns the new state or
      * throws (then nothing changes). Consecutive calls form one highlighted undo step, compared with the state before
      * the first of them, until the change is kept, discarded or the model is edited by hand. Returns the report for the AI.
+     * Refused while a dialog with properties is open: Cancel would take the change back without a word to the AI.
      */
     fun applyAiChange(change: (Diagram) -> Pair<Diagram, String>): String {
+        if (dialog != null) throw AiOpException("Nothing was changed: the user is editing properties in a dialog of the app. Try again after the dialog is closed.")
         val current = externalChange?.takeIf { it.fromAi && it.applied == diagram }
         val round = current?.round ?: Any()
         val before = current?.before ?: diagram
@@ -276,7 +324,8 @@ class EditorState(
 
     fun deleteSelection() {
         if (selection.isEmpty()) return
-        val ids = selection
+        // own SQL found by the search shows nowhere without the panel: only its dialog deletes it
+        val ids = if (propertiesInDialogs && dialog == null) selection - diagram.sqlBlocks.map { it.id }.toSet() else selection
         edit { DiagramEdits.delete(it, ids) }
         selection = emptySet()
         focusCanvas() // a button of the panel went with the selection
@@ -386,10 +435,13 @@ class EditorState(
     /** Restricts the selection to elements that still exist (after undo, delete etc.). */
     private fun cleanSelection() {
         if (diagram.categories.none { it.id == activeCategoryId }) activeCategoryId = null
-        val d = visibleDiagram
+        // a dialog keeps its element, also when that leaves the open category
+        val d = if (dialog != null) diagram else visibleDiagram
         val existing = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id } + d.noteConnections.map { it.id } +
             d.categories.map { it.id } + d.sqlBlocks.map { it.id }
         selection = selection.intersect(existing.toSet())
+        // deleted in its own dialog
+        dialog?.targets?.let { if (it.isNotEmpty() && it.none(existing::contains)) acceptDialog() }
     }
 
     /** Opens a category tab (`null` = "Alle"); the selection is kept as far as it is visible there. */
@@ -496,15 +548,18 @@ class EditorState(
 
     /** The overview, which shows when nothing is selected and no category is open. */
     fun showOverview() {
-        showCategory(null)
+        if (dialog == null) showCategory(null)
         selection = emptySet()
         focusCanvas()
     }
 
     /** Opens the list of all hints: the overview, which shows when nothing is selected and no category is open. */
     fun showHints() {
-        showCategory(null)
-        selection = emptySet()
+        if (propertiesInDialogs) openDialog(emptySet())
+        else {
+            showCategory(null)
+            selection = emptySet()
+        }
         hintsRequested = true
     }
 
@@ -512,20 +567,31 @@ class EditorState(
     fun showIssue(issue: ModelCheck.Issue) {
         // a finding about the diagram itself (its default schema) belongs to no element
         if (issue.elementId.isEmpty()) {
+            if (propertiesInDialogs) { if (dialog == null || selection.isNotEmpty()) openDialog(emptySet()); return }
             selection = emptySet()
             focusCanvas()
             return
         }
-        reveal(issue.elementId)
+        // a hint in the element's own dialog only leads into the field; from elsewhere (the hints of the model) its dialog opens
+        val here = dialog != null && selection == setOf(issue.elementId)
+        if (!here) reveal(issue.elementId)
+        if (!here && propertiesInDialogs) showElements(setOf(issue.elementId))
         if (issue.columnId != null) focusedColumnId = issue.columnId
         // straight into the field, where there is one (the columns of a view follow its query)
         val inColumn = issue.columnId != null && diagram.table(issue.elementId)?.isView == false
         when {
-            issue.columnId == null && issue.field == ModelCheck.Field.NAME -> editName(issue.elementId)
+            issue.columnId == null && issue.field == ModelCheck.Field.NAME && !propertiesInDialogs -> editName(issue.elementId)
             inColumn && issue.field == ModelCheck.Field.NAME -> focusColumnName = issue.columnId
             inColumn && issue.field == ModelCheck.Field.TYPE -> focusColumnType = issue.columnId
             else -> focusCanvas()
         }
+    }
+
+    /** Selects [ids] and, with properties in dialogs, opens theirs; an open dialog (the one of the model) ends and keeps its changes. */
+    fun showElements(ids: Set<String>) {
+        acceptDialog()
+        selection = ids
+        if (propertiesInDialogs) openDialog(ids, columnId = null) else focusCanvas()
     }
 
     // ------------------------------------------------------------ Aligning

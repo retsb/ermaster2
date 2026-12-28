@@ -31,6 +31,7 @@ class AppSettingsTest {
         assertEquals(LanguageSetting.SYSTEM, AppSettings.loadLanguage())
         assertEquals(ThemeSetting.SYSTEM, AppSettings.loadTheme())
         assertEquals(true, AppSettings.loadSnapping())
+        assertEquals(false, AppSettings.loadPropertiesInDialogs())
         assertEquals(PanelWidths(), AppSettings.loadPanelWidths())
         assertEquals(AppSettings.WindowSize(), AppSettings.loadWindowSize())
         assertEquals(McpSettings(enabled = false, port = McpServer.DEFAULT_PORT, token = null), AppSettings.loadMcp())
@@ -44,6 +45,8 @@ class AppSettingsTest {
         Database.entries.forEach { AppSettings.saveDatabase(it); assertEquals(it, AppSettings.loadDatabase()) }
         AppSettings.saveSnapping(false)
         assertEquals(false, AppSettings.loadSnapping())
+        AppSettings.savePropertiesInDialogs(true)
+        assertEquals(true, AppSettings.loadPropertiesInDialogs())
         PanelWidths(210f, 455f).let { AppSettings.savePanelWidths(it); assertEquals(it, AppSettings.loadPanelWidths()) }
         AppSettings.WindowSize(1000f, 700f, maximized = true).let { AppSettings.saveWindowSize(it); assertEquals(it, AppSettings.loadWindowSize()) }
     }

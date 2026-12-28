@@ -68,6 +68,8 @@ Inhalt:
   sind immer hell. Die Menüleiste und die Dialoge des Systems (Dateiauswahl, Farbauswahl, Rückfragen) bleiben hell.
 
   ![Dunkle Darstellung](images/editor-dark.png)
+- **Seitenleiste oder Dialoge:** Unter **Einstellungen → Eigenschaften bearbeiten** lässt sich wählen, wo die Eigenschaften
+  stehen: „In der Seitenleiste“ (Standard) oder „In Dialogen“, siehe [Eigenschaften in Dialogen](#eigenschaften-in-dialogen).
 - **Hilfe:** **Hilfe → Handbuch (im Browser)** öffnet dieses Handbuch auf GitHub, in der eingestellten Sprache.
   **Hilfe → Über ERMaster2…** zeigt Version, Lizenz (Apache License 2.0), die Projektseite und die verwendete
   Java-Laufzeit. Die Knöpfe **Lizenz** und **Komponenten von Dritten** zeigen den Lizenztext und die Liste der
@@ -876,6 +878,31 @@ Der Ordner steht nach der Installation nicht im Suchpfad; entweder den ganzen Pf
 - **Größe:** Ausgewählte Tabellen haben rechts einen Anfasser für die Breite, Notizen unten rechts einen für Breite und Höhe.
   Tabellen lassen sich nicht schmaler ziehen als ihr Inhalt.
 
+### Eigenschaften in Dialogen
+
+Wer lieber mit Dialogen arbeitet, wie im alten ERMaster, wählt **Einstellungen → Eigenschaften bearbeiten → In Dialogen**.
+Die Seitenleiste verschwindet, und das Diagramm bekommt ihren Platz. Die Wahl bleibt gespeichert.
+
+- Ein **Doppelklick** auf ein Element öffnet seine Eigenschaften, auf eine Spalte die Tabelle mit dieser Spalte. Ein
+  Doppelklick auf die **freie Fläche** öffnet die des Modells: Datenbank, Standardschema, Erweiterungen, eigenes SQL und Hinweise.
+- Dasselbe tun **Enter** für das ausgewählte Element, **Eigenschaften…** im Kontextmenü und **Bearbeiten → Eigenschaften…**. Sind
+  mehrere Elemente ausgewählt, zeigt der Dialog, was sie gemeinsam haben, z. B. Farbe und Schema.
+- Namen im Diagramm ändert man in dieser Einstellung mit **F2** oder **Umbenennen** im Kontextmenü.
+
+![Dialog einer Tabelle, Reiter „Spalten“](images/properties-dialog.png)
+
+Eine Tabelle hat die Reiter **Spalten**, **Indizes**, **Constraints**, **Policies** (nur PostgreSQL) und **Allgemein** (Kommentar,
+Farbe, Kategorien, Tabellenoptionen). Links steht jeweils die Liste, rechts das ausgewählte Element:
+
+![Dialog einer Tabelle, Reiter „Indizes“](images/properties-dialog-indexes.png)
+
+- Änderungen sind sofort im Diagramm zu sehen und werden sofort geprüft. **OK** macht aus allen zusammen **einen
+  Rückgängig-Schritt**.
+- **Abbrechen** oder Esc stellt den Stand vor dem Öffnen wieder her. War das ein Versehen, holt **Wiederholen** (Strg+Y) die Änderungen zurück.
+- Führt ein Hinweis oder **Auswählen** (Schemas) aus dem Dialog des Modells zu einem anderen Element, bleiben die Änderungen bis dahin als Rückgängig-Schritt erhalten.
+- Solange ein Dialog offen ist, kann eine KI über die KI-Schnittstelle das Modell nicht ändern; sie bekommt das gemeldet.
+  Ändert ein anderes Programm die Datei, schließt sich der Dialog: Die eigenen Änderungen bleiben als ein Rückgängig-Schritt, die der Datei kommen als weiterer dazu.
+
 ### Ausrichten
 
 ![Ausrichten im Panel einer Mehrfachauswahl](images/align.png)
@@ -1482,6 +1509,7 @@ speichern.
 | Strg+0, Strg+1 | alles anzeigen, Originalgröße (100 %) |
 | Strg++, Strg+- | vergrößern, verkleinern |
 | Doppelklick, F2 | Namen des Elements (Doppelklick auch: der Spalte) im Diagramm ändern (Enter oder Esc: fertig) |
+| Doppelklick, Enter | bei Eigenschaften in Dialogen: Eigenschaften öffnen (F2 ändert weiter den Namen) |
 
 Werkzeuge, solange die Zeichenfläche den Tastaturfokus hat: nach dem Öffnen, einem Klick hinein oder der Wahl eines
 Werkzeugs, Kategorie-Reiters oder Befehls mit der Maus. Aus dem Panel (Felder, Häkchen, Listen) führt **Esc** zurück:

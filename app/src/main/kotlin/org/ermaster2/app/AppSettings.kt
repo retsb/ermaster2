@@ -56,6 +56,13 @@ object AppSettings {
         runCatching { ui.putBoolean("snapping", on); ui.flush() }
     }
 
+    /** Properties in dialogs instead of the panel beside the canvas (default: off). */
+    fun loadPropertiesInDialogs(): Boolean = runCatching { ui.getBoolean("properties-in-dialogs", false) }.getOrDefault(false)
+
+    fun savePropertiesInDialogs(on: Boolean) {
+        runCatching { ui.putBoolean("properties-in-dialogs", on); ui.flush() }
+    }
+
     fun loadPanelWidths(): PanelWidths = runCatching {
         PanelWidths(ui.getFloat("palette-width", PanelWidths.PALETTE), ui.getFloat("properties-width", PanelWidths.PROPERTIES))
     }.getOrDefault(PanelWidths())

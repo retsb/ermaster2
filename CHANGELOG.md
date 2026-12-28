@@ -16,6 +16,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - Row-level security of PostgreSQL in the model: policies and the switches ENABLE and FORCE in the panel of a table, the mark "RLS" in the title of tables that have it enabled, and
   `security_invoker` for views, which otherwise bypass the policies. The SQL export writes them, the imports from a database and from an SQL file take them over, the check
   reports policies without effect, and an AI has `set_row_security`, `set_policy` and `delete_policy` (#177) (#183).
+- Properties in dialogs instead of the side panel, as a choice under Settings → Edit properties: a double click opens the element, on the empty canvas the model; a table has
+  tabs for columns, indexes, constraints, policies and general properties. OK makes one undo step of all changes, Cancel takes them back (#184) (#185).
 
 ### Fixed
 - The PostgreSQL export creates the extensions `pg_trgm`, `btree_gist` and `btree_gin` when an index or an exclusion constraint needs

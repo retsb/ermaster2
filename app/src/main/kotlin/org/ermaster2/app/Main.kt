@@ -119,6 +119,8 @@ private fun app(args: Array<String>) = application {
     var showSqlExport by remember { mutableStateOf(false) }
     var snapping by remember { mutableStateOf(AppSettings.loadSnapping()) }
     editor.snapping = snapping
+    var propertiesInDialogs by remember { mutableStateOf(AppSettings.loadPropertiesInDialogs()) }
+    editor.propertiesInDialogs = propertiesInDialogs
 
     // The window is only known inside the content, but the close confirmation needs it here already
     val windowRef = remember { arrayOfNulls<FrameWindowScope>(1) }
@@ -254,6 +256,7 @@ private fun app(args: Array<String>) = application {
                         Item(Txt.common.distributeVertically, enabled = editor.alignableCount >= 3) { editor.distribute(horizontal = false) }
                     }
                     Separator()
+                    if (editor.propertiesInDialogs) Item(Txt.common.properties) { editor.openDialog(editor.selection) }
                     Item(Txt.appMain.insertTablesSpreadsheet) { showTsv = true }
                     Item(Txt.appMain.arrangeAllAutomatically, enabled = editor.diagram.tables.isNotEmpty()) {
                         editor.edit { AutoArrange.arrange(it, sharedRenderer.style) }
@@ -279,6 +282,14 @@ private fun app(args: Array<String>) = application {
                     CheckboxItem(Txt.appMain.snapWhileDragging, checked = snapping) {
                         snapping = it
                         AppSettings.saveSnapping(it)
+                    }
+                    Menu(Txt.appMain.editPropertiesIn) {
+                        fun choose(dialogs: Boolean) {
+                            propertiesInDialogs = dialogs
+                            AppSettings.savePropertiesInDialogs(dialogs)
+                        }
+                        RadioButtonItem(Txt.appMain.sidePanel, selected = !propertiesInDialogs) { choose(false) }
+                        RadioButtonItem(Txt.appMain.dialogs, selected = propertiesInDialogs) { choose(true) }
                     }
                     Menu(Txt.appMain.language) {
                         fun choose(setting: LanguageSetting) {
@@ -321,6 +332,7 @@ private fun app(args: Array<String>) = application {
                     Item(Txt.appMain.about) { showAbout = true }
                 }
             }
+            editor.dialog?.let { key(it) { PropertiesDialogWindow(editor) } }
             if (showAbout) AboutDialog(onClose = { showAbout = false })
             if (showMcp) McpDialog(mcp, onClose = { showMcp = false })
             if (showConvert) {
@@ -465,8 +477,8 @@ internal fun MainLayout(editor: EditorState, initialWidths: PanelWidths = PanelW
                     HorizontalDivider()
                     CategoryTabs(editor)
                 }
-                Splitter("splitter-properties", { resize(properties = -it) }, { widths = widths.copy(properties = PanelWidths.PROPERTIES); onWidths(widths) }) { onWidths(widths) }
-                PropertiesPanel(editor, Modifier.width(fitted.properties.dp).fillMaxHeight())
+                if (!editor.propertiesInDialogs) Splitter("splitter-properties", { resize(properties = -it) }, { widths = widths.copy(properties = PanelWidths.PROPERTIES); onWidths(widths) }) { onWidths(widths) }
+                if (!editor.propertiesInDialogs) PropertiesPanel(editor, Modifier.width(fitted.properties.dp).fillMaxHeight())
             }
         }
         HorizontalDivider()

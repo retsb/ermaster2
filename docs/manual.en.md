@@ -68,6 +68,8 @@ Contents:
   bar and the system dialogs (file chooser, color chooser, questions) stay light.
 
   ![Dark appearance](images/editor-dark-en.png)
+- **Side panel or dialogs:** **Settings → Edit properties** chooses where the properties are: "In the side panel" (default) or
+  "In dialogs", see [Properties in dialogs](#properties-in-dialogs).
 - **Help:** **Help → Manual (in the browser)** opens this manual on GitHub, in the language set. **Help → About
   ERMaster2…** shows the version, the license (Apache License 2.0), the project page and the Java runtime in use. The
   buttons **License** and **Third-party components** show the license text and the list of bundled libraries with their
@@ -853,6 +855,30 @@ The installation does not put the folder on the search path; give the full path 
 - **Size:** selected tables have a handle on the right for the width, notes one at the bottom right for width and
   height. Tables cannot be dragged narrower than their content.
 
+### Properties in dialogs
+
+If you prefer to work with dialogs, as in the old ERMaster, choose **Settings → Edit properties → In dialogs**. The side panel
+disappears and the diagram gets its room. The choice is remembered.
+
+- A **double click** on an element opens its properties, on a column the table with that column. A double click on the
+  **empty canvas** opens those of the model: database, default schema, extensions, own SQL and hints.
+- **Enter** does the same for the selected element, and so do **Properties…** in the context menu and **Edit → Properties…**. With
+  several elements selected the dialog shows what they have in common, e.g. color and schema.
+- Names in the diagram are changed with **F2** or **Rename** in the context menu when this setting is on.
+
+![Dialog of a table, tab "Columns"](images/properties-dialog-en.png)
+
+A table has the tabs **Columns**, **Indexes**, **Constraints**, **Policies** (PostgreSQL only) and **General** (comment, color,
+categories, table options). The list is on the left, the selected element on the right:
+
+![Dialog of a table, tab "Indexes"](images/properties-dialog-indexes-en.png)
+
+- Changes show in the diagram at once and are checked at once. **OK** makes **one undo step** of all of them.
+- **Cancel** or Esc restores the state before the dialog was opened. If that was a mistake, **Redo** (Ctrl+Y) brings the changes back.
+- When a hint or **Select** (schemas) leads from the dialog of the model to another element, the changes made so far are kept as an undo step.
+- While a dialog is open, an AI cannot change the model through the AI interface; it is told so. If another program changes the
+  file, the dialog closes: your own changes stay as one undo step, those of the file are added as another.
+
 ### Aligning
 
 ![Align in the panel of a multiple selection](images/align-en.png)
@@ -1454,6 +1480,7 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
 | Ctrl+0, Ctrl+1 | show everything, actual size (100 %) |
 | Ctrl++, Ctrl+- | zoom in, zoom out |
 | Double click, F2 | change the name of the element (double click also: of the column) in the diagram (Enter or Esc: done) |
+| Double click, Enter | with properties in dialogs: open the properties (F2 still changes the name) |
 
 Tools, while the canvas has the keyboard focus: after opening a file, a click into it, or choosing a tool, a category tab
 or a command with the mouse. From the panel (fields, check boxes, lists), **Esc** leads back:
