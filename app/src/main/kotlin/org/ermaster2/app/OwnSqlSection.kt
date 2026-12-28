@@ -29,7 +29,7 @@ import org.ermaster2.model.SqlBlock
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Txt
 
-private fun SqlPosition.label() = when (this) {
+internal fun SqlPosition.label() = when (this) {
     SqlPosition.BEFORE_TABLES -> Txt.propertiesPanel.beforeTables
     SqlPosition.BEFORE_VIEWS -> Txt.propertiesPanel.beforeViews
     SqlPosition.AT_END -> Txt.propertiesPanel.atEnd
@@ -58,25 +58,47 @@ internal fun OwnSqlSection(editor: EditorState) {
                         Modifier.weight(1f).clickable(role = Role.Button) { editor.selection = setOf(b.id); editor.focusCanvas() }.testTag("sql-block-${b.name}").padding(horizontal = 6.dp, vertical = 3.dp),
                         color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    if (same.size > 1) {
-                        ActionIcon(RowAction.UP, Txt.propertiesPanel.up, Modifier.testTag("sql-block-up-${b.name}"), enabled = i > 0) { editor.edit { SqlBlockEdits.move(it, b.id, -1) } }
-                        ActionIcon(RowAction.DOWN, Txt.propertiesPanel.down, Modifier.testTag("sql-block-down-${b.name}"), enabled = i < same.lastIndex) { editor.edit { SqlBlockEdits.move(it, b.id, 1) } }
-                    }
+                    SqlBlockOrder(editor, same, i)
                 }
             }
         }
     }
-    TextButton(onClick = {
-        var id = ""
-        editor.edit { d -> SqlBlockEdits.add(d).also { id = it.second }.first }
-        editor.selection = setOf(id)
-        editor.focusSqlBlockName = id
-    }, Modifier.testTag("add-sql-block")) { Text(Txt.propertiesPanel.addOwnSql) }
+    TextButton(onClick = { editor.selection = setOf(addSqlBlock(editor)) }, Modifier.testTag("add-sql-block")) { Text(Txt.propertiesPanel.addOwnSql) }
 }
 
-/** One block of the model's own SQL: name, position in the export, text. */
+/** Adds a block and puts the cursor into its name; the caller shows it. */
+internal fun addSqlBlock(editor: EditorState): String {
+    var id = ""
+    editor.edit { d -> SqlBlockEdits.add(d).also { id = it.second }.first }
+    editor.focusSqlBlockName = id
+    return id
+}
+
+/** Moves the block at [index] among the ones with the [same] position. */
+@Composable
+internal fun SqlBlockOrder(editor: EditorState, same: List<SqlBlock>, index: Int) {
+    if (same.size < 2) return
+    val b = same[index]
+    ActionIcon(RowAction.UP, Txt.propertiesPanel.up, Modifier.testTag("sql-block-up-${b.name}"), enabled = index > 0) { editor.edit { SqlBlockEdits.move(it, b.id, -1) } }
+    ActionIcon(RowAction.DOWN, Txt.propertiesPanel.down, Modifier.testTag("sql-block-down-${b.name}"), enabled = index < same.lastIndex) { editor.edit { SqlBlockEdits.move(it, b.id, 1) } }
+}
+
+/** One block of the model's own SQL in the panel, with the way back to the overview. */
 @Composable
 internal fun SqlBlockProperties(editor: EditorState, b: SqlBlock) {
+    Column {
+        SqlBlockFields(editor, b)
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = editor::showOverview) { Text(Txt.propertiesPanel.backToOverview) }
+            OutlinedButton(onClick = editor::deleteSelection) { Text(Txt.propertiesPanel.deleteOwnSql) }
+        }
+    }
+}
+
+/** Name, position in the export and text of a block. */
+@Composable
+internal fun SqlBlockFields(editor: EditorState, b: SqlBlock) {
     fun change(key: String, f: (SqlBlock) -> SqlBlock) = editor.edit("${b.id}.$key") { SqlBlockEdits.update(it, b.id, f) }
     val nameFocus = remember { FocusRequester() }
     LaunchedEffect(editor.focusSqlBlockName) {
@@ -101,10 +123,5 @@ internal fun SqlBlockProperties(editor: EditorState, b: SqlBlock) {
         }
         ElementHints(editor, editor.issues.filter { it.elementId == b.id }, emptyList())
         Text(Txt.propertiesPanel.ownSqlHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = editor::showOverview) { Text(Txt.propertiesPanel.backToOverview) }
-            OutlinedButton(onClick = editor::deleteSelection) { Text(Txt.propertiesPanel.deleteOwnSql) }
-        }
     }
 }

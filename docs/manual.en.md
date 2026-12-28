@@ -873,6 +873,17 @@ categories, table options). The list is on the left, the selected element on the
 
 ![Dialog of a table, tab "Indexes"](images/properties-dialog-indexes-en.png)
 
+A view has the tabs **Query**, **Columns** and **General**:
+
+![Dialog of a view, tab "Query"](images/properties-dialog-view-en.png)
+
+The model has the tabs **General** (database, default schema, extensions), **Own SQL** and **Hints**. A click on the hints in the status bar
+opens this tab at once:
+
+![Dialog of the model, tab "Own SQL"](images/properties-dialog-model-en.png)
+
+Relationships, notes and categories have a plain dialog without tabs. In the search bar (Ctrl+F) **Properties…** opens the dialog of the current hit, for own SQL the one of the model.
+
 - Changes show in the diagram at once and are checked at once. **OK** makes **one undo step** of all of them.
 - **Cancel** or Esc restores the state before the dialog was opened. If that was a mistake, **Redo** (Ctrl+Y) brings the changes back.
 - When a hint or **Select** (schemas) leads from the dialog of the model to another element, the changes made so far are kept as an undo step.

@@ -18,6 +18,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   reports policies without effect, and an AI has `set_row_security`, `set_policy` and `delete_policy` (#177) (#183).
 - Properties in dialogs instead of the side panel, as a choice under Settings → Edit properties: a double click opens the element, on the empty canvas the model; a table has
   tabs for columns, indexes, constraints, policies and general properties. OK makes one undo step of all changes, Cancel takes them back (#184) (#185).
+- In dialogs, a view and the model have tabs too, and the search bar opens the properties of the hit (#184) (#188).
 
 ### Fixed
 - The PostgreSQL export creates the extensions `pg_trgm`, `btree_gist` and `btree_gin` when an index or an exclusion constraint needs
