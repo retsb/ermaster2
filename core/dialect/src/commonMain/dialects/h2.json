@@ -22,7 +22,25 @@
     ]
   },
   "sql": { "charLength": ["char_length", "length", "character_length"], "regexMatch": "REGEXP_LIKE({0}, {1})" },
+  "statements": {
+    "first": [
+      "ALTER", "ANALYZE", "BACKUP", "BEGIN", "CALL", "CHECKPOINT", "COMMENT", "COMMIT", "CREATE", "DELETE", "DROP",
+      "EXECUTE", "EXPLAIN", "GRANT", "HELP", "INSERT", "MERGE", "PREPARE", "REFRESH", "RELEASE", "REVOKE", "ROLLBACK",
+      "RUNSCRIPT", "SAVEPOINT", "SCRIPT", "SELECT", "SET", "SHOW", "SHUTDOWN", "START", "TABLE", "TRUNCATE", "UPDATE",
+      "USE", "VALUES", "WITH", "REPLACE",
+      "DECLARE", "DEALLOCATE"
+    ],
+    "modifiers": [
+      "OR", "REPLACE", "FORCE", "NOFORCE", "CACHED", "MEMORY", "LOCAL", "GLOBAL", "TEMP", "TEMPORARY", "LINKED",
+      "UNIQUE", "NULLS", "DISTINCT", "SPATIAL", "PRIMARY", "MATERIALIZED", "NOT", "PERSISTENT", "ALL"
+    ],
+    "objects": [
+      "AGGREGATE", "ALIAS", "CONSTANT", "DOMAIN", "HASH", "INDEX", "KEY", "OBJECTS", "ROLE", "SCHEMA", "SEQUENCE",
+      "SYNONYM", "TABLE", "TRIGGER", "TYPE", "USER", "VIEW"
+    ]
+  },
   "types": {
+    "createTypes": true,
     "builtIn": [
       "bigint", "integer", "varchar", "boolean", "numeric", "date", "timestamp", "timestamp with time zone", "uuid", "json",
       "smallint", "tinyint", "char", "clob", "double precision", "real", "decfloat", "time", "time with time zone",
@@ -124,7 +142,7 @@
     "primaryKey": { "name": "id", "type": "bigint", "keyGeneration": "BY_DEFAULT" }
   },
   "export": {
-    "options": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments"],
+    "options": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments", "ownSql"],
     "hints": {
       "dropTables": "DROP TABLE IF EXISTS … CASCADE",
       "createSchemas": "CREATE SCHEMA IF NOT EXISTS",

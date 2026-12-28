@@ -25,7 +25,39 @@
   },
   "strings": { "typedDateLiterals": true },
   "sql": { "charLength": ["length"], "regexMatch": "REGEXP_LIKE({0}, {1})" },
+  "statements": {
+    "first": [
+      "ADMINISTER", "ALTER", "ANALYZE", "ASSOCIATE", "AUDIT", "BEGIN", "CALL", "COMMENT", "COMMIT", "CREATE",
+      "DECLARE", "DELETE", "DISASSOCIATE", "DROP", "EXPLAIN", "FLASHBACK", "GRANT", "INSERT", "LOCK", "MERGE",
+      "NOAUDIT", "PURGE", "RENAME", "REVOKE", "ROLLBACK", "SAVEPOINT", "SELECT", "SET", "TRUNCATE", "UPDATE",
+      "VALUES", "WITH", "ACCEPT", "ACC", "APPEND", "ARCHIVE", "ATTRIBUTE", "BREAK", "BRE", "BTITLE", "CHANGE",
+      "CLEAR", "CL", "COLUMN", "COL", "COMPUTE", "CONNECT", "CONN", "COPY", "DEFINE", "DEF", "DESCRIBE", "DESC",
+      "DISCONNECT", "DISC", "EDIT", "EXECUTE", "EXEC", "EXIT", "GET", "HELP", "HOST", "INPUT", "LIST", "PASSWORD",
+      "PAUSE", "PRINT", "PROMPT", "PRO", "QUIT", "RECOVER", "REMARK", "REM", "REPFOOTER", "REPHEADER", "RUN", "SAVE",
+      "SHOW", "SHO", "SHUTDOWN", "SPOOL", "SPO", "START", "STARTUP", "STORE", "TIMING", "TTITLE", "UNDEFINE", "UNDEF",
+      "VARIABLE", "VAR", "WHENEVER", "XQUERY"
+    ],
+    "modifiers": [
+      "OR", "REPLACE", "AND", "RESOLVE", "COMPILE", "NOFORCE", "FORCE", "EDITIONABLE", "NONEDITIONABLE", "EDITIONING",
+      "NO", "GLOBAL", "PRIVATE", "TEMPORARY", "SHARDED", "DUPLICATED", "IMMUTABLE", "BLOCKCHAIN", "JSON",
+      "COLLECTION", "HYBRID", "EXTERNAL", "UNIQUE", "BITMAP", "MULTIVALUE", "VECTOR", "SEARCH", "PUBLIC", "SHARED",
+      "MATERIALIZED", "BIGFILE", "SMALLFILE", "UNDO", "RELATIONAL", "DUALITY", "IF", "NOT", "EXISTS", "PLUGGABLE",
+      "LOCKDOWN", "DEFAULT", "FLASHBACK",
+      "USECASE", "FLEXIBLE", "LOCAL", "MANDATORY"
+    ],
+    "objects": [
+      "ANALYTIC", "ANNOTATION", "ASSERTION", "ATTRIBUTE", "AUDIT", "CLUSTER", "CONTEXT", "CONTROLFILE", "DATABASE",
+      "DIMENSION", "DIRECTORY", "DISKGROUP", "DOMAIN", "EDITION", "FUNCTION", "HIERARCHY", "INDEX", "INDEXTYPE",
+      "INMEMORY", "JAVA", "LIBRARY", "LOGICAL", "MLE", "OPERATOR", "OUTLINE", "PACKAGE", "PFILE", "PMEM", "PROCEDURE",
+      "PROFILE", "PROPERTY", "RESOURCE", "RESTORE", "ROLE", "ROLLBACK", "SCHEMA", "SEQUENCE", "SESSION", "SPFILE",
+      "SYNONYM", "SYSTEM", "TABLE", "TABLESPACE", "TRIGGER", "TRUE", "TYPE", "USER", "VIEW", "LOG", "ZONEMAP",
+      "ARCHIVE",
+      "DATA", "END"
+    ],
+    "typeAs": ["OBJECT", "TABLE", "VARRAY", "VARYING", "OPAQUE", "JSON"]
+  },
   "types": {
+    "createTypes": true,
     "builtIn": [
       "number", "varchar2", "date", "timestamp", "boolean", "clob", "blob", "char", "nvarchar2", "nchar", "nclob", "raw",
       "binary_float", "binary_double", "float", "timestamp with time zone", "timestamp with local time zone", "json",
@@ -137,7 +169,7 @@
     "primaryKey": { "name": "id", "type": "number(19)", "keyGeneration": "BY_DEFAULT" }
   },
   "export": {
-    "options": ["dropTables", "foreignKeys", "indexes", "comments"],
+    "options": ["dropTables", "foreignKeys", "indexes", "comments", "ownSql"],
     "hints": {
       "dropTables": "DROP TABLE IF EXISTS … CASCADE CONSTRAINTS PURGE",
       "foreignKeys": "ALTER TABLE … FOREIGN KEY",

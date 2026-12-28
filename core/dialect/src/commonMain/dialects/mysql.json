@@ -43,6 +43,25 @@
   },
   "strings": { "backslashEscapes": true },
   "sql": { "charLength": ["char_length", "character_length"], "regexMatch": "REGEXP_LIKE({0}, {1})", "concat": "CONCAT" },
+  "statements": {
+    "first": [
+      "ALTER", "ANALYZE", "BEGIN", "BINLOG", "CACHE", "CALL", "CHANGE", "CHECK", "CHECKSUM", "CLONE", "COMMIT",
+      "CREATE", "DEALLOCATE", "DELETE", "DELIMITER", "DESC", "DESCRIBE", "DO", "DROP", "EXECUTE", "EXPLAIN", "FLUSH",
+      "GET", "GRANT", "HANDLER", "HELP", "IMPORT", "INSERT", "INSTALL", "KILL", "LOAD", "LOCK", "OPTIMIZE", "PREPARE",
+      "PURGE", "RELEASE", "RENAME", "REPAIR", "REPLACE", "RESET", "RESIGNAL", "RESTART", "REVOKE", "ROLLBACK",
+      "SAVEPOINT", "SELECT", "SET", "SHOW", "SHUTDOWN", "SIGNAL", "SOURCE", "START", "STATUS", "STOP", "SYSTEM",
+      "TABLE", "TRUNCATE", "UNINSTALL", "UNLOCK", "UPDATE", "USE", "VALUES", "WARNINGS", "NOWARNING", "WITH", "XA",
+      "CHARSET", "CONNECT", "PROMPT", "TEE", "NOTEE", "PAGER", "NOPAGER", "EXIT", "QUIT"
+    ],
+    "modifiers": [
+      "OR", "REPLACE", "TEMPORARY", "UNIQUE", "FULLTEXT", "SPATIAL", "AGGREGATE", "SQL", "SECURITY", "DEFINER",
+      "INVOKER", "UNDO", "ONLINE", "OFFLINE", "IGNORE", "JSON", "RELATIONAL", "DUALITY", "MATERIALIZED", "EXTERNAL"
+    ],
+    "objects": [
+      "DATABASE", "SCHEMA", "EVENT", "FUNCTION", "INDEX", "INSTANCE", "LOGFILE", "PROCEDURE", "RESOURCE", "ROLE",
+      "SERVER", "SPATIAL", "TABLE", "TABLESPACE", "TRIGGER", "USER", "VIEW", "PREPARE", "LIBRARY"
+    ]
+  },
   "types": {
     "builtIn": [
       "int", "bigint", "varchar", "text", "datetime", "timestamp", "date", "decimal", "boolean", "tinyint", "smallint",
@@ -149,7 +168,7 @@
     "primaryKey": { "name": "id", "type": "bigint", "keyGeneration": "AUTOINCREMENT" }
   },
   "export": {
-    "options": ["dropTables", "foreignKeys", "indexes", "comments"],
+    "options": ["dropTables", "foreignKeys", "indexes", "comments", "ownSql"],
     "hints": {
       "dropTables": "DROP TABLE IF EXISTS",
       "foreignKeys": "ALTER TABLE … FOREIGN KEY",

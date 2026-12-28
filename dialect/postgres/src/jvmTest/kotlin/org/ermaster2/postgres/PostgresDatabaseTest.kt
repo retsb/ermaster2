@@ -2,6 +2,7 @@ package org.ermaster2.postgres
 
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.PostgresImporter
+import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.erm.DatabaseVersions
@@ -21,7 +22,10 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
+import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicTest
@@ -302,6 +306,41 @@ class PostgresDatabaseTest {
                     storedModel.assertKeeps(place.diagram, PostgresImporter.import(conn).diagram)
                 }
             }
+            val ownSql = DynamicTest.dynamicTest("own SQL") {
+                val d = Diagram(
+                    tables = listOf(
+                        Table(
+                            "t", "ticket", Bounds(0, 0),
+                            columns = listOf(
+                                Column("c1", "id", "bigint", primaryKey = true, default = ColumnDefault.Expression("nextval('ticket_no')")),
+                                Column("c2", "state", "mood", default = ColumnDefault.Expression("first_mood()")),
+                            ),
+                        ),
+                        Table("v", "open_ticket", Bounds(0, 0), view = ViewDefinition("SELECT id FROM tickets_in('ok')")),
+                    ),
+                    sqlBlocks = listOf(
+                        SqlBlock("s1", "mood", SqlPosition.BEFORE_TABLES, "CREATE TYPE mood AS ENUM ('ok', 'bad')"),
+                        SqlBlock("s2", "ticket_no", SqlPosition.BEFORE_TABLES, "CREATE SEQUENCE ticket_no START 5"),
+                        // reads a table that comes later: PostgreSQL would refuse it without check_function_bodies = false
+                        SqlBlock("s3", "ticket_count", SqlPosition.BEFORE_TABLES, "CREATE FUNCTION ticket_count() RETURNS bigint LANGUAGE sql AS 'SELECT count(*) FROM ticket'"),
+                        SqlBlock("s4", "first_mood", SqlPosition.BEFORE_TABLES, "CREATE FUNCTION first_mood() RETURNS mood LANGUAGE sql AS $$ SELECT 'ok'::mood; $$;"),
+                        SqlBlock("s5", "tickets_in", SqlPosition.BEFORE_VIEWS, "CREATE FUNCTION tickets_in(m mood) RETURNS SETOF ticket LANGUAGE sql AS $$ SELECT * FROM ticket WHERE state = m $$"),
+                        SqlBlock("s6", "rights", SqlPosition.AT_END, "GRANT SELECT ON ALL TABLES IN SCHEMA public TO PUBLIC;\nREVOKE SELECT ON ticket FROM PUBLIC;"),
+                    ),
+                )
+                assertEquals(emptyList(), ModelCheck.check(d).map { it.message })
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { st ->
+                        st.execute(PostgresDdlGenerator.generate(d))
+                        st.execute("INSERT INTO ticket DEFAULT VALUES")
+                        st.executeQuery("SELECT id, ticket_count(), has_table_privilege('pg_monitor', 'ticket', 'SELECT'), has_table_privilege('pg_monitor', 'open_ticket', 'SELECT'), current_setting('check_function_bodies') FROM open_ticket").use { rs ->
+                            rs.next()
+                            assertEquals(listOf("5", "1", "f", "t", "on"), (1..5).map { rs.getString(it) })
+                        }
+                    }
+                }
+            }
             val defaultClasses = DynamicTest.dynamicTest("types an extension makes indexable") {
                 // every type of the configuration: an index over it runs with the extension and fails without
                 db.createConnection("").use { conn ->
@@ -461,7 +500,7 @@ class PostgresDatabaseTest {
                     assertTrue(!itemRooms.view!!.materialized && "LEFT JOIN shop.room r ON r.id = i.id" in itemRooms.view!!.sql, itemRooms.view!!.sql)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, extensions, defaultClasses, methodRules, checkedTypes, handWritten) + files.map { file ->
+            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, extensions, ownSql, defaultClasses, methodRules, checkedTypes, handWritten) + files.map { file ->
                 DynamicTest.dynamicTest(TestCorpus.label(file)) {
                     val diagram = TestCorpus.loadFor(file, Database.POSTGRESQL)
                     Files.createDirectories(outDir)

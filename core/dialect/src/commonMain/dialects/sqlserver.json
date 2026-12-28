@@ -31,7 +31,31 @@
   },
   "strings": { "nationalPrefix": "N" },
   "sql": { "charLength": ["len"], "concat": "CONCAT" },
+  "statements": {
+    "first": [
+      "ADD", "ALTER", "BACKUP", "BEGIN", "BREAK", "BULK", "CHECKPOINT", "CLOSE", "COMMIT", "CONTINUE", "COPY",
+      "CREATE", "DBCC", "DEALLOCATE", "DECLARE", "DELETE", "DENY", "DISABLE", "DROP", "ELSE", "ENABLE", "END", "EXEC",
+      "EXECUTE", "FETCH", "GET", "GOTO", "GRANT", "IF", "INSERT", "KILL", "LINENO", "MERGE", "MOVE", "OPEN", "PRINT",
+      "RAISERROR", "READTEXT", "RECEIVE", "RECONFIGURE", "RENAME", "RESTORE", "RETURN", "REVERT", "REVOKE",
+      "ROLLBACK", "SAVE", "SELECT", "SEND", "SET", "SETUSER", "SHUTDOWN", "THROW", "TRUNCATE", "UPDATE", "UPDATETEXT",
+      "USE", "WAITFOR", "WHILE", "WITH", "WRITETEXT"
+    ],
+    "modifiers": [
+      "OR", "ALTER", "REPLACE", "UNIQUE", "CLUSTERED", "NONCLUSTERED", "COLUMNSTORE", "PRIMARY", "SPATIAL", "VECTOR",
+      "JSON", "EXTERNAL", "MATERIALIZED", "SERVER", "DATABASE"
+    ],
+    "objects": [
+      "AGGREGATE", "APPLICATION", "ASSEMBLY", "ASYMMETRIC", "AUTHORIZATION", "AVAILABILITY", "BROKER", "CERTIFICATE",
+      "COLUMN", "CONTRACT", "CREDENTIAL", "CRYPTOGRAPHIC", "DATA", "DATABASE", "DEFAULT", "ENDPOINT", "EVENT",
+      "FEDERATION", "FILE", "FULLTEXT", "FUNCTION", "INDEX", "LANGUAGE", "LIBRARY", "LOGIN", "MASTER", "MESSAGE",
+      "MODEL", "PARTITION", "PROC", "PROCEDURE", "QUEUE", "REMOTE", "RESOURCE", "ROLE", "ROUTE", "RULE", "SCHEMA",
+      "SEARCH", "SECURITY", "SELECTIVE", "SENSITIVITY", "SEQUENCE", "SERVER", "SERVICE", "SIGNATURE", "STATISTICS",
+      "SYMMETRIC", "SYNONYM", "TABLE", "TRIGGER", "TYPE", "USER", "VIEW", "WORKLOAD", "XML"
+    ],
+    "typeAs": ["TABLE"]
+  },
   "types": {
+    "createTypes": true,
     "builtIn": [
       "int", "bigint", "nvarchar", "varchar", "datetime2", "date", "decimal", "bit", "smallint", "tinyint", "nchar", "char",
       "uniqueidentifier", "numeric", "float", "real", "money", "smallmoney", "time", "datetimeoffset", "datetime",
@@ -157,7 +181,7 @@
     "primaryKey": { "name": "id", "type": "bigint", "keyGeneration": "AUTOINCREMENT" }
   },
   "export": {
-    "options": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments"],
+    "options": ["dropTables", "createSchemas", "foreignKeys", "indexes", "comments", "ownSql"],
     "hints": {
       "dropTables": "DROP TABLE IF EXISTS",
       "createSchemas": "CREATE SCHEMA",

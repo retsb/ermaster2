@@ -11,12 +11,17 @@ import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.erm.withFoldedNames
+import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
+import org.ermaster2.model.Table
+import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
@@ -87,6 +92,26 @@ abstract class H2DatabaseTest {
         update(sql); false
     } catch (_: SQLException) {
         true
+    }
+
+    @Test
+    fun `own SQL runs at its place`() = db { c ->
+        val d = Diagram(
+            database = Database.H2,
+            tables = listOf(
+                Table("t", "ticket", Bounds(0, 0), columns = listOf(Column("c1", "id", "int", primaryKey = true), Column("c2", "state", "state"))),
+                Table("v", "answer", Bounds(0, 0), view = ViewDefinition("SELECT twice(id) AS n FROM ticket")),
+            ),
+            sqlBlocks = listOf(
+                SqlBlock("s1", "state", SqlPosition.BEFORE_TABLES, "CREATE DOMAIN state AS varchar(10) DEFAULT 'new'"),
+                SqlBlock("s2", "twice", SqlPosition.BEFORE_VIEWS, "CREATE ALIAS twice AS $$ int twice(int n) { return 2 * n; } $$"),
+                SqlBlock("s3", "rights", SqlPosition.AT_END, "GRANT SELECT ON answer TO PUBLIC"),
+            ),
+        )
+        assertEquals(emptyList(), ModelCheck.check(d).map { it.message })
+        c.script(H2DdlGenerator.generate(d), "own-sql")
+        c.update("INSERT INTO ticket (id) VALUES (21)")
+        assertEquals(listOf("new 42"), c.lines("SELECT state, n FROM ticket, answer"))
     }
 
     @Test

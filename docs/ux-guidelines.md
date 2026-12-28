@@ -73,6 +73,8 @@ selection and database, and putting rarely used settings behind a fold, not by l
 - Free text with completion is preferred over long drop-down lists (types, operator classes).
 - **Several values out of a known set** (PostgreSQL extensions, 2026-12-27, #175) are listed with an icon that removes each, and a
   drop-down list below adds one. Its field on top filters the list and also takes a name that is not in it.
+- **What has no place on the canvas** (own SQL, 2026-12-28, #177) is listed in the overview, and a click opens it in the panel as if it were selected
+  on the canvas. Esc leads back to the overview at once.
 - **The properties panel shows the frequent things, details on demand** (decision 2026-12-19): columns, indexes and
   constraints are compact rows; a click opens the details of one element, and only one is open at a time. Rarely
   used settings that belong to no element (table options such as STRICT, storage parameters) go into a folded

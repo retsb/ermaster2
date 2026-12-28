@@ -12,6 +12,7 @@ import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
+import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -20,7 +21,10 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
+import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicNode
@@ -31,6 +35,7 @@ import org.junit.jupiter.api.parallel.ExecutionMode
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
+import org.testcontainers.images.builder.Transferable
 import java.math.BigDecimal
 import java.nio.file.Files
 import java.nio.file.Path
@@ -168,6 +173,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                         DynamicTest.dynamicTest("sample model") { sample(server, image) },
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server, image) },
                         DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
+                        DynamicTest.dynamicTest("own SQL") { ownSql(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
                         DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
@@ -260,6 +266,32 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
         KeyOrder.statements.forEach { c.run(it) }
         val back = MysqlImporter.import(c)
         KeyOrder.check(back.diagram, back.warnings, MysqlDdlGenerator.generate(back.diagram))
+    }
+
+    /** Run by the server's own client: `DELIMITER` is its command, the server does not know it. */
+    private fun ownSql(server: Server) {
+        val d = Diagram(
+            database = database,
+            tables = listOf(
+                Table("t", "ticket", Bounds(0, 0), columns = listOf(Column("c1", "id", "int", notNull = true, primaryKey = true), Column("c2", "state", "varchar(10)"))),
+                Table("v", "answer", Bounds(0, 0), view = ViewDefinition("SELECT twice(id) AS n, state FROM ticket")),
+            ),
+            sqlBlocks = listOf(
+                SqlBlock("s1", "twice", SqlPosition.BEFORE_VIEWS, "CREATE FUNCTION twice(n int) RETURNS int DETERMINISTIC\nBEGIN\n  DECLARE r int;\n  SET r = 2 * n;\n  RETURN r;\nEND"),
+                SqlBlock("s2", "state", SqlPosition.AT_END, "CREATE TRIGGER ticket_state BEFORE INSERT ON ticket FOR EACH ROW\nBEGIN\n  SET NEW.state = 'new';\nEND;"),
+                SqlBlock("s4", "own delimiter", SqlPosition.AT_END, "-- mine\nDELIMITER ;;\nCREATE PROCEDURE p()\nBEGIN\n  SELECT 1;\nEND;;\n-- done"),
+                SqlBlock("s5", "without BEGIN", SqlPosition.AT_END, "CREATE TRIGGER ticket_id BEFORE UPDATE ON ticket FOR EACH ROW IF NEW.id < 0 THEN SET NEW.id = 0; END IF ;\n-- two in one block\nCREATE TRIGGER ticket_gone BEFORE DELETE ON ticket FOR EACH ROW SET @gone = OLD.id;"),
+                SqlBlock("s3", "first ticket", SqlPosition.AT_END, "INSERT INTO ticket (id) VALUES (21) -- the answer"),
+            ),
+        )
+        val name = server.database()
+        val sql = MysqlDdlGenerator.generate(d)
+        output("own-sql.sql", sql)
+        server.container.copyFileToContainer(Transferable.of(sql), "/tmp/$name.sql")
+        val client = dumpTool.removeSuffix("dump").removeSuffix("-")
+        val result = server.container.execInContainer("sh", "-c", "$client -uroot -p$PASSWORD $name < /tmp/$name.sql")
+        assertEquals(0, result.exitCode, result.stderr)
+        server.connect(name).use { c -> assertEquals(listOf("42", "new"), c.rows("SELECT n, state FROM answer").single().values.map { it.toString() }) }
     }
 
     // ------------------------------------------------------------ Names and types

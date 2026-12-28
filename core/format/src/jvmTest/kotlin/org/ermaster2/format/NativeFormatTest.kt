@@ -17,6 +17,8 @@ import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -276,6 +278,15 @@ class NativeFormatTest {
     }
 
     @Test
+    fun `own SQL is kept in its order, only written when there is some`() {
+        assertTrue("sqlBlocks" !in NativeFormat.write(sample))
+        val d = sample.copy(sqlBlocks = listOf(SqlBlock("s2", "grants", SqlPosition.AT_END, "GRANT a TO b;\n"), SqlBlock("s1", "type", SqlPosition.BEFORE_TABLES, "CREATE TYPE x")))
+        val text = NativeFormat.write(d)
+        assertEquals(emptyList(), schemaErrors(text))
+        assertEquals(d, NativeFormat.read(text))
+    }
+
+    @Test
     fun `the export options are kept, only those that differ from the default are written`() {
         assertTrue("exportOptions" !in NativeFormat.write(sample))
         val d = sample.copy(exportOptions = DdlOptions(dropTables = true, comments = false))
@@ -286,7 +297,7 @@ class NativeFormatTest {
         // every option on its own, so that none is mixed up with another
         val all = listOf(
             DdlOptions(dropTables = true), DdlOptions(extensions = false), DdlOptions(createSchemas = false), DdlOptions(foreignKeys = false),
-            DdlOptions(indexes = false), DdlOptions(comments = false), DdlOptions(serialAsIdentity = true),
+            DdlOptions(indexes = false), DdlOptions(comments = false), DdlOptions(serialAsIdentity = true), DdlOptions(ownSql = false),
         )
         all.forEach { o ->
             val written = NativeFormat.write(sample.copy(exportOptions = o))

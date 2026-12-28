@@ -87,6 +87,20 @@ object ModelCheck {
         }
         val indexNames = d.tables.flatMap { t -> t.indexes.map { t.namespace() to key(it.name) } }
         val takenNames = if (features.indexNamesApartFromTables) indexNames else indexNames + relations.keys
+        val ownTypes = OwnSql.createdTypes(d)
+        d.sqlBlocks.filter { it.sql.isBlank() }.forEach { warning(it.id, Txt.modelCheck.ownSqlEmptySkipped(name = it.name)) }
+        OwnSqlSyntax.check(d).forEach { (b, message) -> warning(b.id, message) }
+        OwnSqlReferences.check(d).forEach { (b, finding) ->
+            val table = finding.table
+            warning(
+                b.id,
+                when {
+                    table == null -> Txt.modelCheck.ownSqlTableMissing(name = b.name, table = finding.name)
+                    table.isView -> Txt.modelCheck.ownSqlViewLater(name = b.name, view = finding.name)
+                    else -> Txt.modelCheck.ownSqlTableLater(name = b.name, table = finding.name)
+                },
+            )
+        }
         val takenCount = takenNames.groupingBy { it }.eachCount()
 
         for (t in d.tables) {
@@ -108,6 +122,8 @@ object ModelCheck {
                     TypeCheck.Missing -> error(t.id, Txt.modelCheck.typeMissing(what = what), c.id, Field.TYPE)
                     TypeCheck.Invalid -> error(t.id, Txt.modelCheck.invalidType(what = what, type = c.type), c.id, Field.TYPE)
                     TypeCheck.Unknown -> when {
+                        OwnSql.simpleName(c.type) in ownTypes -> Unit
+                        config.types.onlyBuiltIn && config.types.createTypes -> error(t.id, Txt.modelCheck.unknownTypeCreateOwn(what = what, type = c.type.trim()), c.id, Field.TYPE)
                         config.types.onlyBuiltIn -> error(t.id, Txt.modelCheck.unknownTypeHasNoOwn(what = what, type = c.type.trim(), database = config.name), c.id, Field.TYPE)
                         !config.types.freeNames -> warning(t.id, Txt.modelCheck.unknownTypeOwnTypeExtension(what = what, type = c.type.trim()), c.id, Field.TYPE)
                     }

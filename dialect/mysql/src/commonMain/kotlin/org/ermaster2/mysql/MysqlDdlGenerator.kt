@@ -2,6 +2,7 @@ package org.ermaster2.mysql
 
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.OwnSql
 import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -11,6 +12,7 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 
@@ -49,6 +51,7 @@ object MysqlDdlGenerator {
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${q(it.name)};") }
                 line("SET FOREIGN_KEY_CHECKS = 1;")
             }
+            ownSql(SqlPosition.BEFORE_TABLES)
             section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
             // indexes first: a foreign key uses an index that is there and creates one of its own otherwise
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
@@ -58,8 +61,14 @@ object MysqlDdlGenerator {
             if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
+            ownSql(SqlPosition.BEFORE_VIEWS)
             if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
+            ownSql(SqlPosition.AT_END)
             return out.toString()
+        }
+
+        private fun ownSql(position: SqlPosition) {
+            if (o.ownSql) out.append(OwnSql.section(diagram, position))
         }
 
         private fun section(title: String, body: () -> Unit) {

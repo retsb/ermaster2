@@ -73,6 +73,9 @@ The database test becomes an abstract base class with one subclass per member (`
       (`pg_indexam_has_property`) and try each option range at both ends (see `PostgresDatabaseTest`).
 - [ ] Extensions (`extensions`): types, index methods and operator classes a database gets from an extension count as known; the export
       creates the extensions a model uses, and those it lists (`Diagram.extensions`; without this section the choice does not appear; `suggestedExtensions` are offered there). `types.argumentRanges` limits a single numeric modifier (`vector(1..16000)`).
+- [ ] `statements` in the configuration: how statements begin, for the check of own SQL (`PublicScriptsTest` tries it with real scripts); how to split a script into statements: `SqlText`
+- [ ] Own SQL (`OwnSql`, #177): what the database's command line client needs around a routine (`/`, `DELIMITER`, `GO`), and the calls of `ownSql(…)`
+      at the three positions of the generator; run a script with a function, a type and a trigger through the real client.
 - [ ] Check the combinations, not only single features: MySQL and MariaDB refuse a CHECK constraint on a column that a
       foreign key changes itself (ON UPDATE CASCADE/SET NULL, ON DELETE SET NULL).
 - [ ] `KEYWORDS`-like catalog tables may list operators (MariaDB: `<=>`, `&&`) and lack a "reserved" column: try every

@@ -225,6 +225,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                         ctrl && e.key == Key.D -> { editor.duplicateSelection(); true }
                         e.key == Key.Escape -> {
                             if (pendingSource != null) editor.message = null
+                            // own SQL is opened from the overview
+                            if (editor.diagram.sqlBlocks.any { it.id in editor.selection }) editor.showOverview()
                             editor.tool = Tool.SELECT; editor.selection = emptySet(); pendingSource = null; connector = null; true
                         }
                         e.key == Key.F2 -> { editor.selection.singleOrNull()?.let { editor.editName(it) }; true }

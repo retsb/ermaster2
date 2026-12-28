@@ -114,10 +114,11 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
     val note = single?.let { id -> diagram.notes.firstOrNull { it.id == id } }
     val relationship = single?.let { id -> diagram.relationships.firstOrNull { it.id == id } }
     val noteConnection = single?.let { id -> diagram.noteConnections.firstOrNull { it.id == id } }
+    val sqlBlock = single?.let { id -> diagram.sqlBlocks.firstOrNull { it.id == id } }
     // in a category tab, an empty selection shows the open category
     val category = (single ?: editor.activeCategoryId.takeIf { selection.isEmpty() })
         ?.let { id -> diagram.categories.firstOrNull { it.id == id } }
-    Column(modifier.onKeyEvent { e -> (e.type == KeyEventType.KeyDown && e.key == Key.Escape).also { if (it) editor.focusCanvas() } }) {
+    Column(modifier.onKeyEvent { e -> (e.type == KeyEventType.KeyDown && e.key == Key.Escape).also { if (it) { if (sqlBlock != null) editor.showOverview() else editor.focusCanvas() } } }) {
         // stays while the rest scrolls: what is being edited
         PanelHeader(
             when {
@@ -127,11 +128,12 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
                 note != null -> Txt.common.note
                 relationship != null -> Txt.common.relationship
                 noteConnection != null -> Txt.propertiesPanel.noteConnection
+                sqlBlock != null -> Txt.common.ownSql
                 category != null -> Txt.common.category
                 selection.size > 1 -> Txt.propertiesPanel.elementsSelected(selectionCount = selection.size)
                 else -> Txt.common.diagram
             },
-            table?.name ?: category?.name
+            table?.name ?: category?.name ?: sqlBlock?.name
                 ?: relationship?.let { "${diagram.table(it.parentTableId)?.name} → ${diagram.table(it.childTableId)?.name}" },
         )
         ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
@@ -144,6 +146,7 @@ fun PropertiesPanel(editor: EditorState, modifier: Modifier) {
                         note != null -> NoteProperties(editor, note)
                         relationship != null -> RelationshipProperties(editor, relationship)
                         noteConnection != null -> NoteConnectionProperties(editor, noteConnection)
+                        sqlBlock != null -> SqlBlockProperties(editor, sqlBlock)
                         category != null -> CategoryProperties(editor, category)
                         selection.size > 1 -> {
                             AlignSection(editor)
@@ -187,6 +190,7 @@ private fun Overview(editor: EditorState) {
     DatabaseRow(editor)
     DefaultSchemaSection(editor)
     ExtensionsSection(editor)
+    OwnSqlSection(editor)
     FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(Txt.common.tablesCount(count = d.tables.count { !it.isView }))
         if (d.tables.any { it.isView }) Text(Txt.propertiesPanel.views(count = d.tables.count { it.isView }))
@@ -618,7 +622,7 @@ private fun RelationshipProperties(editor: EditorState, r: Relationship) {
 // ------------------------------------------------------------ Building blocks
 
 /** Enter ends a name: the keys of the canvas work again. */
-private fun Modifier.leaveOnEnter(editor: EditorState) = onPreviewKeyEvent { e ->
+internal fun Modifier.leaveOnEnter(editor: EditorState) = onPreviewKeyEvent { e ->
     (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)).also { if (it) editor.focusCanvas() }
 }
 
@@ -1093,7 +1097,7 @@ private fun ForeignKeyIndexHints(editor: EditorState, relationships: List<Relati
  * do not push the columns away.
  */
 @Composable
-private fun ElementHints(editor: EditorState, issues: List<ModelCheck.Issue>, missing: List<Relationship>) {
+internal fun ElementHints(editor: EditorState, issues: List<ModelCheck.Issue>, missing: List<Relationship>) {
     val count = issues.size + missing.size
     var open by remember { mutableStateOf(false) }
     if (count > MAX_OPEN_HINTS) {

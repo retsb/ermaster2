@@ -131,6 +131,8 @@ internal fun SqlExportPanel(
                 offer("foreignKeys", Txt.common.foreignKeys, options.foreignKeys) { options.copy(foreignKeys = it) }
                 offer("indexes", Txt.common.indexes, options.indexes) { options.copy(indexes = it) }
                 offer("comments", Txt.common.comments, options.comments) { options.copy(comments = it) }
+                // only when the model has some
+                if (diagram.sqlBlocks.isNotEmpty()) offer("ownSql", Txt.common.ownSql, options.ownSql) { options.copy(ownSql = it) }
                 offer("serialAsIdentity", Txt.sqlExportDialog.serialIdentity, options.serialAsIdentity) { options.copy(serialAsIdentity = it) }
                 Spacer(Modifier.height(12.dp))
                 Text(

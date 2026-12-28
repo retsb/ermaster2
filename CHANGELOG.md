@@ -8,6 +8,9 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 ### Added
 - PostgreSQL extensions are part of the model: a choice in the overview, which also takes names it does not know, taken over by the imports from an SQL file (`CREATE EXTENSION`) and from a
   database (those something depends on), and set by an AI with `set_extensions`. `citext`, `hstore` and `ltree` are known types (#175) (#180).
+- Own SQL in the model: named blocks (functions, types, triggers, grants …) that the SQL export writes before the tables, before the views or at the end, for every
+  database; in the overview, and for an AI with `get_own_sql`, `set_own_sql` and `delete_own_sql`. Types they create are known to the check, which warns about tables
+  they name that are missing or created later, and about typing errors at the start of a statement (#177) (#181).
 
 ### Fixed
 - The PostgreSQL export creates the extensions `pg_trgm`, `btree_gist` and `btree_gin` when an index or an exclusion constraint needs

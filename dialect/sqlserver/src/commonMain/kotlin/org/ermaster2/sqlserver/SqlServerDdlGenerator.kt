@@ -2,6 +2,7 @@ package org.ermaster2.sqlserver
 
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.OwnSql
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
@@ -9,6 +10,7 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 
@@ -61,6 +63,7 @@ object SqlServerDdlGenerator {
                 views.asReversed().forEach { line("DROP VIEW IF EXISTS ${it.qualifiedName()};") }
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()};") }
             }
+            ownSql(SqlPosition.BEFORE_TABLES)
             section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
 
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
@@ -70,6 +73,7 @@ object SqlServerDdlGenerator {
             if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
+            ownSql(SqlPosition.BEFORE_VIEWS)
             if (views.isNotEmpty() || emptyViews.isNotEmpty()) section(Txt.common.viewsSection) {
                 emptyViews.forEach { line(Txt.common.viewNoQuerySkipped(qualifiedName = it.qualifiedName())) }
                 views.forEach(::createView)
@@ -83,7 +87,12 @@ object SqlServerDdlGenerator {
                     line("GO")
                 }
             }
+            ownSql(SqlPosition.AT_END)
             return out.toString()
+        }
+
+        private fun ownSql(position: SqlPosition) {
+            if (o.ownSql) out.append(OwnSql.section(diagram, position))
         }
 
         private fun section(title: String, body: () -> Unit) {

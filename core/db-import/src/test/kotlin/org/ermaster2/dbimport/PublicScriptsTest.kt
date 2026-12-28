@@ -1,8 +1,12 @@
 package org.ermaster2.dbimport
 
+import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Database
+import org.ermaster2.model.Diagram
 import org.ermaster2.model.Language
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Texts
 import java.nio.file.Files
 import java.nio.file.Path
@@ -18,6 +22,19 @@ import kotlin.test.assertTrue
  * numbers and notes of `corpus/public/expected.txt`. The database tests of the dialects run the exports.
  */
 class PublicScriptsTest {
+
+    /** Real scripts of every database: whatever the check of own SQL says about them is wrong. */
+    @Test
+    fun `the check of own SQL finds no typing errors in scripts that work`() {
+        val wrong = Database.entries.flatMap { database ->
+            val files = TestCorpus.scripts(database) + listOf(TestCorpus.dir.resolve("showcase/${database.id}.sql"))
+            files.flatMap { file ->
+                val block = SqlBlock("own", file.name, SqlPosition.AT_END, file.readText())
+                Texts.inLanguage(Language.ENGLISH) { ModelCheck.check(Diagram(database = database, sqlBlocks = listOf(block))) }.map { "${database.id}: ${it.message}" }.filterNot { "has no table" in it }
+            }
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
 
     @Test
     fun `scripts of other projects give the expected tables and notes`() {

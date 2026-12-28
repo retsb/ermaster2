@@ -608,6 +608,44 @@ Manche Typen und Indizes gibt es in PostgreSQL erst mit einer Erweiterung. Der S
 - Ein eigenes Schema einer Erweiterung und ihre Version übernimmt der Import nicht.
 - **Kopieren in ein anderes Modell** nimmt die Liste nicht mit; dort nicht automatisch erkannte Erweiterungen von Hand ergänzen.
 
+### Eigenes SQL
+
+Funktionen, eigene Typen, Trigger, Rollen und Rechte kennt das Modell nicht. Damit das exportierte Skript trotzdem vollständig ist, nimmt
+es benannte SQL-Blöcke auf und schreibt sie mit in den SQL-Export. Das geht bei jeder Datenbank.
+
+![Eigenes SQL in der Übersicht](images/own-sql.png)
+
+- **+ Eigenes SQL** in der Übersicht (nichts ausgewählt) legt einen Block an. Ein Klick auf einen Block öffnet ihn im Panel; **Esc** oder
+  **Zur Übersicht** führt zurück. Die Suche (Strg+F) findet Blöcke über Namen und Text.
+- **Position im Export:**
+
+  | Position | Gedacht für |
+  |---|---|
+  | Vor den Tabellen | Typen, Sequenzen, Rollen und Funktionen, die Tabellen brauchen, z. B. in Defaults |
+  | Vor den Views | Funktionen, die Tabellen lesen und in Views vorkommen; Tabellen, Indizes und Fremdschlüssel gibt es dann schon |
+  | Am Ende | Trigger und Rechte |
+
+  Mehrere Blöcke derselben Position kommen in der Reihenfolge der Liste; die Pfeile verschieben sie.
+- Der Text bleibt, wie er ist. Ergänzt wird nur, was das Kommandozeilenprogramm der Datenbank zum Ausführen braucht, falls es fehlt: ein `;` am Ende,
+  bei Oracle `/` nach PL/SQL, bei MySQL und MariaDB `DELIMITER` um Routinen mit `;` im Rumpf, bei SQL Server `GO`. Stehen bei Oracle mehrere Routinen in
+  einem Block, gehört `/` zwischen sie; einfacher ist ein Block je Routine.
+- PostgreSQL prüft Funktionen schon beim Anlegen. Vor den Tabellen und vor den Views schaltet der Export das ab (`check_function_bodies`), weil eine
+  Funktion etwas verwenden darf, das erst später im Skript entsteht.
+- Typen, die ein Block vor den Tabellen anlegt (`CREATE TYPE`, `CREATE DOMAIN`), gelten in der Prüfung als bekannt.
+- **Prüfung:** Eine Warnung nennt Tabellen und Views, die es im Modell nicht gibt (z. B. nach dem Umbenennen) oder die erst nach dem Block angelegt
+  werden. Geprüft wird, wo sicher eine Tabelle steht: `CREATE TRIGGER … ON`, `CREATE POLICY … ON`, `ALTER TABLE`, `GRANT`/`REVOKE … ON`, `REFERENCES`,
+  `RETURNS SETOF`, `%ROWTYPE`. Außerdem findet die Prüfung Tippfehler am Anfang einer Anweisung (`GRNAT SELECT …`, `CREATE TRIGER …`, `CREATE TYPE … AS ENMU`) sowie Klammern,
+  Anführungszeichen und Kommentare, die nicht geschlossen sind. Rümpfe von Funktionen, Schemas, die das Modell nicht verwendet, und das übrige SQL prüft ERMaster2 nicht;
+  ob es gültig ist, sagt erst die Datenbank.
+
+  ![Warnung zu einer fehlenden Tabelle](images/own-sql-check.png)
+- **Tabellen vorher löschen** löscht eigene Typen und Funktionen nicht. Soll das Skript mehrmals laufen, gehört das in den Block, z. B.
+  `DROP TYPE IF EXISTS stimmung CASCADE;` oder `CREATE OR REPLACE FUNCTION …`.
+- **Keine Passwörter** eintragen: Der Text steht lesbar in der `.erm2`-Datei.
+- Die Importe übernehmen Funktionen, Typen und Trigger noch nicht als Blöcke, sondern nennen sie in den Import-Hinweisen.
+
+![Ein SQL-Block im Panel](images/own-sql-block.png)
+
 ### Für andere Datenbank speichern
 
 **Datei → Für andere Datenbank speichern…** legt eine Kopie des Modells für eine andere Datenbank als neue `.erm2`-Datei
@@ -627,7 +665,7 @@ an, z. B. ein PostgreSQL-Modell für MySQL. Das geöffnete Modell bleibt unverä
 - **Bericht:**
   - **Fehler im Ergebnis**: was die Prüfung im neuen Modell als Fehler meldet.
   - **Bitte prüfen**: SQL-Text, der für die alte Datenbank geschrieben ist (Abfragen von Views, Check-Constraints,
-    Defaults mit Funktionen, Bedingungen von Indizes) und unverändert übernommen wird. Übliche Defaults wie `now()`
+    Defaults mit Funktionen, Bedingungen von Indizes, [eigenes SQL](#eigenes-sql)) und unverändert übernommen wird. Übliche Defaults wie `now()`
     werden übersetzt (`CURRENT_TIMESTAMP`).
   - **Entfernt**: was die Zieldatenbank nicht kennt, z. B. Schemas, Index-Methoden wie `gin`, Operator-Klassen,
     INCLUDE, DEFERRABLE, NULLS NOT DISTINCT, Sortierfolgen, Tabellenoptionen, Schlüsselerzeugung an Stellen, an denen
@@ -700,6 +738,7 @@ Die Werkzeuge der KI:
 | `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
 | `set_default_schema` | das [Standardschema](#standardschema) des Modells setzen oder leeren |
 | `set_extensions` | die [Erweiterungen](#erweiterungen-postgresql) festlegen, die der Export zusätzlich zu den automatisch erkannten anlegt (PostgreSQL) |
+| `get_own_sql`, `set_own_sql`, `delete_own_sql` | [eigenes SQL](#eigenes-sql) lesen, anlegen oder ändern (Text, Position, Reihenfolge), löschen |
 | `add_columns`, `update_column`, `drop_columns` | Spalten anlegen, ändern, löschen |
 | `add_relationship`, `drop_relationship` | Fremdschlüssel anlegen (mit neuen oder vorhandenen Spalten) und löschen |
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | Indizes anlegen und löschen, fehlende Indizes auf Fremdschlüsselspalten ergänzen |
@@ -856,7 +895,8 @@ Rücksicht auf Groß- und Kleinschreibung, in
 - Namen, Schemas und Kommentaren von Tabellen und Views sowie in den Abfragen der Views,
 - Namen und Kommentaren von Spalten,
 - Namen von Indizes, Unique- und Check-Constraints (bei Check-Constraints auch in der Bedingung),
-- Texten von Notizen und Namen von Beziehungen.
+- Texten von Notizen und Namen von Beziehungen,
+- Namen und Text von [eigenem SQL](#eigenes-sql).
 
 Alle Treffer sind gelb hinterlegt. Der aktuelle Treffer wird ausgewählt und, falls nötig, in die Mitte der Zeichenfläche
 geholt; bei einem Spaltentreffer klappt das Panel die Spalte auf. Die Leiste zeigt, welcher Treffer es ist, z. B.
@@ -1241,9 +1281,11 @@ einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und gehör
 | Fremdschlüssel | `ALTER TABLE … ADD FOREIGN KEY` |
 | Indizes | `CREATE INDEX` |
 | Kommentare | `COMMENT ON` für Tabellen, Views, Spalten und Indizes |
+| Eigenes SQL | die Blöcke mit [eigenem SQL](#eigenes-sql); nur angeboten, wenn das Modell welche hat |
 | serial als IDENTITY | `bigserial` wird zu `bigint GENERATED BY DEFAULT AS IDENTITY` |
 
-- Die Reihenfolge im Skript ist: Erweiterungen, Schemas, Tabellen, Indizes, Fremdschlüssel, Views, Kommentare. Views stehen in der Reihenfolge
+- Die Reihenfolge im Skript ist: Erweiterungen, Schemas, Tabellen, Indizes, Fremdschlüssel, Views, Kommentare. [Eigenes SQL](#eigenes-sql) steht
+  vor den Tabellen, vor den Views und am Ende. Views stehen in der Reihenfolge
   des Diagramms, damit eine View auf eine vorher angelegte View zugreifen kann. Views ohne Abfrage werden mit einem
   Kommentar im Skript übersprungen. Indizes stehen vor den Fremdschlüsseln,
   weil ein Fremdschlüssel auf einen Unique-Index verweisen kann. Wer die Option **Indizes** abschaltet, muss solche Indizes

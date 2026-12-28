@@ -24,7 +24,29 @@
     ]
   },
   "sql": { "castOperator": true, "anyArray": true, "arrayLiterals": true, "charLength": ["char_length", "length", "character_length"], "regexOperator": "~", "regexMatch": "{0} ~ {1}", "droppedDefaults": ["^nextval\\s*\\("] },
+  "statements": {
+    "first": [
+      "ABORT", "ALTER", "ANALYZE", "ANALYSE", "BEGIN", "CALL", "CHECKPOINT", "CLOSE", "CLUSTER", "COMMENT", "COMMIT",
+      "COPY", "CREATE", "DEALLOCATE", "DECLARE", "DELETE", "DISCARD", "DO", "DROP", "END", "EXECUTE", "EXPLAIN",
+      "FETCH", "GRANT", "IMPORT", "INSERT", "LISTEN", "LOAD", "LOCK", "MERGE", "MOVE", "NOTIFY", "PREPARE",
+      "REASSIGN", "REFRESH", "REINDEX", "RELEASE", "REPACK", "RESET", "REVOKE", "ROLLBACK", "SAVEPOINT", "SECURITY",
+      "SELECT", "SET", "SHOW", "START", "TABLE", "TRUNCATE", "UNLISTEN", "UPDATE", "VACUUM", "VALUES", "WAIT", "WITH"
+    ],
+    "modifiers": [
+      "OR", "REPLACE", "GLOBAL", "LOCAL", "TEMP", "TEMPORARY", "UNLOGGED", "RECURSIVE", "MATERIALIZED", "UNIQUE",
+      "CONSTRAINT", "TRUSTED", "PROCEDURAL", "FOREIGN", "DEFAULT"
+    ],
+    "objects": [
+      "ACCESS", "AGGREGATE", "CAST", "COLLATION", "CONVERSION", "DATA", "DATABASE", "DOMAIN", "EVENT", "EXTENSION",
+      "FUNCTION", "GROUP", "INDEX", "LANGUAGE", "LARGE", "OPERATOR", "OWNED", "POLICY", "PRIVILEGES", "PROCEDURE",
+      "PROPERTY", "PUBLICATION", "ROLE", "ROUTINE", "RULE", "SCHEMA", "SEQUENCE", "SERVER", "STATISTICS",
+      "SUBSCRIPTION", "SYSTEM", "TABLE", "TABLESPACE", "TEXT", "TRANSFORM", "TRIGGER", "TYPE", "USER", "VIEW",
+      "WRAPPER"
+    ],
+    "typeAs": ["ENUM", "RANGE", "("]
+  },
   "types": {
+    "createTypes": true,
     "builtIn": [
       "bigint", "integer", "smallint", "text", "varchar", "boolean", "numeric", "date", "timestamp", "timestamptz",
       "uuid", "jsonb", "json", "bytea", "double precision", "real", "char", "time", "timetz", "interval",
@@ -197,7 +219,7 @@
     "primaryKey": { "name": "id", "type": "bigint", "keyGeneration": "BY_DEFAULT" }
   },
   "export": {
-    "options": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"],
+    "options": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity", "ownSql"],
     "hints": {
       "extensions": "CREATE EXTENSION IF NOT EXISTS",
       "dropTables": "DROP TABLE IF EXISTS … CASCADE",

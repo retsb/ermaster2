@@ -168,6 +168,12 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   indexes that use them (rules in `postgresql.json`). A gist or gin index over an own type is not taken as a sign of `btree_gist` or `btree_gin`: the type may be an
   enum, but also one with a class of its own (PostGIS). Types of extensions the configuration does not know stay "unknown" (warning).
   Schema and version of an extension are not modeled, and copying tables into another model does not take the list along. The import from a database takes over only the extensions that something it reads depends on.
+- Own SQL (2026-12-28, #177): named blocks for what the model does not represent, at three fixed positions of the script; no boxes on the canvas, since roles, grants and
+  triggers have nothing to show there and their order matters. The export does not read them, but for the types they create and what the command line client needs around a routine.
+  "Drop tables first" does not drop what they create. The check warns about missing tables only where a table must stand (`OwnSqlReferences`), not in the bodies of functions, where
+  variables, `WITH` names and temporary tables would give false warnings. Typing errors are found only where few words are possible, at the start of a statement (`OwnSqlSyntax`, word lists
+  in `statements` of the dialect configuration); a parser per database would be out of proportion. All of it is a warning, since a list may lack a word of a newer version.
+  Known limit: a column named `begin` or `end` without a table name before it, inside a MySQL routine, can make the export split the routine at the wrong place; `DELIMITER` lines in the block help.
 - MySQL: `SET DEFAULT` is accepted by MySQL but not applied, so it is not offered; a self-referencing `ON UPDATE CASCADE`
   is refused by MySQL at run time; MySQL 9.7 does not check a foreign key whose supporting composite unique index has
   a NULL in a later column (8.4 does). View comments cannot be stored in MySQL (dropped by the export); a primary key

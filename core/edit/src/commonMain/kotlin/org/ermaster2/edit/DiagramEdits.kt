@@ -39,7 +39,7 @@ object DiagramEdits {
     /** Names given automatically to new elements (`table1`, `column2`, `view1`, `Kategorie 1` …), meant to be replaced. */
     fun isGeneratedName(name: String): Boolean = GENERATED_NAME.matches(name)
 
-    private val GENERATED_NAME = Regex("""(table|view|column|Kategorie |Category )\d+""")
+    private val GENERATED_NAME = Regex("""(table|view|column|Kategorie |Category |SQL )\d+""")
 
     /** New table with the primary key column of the database's template (`id bigint` identity in PostgreSQL) at the position; returns diagram and ID. */
     fun addTable(d: Diagram, x: Int, y: Int): Pair<Diagram, String> {
@@ -139,7 +139,7 @@ object DiagramEdits {
     }
 
     /**
-     * Deletes tables, notes, relationships, note connections and categories (a category's members stay). Relationships of deleted tables are removed as well;
+     * Deletes tables, notes, relationships, note connections, own SQL blocks and categories (a category's members stay). Relationships of deleted tables are removed as well;
      * their FK columns in remaining tables are removed as in [deleteRelationship]. Note connections go along with their ends.
      */
     fun delete(d: Diagram, ids: Set<String>): Diagram {
@@ -155,6 +155,7 @@ object DiagramEdits {
         } while (result.relationships.sumOf { it.columns.size } < remaining.sumOf { it.columns.size })
         result = result.copy(
             notes = result.notes.filter { it.id !in ids },
+            sqlBlocks = result.sqlBlocks.filter { it.id !in ids },
             categories = result.categories.filter { it.id !in ids }.map { c -> c.copy(nodeIds = c.nodeIds.filter { it !in ids }) },
             noteConnections = result.noteConnections.filter { it.id !in ids && it.noteId !in ids && it.targetId !in ids },
         )

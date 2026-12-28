@@ -5,7 +5,7 @@
   "description": "What ERMaster2 knows about one database: types, names, features, templates. One file per database; the file name is the database id. DDL syntax that cannot be described as data lives in the dialect module's code.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "name", "identifiers", "types", "keyGeneration", "features", "indexMethods", "newTable", "export", "examples", "keywords"],
+  "required": ["id", "name", "identifiers", "types", "statements", "keyGeneration", "features", "indexMethods", "newTable", "export", "examples", "keywords"],
   "properties": {
     "$schema": { "type": "string" },
     "id": { "description": "Id as written in .erm2 files (\"database\"); equals the file name.", "type": "string", "pattern": "^[a-z0-9]+$" },
@@ -60,6 +60,18 @@
         "typedDateLiterals": { "description": "A date or timestamp compared with a string needs a typed literal, DATE '1900-01-01' (Oracle reads the string by the session's date format otherwise).", "type": "boolean" }
       }
     },
+    "statements": {
+      "description": "How statements begin (words in upper case); the check of the model's own SQL finds typing errors with it. Rather name too much: a word that is missing gives a wrong warning.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first", "objects"],
+      "properties": {
+        "first": { "description": "First words of statements, also those of the command line client.", "$ref": "#/$defs/words" },
+        "modifiers": { "description": "Words that may stand between CREATE, ALTER or DROP and the kind of object (OR REPLACE, UNIQUE …).", "$ref": "#/$defs/words" },
+        "objects": { "description": "Kinds of objects behind CREATE, ALTER and DROP, the first word of each.", "$ref": "#/$defs/words" },
+        "typeAs": { "description": "What may follow CREATE TYPE … AS; missing = not checked.", "$ref": "#/$defs/words" }
+      }
+    },
     "types": {
       "type": "object",
       "additionalProperties": false,
@@ -71,6 +83,7 @@
         "arrays": { "description": "Array types (type[], type ARRAY) are allowed.", "type": "boolean" },
         "arraySuffix": { "description": "How an array type is written after its element type, e.g. when saving for this database: [] (default, PostgreSQL) or \" array\" (H2).", "type": "string" },
         "freeNames": { "description": "Any type name is accepted without a warning (e.g. SQLite).", "type": "boolean" },
+        "createTypes": { "description": "The database has CREATE TYPE or CREATE DOMAIN: types the model's own SQL creates count as known.", "type": "boolean" },
         "onlyBuiltIn": { "description": "The database has no own types: an unknown type name is an error, not a warning (MySQL).", "type": "boolean" },
         "suffixes": {
           "description": "Words a type may carry after its name and modifier (MySQL UNSIGNED, CHARACTER SET …), only for the listed types.",
@@ -320,12 +333,12 @@
         "options": {
           "description": "Options shown in the SQL export dialog.",
           "type": "array", "uniqueItems": true,
-          "items": { "enum": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"] }
+          "items": { "enum": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity", "ownSql"] }
         },
         "hints": {
           "description": "Short SQL hint shown under each option (option → text).",
           "type": "object",
-          "propertyNames": { "enum": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"] },
+          "propertyNames": { "enum": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity", "ownSql"] },
           "additionalProperties": { "type": "string" }
         }
       }

@@ -594,6 +594,43 @@ Some types and indexes exist in PostgreSQL only with an extension. The SQL expor
 - The import does not take over a schema of an extension's own and its version.
 - **Copying into another model** does not take the list along; add extensions that are not found automatically there by hand.
 
+### Own SQL
+
+The model does not know functions, own types, triggers, roles and grants. So that the exported script is complete all the same, it holds
+named SQL blocks and writes them into the SQL export. This works with every database.
+
+![Own SQL in the overview](images/own-sql-en.png)
+
+- **+ Own SQL** in the overview (nothing selected) creates a block. A click on a block opens it in the panel; **Esc** or
+  **Back to the overview** leads back. The search (Ctrl+F) finds blocks by name and text.
+- **Position in the export:**
+
+  | Position | Meant for |
+  |---|---|
+  | Before the tables | types, sequences, roles and functions that tables need, e.g. in defaults |
+  | Before the views | functions that read tables and are used in views; tables, indexes and foreign keys exist by then |
+  | At the end | triggers and grants |
+
+  Several blocks of the same position come in the order of the list; the arrows move them.
+- The text stays as it is. Only what the database's command line program needs to run it is added where it is missing: a `;` at the end,
+  `/` after PL/SQL for Oracle, `DELIMITER` around routines with `;` in their body for MySQL and MariaDB, `GO` for SQL Server. If a block for Oracle holds several
+  routines, `/` belongs between them; one block per routine is simpler.
+- PostgreSQL checks functions when they are created. Before the tables and before the views the export switches that off (`check_function_bodies`),
+  because a function may use something the script creates only later.
+- Types that a block before the tables creates (`CREATE TYPE`, `CREATE DOMAIN`) count as known in the check.
+- **Check:** a warning names tables and views that the model does not have (e.g. after renaming) or that are created only after the block. It looks where only a
+  table can stand: `CREATE TRIGGER … ON`, `CREATE POLICY … ON`, `ALTER TABLE`, `GRANT`/`REVOKE … ON`, `REFERENCES`, `RETURNS SETOF`, `%ROWTYPE`. It also finds
+  typing errors at the start of a statement (`GRNAT SELECT …`, `CREATE TRIGER …`, `CREATE TYPE … AS ENMU`) and parentheses, quotes and comments that are not closed. ERMaster2 does not
+  check the bodies of functions, schemas the model does not use and the rest of the SQL; only the database can tell whether it is valid.
+
+  ![Warning about a missing table](images/own-sql-check-en.png)
+- **Drop tables first** does not drop own types and functions. If the script is to run several times, put that into the block, e.g.
+  `DROP TYPE IF EXISTS mood CASCADE;` or `CREATE OR REPLACE FUNCTION …`.
+- **Enter no passwords:** the text is readable in the `.erm2` file.
+- The imports do not take over functions, types and triggers as blocks yet, but name them in the import notes.
+
+![An SQL block in the panel](images/own-sql-block-en.png)
+
 ### Save for another database
 
 **File → Save for another database…** creates a copy of the model for another database as a new `.erm2` file, e.g. a
@@ -613,7 +650,7 @@ PostgreSQL model for MySQL. The open model stays unchanged.
 - **Report:**
   - **Errors in the result**: what the check reports as errors in the new model.
   - **Please check**: SQL text written for the old database (view queries, check constraints, defaults with functions,
-    index conditions), taken over unchanged. Common defaults such as `now()` are translated (`CURRENT_TIMESTAMP`).
+    index conditions, [own SQL](#own-sql)), taken over unchanged. Common defaults such as `now()` are translated (`CURRENT_TIMESTAMP`).
   - **Removed**: what the target does not have, e.g. schemas, index methods such as `gin`, operator classes, INCLUDE,
     DEFERRABLE, NULLS NOT DISTINCT, collations, table options, key generation where it is not possible there.
   - **Changed**: types with a loss (e.g. the time zone), renamed tables and indexes, plain instead of materialized
@@ -680,6 +717,7 @@ The AI's tools:
 | `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
 | `set_default_schema` | set or empty the [default schema](#default-schema) of the model |
 | `set_extensions` | set the [extensions](#extensions-postgresql) the export creates besides those found automatically (PostgreSQL) |
+| `get_own_sql`, `set_own_sql`, `delete_own_sql` | read [own SQL](#own-sql), create or change it (text, position, order), delete it |
 | `add_columns`, `update_column`, `drop_columns` | add, change and delete columns |
 | `add_relationship`, `drop_relationship` | create foreign keys (with new or existing columns) and delete them |
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | create and delete indexes, add missing indexes on foreign key columns |
@@ -834,7 +872,8 @@ in
 - names, schemas and comments of tables and views, and the queries of views,
 - names and comments of columns,
 - names of indexes, unique and check constraints (for check constraints also in the condition),
-- texts of notes and names of relationships.
+- texts of notes and names of relationships,
+- names and text of [own SQL](#own-sql).
 
 All matches are highlighted in yellow. The current match is selected and, if needed, brought to the center of the
 canvas; for a column match the panel expands the column. The bar shows which match it is, e.g. "3 of 4: Column
@@ -1216,9 +1255,11 @@ model.
 | Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` |
 | Indexes | `CREATE INDEX` |
 | Comments | `COMMENT ON` for tables, views, columns and indexes |
+| Own SQL | the blocks of [own SQL](#own-sql); only offered if the model has some |
 | serial as IDENTITY | `bigserial` becomes `bigint GENERATED BY DEFAULT AS IDENTITY` |
 
-- The order in the script is: extensions, schemas, tables, indexes, foreign keys, views, comments. Views are in the
+- The order in the script is: extensions, schemas, tables, indexes, foreign keys, views, comments. [Own SQL](#own-sql) stands
+  before the tables, before the views and at the end. Views are in the
   order of the diagram, so that a view can use a view created before it. Views without a query are skipped with a
   comment in the script. Indexes come before the foreign keys, because a foreign key may reference a unique index.
   Whoever switches off the option **Indexes** has to create such indexes beforehand.

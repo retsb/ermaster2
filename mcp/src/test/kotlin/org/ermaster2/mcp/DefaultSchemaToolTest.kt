@@ -3,6 +3,7 @@ package org.ermaster2.mcp
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import org.ermaster2.aiops.AiOpException
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.read
 import org.ermaster2.format.write
@@ -10,11 +11,14 @@ import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class DefaultSchemaToolTest {
 
@@ -50,6 +54,36 @@ class DefaultSchemaToolTest {
         assertEquals(true to false, ddl("{}").let { ("DROP TABLE" in it) to ("Buyers" in it) })
         assertEquals(false to false, ddl("""{"drop_tables": false}""").let { ("DROP TABLE" in it) to ("Buyers" in it) })
         assertEquals(stored, NativeFormat.read(file).exportOptions)
+    }
+
+    @Test
+    fun `own SQL is created, changed, ordered, read and deleted`() {
+        val file = dir.resolve("shop.erm2")
+        NativeFormat.write(Diagram(), file)
+        val host = FileHost(file)
+        fun call(tool: String, json: String) = runBlocking {
+            McpTools.tools.single { it.name == tool }.run(host, McpTools.Args(Json.parseToJsonElement(json) as JsonObject)).toString()
+        }
+        fun blocks() = NativeFormat.read(file).sqlBlocks.map { Triple(it.name, it.position, it.sql) }
+        call("set_own_sql", """{"name": "mood", "sql": "CREATE TYPE mood AS ENUM ('ok')"}""")
+        call("set_own_sql", """{"name": "rights", "sql": "GRANT a TO b", "position": "at_end"}""")
+        call("set_own_sql", """{"name": "label", "sql": "CREATE DOMAIN label AS text", "before": "mood"}""")
+        call("set_own_sql", """{"name": "Mood", "new_name": "state"}""")
+        assertEquals(
+            listOf(
+                Triple("label", SqlPosition.BEFORE_TABLES, "CREATE DOMAIN label AS text"), Triple("state", SqlPosition.BEFORE_TABLES, "CREATE TYPE mood AS ENUM ('ok')"),
+                Triple("rights", SqlPosition.AT_END, "GRANT a TO b"),
+            ),
+            blocks(),
+        )
+        assertTrue("- rights (at_end)" in call("get_model", "{}"))
+        assertTrue("GRANT a TO b" in call("get_own_sql", """{"name": "rights"}"""))
+        assertEquals(true to false, call("generate_ddl", "{}").contains("GRANT") to call("generate_ddl", """{"own_sql": false}""").contains("GRANT"))
+        assertFailsWith<AiOpException> { call("set_own_sql", """{"name": "rights", "before": "label"}""") }
+        assertFailsWith<AiOpException> { call("set_own_sql", """{"name": "new"}""") }
+        assertFailsWith<AiOpException> { call("set_own_sql", """{"name": "rights", "position": "top"}""") }
+        call("delete_own_sql", """{"names": ["label", "rights"]}""")
+        assertEquals(listOf("state"), blocks().map { it.first })
     }
 
     @Test
