@@ -150,7 +150,7 @@ class StdioServerTest {
         shop("sqlite")
         val (message, error) = call("generate_ddl", """{"create_schemas":true}""")
         assertTrue(error)
-        assertEquals("SQLite offers no \"create_schemas\"; its options: drop_tables, foreign_keys, indexes, comments.", message)
+        assertEquals("SQLite offers no \"create_schemas\"; its options: drop_tables, foreign_keys, indexes, comments, own_sql.", message)
     }
 
     @Test

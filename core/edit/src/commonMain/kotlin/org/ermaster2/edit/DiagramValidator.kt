@@ -32,7 +32,7 @@ object DiagramValidator {
 
         // ---- IDs and names that cannot be repaired without guessing
         val elementIds = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id } +
-            d.categories.map { it.id } + d.noteConnections.map { it.id }
+            d.categories.map { it.id } + d.noteConnections.map { it.id } + d.sqlBlocks.map { it.id }
         elementIds.duplicates().forEach { reported { Txt.diagramValidator.idOccursMoreThanOnce(id = it) } }
         d.tables.groupBy { (d.schemaOf(it).orEmpty() + "." + it.name).lowercase() }.values.filter { it.size > 1 }.forEach {
             reported { Txt.diagramValidator.nameOccursMoreThanOnce(firstName = it.first().name) }

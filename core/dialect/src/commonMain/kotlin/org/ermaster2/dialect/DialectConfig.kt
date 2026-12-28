@@ -28,6 +28,8 @@ data class DialectConfig(
     val strings: StringRules = StringRules(),
     /** How the database writes common SQL in checks, index expressions and defaults; saving for another database rewrites it. */
     val sql: SqlRules = SqlRules(),
+    /** How statements begin; the check of the model's own SQL finds typing errors with it. */
+    val statements: Statements,
     /** Extensions (PostgreSQL `CREATE EXTENSION`) whose types and index methods the configuration knows. */
     val extensions: List<Extension> = emptyList(),
     /** Further extensions a model may need, offered for its list ([Diagram.extensions]); nothing more is known about them. */
@@ -239,6 +241,19 @@ data class DialectConfig(
         val droppedDefaults: List<String> = emptyList(),
     )
 
+    /** Words in upper case. The lists rather name too much: what is missing gives a wrong warning. */
+    @Serializable
+    data class Statements(
+        /** First words of statements, also those of the command line client. */
+        val first: Set<String>,
+        /** Words that may stand between `CREATE`, `ALTER` or `DROP` and the kind of object. */
+        val modifiers: Set<String> = emptySet(),
+        /** Kinds of objects behind `CREATE`, `ALTER` and `DROP`, the first word of each. */
+        val objects: Set<String>,
+        /** What may follow `CREATE TYPE … AS`; empty = not checked. */
+        val typeAs: List<String> = emptyList(),
+    )
+
     @Serializable
     data class TypeRules(
         val builtIn: List<String>,
@@ -252,6 +267,8 @@ data class DialectConfig(
         val freeNames: Boolean = false,
         /** No own types: an unknown type is an error. */
         val onlyBuiltIn: Boolean = false,
+        /** The database has `CREATE TYPE` or `CREATE DOMAIN`: types the model's own SQL creates are known ([OwnSql.createdTypes]). */
+        val createTypes: Boolean = false,
         /** Words after the type name and modifier, e.g. `unsigned`, allowed for some types. */
         val suffixes: List<SuffixRule> = emptyList(),
         /** Types that need a length, e.g. `varchar(255)`. */
@@ -525,6 +542,7 @@ data class DialectConfig(
                 indexes = pick("indexes") { it.indexes },
                 comments = pick("comments") { it.comments },
                 serialAsIdentity = pick("serialAsIdentity") { it.serialAsIdentity },
+                ownSql = pick("ownSql") { it.ownSql },
             )
         }
     }

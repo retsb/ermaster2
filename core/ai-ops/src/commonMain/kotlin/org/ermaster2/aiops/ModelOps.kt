@@ -22,6 +22,8 @@ import org.ermaster2.model.Language
 import org.ermaster2.model.Point
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.Texts
 import org.ermaster2.model.UniqueConstraint
@@ -78,7 +80,7 @@ object ModelOps {
         return listOf<Pair<String, (DdlOptions) -> Boolean>>(
             "drop_tables" to { it.dropTables }, "create_schemas" to { it.createSchemas }, "extensions" to { it.extensions },
             "foreign_keys" to { it.foreignKeys }, "indexes" to { it.indexes }, "comments" to { it.comments },
-            "serial_as_identity" to { it.serialAsIdentity },
+            "serial_as_identity" to { it.serialAsIdentity }, "own_sql" to { it.ownSql },
         ).filter { (_, value) -> value(o) != value(default) }.map { (name, value) -> "$name ${if (value(o)) "on" else "off"}" }
     }
 
@@ -106,6 +108,10 @@ object ModelOps {
         if (d.categories.isNotEmpty()) {
             appendLine("Categories (${d.categories.size}):")
             d.categories.forEach { c -> appendLine("- ${c.name}: " + c.nodeIds.mapNotNull { id -> d.table(id)?.name ?: d.notes.firstOrNull { it.id == id }?.let { "note" } }.joinToString(", ")) }
+        }
+        if (d.sqlBlocks.isNotEmpty()) {
+            appendLine("Own SQL, in the order of the DDL (get_own_sql shows the text):")
+            SqlPosition.entries.forEach { p -> d.sqlBlocks.filter { it.position == p }.forEach { appendLine("- ${it.name} (${p.name.lowercase()})") } }
         }
         if (d.notes.isEmpty()) append("Notes: none")
         else {
@@ -209,6 +215,53 @@ object ModelOps {
         val result = d.copy(extensions = names.map(config::extensionName).filter { it.isNotEmpty() }.distinct())
         val created = config.extensionsUsed(result)
         return OpResult(result, if (created.isEmpty()) "The DDL creates no extensions." else "The DDL creates these extensions: " + created.joinToString(", ") { it.name } + ".")
+    }
+
+    /** The text of the model's own SQL: the block [name], or all of them. */
+    fun ownSql(d: Diagram, name: String? = null): String {
+        val blocks = if (name == null) SqlPosition.entries.flatMap { p -> d.sqlBlocks.filter { it.position == p } } else listOf(d.findSqlBlock(name))
+        if (blocks.isEmpty()) return "The model has no SQL of its own."
+        return blocks.joinToString("\n\n") { "-- ${it.name} (${it.position.name.lowercase()})\n${it.sql.trim()}" }
+    }
+
+    /**
+     * Creates the block [name] of the model's own SQL or changes it; what is `null` stays. [before]: the block of the same
+     * position it stands in front of (a new one otherwise stands behind the others).
+     */
+    fun setOwnSql(d: Diagram, name: String, sql: String? = null, position: String? = null, newName: String? = null, before: String? = null): OpResult {
+        val clean = name.trim()
+        require(clean.isNotEmpty()) { "The name is empty." }
+        val place = position?.let { p ->
+            SqlPosition.entries.firstOrNull { it.name.equals(p.trim(), ignoreCase = true) } ?: fail("Unknown position \"$p\"; there are: " + SqlPosition.entries.joinToString(", ") { it.name.lowercase() } + ".")
+        }
+        val exists = d.sqlBlocks.any { it.name.equals(clean, ignoreCase = true) }
+        if (!exists && sql.isNullOrBlank()) fail("There is no own SQL named \"$clean\"; a new one needs its text (sql).")
+        val old = if (exists) d.findSqlBlock(clean) else SqlBlock(DiagramEdits.newId("s"), clean)
+        val target = newName?.trim() ?: old.name
+        require(target.isNotEmpty()) { "The new name is empty." }
+        if (d.sqlBlocks.any { it.id != old.id && it.name.equals(target, ignoreCase = true) }) fail("Own SQL named \"$target\" exists already.")
+        val block = old.copy(name = target, position = place ?: old.position, sql = sql ?: old.sql)
+        val follower = before?.let { d.findSqlBlock(it) }
+        if (follower != null && follower.id == old.id) fail("A block cannot stand before itself.")
+        if (follower != null && follower.position != block.position) fail("\"${follower.name}\" is at another position (${follower.position.name.lowercase()}).")
+        val blocks = when {
+            follower != null -> d.sqlBlocks.filter { it.id != old.id }.flatMap { if (it.id == follower.id) listOf(block, it) else listOf(it) }
+            exists -> d.sqlBlocks.map { if (it.id == old.id) block else it }
+            else -> d.sqlBlocks + block
+        }
+        return OpResult(d.copy(sqlBlocks = blocks), (if (exists) "Changed" else "Added") + " own SQL ${block.name} (${block.position.name.lowercase()}).")
+    }
+
+    /** Deletes blocks of the model's own SQL. */
+    fun deleteOwnSql(d: Diagram, names: List<String>): OpResult {
+        val blocks = names.map { d.findSqlBlock(it) }
+        return OpResult(DiagramEdits.delete(d, blocks.map { it.id }.toSet()), "Deleted own SQL " + blocks.joinToString(", ") { it.name } + ".")
+    }
+
+    private fun Diagram.findSqlBlock(name: String): SqlBlock {
+        val found = sqlBlocks.filter { it.name.equals(name.trim(), ignoreCase = true) }
+        if (found.size > 1) fail("Several blocks of own SQL are named \"${name.trim()}\"; rename them in the app first.")
+        return found.singleOrNull() ?: fail("There is no own SQL named \"${name.trim()}\"; " + (if (sqlBlocks.isEmpty()) "the model has none." else "there are: " + sqlBlocks.joinToString(", ") { it.name } + "."))
     }
 
     /** Deletes tables and views with their relationships (FK columns the relationships created go along). */

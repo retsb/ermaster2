@@ -27,6 +27,8 @@ data class Diagram(
      * types and indexes that use them (`DialectConfig.extensionsUsed`).
      */
     val extensions: List<String> = emptyList(),
+    /** SQL of the user's own that the export writes along (functions, types, grants …); within a [SqlPosition] in this order. */
+    val sqlBlocks: List<SqlBlock> = emptyList(),
 ) {
     // looked up for every relationship in many places: a search through the list each time is slow in large models
     private val tablesById: Map<String, Table> by lazy(LazyThreadSafetyMode.PUBLICATION) { tables.asReversed().associateBy { it.id } }
@@ -58,6 +60,26 @@ data class Diagram(
 
     /** The schemas of the tables and [defaultSchema], sorted. */
     val schemasInUse: List<String> get() = (tables.map { it.schema } + defaultSchema).filterNotNull().filter { it.isNotBlank() }.distinct().sorted()
+}
+
+/** SQL the model does not represent in structured form, e.g. a function, a type or grants; [sql] is written as it is. */
+data class SqlBlock(
+    val id: String,
+    val name: String,
+    val position: SqlPosition = SqlPosition.BEFORE_TABLES,
+    val sql: String = "",
+)
+
+/** Where the export writes a [SqlBlock]. */
+enum class SqlPosition {
+    /** After the drop section, extensions and schemas: what tables need (types, sequences, functions in defaults and checks). */
+    BEFORE_TABLES,
+
+    /** After tables, indexes and foreign keys: functions that need tables and may be used by views. */
+    BEFORE_VIEWS,
+
+    /** Behind everything else: triggers, grants. */
+    AT_END,
 }
 
 /** Databases a model can be built for; [id] is the name in `.erm2` and of the dialect configuration file. */

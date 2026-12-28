@@ -29,11 +29,15 @@ types, names and features the app offers and checks, and which SQL it exports.
 current schema of the connection. Versions before 1.2.0 ignore it.
 
 `diagram.exportOptions` (optional) holds the options of the SQL export: `dropTables` and `serialAsIdentity` (default
-`false`), `extensions`, `createSchemas`, `foreignKeys`, `indexes` and `comments` (default `true`). Only options that
+`false`), `extensions`, `createSchemas`, `foreignKeys`, `indexes`, `comments` and `ownSql` (default `true`). Only options that
 differ from the default are written. Versions before 1.2.0 ignore it.
 
 `diagram.extensions` (optional, PostgreSQL) lists the names of extensions the SQL export creates besides those it finds by the
 column types and indexes that use them, e.g. `["postgis"]`. Versions before 1.3.0 ignore it.
+
+`diagram.sqlBlocks` (optional) is the model's own SQL, which the SQL export writes along: `id`, `name`, `sql` and `position`, one of
+`BEFORE_TABLES` (default), `BEFORE_VIEWS` (after tables, indexes and foreign keys) and `AT_END`; blocks of the same position
+come in the order of the list. Versions before 1.3.0 ignore it and lose it when they save the file.
 
 | Element | Required | Notes |
 |---|---|---|

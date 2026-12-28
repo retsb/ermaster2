@@ -52,6 +52,21 @@
         "categories": { "type": "array", "items": { "$ref": "#/$defs/category" } },
         "noteConnections": { "type": "array", "items": { "$ref": "#/$defs/noteConnection" } },
         "defaultSchema": { "type": "string", "minLength": 1, "description": "Schema of tables and views without one of their own (PostgreSQL, H2, Oracle, SQL Server). Omitted = the current schema of the connection." },
+        "sqlBlocks": {
+          "type": "array",
+          "description": "The model's own SQL (functions, types, triggers, grants …), written unchanged into the SQL export; within a position in this order.",
+          "items": {
+            "type": "object",
+            "required": ["id", "name"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "name": { "type": "string" },
+              "position": { "enum": ["BEFORE_TABLES", "BEFORE_VIEWS", "AT_END"], "default": "BEFORE_TABLES", "description": "BEFORE_TABLES: types, sequences, functions tables need; BEFORE_VIEWS: after tables, indexes and foreign keys; AT_END: triggers, grants." },
+              "sql": { "type": "string", "default": "" }
+            }
+          }
+        },
         "extensions": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "PostgreSQL: names of extensions the SQL export creates (CREATE EXTENSION) besides those it finds by the column types and indexes that use them." },
         "exportOptions": {
           "type": "object",
@@ -64,7 +79,8 @@
             "foreignKeys": { "type": "boolean", "default": true },
             "indexes": { "type": "boolean", "default": true },
             "comments": { "type": "boolean", "default": true },
-            "serialAsIdentity": { "type": "boolean", "default": false, "description": "Write serial types as identity columns (PostgreSQL)." }
+            "serialAsIdentity": { "type": "boolean", "default": false, "description": "Write serial types as identity columns (PostgreSQL)." },
+            "ownSql": { "type": "boolean", "default": true, "description": "Write the model's own SQL (sqlBlocks)." }
           }
         }
       }

@@ -8,10 +8,15 @@ import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
+import org.ermaster2.model.Bounds
+import org.ermaster2.model.Column
 import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
+import org.ermaster2.model.Table
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
@@ -50,6 +55,21 @@ class SqliteDatabaseTest {
     }
 
     private fun Connection.update(sql: String) = createStatement().use { it.executeUpdate(sql) }
+
+    @Test
+    fun `own SQL runs at its place`() = db { c ->
+        val d = Diagram(
+            database = Database.SQLITE,
+            tables = listOf(Table("t", "ticket", Bounds(0, 0), columns = listOf(Column("c1", "id", "integer", primaryKey = true), Column("c2", "state", "text")))),
+            sqlBlocks = listOf(
+                SqlBlock("s1", "version", SqlPosition.BEFORE_TABLES, "PRAGMA user_version = 7"),
+                SqlBlock("s2", "default state", SqlPosition.AT_END, "CREATE TRIGGER ticket_state AFTER INSERT ON ticket BEGIN\n  UPDATE ticket SET state = 'new' WHERE id = NEW.id;\nEND;"),
+            ),
+        )
+        c.script(SqliteDdlGenerator.generate(d))
+        c.update("INSERT INTO ticket (id) VALUES (1)")
+        assertEquals("new" to 7, c.rows("SELECT state FROM ticket").single()["state"] to c.rows("PRAGMA user_version").single().values.single())
+    }
 
     @Test
     fun `the import shows the order of the primary key`() = db { c ->

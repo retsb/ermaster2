@@ -106,6 +106,9 @@ class EditorState(
     /** New column whose name field should get the keyboard focus (set by "+ Spalte", cleared by the field). */
     var focusColumnName by mutableStateOf<String?>(null)
 
+    /** New block of own SQL whose name field should get the keyboard focus (cleared by the field). */
+    var focusSqlBlockName by mutableStateOf<String?>(null)
+
     /** Column whose type field should get the keyboard focus (a finding about it was clicked). */
     var focusColumnType by mutableStateOf<String?>(null)
 
@@ -385,7 +388,7 @@ class EditorState(
         if (diagram.categories.none { it.id == activeCategoryId }) activeCategoryId = null
         val d = visibleDiagram
         val existing = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id } + d.noteConnections.map { it.id } +
-            d.categories.map { it.id }
+            d.categories.map { it.id } + d.sqlBlocks.map { it.id }
         selection = selection.intersect(existing.toSet())
     }
 
@@ -457,7 +460,7 @@ class EditorState(
 
     /** Selects an element and scrolls it into view; opens "Alle" if the open category does not contain it. */
     fun reveal(elementId: String) {
-        fun Diagram.has(id: String) = tables.any { it.id == id } || notes.any { it.id == id } || relationships.any { it.id == id }
+        fun Diagram.has(id: String) = tables.any { it.id == id } || notes.any { it.id == id } || relationships.any { it.id == id } || sqlBlocks.any { it.id == id }
         if (activeCategoryId != null && !visibleDiagram.has(elementId)) activeCategoryId = null
         selection = setOf(elementId)
         revealRequest = elementId to ((revealRequest?.second ?: 0) + 1)
@@ -490,6 +493,13 @@ class EditorState(
 
     /** The overview should scroll to its hints; cleared by it. */
     var hintsRequested by mutableStateOf(false)
+
+    /** The overview, which shows when nothing is selected and no category is open. */
+    fun showOverview() {
+        showCategory(null)
+        selection = emptySet()
+        focusCanvas()
+    }
 
     /** Opens the list of all hints: the overview, which shows when nothing is selected and no category is open. */
     fun showHints() {

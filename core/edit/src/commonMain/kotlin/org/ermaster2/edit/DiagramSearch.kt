@@ -12,7 +12,7 @@ object DiagramSearch {
      */
     data class Match(val elementId: String, val label: String, val columnId: String? = null)
 
-    /** Hits in diagram order: each table with its columns, indexes and constraints, then notes and relationships. */
+    /** Hits in diagram order: each table with its columns, indexes and constraints, then notes, own SQL and relationships. */
     fun find(d: Diagram, query: String): List<Match> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
@@ -41,6 +41,10 @@ object DiagramSearch {
         d.notes.filter { it.text.hit() }.forEach { n ->
             val first = n.text.lineSequence().first().let { if (it.length > 40) it.take(39) + "…" else it }
             matches += Match(n.id, Txt.diagramSearch.note(text = first))
+        }
+        d.sqlBlocks.forEach { b ->
+            if (b.name.hit()) matches += Match(b.id, Txt.diagramSearch.ownSql(name = b.name))
+            else if (b.sql.hit()) matches += Match(b.id, Txt.diagramSearch.ownSqlText(name = b.name))
         }
         d.relationships.filter { it.name.hit() }.forEach { r -> matches += Match(r.id, Txt.diagramSearch.relationship(table = r.name)) }
         return matches

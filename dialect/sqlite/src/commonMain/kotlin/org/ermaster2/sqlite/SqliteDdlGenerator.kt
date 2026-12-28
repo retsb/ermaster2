@@ -2,6 +2,7 @@ package org.ermaster2.sqlite
 
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.OwnSql
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
@@ -9,6 +10,7 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 
@@ -47,10 +49,13 @@ object SqliteDdlGenerator {
                 views.asReversed().forEach { line("DROP VIEW IF EXISTS ${q(it.name)};") }
                 dropOrder().forEach { line("DROP TABLE IF EXISTS ${q(it.name)};") }
             }
+            ownSql(SqlPosition.BEFORE_TABLES)
             section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
             if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
+            ownSql(SqlPosition.BEFORE_VIEWS)
             if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
+            ownSql(SqlPosition.AT_END)
             return out.toString()
         }
 
@@ -66,6 +71,10 @@ object SqliteDdlGenerator {
             }
             tables.forEach { visit(it.id) }
             return done.map { tablesById.getValue(it) }.asReversed()
+        }
+
+        private fun ownSql(position: SqlPosition) {
+            if (o.ownSql) out.append(OwnSql.section(diagram, position))
         }
 
         private fun section(title: String, body: () -> Unit) {

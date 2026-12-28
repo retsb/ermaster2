@@ -2,6 +2,7 @@ package org.ermaster2.oracle
 
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.OwnSql
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
@@ -9,6 +10,7 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 
@@ -48,6 +50,7 @@ object OracleDdlGenerator {
                 views.asReversed().forEach { line("DROP ${it.viewKind()} IF EXISTS ${it.qualifiedName()};") }
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()} CASCADE CONSTRAINTS PURGE;") }
             }
+            ownSql(SqlPosition.BEFORE_TABLES)
             section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
 
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
@@ -57,12 +60,18 @@ object OracleDdlGenerator {
             if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
+            ownSql(SqlPosition.BEFORE_VIEWS)
             if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
             if (o.comments) {
                 val comments = tables.flatMap(::comments) + views.filter { it.view!!.sql.isNotBlank() }.flatMap(::comments)
                 if (comments.isNotEmpty()) section(Txt.common.comments) { comments.forEach(::line) }
             }
+            ownSql(SqlPosition.AT_END)
             return out.toString()
+        }
+
+        private fun ownSql(position: SqlPosition) {
+            if (o.ownSql) out.append(OwnSql.section(diagram, position))
         }
 
         private fun section(title: String, body: () -> Unit) {

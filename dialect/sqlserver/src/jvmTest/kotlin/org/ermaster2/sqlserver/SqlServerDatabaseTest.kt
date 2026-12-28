@@ -10,6 +10,7 @@ import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
+import org.ermaster2.model.Bounds
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -17,6 +18,10 @@ import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
+import org.ermaster2.model.Table
+import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicNode
@@ -166,6 +171,7 @@ class SqlServerDatabaseTest {
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
                         DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
                         DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
+                        DynamicTest.dynamicTest("own SQL") { ownSql(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server) },
                         DynamicTest.dynamicTest("names and indexes") { names(server) },
@@ -264,6 +270,28 @@ class SqlServerDatabaseTest {
             val fromFile = DdlImporter.import(dump, Database.SQLSERVER)
             assertEquals(emptyList(), fromFile.warnings)
             storedModel.assertKeeps(SqlServerImporter.import(c).diagram, fromFile.diagram)
+        }
+    }
+
+    /** Functions, triggers and types stand in batches of their own. */
+    private fun ownSql(server: Server) {
+        val d = Diagram(
+            database = Database.SQLSERVER,
+            tables = listOf(
+                Table("t", "ticket", Bounds(0, 0), columns = listOf(Column("c1", "id", "int", notNull = true, primaryKey = true), Column("c2", "state", "ticket_state"))),
+                Table("v", "answer", Bounds(0, 0), view = ViewDefinition("SELECT dbo.twice(id) AS n, state FROM ticket")),
+            ),
+            sqlBlocks = listOf(
+                SqlBlock("s1", "ticket_state", SqlPosition.BEFORE_TABLES, "CREATE TYPE ticket_state FROM varchar(10)"),
+                SqlBlock("s2", "twice", SqlPosition.BEFORE_VIEWS, "CREATE FUNCTION dbo.twice(@n int) RETURNS int AS\nBEGIN\n  DECLARE @r int = 2 * @n;\n  RETURN @r;\nEND"),
+                SqlBlock("s3", "new", SqlPosition.AT_END, "CREATE TRIGGER ticket_new ON ticket AFTER INSERT AS\nUPDATE ticket SET state = 'new' WHERE id IN (SELECT id FROM inserted);"),
+                SqlBlock("s4", "first ticket", SqlPosition.AT_END, "INSERT INTO ticket (id) VALUES (21)"),
+            ),
+        )
+        assertEquals(emptyList(), ModelCheck.check(d).map { it.message })
+        server.asDev { c ->
+            c.script(SqlServerDdlGenerator.generate(d), server.outDir.resolve("own-sql.sql"))
+            assertEquals(listOf("42 new"), c.lines("SELECT n, state FROM answer"))
         }
     }
 

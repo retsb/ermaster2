@@ -25,6 +25,8 @@ import org.ermaster2.model.Point
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
@@ -110,7 +112,11 @@ private data class DiagramDto(
     val defaultSchema: String? = null,
     val exportOptions: ExportOptionsDto? = null,
     val extensions: List<String> = emptyList(),
+    val sqlBlocks: List<SqlBlockDto> = emptyList(),
 )
+
+@Serializable
+private data class SqlBlockDto(val id: String, val name: String, val position: SqlPosition = SqlPosition.BEFORE_TABLES, val sql: String = "")
 
 /** Options of the SQL export; only those that differ from the default are written. */
 @Serializable
@@ -122,6 +128,7 @@ private data class ExportOptionsDto(
     val indexes: Boolean = true,
     val comments: Boolean = true,
     val serialAsIdentity: Boolean = false,
+    val ownSql: Boolean = true,
 )
 
 @Serializable
@@ -256,16 +263,18 @@ private fun Diagram.toDto() = DiagramDto(
     tables.map { it.toDto() }, relationships.map { it.toDto() }, notes.map { it.toDto() }, categories.map { it.toDto() },
     noteConnections.map { NoteConnectionDto(it.id, it.noteId, it.targetId) }, defaultSchema,
     exportOptions.takeIf { it != DdlOptions() }?.toDto(), extensions,
+    sqlBlocks.map { SqlBlockDto(it.id, it.name, it.position, it.sql) },
 )
 
-private fun DdlOptions.toDto() = ExportOptionsDto(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity)
+private fun DdlOptions.toDto() = ExportOptionsDto(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity, ownSql)
 
-private fun ExportOptionsDto.toModel() = DdlOptions(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity)
+private fun ExportOptionsDto.toModel() = DdlOptions(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity, ownSql)
 
 private fun DiagramDto.toModel(database: Database) = Diagram(
     tables.map { it.toModel() }, relationships.map { it.toModel() }, notes.map { it.toModel() }, categories.map { it.toModel() },
     noteConnections.map { NoteConnection(it.id, it.note, it.target) }, database, defaultSchema?.ifBlank { null },
     exportOptions?.toModel() ?: DdlOptions(), extensions.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+    sqlBlocks.map { SqlBlock(it.id, it.name, it.position, it.sql) },
 )
 
 private fun Table.toDto() = TableDto(

@@ -10,12 +10,17 @@ import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.erm.withFoldedNames
+import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
+import org.ermaster2.model.Table
+import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicNode
@@ -26,6 +31,7 @@ import org.junit.jupiter.api.parallel.ExecutionMode
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
+import org.testcontainers.images.builder.Transferable
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
@@ -161,6 +167,7 @@ class OracleDatabaseTest {
                                 DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
                                 DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
                                 DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
+                                DynamicTest.dynamicTest("own SQL") { ownSql(server) },
                                 DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
                                 DynamicTest.dynamicTest("type rules") { typeRules(server) },
                                 DynamicTest.dynamicTest("names and indexes") { names(server) },
@@ -288,6 +295,36 @@ class OracleDatabaseTest {
             c.run("CREATE TABLE empty_text (a varchar2(5) DEFAULT '', b varchar2(5))")
             c.run("INSERT INTO empty_text (b) VALUES ('')")
             assertEquals(listOf("null null"), c.lines("SELECT a, b FROM empty_text"))
+        }
+    }
+
+    /** Run by SQL*Plus, which needs a `/` behind PL/SQL. */
+    private fun ownSql(server: Server) {
+        val d = Diagram(
+            database = Database.ORACLE,
+            tables = listOf(
+                Table("t", "ticket", Bounds(0, 0), columns = listOf(Column("c1", "id", "number(10)", notNull = true, primaryKey = true), Column("c2", "state", "varchar2(10)"), Column("c3", "place", "place"))),
+                Table("v", "answer", Bounds(0, 0), view = ViewDefinition("SELECT twice(id) AS n, state FROM ticket")),
+            ),
+            sqlBlocks = listOf(
+                SqlBlock("s1", "place", SqlPosition.BEFORE_TABLES, "CREATE TYPE place AS OBJECT (x number, y number);\n/ -- a comment\nCREATE TABLE spare (\n\n  a int\n); -- and another"),
+                SqlBlock("s2", "ticket_no", SqlPosition.BEFORE_TABLES, "SET SERVEROUTPUT ON\nPROMPT it's\nCREATE PROCEDURE nothing IS\nBEGIN\n  NULL;\nEND;\n/\nCREATE SEQUENCE ticket_no START WITH 21 -- the first one"),
+                SqlBlock("s3", "twice", SqlPosition.BEFORE_VIEWS, "CREATE OR REPLACE FUNCTION twice(n number) RETURN number IS\n  r number;\nBEGIN\n  r := 2 * n;\n  RETURN r;\nEND;"),
+                SqlBlock("s4", "state", SqlPosition.AT_END, "CREATE TRIGGER ticket_state BEFORE INSERT ON ticket FOR EACH ROW\nBEGIN\n  :NEW.id := ticket_no.NEXTVAL;\n  :NEW.state := 'new';\nEND;\n/"),
+                SqlBlock("s5", "first ticket", SqlPosition.AT_END, "INSERT INTO ticket (place) VALUES (place(1, 2));\nCOMMIT;"),
+            ),
+        )
+        assertEquals(emptyList(), ModelCheck.check(d).map { it.message })
+        val user = server.user()
+        val sql = OracleDdlGenerator.generate(d)
+        Files.createDirectories(server.outDir)
+        Files.writeString(server.outDir.resolve("own-sql.sql"), sql)
+        server.container.copyFileToContainer(Transferable.of("WHENEVER SQLERROR EXIT FAILURE\n$sql\nEXIT\n"), "/tmp/$user.sql")
+        val result = server.container.execInContainer("sqlplus", "-s", "$user/$PASSWORD@//localhost:1521/FREEPDB1", "@/tmp/$user.sql")
+        assertEquals(0, result.exitCode, result.stdout)
+        server.connect(user, PASSWORD).use { c ->
+            assertEquals(listOf("42 new"), c.lines("SELECT n, state FROM answer"))
+            assertEquals(emptyList(), c.lines("SELECT name, text FROM user_errors"))
         }
     }
 

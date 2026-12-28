@@ -104,6 +104,7 @@ object DatabaseConversion {
         fun run(): Result {
             defaultSchemaNote()
             if (!to.hasExtensions && source.extensions.isNotEmpty()) note(NoteKind.REMOVED, null, Txt.databaseConversion.extensionsRemoved(names = source.extensions.joinToString(", ")))
+            if (foreignSql) source.sqlBlocks.filter { it.sql.isNotBlank() }.forEach { note(NoteKind.CHECK, it.id, Txt.databaseConversion.checkOwnSql(name = it.name)) }
             var tables = source.tables.map { structure(it) }
             tables = names(tables)
             tables = tables.map { columnNamesInSql(sourceTables.getValue(it.id), it) }
