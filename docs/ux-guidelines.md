@@ -24,6 +24,10 @@ selection and database, and putting rarely used settings behind a fold, not by l
 - **Edit in place, not in modal dialogs.** Model elements (tables, columns, indexes, relationships, notes, categories)
   are edited in the non-modal properties panel or directly in the column grid. A dialog is for a separate step that
   has a start and an end: import, export, converting for another database, the driver download, settings.
+  This is the default. Who prefers ERMaster's way can choose dialogs instead of the panel (2026-12-28, #184): a double click opens
+  the properties, tabs take the place of the folded sections (list at the left, the selected element at the right), changes work at
+  once, OK makes one undo step of them and Cancel takes them back. **A new property has to appear in both**: they share the
+  composables of the fields (`PropertiesPanel.kt`, `TableItems.kt`), only the arrangement differs (`PropertiesDialog.kt`).
 - **Direct manipulation everywhere it makes sense.** Whatever is drawn on the canvas and has a shape can be selected,
   moved and, where sensible, resized: relationship lines and self relationships too, not only tables.
 - **Context menu on right click** with the frequent steps for what is under the pointer (as in ERMaster). It repeats

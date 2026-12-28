@@ -37,4 +37,14 @@ class HistoryTest {
         assertEquals(7, limited.undo().undo().undo().present)
         assertFalse(limited.undo().undo().undo().canUndo)
     }
+
+    @Test
+    fun `a change taken back can be redone, and the step before still be extended`() {
+        val start = History("a").push("b", "key")
+        val back = start.withRedo("c")
+        assertEquals("b", back.present)
+        assertEquals("c", back.redo().present)
+        assertEquals("a", back.push("d", "key").undo().present)
+        assertEquals(start, start.withRedo("b"))
+    }
 }

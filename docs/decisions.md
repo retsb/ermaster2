@@ -18,6 +18,9 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   newer), SQL Server (#101, 2019 and newer); more on demand (#102, #103). Current versions only, with modern features. Each model is bound to one database (#23).
 - V1 scope: open and edit a model, export SQL and images.
 - Usability modeled on ERMaster (palette on the left, canvas), but a properties panel on the right instead of modal dialogs.
+  Since 2026-12-28 (#184) dialogs with tabs are a choice per user (menu "Einstellungen → Eigenschaften bearbeiten"); the panel stays the default. While such a
+  dialog is open, changes of an AI through MCP are refused (Cancel would take them back without a word); a change of the file closes the dialog and keeps its changes.
+  The content of the dialogs uses no Java or window APIs, so that the web editor (#10) can show it in a layer of the page.
 - The user interface is German, English and Japanese (menu "Einstellungen → Sprache", default: system language, stored
   in Java Preferences); everything on GitHub (code comments, docs, commits) is English. Japanese came with 2026-12-20
   (#79), since the original ERMaster came from Japan: user interface only, no Japanese manual (the manuals note that

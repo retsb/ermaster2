@@ -47,6 +47,12 @@ fun DiagramContextMenu(editor: EditorState, request: ContextMenuRequest, onDismi
     fun run(action: () -> Unit): () -> Unit = { onDismiss(); action() }
 
     DropdownMenu(expanded = true, onDismissRequest = onDismiss, modifier = Modifier.testTag("context-menu")) {
+        if (editor.propertiesInDialogs) {
+            Entry(if (target == null) Txt.contextMenu.modelProperties else Txt.common.properties, "Enter", onClick = run { editor.openDialog(if (target == null) emptySet() else editor.selection) })
+            val named = editor.selection.singleOrNull()?.takeIf { id -> target != null && (d.tables.any { it.id == id } || d.notes.any { it.id == id } || d.categories.any { it.id == id }) }
+            if (named != null) Entry(Txt.contextMenu.rename, "F2", onClick = run { editor.editName(named) })
+            HorizontalDivider()
+        }
         when {
             target == null -> {
                 val x = request.at.x.roundToInt()
