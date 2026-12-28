@@ -1043,6 +1043,44 @@
     "extensions": [
       "vector",
       "pg_trgm"
+    ],
+    "sqlBlocks": [
+      {
+        "id": "s_1",
+        "name": "member_no",
+        "position": "BEFORE_TABLES",
+        "sql": "CREATE SEQUENCE member_no START WITH 10000;"
+      },
+      {
+        "id": "s_2",
+        "name": "fee",
+        "position": "BEFORE_TABLES",
+        "sql": "CREATE TYPE fee AS (amount numeric(8,2), reason text);\nCOMMENT ON TYPE fee IS 'What a member owes';"
+      },
+      {
+        "id": "s_3",
+        "name": "lending.overdue_fee",
+        "position": "BEFORE_VIEWS",
+        "sql": "CREATE FUNCTION lending.overdue_fee(days integer) RETURNS public.fee\n\tLANGUAGE sql IMMUTABLE\n\tAS $$ SELECT ROW(days * 0.20, 'overdue')::public.fee; $$;"
+      },
+      {
+        "id": "s_4",
+        "name": "keep_code",
+        "position": "BEFORE_VIEWS",
+        "sql": "CREATE FUNCTION keep_code() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n\tNEW.code := OLD.code;\n\tRETURN NEW;\nEND;\n$$;"
+      },
+      {
+        "id": "s_5",
+        "name": "branch_code_stays (branch)",
+        "position": "AT_END",
+        "sql": "CREATE TRIGGER branch_code_stays BEFORE UPDATE ON branch\n\tFOR EACH ROW EXECUTE FUNCTION keep_code();"
+      },
+      {
+        "id": "s_6",
+        "name": "Rechte",
+        "position": "AT_END",
+        "sql": "GRANT SELECT ON ALL TABLES IN SCHEMA public TO PUBLIC;\nREVOKE SELECT ON member FROM PUBLIC;"
+      }
     ]
   }
 }

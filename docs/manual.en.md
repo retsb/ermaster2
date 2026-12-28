@@ -351,8 +351,20 @@ or a hand-written script. The file is only read.
   columns in the table as they stand in the key; the other columns keep their places. This way the diagram shows the key
   as it is, and the export writes it the same way. The import notes name the table. This holds for every import, also
   those from a database.
-- **Not taken over** (listed in the import notes, with line number): triggers, functions, comments on constraints, own types, standalone
-  sequences, partitions, row-level security and policies (PostgreSQL), privileges (`GRANT`, `REVOKE`; only their number, without the usual lines of `pg_dump` for the schema `public` and `GRANT REFERENCES ON …` in Oracle), data (`INSERT`, `COPY`), `COLLATE` and `NULLS FIRST`/`NULLS LAST` on index columns where they
+- **Taken over as [own SQL](#own-sql):** functions, procedures, packages, own types and domains, standalone sequences, roles and triggers as one block
+  each, all privileges (`GRANT`, `REVOKE`, `DENY`) together in one block “Privileges”. The import notes list them. Only the usual lines of `pg_dump` for the schema `public` (also `REVOKE … FROM PUBLIC`; if you mean it, add it to the block) and
+  `GRANT REFERENCES ON …` for Oracle, which the export writes itself, are passed over without a note.
+  - The import chooses the **position** so that the export runs again: a function that a default or check needs comes before the tables, otherwise
+    before the views, and at the end if it reads views itself or calls such a function. Triggers and privileges stand at the end.
+  - Later changes (`ALTER TYPE … ADD VALUE`, `DISABLE TRIGGER`) and comments (`COMMENT ON FUNCTION`) are part of the block, and so are comments on the lines right before
+    the statement. Owners (`OWNER TO`, `DEFINER`, `AUTHORIZATION`) are left out: the owner is whoever runs the script.
+  - The import does not take over **passwords** of roles.
+  - If the script lacks roles that get privileges (`pg_dump` writes none), the import notes name them. They must exist before the exported script runs.
+  - If the script has `SET search_path` (PostgreSQL) or `SET SCHEMA` (H2) with a schema other than the usual one, the block has it too, so that
+    names without a schema mean the same. Tables that use own types, functions and sequences without a schema get it added. Queries of views stay as they are. This is not possible for Oracle (`CURRENT_SCHEMA`); check names without a schema there.
+  - For MySQL and MariaDB an `sql_mode` under which a routine reads differently (e.g. `ANSI_QUOTES`) stays in the block.
+- **Not taken over** (listed in the import notes, with line number): comments on constraints, partitions with their triggers and privileges, row-level security and policies (PostgreSQL),
+  synonyms, data (`INSERT`, `COPY`), `COLLATE` and `NULLS FIRST`/`NULLS LAST` on index columns where they
   differ from the usual (for SQLite, `name COLLATE NOCASE` stays as an expression), unknown statements and parts that ERMaster2 does not understand. The
   other statements are read anyway. Statements without effect on the diagram (`SET`, `DROP`, `OWNER TO` …) and
   commands of the command-line tools (psql: `\connect`, SQL*Plus: `prompt`, `rem`, sqlcmd: `:setvar`) are skipped silently.
@@ -627,7 +639,8 @@ named SQL blocks and writes them into the SQL export. This works with every data
 - **Drop tables first** does not drop own types and functions. If the script is to run several times, put that into the block, e.g.
   `DROP TYPE IF EXISTS mood CASCADE;` or `CREATE OR REPLACE FUNCTION …`.
 - **Enter no passwords:** the text is readable in the `.erm2` file.
-- The imports do not take over functions, types and triggers as blocks yet, but name them in the import notes.
+- The [import from an SQL file](#import-from-an-sql-file) creates such blocks itself. The import from a running database only names functions, types and triggers
+  in the import notes; a dump of the database brings them into the model (e.g. `pg_dump --schema-only`, `mysqldump --no-data --routines`).
 
 ![An SQL block in the panel](images/own-sql-block-en.png)
 
@@ -723,7 +736,7 @@ The AI's tools:
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | create and delete indexes, add missing indexes on foreign key columns |
 | `add_unique_constraint`, `add_check_constraint`, `drop_constraint` | create and delete unique and check constraints |
 | `add_view`, `update_view` | create and change views with their query; the app derives the columns from the query |
-| `import_ddl` | take over tables, views, indexes and foreign keys from SQL (`CREATE TABLE …`) for the model's database; foreign keys may reference existing tables, existing tables stay unchanged, and whatever is not understood comes back to the AI as a warning |
+| `import_ddl` | take over tables, views, indexes, foreign keys and [own SQL](#own-sql) (functions, triggers, privileges …) from SQL (`CREATE TABLE …`) for the model's database; foreign keys may reference existing tables, existing tables and blocks stay unchanged, and whatever is not understood comes back to the AI as a warning |
 | `get_layout`, `move_elements`, `auto_arrange` | read positions and sizes, move tables, views and notes, arrange everything automatically (like **Edit → Arrange all automatically**) |
 | `add_note`, `set_category` | create notes, put tables into categories |
 | `convert_model` | save a copy of the model for another database as a new `.erm2`, like [Save for another database](#save-for-another-database); the open model stays unchanged. The default is `<name>-<database>.erm2` next to the model's file; the AI replaces an existing file only when it says so. With `dry_run` the AI only gets the report and the choices, with `choices` it picks other types; what changes is in [conversion.en.md](conversion.en.md) |

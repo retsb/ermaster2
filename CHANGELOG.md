@@ -11,15 +11,20 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - Own SQL in the model: named blocks (functions, types, triggers, grants …) that the SQL export writes before the tables, before the views or at the end, for every
   database; in the overview, and for an AI with `get_own_sql`, `set_own_sql` and `delete_own_sql`. Types they create are known to the check, which warns about tables
   they name that are missing or created later, and about typing errors at the start of a statement (#177) (#181).
+- The import from an SQL file takes over functions, procedures, packages, types, standalone sequences, roles, triggers and privileges as own SQL, at the position where the export
+  needs them, instead of only naming them. Passwords are left out, and the import notes name roles that must exist. The same goes for `import_ddl` (#177) (#182).
 
 ### Fixed
 - The PostgreSQL export creates the extensions `pg_trgm`, `btree_gist` and `btree_gin` when an index or an exclusion constraint needs
   them; before, the script failed in an empty database (#175) (#180).
-- The import from an SQL file no longer drops row-level security and privileges without a word: the import notes name the tables with
-  row-level security and their policies and give the number of `GRANT` and `REVOKE` statements. The import from a PostgreSQL database names the tables
+- The import from an SQL file no longer drops row-level security without a word: the import notes name the tables with
+  row-level security and their policies. The import from a PostgreSQL database names the tables
   with row-level security and their policies (#176) (#179).
 - The import of a SQL Server script no longer loses a table that follows a `GRANT`, `DENY` or `REVOKE` without `;` or `GO`
   (#176) (#179).
+- The import from an SQL file reads routines with another `DELIMITER` (MySQL, MariaDB) to their end, also without `BEGIN` and with a comment behind the delimiter, packages
+  of MariaDB, strings `q'[…]'` (Oracle), and takes an event trigger of PostgreSQL for a trigger. A parameter or column named `begin` no longer swallows the rest of the script,
+  and its notes no longer show passwords (#177) (#182).
 
 ## [1.2.1] – 2026-12-24
 

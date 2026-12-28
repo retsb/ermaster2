@@ -647,6 +647,32 @@
         "note": "n_clustered",
         "target": "t1"
       }
+    ],
+    "sqlBlocks": [
+      {
+        "id": "s_1",
+        "name": "InvoiceNo",
+        "position": "BEFORE_TABLES",
+        "sql": "CREATE SEQUENCE dbo.InvoiceNo AS int START WITH 1000;"
+      },
+      {
+        "id": "s_2",
+        "name": "billing.vat",
+        "position": "BEFORE_VIEWS",
+        "sql": "CREATE FUNCTION billing.vat(@total money) RETURNS money AS\nBEGIN\n\tDECLARE @vat money = @total * 0.19;\n\tRETURN @vat;\nEND;"
+      },
+      {
+        "id": "s_3",
+        "name": "billing.invoice_paid (invoice)",
+        "position": "AT_END",
+        "sql": "CREATE TRIGGER billing.invoice_paid ON billing.invoice AFTER UPDATE AS\nUPDATE billing.invoice SET \"status\" = 'paid' WHERE paid >= total AND id IN (SELECT id FROM inserted);"
+      },
+      {
+        "id": "s_4",
+        "name": "Rechte",
+        "position": "AT_END",
+        "sql": "GRANT SELECT ON billing.open_amounts TO public;\nDENY DELETE ON billing.invoice TO public;"
+      }
     ]
   }
 }

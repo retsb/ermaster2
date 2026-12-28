@@ -16,7 +16,7 @@ class H2ShowcaseTest {
     fun `the showcase model matches its DDL`() {
         val dir = TestCorpus.dir.resolve("showcase")
         val imported = DdlImporter.import(dir.resolve("h2.sql").readText(), Database.H2)
-        assertEquals(emptyList(), imported.warnings)
+        assertEquals(emptyList(), imported.warnings.filter { "eigenes SQL" !in it })
         val model = TestCorpus.load(dir.resolve("h2.erm2"))
         assertEquals(Database.H2, model.database)
         assertEquals("sales" to "sales", imported.diagram.defaultSchema to model.defaultSchema)

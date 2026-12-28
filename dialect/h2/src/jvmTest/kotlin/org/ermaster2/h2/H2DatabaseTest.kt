@@ -8,6 +8,7 @@ import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
+import org.ermaster2.erm.OwnSqlScripts
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.erm.withFoldedNames
@@ -112,6 +113,18 @@ abstract class H2DatabaseTest {
         c.script(H2DdlGenerator.generate(d), "own-sql")
         c.update("INSERT INTO ticket (id) VALUES (21)")
         assertEquals(listOf("new 42"), c.lines("SELECT state, n FROM ticket, answer"))
+    }
+
+    @Test
+    fun `own SQL of imported scripts runs again, also from what H2 writes itself`() = OwnSqlScripts.models(Database.H2).forEach { (file, d) ->
+        val sql = H2DdlGenerator.generate(d)
+        OwnSqlScripts.assertKeeps(d, sql)
+        db { c ->
+            c.script(sql, "own-sql-$file")
+            val fromDump = DdlImporter.import(c.lines("SCRIPT NODATA").joinToString("\n"), Database.H2).diagram
+            assertEquals(d.sqlBlocks.map { it.name }.sorted(), fromDump.sqlBlocks.map { it.name }.sorted(), file)
+            db { it.script(H2DdlGenerator.generate(fromDump), "own-sql-dump-$file") }
+        }
     }
 
     @Test

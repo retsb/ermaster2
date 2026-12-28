@@ -10,6 +10,7 @@ import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.KeyOrder
+import org.ermaster2.erm.OwnSqlScripts
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
@@ -174,6 +175,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server, image) },
                         DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                         DynamicTest.dynamicTest("own SQL") { ownSql(server) },
+                        DynamicTest.dynamicTest("own SQL of imported scripts") { importedOwnSql(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
                         DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
@@ -284,14 +286,36 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                 SqlBlock("s3", "first ticket", SqlPosition.AT_END, "INSERT INTO ticket (id) VALUES (21) -- the answer"),
             ),
         )
+        server.connect(runByClient(server, d, "own-sql")).use { c -> assertEquals(listOf("42", "new"), c.rows("SELECT n, state FROM answer").single().values.map { it.toString() }) }
+    }
+
+    /** The export of [d] in a new database, whose name it returns. */
+    private fun runByClient(server: Server, d: Diagram, file: String): String {
         val name = server.database()
         val sql = MysqlDdlGenerator.generate(d)
-        output("own-sql.sql", sql)
+        output("${file.removeSuffix(".sql")}.sql", sql)
         server.container.copyFileToContainer(Transferable.of(sql), "/tmp/$name.sql")
         val client = dumpTool.removeSuffix("dump").removeSuffix("-")
         val result = server.container.execInContainer("sh", "-c", "$client -uroot -p$PASSWORD $name < /tmp/$name.sql")
-        assertEquals(0, result.exitCode, result.stderr)
-        server.connect(name).use { c -> assertEquals(listOf("42", "new"), c.rows("SELECT n, state FROM answer").single().values.map { it.toString() }) }
+        assertEquals(0, result.exitCode, "$file: ${result.stderr}")
+        return name
+    }
+
+    private fun importedOwnSql(server: Server) = OwnSqlScripts.models(database).forEach { (file, model) ->
+        // Sakila's view actor_info names the database
+        val d = model.copy(tables = model.tables.map { t -> t.copy(view = t.view?.let { it.copy(sql = it.sql.replace("sakila.", "")) }) })
+        val name = runByClient(server, d, "own-sql-$file")
+        OwnSqlScripts.assertKeeps(d, MysqlDdlGenerator.generate(d))
+        val created = server.connect(name).use { c ->
+            c.rows("SELECT ROUTINE_NAME AS n FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = '$name' UNION ALL SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = '$name' " +
+                "UNION ALL SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = '$name' AND TABLE_TYPE = 'SEQUENCE'").map { it.values.single().toString() }
+        }
+        assertEquals(d.sqlBlocks.map { it.name.substringBefore(" (") }.sorted(), created.sorted(), file)
+        // what the server's own tool writes holds the same objects (sequences and triggers; routines only with --routines)
+        val dump = server.container.execInContainer(dumpTool, "-uroot", "-p$PASSWORD", "--no-data", "--routines", name).stdout
+        val fromDump = DdlImporter.import(dump, database).diagram
+        assertEquals(d.sqlBlocks.map { it.name }.sorted(), fromDump.sqlBlocks.map { it.name }.sorted(), file)
+        runByClient(server, fromDump, "own-sql-dump-$file")
     }
 
     // ------------------------------------------------------------ Names and types

@@ -141,7 +141,9 @@ class McpServerTest {
         val (imported, error) = call("import_ddl", """{"sql":"$sql"}""")
         assertEquals(false, error, imported)
         assertContains(imported, "Added orders and 1 relationship(s).")
-        assertContains(imported, "Warnings:\n- 1 trigger(s) not taken over: t (orders)")
+        assertContains(imported, "Own SQL: t (orders).")
+        assertContains(imported, "Warnings:\n- 1 trigger(s) taken over as own SQL: t (orders)")
+        assertEquals("CREATE TRIGGER t AFTER INSERT ON orders EXECUTE FUNCTION f();", host.diagram.sqlBlocks.single().sql)
         assertContains(call("get_model").first, "- orders -> customer (customer_id -> id)")
         assertEquals(false, call("add_view", """{"name":"big_customers","query":"SELECT id FROM customer"}""").second)
 

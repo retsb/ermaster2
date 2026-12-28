@@ -824,6 +824,20 @@
         "note": "n_collate",
         "target": "t1"
       }
+    ],
+    "sqlBlocks": [
+      {
+        "id": "s_1",
+        "name": "full_title",
+        "position": "BEFORE_VIEWS",
+        "sql": "CREATE FUNCTION full_title(title varchar(255), subtitle varchar(255)) RETURNS varchar(520) DETERMINISTIC\nBEGIN\n\tIF subtitle IS NULL THEN\n\t\tRETURN title;\n\tEND IF;\n\tRETURN CONCAT(title, ': ', subtitle);\nEND;"
+      },
+      {
+        "id": "s_2",
+        "name": "book_isbn (book)",
+        "position": "AT_END",
+        "sql": "CREATE TRIGGER book_isbn BEFORE INSERT ON book FOR EACH ROW\nBEGIN\n\tSET NEW.isbn = REPLACE(NEW.isbn, '-', '');\nEND;"
+      }
     ]
   }
 }

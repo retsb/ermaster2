@@ -439,7 +439,7 @@ object H2Importer {
         val text = StringBuilder()
         for (t in SqlTokens.tokenize(written).filter { !it.isComment }) {
             val piece = if (t.kind == Token.Kind.STRING) t.text else t.text.lowercase()
-            val glue = text.isNotEmpty() && t.kind != Token.Kind.SYMBOL && text.last() !in "(,["
+            val glue = text.isNotEmpty() && t.kind != Token.Kind.SYMBOL && text.last() !in "(,[."
             if (glue) text.append(' ')
             text.append(piece)
         }

@@ -130,6 +130,8 @@ class OwnSqlTest {
         val f = "CREATE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT 1';"
         assertEquals("/* Eigenes SQL */\n\nSET check_function_bodies = false;\n\n$f\n\nRESET check_function_bodies;\n\n", section(Database.POSTGRESQL, f, SqlPosition.BEFORE_VIEWS))
         assertEquals("/* Eigenes SQL */\n\n$f\n\n", section(Database.POSTGRESQL, f))
+        // one may call the other
+        assertEquals("/* Eigenes SQL */\n\nSET check_function_bodies = false;\n\n$f\n$f\n\nRESET check_function_bodies;\n\n", section(Database.POSTGRESQL, "$f\n$f"))
     }
 
     @Test

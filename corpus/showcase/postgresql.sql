@@ -247,3 +247,28 @@ COMMENT ON INDEX book_summary_embedding_idx IS 'similarity search';
 COMMENT ON VIEW lending.open_loans IS 'Loans not yet returned';
 COMMENT ON MATERIALIZED VIEW popular_books IS 'Refreshed nightly';
 COMMENT ON TABLE 蔵書 IS 'Japanese names';
+
+
+-- Own SQL: what the model keeps as text
+
+CREATE SEQUENCE member_no START WITH 10000;
+
+CREATE TYPE fee AS (amount numeric(8,2), reason text);
+COMMENT ON TYPE fee IS 'What a member owes';
+
+CREATE FUNCTION lending.overdue_fee(days integer) RETURNS public.fee
+	LANGUAGE sql IMMUTABLE
+	AS $$ SELECT ROW(days * 0.20, 'overdue')::public.fee; $$;
+
+CREATE FUNCTION keep_code() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+	NEW.code := OLD.code;
+	RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER branch_code_stays BEFORE UPDATE ON branch
+	FOR EACH ROW EXECUTE FUNCTION keep_code();
+
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO PUBLIC;
+REVOKE SELECT ON member FROM PUBLIC;

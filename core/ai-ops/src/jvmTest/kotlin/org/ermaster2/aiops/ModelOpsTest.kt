@@ -11,6 +11,8 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Point
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -263,6 +265,16 @@ class ModelOpsTest {
         }
         // an option the database does not offer has no effect and is not named
         assertTrue("SQL export options" !in ModelOps.summary(shop().copy(database = Database.SQLITE, exportOptions = DdlOptions(serialAsIdentity = true))))
+    }
+
+    @Test
+    fun `own SQL of an imported script comes along, existing blocks stay`() {
+        fun block(name: String, sql: String) = SqlBlock("s1", name, SqlPosition.AT_END, sql)
+        val d = Diagram(sqlBlocks = listOf(block("f", "old"), block("same", "x"), block("Privileges", "GRANT SELECT ON a TO b;")))
+        val result = ModelOps.addImported(d, Diagram(sqlBlocks = listOf(block("f", "new"), block("same", "x"), block("g", "y"), block("Privileges", "GRANT SELECT ON c TO b;"))), emptyList())
+        assertEquals(listOf("f" to "old", "same" to "x", "Privileges" to "GRANT SELECT ON a TO b;", "g" to "y", "Privileges 2" to "GRANT SELECT ON c TO b;"), result.diagram.sqlBlocks.map { it.name to it.sql })
+        assertEquals("Added no tables and 0 relationship(s). Own SQL: g, Privileges 2. Own SQL that exists already and was not changed (use set_own_sql): f.", result.message)
+        assertEquals(2, result.diagram.sqlBlocks.takeLast(2).map { it.id }.distinct().size)
     }
 
     @Test

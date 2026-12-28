@@ -15,6 +15,7 @@ import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.SqlBlock
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
@@ -30,7 +31,8 @@ import org.ermaster2.model.ViewDefinition
  * `/`. Scripts of ERMaster2's export and of `pg_dump --schema-only` / `sqlite3 .schema` / `mysqldump --no-data` / H2's
  * `SCRIPT NODATA` / Oracle's `DBMS_METADATA.GET_DDL` are read completely. A later `DROP TABLE`/`DROP VIEW` removes what an
  * earlier statement created (mysqldump creates every view twice). Statements that do not describe the model are skipped: silently if they change nothing a diagram shows
- * (SET, DROP, OWNER TO …), otherwise with a warning (triggers, functions, row-level security, grants, data, anything not understood).
+ * (SET, DROP, OWNER TO …), otherwise with a warning (row-level security, data, anything not understood). Types, standalone sequences, roles,
+ * functions, triggers and grants become the model's own SQL ([ScriptObjects]).
  *
  * Unquoted names are stored as the database stores them (PostgreSQL: lower case); H2 names come as the H2 import
  * reads them (`CUSTOMER` and `customer` as `customer`, see [UpperCaseNames]), Oracle names likewise. Comments:
@@ -82,6 +84,9 @@ object DdlImporter {
         """^\s*(BEGIN|DECLARE|CREATE\s+(OR\s+REPLACE\s+)?((NON)?EDITIONABLE\s+)?(FUNCTION|PROCEDURE|TRIGGER|PACKAGE|TYPE))\b""", RegexOption.IGNORE_CASE,
     )
 
+    /** `CREATE OR REPLACE`, and what it creates on the next line. */
+    private val CREATE_LINE = Regex("""\s*CREATE(\s+OR)?(\s+REPLACE)?(\s+(NON)?EDITIONABLE)?\s*""", RegexOption.IGNORE_CASE)
+
     /**
      * Commands of SQL*Plus between the statements (`rem`, `prompt`, `set …`) become empty lines: they have no `;` and may
      * hold a single quote. A line inside a string, a comment or a PL/SQL block (up to its `/`) is none, whatever it starts
@@ -102,9 +107,13 @@ object DdlImporter {
                     continued = Regex(""".*\s-""").matches(line.trimEnd()) && !SQL_PLUS_TEXT.containsMatchIn(line)
                     return@joinToString ""
                 }
-                block = n < lastSlash && PLSQL_START.containsMatchIn(line)
+                block = n < lastSlash && PLSQL_START.containsMatchIn(if (CREATE_LINE.matches(line)) lines.subList(n, minOf(n + 5, lines.size)).joinToString("\n") else line)
             }
-            if (line.trim() == "/") block = false
+            if (line.trim() == "/") {
+                // whatever q'[it's]' looked like
+                if (block) until = null
+                block = false
+            }
             var last: Char? = null
             var k = 0
             while (k < line.length) {
@@ -129,16 +138,14 @@ object DdlImporter {
     }
 
     /**
-     * psql meta commands (`\connect`, `\restrict` …) and the data of `COPY … FROM stdin` become empty lines. MySQL: the
-     * content of executable comments `/*!50001 … */` becomes code, and `DELIMITER` lines go, their delimiter becomes `;`.
+     * psql meta commands (`\connect`, `\restrict` …) and the data of `COPY … FROM stdin` become empty lines. MySQL has [mysqlCode].
      */
-    private fun clean(sql: String, mysql: Boolean, h2: Boolean = false, oracle: Boolean = false, sqlServer: Boolean = false): Pair<String, Int> {
-        if (mysql) return clean(mysqlCode(sql), mysql = false)
+    private fun clean(sql: String, h2: Boolean = false, oracle: Boolean = false, sqlServer: Boolean = false): Pair<String, Int> {
         // sqlcmd and SSMS end a batch with a line holding only `GO`; `:setvar name value` is a command of sqlcmd
-        if (sqlServer) return clean(sql.split("\n").joinToString("\n") { if (GO.matches(it)) ";" else if (SQLCMD.matches(it)) "" else it }, mysql = false)
+        if (sqlServer) return clean(sql.split("\n").joinToString("\n") { if (GO.matches(it)) ";" else if (SQLCMD.matches(it)) "" else it })
         // SQL*Plus ends a PL/SQL block with a line holding only `/`
-        if (oracle) return clean(withoutSqlPlus(sql).split("\n").joinToString("\n") { if (it.trim() == "/") ";" else it }, mysql = false)
-        if (h2) return clean(unicodeStrings(sql), mysql = false)
+        if (oracle) return clean(withoutSqlPlus(sql).split("\n").joinToString("\n") { if (it.trim() == "/") ";" else it })
+        if (h2) return clean(unicodeStrings(sql))
         var copies = 0
         var inCopy = false
         val copy = Regex("""^\s*COPY\b.*\bFROM\s+stdin\b.*;\s*$""", RegexOption.IGNORE_CASE)
@@ -154,33 +161,72 @@ object DdlImporter {
         return text to copies
     }
 
-    private fun mysqlCode(sql: String): String {
+    /** [text]: without `DELIMITER` lines, every delimiter as `;`; [lines]: where another delimiter than `;` is set (from 1); [ends]: where those delimiters stand in [text]. */
+    private class MysqlCode(val text: String, val lines: Set<Int>, val ends: Set<Int>)
+
+    private fun mysqlCode(sql: String): MysqlCode {
         val out = StringBuilder(sql.length)
+        val lines = mutableSetOf<Int>()
+        val ends = mutableSetOf<Int>()
         var delimiter = ";"
-        for ((n, line) in sql.split("\n").withIndex()) {
-            if (n > 0) out.append('\n')
-            val trimmed = line.trim()
-            if (trimmed.startsWith("DELIMITER ", ignoreCase = true)) {
-                delimiter = trimmed.substring(10).trim().ifEmpty { ";" }
+        var line = 1
+        var since = 1
+        var lineStart = true
+        var i = 0
+        fun copyTo(end: Int) {
+            for (k in i until end) if (sql[k] == '\n') line++
+            out.append(sql, i, end)
+            i = end
+        }
+        fun behind(close: String, from: Int) = sql.indexOf(close, from).let { if (it < 0) sql.length else it + close.length }
+        while (i < sql.length) {
+            val c = sql[i]
+            val command = if (lineStart) DELIMITER_COMMAND.matchAt(sql, i) else null
+            lineStart = c == '\n'
+            if (command != null) {
+                if (delimiter != ";") lines += since..line
+                delimiter = command.groupValues[1]
+                since = line
+                i += command.value.length
                 continue
             }
-            out.append(if (delimiter != ";" && trimmed.endsWith(delimiter)) line.substring(0, line.lastIndexOf(delimiter)) + ";" else line)
+            val dollar = if (c == '$' && '$' !in delimiter) DOLLAR.matchAt(sql, i)?.value else null
+            when {
+                delimiter != ";" && sql.startsWith(delimiter, i) -> {
+                    ends += out.length
+                    out.append(';')
+                    i += delimiter.length
+                }
+                c == '#' || (sql.startsWith("--", i) && (i + 2 >= sql.length || sql[i + 2].isWhitespace())) -> copyTo(sql.indexOf('\n', i).let { if (it < 0) sql.length else it })
+                sql.startsWith("/*", i) && !sql.startsWith("/*!", i) -> copyTo(behind("*/", i + 2))
+                c == '\'' || c == '"' || c == '`' -> {
+                    var end = i + 1
+                    while (end < sql.length && sql[end] != c) end += if (c != '`' && sql[end] == '\\') 2 else 1
+                    copyTo(minOf(end + 1, sql.length))
+                }
+                // JavaScript functions of MySQL 9
+                dollar != null && sql.indexOf(dollar, i + dollar.length) > 0 -> copyTo(behind(dollar, i + dollar.length))
+                else -> copyTo(i + 1)
+            }
         }
-        // /*!50001 CREATE VIEW … */ → CREATE VIEW … (outside strings; dumps write them only between statements)
+        if (delimiter != ";") lines += since..line
+        // /*!50001 CREATE VIEW … */ → CREATE VIEW …, with blanks, so that [ends] stays right (outside strings; dumps write them only between statements)
         val text = out.toString()
         val code = StringBuilder(text.length)
-        var i = 0
-        while (i < text.length) {
-            val start = EXECUTABLE.find(text, i) ?: break
+        var from = 0
+        while (from < text.length) {
+            val start = EXECUTABLE.find(text, from) ?: break
             val end = text.indexOf("*/", start.range.last + 1).let { if (it < 0) text.length else it }
-            code.append(text, i, start.range.first).append(" ".repeat(start.value.length))
+            code.append(text, from, start.range.first).append(" ".repeat(start.value.length))
             code.append(text, start.range.last + 1, end)
             if (end < text.length) code.append("  ")
-            i = minOf(end + 2, text.length)
+            from = minOf(end + 2, text.length)
         }
-        return code.append(text, minOf(i, text.length), text.length).toString()
+        return MysqlCode(code.append(text, minOf(from, text.length), text.length).toString(), lines, ends)
     }
 
+    private val DELIMITER_COMMAND = Regex("""[ \t]*DELIMITER[ \t]+(\S+)[^\n]*""", RegexOption.IGNORE_CASE)
+    private val DOLLAR = Regex("""\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$""")
     private val EXECUTABLE = Regex("""/\*!\d*""")
     private val SQLCMD = Regex("""\s*:(setvar|on\s+error|connect|r|out|error|exit|quit)\b.*""", RegexOption.IGNORE_CASE)
     private val GO = Regex("""\s*GO\s*\d*\s*""", RegexOption.IGNORE_CASE)
@@ -225,6 +271,12 @@ object DdlImporter {
         "ANALYZE", "VACUUM", "REINDEX", "REFRESH", "CLUSTER", "CHECKPOINT", "DISCARD", "LOCK", "SECURITY",
         "UNLOCK", "USE", "FLUSH")
 
+    /** Behind it stands a password. */
+    private val SECRET = Regex("password|passwd|pwd|identified|secret|addlogin|srvlogin", RegexOption.IGNORE_CASE)
+
+    /** Modes of MySQL and MariaDB under which a routine reads differently. */
+    private val SQL_MODES = Regex("ANSI|ORACLE|PIPES_AS_CONCAT|NO_BACKSLASH_ESCAPES", RegexOption.IGNORE_CASE)
+
     private val GRANTS = setOf("GRANT", "REVOKE", "DENY")
     private val USUAL_GRANT = Regex(
         """(GRANT|REVOKE) (ALL|USAGE) ON SCHEMA "?public"? (TO|FROM) (PUBLIC|postgres|pg_database_owner)""", RegexOption.IGNORE_CASE,
@@ -233,11 +285,27 @@ object DdlImporter {
     /** What `CREATE` makes that is no routine, although a word such as `event` or `type` may follow. */
     private val NO_ROUTINE = setOf("TABLE", "VIEW", "INDEX", "SEQUENCE", "SYNONYM")
 
+    /** Roles that every database has. */
+    private val EVERYWHERE = setOf("public", "postgres", "current_user", "session_user", "current_role", "dbo", "guest")
+
+    private val QUOTED_NAME = Regex("^\"(?:[^\"]|\"\")+\"")
+
+    /** Of the second block with the same name. */
+    private val NUMBER_BEHIND = Regex(""" \d+$""")
+    private val TRAILING_WITH = Regex("""\s+WITH$""", RegexOption.IGNORE_CASE)
+
+    /** The heading SQL Server Management Studio writes before every object. */
+    private val SSMS_HEADING = Regex("""^/\*{4,}\s*Object:""")
+
     /** Options of the T-SQL statement `SET`. */
     private val SESSION_OPTIONS = arrayOf(
         "ANSI_DEFAULTS", "ANSI_NULLS", "ANSI_NULL_DFLT_ON", "ANSI_PADDING", "ANSI_WARNINGS", "ARITHABORT", "CONCAT_NULL_YIELDS_NULL", "DATEFORMAT",
         "IDENTITY_INSERT", "LANGUAGE", "NOCOUNT", "NOEXEC", "NUMERIC_ROUNDABORT", "QUOTED_IDENTIFIER", "TRANSACTION", "XACT_ABORT",
     )
+
+    /** Stands for the table of a `REVOKE` on the schema `public` for everyone, until a `GRANT` takes it back. */
+    private const val PUBLIC_REVOKED = "schema public"
+    private val DEFINITIONS = setOf("TABLE", "INDEX", "TYPE", "SEQUENCE", "ROLE")
     private val DATA = setOf("INSERT", "UPDATE", "DELETE", "REPLACE", "COPY", "MERGE", "UPSERT", "TRUNCATE", "BULK")
 
     /**
@@ -307,6 +375,9 @@ object DdlImporter {
         /** Attached as a partition (pg_dump: CREATE TABLE, then ALTER TABLE … ATTACH PARTITION): left out at the end. */
         var partition = false
 
+        /** The schemas the script had set when it created the table, if the first is not the usual one. */
+        var searched = emptyList<String>()
+
         /** `ENABLE` and `FORCE ROW LEVEL SECURITY`: not in the model, but reported. */
         var rowSecurity = false
         var rowSecurityForced = false
@@ -314,6 +385,14 @@ object DdlImporter {
 
     private class Reader(source: String, val database: Database, val existing: List<Table>, val defaultSchema: String?) {
         private val config = DialectConfig.of(database)
+
+        /** MySQL and MariaDB. */
+        private val mysql = config.family == "mysql"
+        private val mariadb = database == Database.MARIADB
+        private val h2 = database == Database.H2
+        private val oracle = database == Database.ORACLE
+        private val sqlServer = database == Database.SQLSERVER
+        private val sqlite = database == Database.SQLITE
         private val sql: String
         private val copies: Int
 
@@ -323,16 +402,13 @@ object DdlImporter {
          */
         private var slashScript = false
 
-        /** Lines (from 1) that hold only `;`: in a script with `/` or `GO` lines, where routines end. */
-        private val slashLines: Set<Int> by lazy { sql.split("\n").withIndex().filter { it.value.trim() == ";" }.map { it.index + 1 }.toSet() }
+        /** Lines (from 1) with only `/` or `GO`, where routines end. */
+        private val slashLines: Set<Int> = source.split("\n").withIndex()
+            .filter { (oracle && it.value.trim() == "/") || (sqlServer && GO.matches(it.value)) }.map { it.index + 1 }.toSet()
 
-        /** MySQL and MariaDB. */
-        private val mysql = config.family == "mysql"
-        private val mariadb = database == Database.MARIADB
-        private val h2 = database == Database.H2
-        private val oracle = database == Database.ORACLE
-        private val sqlServer = database == Database.SQLSERVER
-        private val sqlite = database == Database.SQLITE
+        /** MySQL and MariaDB: lines between `DELIMITER $$` and `DELIMITER ;`, and where the delimiters stand: only there a routine ends. */
+        private val delimitedLines: Set<Int>
+        private val delimiters: Set<Int>
 
         /** SQL Server: identity columns with another start or step than (1,1). */
         private val identitySteps = mutableListOf<String>()
@@ -344,15 +420,21 @@ object DdlImporter {
         private val columnKeywords = if (mysql) MYSQL_COLUMN_KEYWORDS else if (h2) H2_COLUMN_KEYWORDS else if (oracle) ORACLE_COLUMN_KEYWORDS
         else if (sqlServer) SQL_SERVER_COLUMN_KEYWORDS else COLUMN_KEYWORDS
         init {
-            val (text, count) = clean(source, mysql, h2, oracle, sqlServer)
-            slashScript = (oracle && source.lines().any { it.trim() == "/" }) || (sqlServer && source.lines().any { GO.matches(it) })
+            val code = if (mysql) mysqlCode(source) else null
+            val (text, count) = code?.let { it.text to 0 } ?: clean(source, h2, oracle, sqlServer)
+            slashScript = slashLines.isNotEmpty()
             sql = text
             copies = count
+            delimitedLines = code?.lines.orEmpty()
+            delimiters = code?.ends.orEmpty()
         }
 
         /** SQLite keeps `--` comments; databases with `COMMENT ON` get comments from there. */
         private val inlineComments = !config.features.comments
         private val postgres = database == Database.POSTGRESQL
+
+        /** Written by pg_dump, by its heading. */
+        private val dump = postgres && "-- PostgreSQL database dump" in source
         private val serialOf = config.types.autoIncrement.entries.associate { (serial, base) -> base to serial }
 
         private val warnings = mutableListOf<String>()
@@ -366,22 +448,32 @@ object DdlImporter {
         private val tables = LinkedHashMap<String, Holder>()
         private val sequencesOwned = mutableMapOf<String, Pair<String, String>>()
         private val sequences = mutableListOf<Pair<String, String>>()
-        private val triggers = mutableListOf<String>()
+        private val own = ScriptObjects(database)
+        private val schemas = linkedMapOf<String, String>()
+        private val roles = mutableSetOf<String>()
+        private val grantees = linkedSetOf<String>()
+        private val passwords = linkedSetOf<String>()
         private val secured = mutableListOf<String>()
         private val policies = mutableListOf<String>()
-        private val routines = mutableListOf<String>()
-        private val types = mutableListOf<String>()
         private val partitions = mutableListOf<String>()
+
+        /** Keys of the partitions. */
+        private val partitionTables = mutableSetOf<String>()
         private val partitioned = mutableListOf<String>()
         private val virtualTables = mutableListOf<String>()
         private val synonyms = mutableListOf<String>()
         private val others = mutableListOf<String>()
         private var data = 0
-        private var grants = 0
         private val extensions = linkedSetOf<String>()
 
         /** Schema of unqualified names: the last `SET search_path` (or the like) of the script; `null` = not known. */
         private var currentSchema: String? = defaultSchema?.ifBlank { null }
+
+        /** The schemas of the last `SET search_path`, [currentSchema] first. */
+        private var searchPath = emptyList<String>()
+
+        /** The statement that set it, if it is not the usual schema: own SQL needs it too, since the names in it stay as they are. MySQL: `SET sql_mode`. */
+        private var schemaSetting: String? = null
 
         init {
             existing.forEach { tables[key(schemaOf(it.schema), it.name)] = Holder(it, external = it) }
@@ -396,20 +488,25 @@ object DdlImporter {
                 }
             }
             serials()
+            if (postgres || h2) tables.values.filter { it.searched.isNotEmpty() && it.external == null }.forEach { qualify(it, it.searched) }
             if (mysql) tables.values.filter { it.external == null }.forEach(::dropForeignKeyIndexes)
             if (h2) dropMaterializedStorage()
             if (oracle) tables.values.filter { it.external == null }.forEach(::dropKeyIndexes)
             if (sqlServer) tables.values.filter { it.external == null }.forEach(::sqlServerUniques)
             if (identitySteps.isNotEmpty()) warn(null, Txt.sqlServerImporter.identityStartStepNotTaken(columns = identitySteps.joinToString(", ")))
             tables.values.filter { it.rowSecurity || it.rowSecurityForced }.forEach { secured += display(it.table.schema to it.table.name) }
-            tables.values.filter { it.partition }.forEach { partitions += display(it.table.schema to it.table.name) }
+            tables.filterValues { it.partition }.forEach { (key, holder) ->
+                partitions += display(holder.table.schema to holder.table.name)
+                partitionTables += key
+            }
             tables.values.removeAll { it.partition }
             val relationships = tables.values.flatMap { foreignKeys(it) }
             tables.values.filter { it.external != null && it.table != it.external }.forEach {
                 warn(null, Txt.ddlImporter.changesExistingTableNotTaken(tableName = it.table.name))
             }
+            val sqlBlocks = sqlBlocks()
             report()
-            val diagram = Diagram(tables = tables.values.filter { it.external == null }.map { it.table }, relationships = relationships, database = database, extensions = extensions.toList())
+            val diagram = Diagram(tables = tables.values.filter { it.external == null }.map { it.table }, relationships = relationships, database = database, extensions = extensions.toList(), sqlBlocks = sqlBlocks)
             return DbImportResult(withDefaultSchema(diagram), warnings)
         }
 
@@ -420,7 +517,10 @@ object DdlImporter {
         }
 
         private fun start(s: Statement): String {
-            val text = SqlTokens.text(sql, s.code).replace(Regex("""\s+"""), " ")
+            // a password and what follows stay out of the notes
+            val secret = s.code.indexOfFirst { SECRET.containsMatchIn(it.text) }
+            val shown = if (secret < 0) s.code else s.code.take(if (s.code[secret].kind == Token.Kind.WORD) secret + 1 else secret)
+            val text = SqlTokens.text(sql, shown).replace(Regex("""\s+"""), " ") + if (secret < 0) "" else " …"
             return if (text.length > 60) text.take(60) + " …" else text
         }
 
@@ -433,6 +533,7 @@ object DdlImporter {
             var depth = 0
             var block = 0
             var routine = false
+            var opened = false
             var lastEnd = -1
             // the first tokens of the current statement without comments (all of them would make long INSERTs quadratic)
             val code = mutableListOf<Token>()
@@ -453,25 +554,37 @@ object DdlImporter {
                 // … but not CREATE TABLE event (type …)
                 if (!t.isComment && code.size in 1..8 && code.none { c -> NO_ROUTINE.any { c.isWord(it) } } && (code[0].isWord("CREATE") || (sqlServer && code.size == 1 && code[0].isWord("ALTER"))) &&
                     (t.isWord("TRIGGER") || t.isWord("FUNCTION") || t.isWord("PROCEDURE") || (mysql && t.isWord("EVENT")) || (sqlServer && t.isWord("PROC")) ||
-                        (oracle && (t.isWord("PACKAGE") || (slashScript && t.isWord("TYPE")))))) routine = true
-                // Oracle with `/` lines, SQL Server with `GO` lines: a routine ends there (a `;` alone on its line), not at the `;` inside
-                val wholeBatch = routine && slashScript
+                        (oracle && (t.isWord("PACKAGE") || (slashScript && t.isWord("TYPE")))) || (mariadb && t.isWord("PACKAGE")))) {
+                    // a package has an END, but no BEGIN
+                    if (mariadb && !routine && t.isWord("PACKAGE")) block = 1
+                    routine = true
+                }
+                // Oracle with `/` lines, SQL Server with `GO` lines, MySQL with another delimiter: a routine ends there, not at the `;` inside
+                val delimited = routine && t.line in delimitedLines
+                val wholeBatch = routine && (slashScript || delimited)
                 when {
                     t.isSymbol("(") -> depth++
                     t.isSymbol(")") -> depth--
                     wholeBatch -> Unit
-                    routine && (t.isWord("BEGIN") || (block > 0 && t.isWord("CASE") && current.lastOrNull { !it.isComment }?.isWord("END") != true)) -> block++
+                    routine && ((t.isWord("BEGIN") && opensBlock(current, depth, block, next())) || (block > 0 && t.isWord("CASE") && current.lastOrNull { !it.isComment }?.isWord("END") != true)) -> {
+                        block++
+                        opened = true
+                    }
                     // END IF; closes no BEGIN (SQL Server has no END IF, but may go on with an IF after an END)
-                    routine && block > 0 && t.isWord("END") && (sqlServer || !nextIs("IF", "LOOP", "WHILE", "REPEAT", "FOR")) -> block--
+                    routine && block > 0 && t.isWord("END") && !(sqlite && next()?.isSymbol("=") == true) && (sqlServer || !nextIs("IF", "LOOP", "WHILE", "REPEAT", "FOR")) -> block--
                 }
-                val ends = if (wholeBatch) t.isSymbol(";") && t.line in slashLines
-                else t.isSymbol(";") && depth <= 0 && block == 0
+                val ends = if (delimited) t.isSymbol(";") && t.start in delimiters
+                else if (wholeBatch) t.isSymbol(";") && t.line in slashLines
+                // T-SQL without GO lines: a body that is no BEGIN … END reaches to the end of the script
+                else t.isSymbol(";") && depth <= 0 && block == 0 && !(sqlServer && routine && !opened)
                 if (ends) {
                     if (current.any { !it.isComment }) result += Statement(current)
                     current = mutableListOf()
                     code.clear()
                     depth = 0
+                    block = 0
                     routine = false
+                    opened = false
                     lastEnd = t.line
                 } else {
                     current += t
@@ -482,6 +595,17 @@ object DdlImporter {
             return result
         }
 
+        /** Whether a `BEGIN` opens a block; [depth]: open parentheses, [block]: open blocks. */
+        private fun opensBlock(current: List<Token>, depth: Int, block: Int, next: Token?): Boolean = when {
+            // a parameter or column of the name
+            depth > 0 || current.lastOrNull { !it.isComment }?.isSymbol(".") == true -> false
+            postgres -> next?.isWord("ATOMIC") == true
+            // UPDATE t SET begin = 1 within the only block a trigger has
+            sqlite -> block == 0
+            sqlServer -> next == null || listOf("TRAN", "TRANSACTION", "DISTRIBUTED").none { next.isWord(it) }
+            else -> true
+        }
+
         /**
          * SQL Server: whether [t] begins a new statement behind [current], without a `;` between them; [code]: the first
          * tokens of [current] without comments.
@@ -489,7 +613,7 @@ object DdlImporter {
         private fun startsStatement(code: List<Token>, current: List<Token>, t: Token, next: () -> Token?): Boolean {
             val first = code[0]
             val nextIs = { words: Array<out String> -> next()?.let { n -> words.any { n.isWord(it) } } == true }
-            val definition = (first.isWord("CREATE") || first.isWord("ALTER")) && code.any { it.isWord("TABLE") || it.isWord("INDEX") } && code.none { it.isWord("VIEW") }
+            val definition = (first.isWord("CREATE") || first.isWord("ALTER")) && code.any { c -> DEFINITIONS.any { c.isWord(it) } } && code.none { it.isWord("VIEW") }
             if (definition || first.isWord("EXEC") || first.isWord("EXECUTE")) {
                 val previous = current.last { !it.isComment }
                 when {
@@ -541,8 +665,12 @@ object DdlImporter {
                 word in DATA -> data++
                 // the Oracle export writes this one itself, for a foreign key into another schema
                 oracle && c.at("GRANT", "REFERENCES", "ON") -> Unit
-                postgres && usualGrant(s) -> Unit
-                word in GRANTS -> grants++
+                postgres && usualGrant(s) -> if (!dump && s.code.last().isWord("PUBLIC")) {
+                    if (word == "REVOKE") own.addRight(SqlTokens.text(sql, s.code), null, PUBLIC_REVOKED) else own.dropRights(PUBLIC_REVOKED)
+                }
+                word in GRANTS -> grant(s)
+                sqlServer && word == "DISABLE" && c.accept("DISABLE", "TRIGGER") -> extend(s, ScriptObjects.Kind.TRIGGER, triggerName(c).key)
+                sqlServer && c.at("ENABLE", "TRIGGER") -> Unit
                 word == "DROP" -> drop(c.also { it.k = 1 })
                 word == "SET" || word == "RESET" -> sessionSchema(c)
                 word in SILENT -> Unit
@@ -557,7 +685,7 @@ object DdlImporter {
 
         /**
          * `GRANT`/`REVOKE … ON SCHEMA public` for everyone or the usual owners: pg_dump writes them by itself where the schema
-         * has other rights than its version expects, also if nobody has ever granted anything.
+         * has other rights than its version expects, also if nobody has ever granted anything. In a script written by hand a `REVOKE` for everyone that stays is meant.
          */
         private fun usualGrant(s: Statement): Boolean =
             USUAL_GRANT.matches(SqlTokens.text(sql, s.code).replace(Regex("""\s+"""), " "))
@@ -567,6 +695,11 @@ object DdlImporter {
          * and `SET SCHEMA 'a'`, H2 `SET SCHEMA a`, Oracle `ALTER SESSION SET CURRENT_SCHEMA = a`. Other settings do not matter.
          */
         private fun sessionSchema(c: Cursor) {
+            if (mysql) {
+                val mode = c.t.indexOfFirst { it.isWord("sql_mode") }.takeIf { it >= 0 && c.t.getOrNull(it + 1)?.isSymbol("=") == true } ?: return
+                schemaSetting = c.t.getOrNull(mode + 2)?.takeIf { it.kind == Token.Kind.STRING && SQL_MODES.containsMatchIn(it.text) }?.let { "SET sql_mode = ${it.text}" }
+                return
+            }
             val reset = c.accept("RESET")
             if (!reset && !c.accept("SET")) return
             if (postgres && !c.accept("SESSION")) c.accept("LOCAL")
@@ -579,8 +712,10 @@ object DdlImporter {
             if (!known) return
             if (!c.acceptSymbol("=")) c.accept("TO")
             // DEFAULT and "$user" depend on the connection: the model's default schema, if it has one
-            currentSchema = (if (reset || c.at("DEFAULT")) null else SqlTokens.splitTopLevel(c.rest()).mapNotNull { it.firstOrNull() }
-                .map { ident(it) }.firstOrNull { it.isNotBlank() && !it.startsWith("pg_") }?.takeIf { it != "\$user" }) ?: defaultSchema?.ifBlank { null }
+            val setting = SqlTokens.text(sql, c.t)
+            searchPath = if (reset || c.at("DEFAULT")) emptyList() else SqlTokens.splitTopLevel(c.rest()).mapNotNull { it.firstOrNull() }.map { ident(it) }.filter { it.isNotBlank() && !it.startsWith("pg_") }
+            currentSchema = searchPath.firstOrNull()?.takeIf { it != "\$user" } ?: defaultSchema?.ifBlank { null }
+            schemaSetting = setting.takeIf { !oracle && currentSchema != null && key(currentSchema, "") != key(null, "") }
         }
 
         /** `DROP TABLE|VIEW [IF EXISTS] a, b`: removes what the script created before (mysqldump creates views twice). */
@@ -590,7 +725,16 @@ object DdlImporter {
                 do extensions -= ident(c.next()) while (c.acceptSymbol(","))
                 return
             }
-            if (!(c.accept("TABLE") || c.accept("VIEW") || c.accept("MATERIALIZED", "VIEW"))) return
+            if (!(c.accept("TABLE") || c.accept("VIEW") || c.accept("MATERIALIZED", "VIEW"))) {
+                val kind = objectKind(c) ?: return
+                c.accept("IF", "EXISTS")
+                do {
+                    val key = objectKey(kind, c) ?: return
+                    own.drop(kind, key)
+                    sequences.removeAll { kind == ScriptObjects.Kind.SEQUENCE && it.second == key }
+                } while (c.acceptSymbol(","))
+                return
+            }
             c.accept("IF", "EXISTS")
             while (!c.done && c.peek()!!.kind != Token.Kind.SYMBOL) {
                 val name = qualifiedName(c)
@@ -598,6 +742,7 @@ object DdlImporter {
                     warn(null, Txt.ddlImporter.existsModelNotDropped(name = display(name)))
                 } else {
                     tables.remove(key(name.first, name.second))
+                    own.dropTable(key(name.first, name.second))
                 }
                 if (!c.acceptSymbol(",")) break
             }
@@ -627,11 +772,15 @@ object DdlImporter {
                         c.acceptSymbol("=")
                         c.next()
                         if (c.acceptSymbol("@")) c.next()
+                        // CURRENT_USER()
+                        if (c.isSymbol("(")) c.group()
                     }
                     mysql && c.accept("SQL", "SECURITY") -> c.next()
                     else -> break
                 }
             }
+            val head = c.k
+            if (c.at("TABLE") || c.rest().take(4).any { it.isWord("INDEX") }) own.usedByTables(s.code)
             when {
                 c.accept("TABLE") -> createTable(s, c, unlogged)
                 h2 && (c.at("UNIQUE") || c.at("HASH") || c.at("SPATIAL")) -> {
@@ -658,24 +807,255 @@ object DdlImporter {
                 c.accept("VIEW") -> createView(s, c, materialized = false)
                 c.accept("SEQUENCE") -> createSequence(s, c)
                 c.accept("VIRTUAL", "TABLE") -> { c.accept("IF", "NOT", "EXISTS"); virtualTables += display(qualifiedName(c)) }
-                c.accept("TRIGGER") -> triggers += nameWithTable(c)
+                c.accept("TRIGGER") -> trigger(s, c, head)
+                postgres && c.accept("EVENT", "TRIGGER") -> qualifiedName(c).let { own.add(ScriptObjects.Kind.TRIGGER, key(it.first, it.second), it.second, it.second, objectSql(s, it.second, head), schemaSetting) }
                 postgres && c.accept("POLICY") -> policies += nameWithTable(c)
-                c.accept("FUNCTION") || c.accept("PROCEDURE") || (sqlServer && c.accept("PROC")) || c.accept("AGGREGATE") || c.accept("EVENT") -> {
-                    c.accept("IF", "NOT", "EXISTS")
-                    routines += display(qualifiedName(c))
+                (mysql && c.accept("AGGREGATE", "FUNCTION")) || c.accept("FUNCTION") || c.accept("PROCEDURE") || (sqlServer && c.accept("PROC")) || c.accept("AGGREGATE") || c.accept("EVENT") -> {
+                    ownObject(s, c, ScriptObjects.Kind.ROUTINE, head)
                 }
-                c.accept("TYPE") || c.accept("DOMAIN") -> if (!(oracle && c.accept("BODY"))) types += display(qualifiedName(c))
-                // H2: functions are aliases of Java methods; users and roles are not part of a model
-                h2 && c.accept("ALIAS") -> { c.accept("IF", "NOT", "EXISTS"); routines += display(qualifiedName(c)) }
-                h2 && (c.accept("USER") || c.accept("ROLE")) -> Unit
-                oracle && c.accept("PACKAGE") -> if (!c.accept("BODY")) routines += display(qualifiedName(c))
+                c.accept("TYPE") || c.accept("DOMAIN") -> ownObject(s, c, ScriptObjects.Kind.TYPE, head)
+                (postgres && !c.at("USER", "MAPPING") && (c.accept("USER") || c.accept("GROUP"))) || c.accept("ROLE") -> role(s, c)
+                // H2: functions are aliases of Java methods; users are not part of a model
+                h2 && c.accept("ALIAS") -> ownObject(s, c, ScriptObjects.Kind.ROUTINE, head)
+                h2 && c.accept("USER") -> Unit
+                (oracle || mariadb) && c.accept("PACKAGE") -> ownObject(s, c, ScriptObjects.Kind.ROUTINE, head)
                 oracle && (c.accept("SYNONYM") || c.accept("PUBLIC", "SYNONYM")) -> synonyms += display(qualifiedName(c))
-                oracle && (c.accept("USER") || c.accept("ROLE") || c.accept("DIRECTORY") || c.accept("DATABASE", "LINK")) -> Unit
+                oracle && (c.accept("USER") || c.accept("DIRECTORY") || c.accept("DATABASE", "LINK")) -> Unit
                 postgres && c.accept("EXTENSION") -> extension(s, c)
-                c.accept("SCHEMA") || c.accept("DATABASE") -> Unit
+                c.accept("SCHEMA") -> schema(s, c)
+                c.accept("DATABASE") -> Unit
+                // without what follows: it may be a password
+                c.at("USER") || c.at("LOGIN") -> others += Txt.ddlImporter.line(text = SqlTokens.text(sql, s.code.take(head + 2)), line = s.line)
                 else -> other(s)
             }
         }
+
+        // ------------------------------------------------------------ Own SQL
+
+        /** The kind of object that `ALTER`, `DROP` or `COMMENT ON` is about; the cursor moves behind it. */
+        private fun objectKind(c: Cursor): ScriptObjects.Kind? = when {
+            c.accept("TYPE") || c.accept("DOMAIN") -> ScriptObjects.Kind.TYPE
+            c.accept("SEQUENCE") -> ScriptObjects.Kind.SEQUENCE
+            c.accept("EVENT", "TRIGGER") || c.accept("TRIGGER") -> ScriptObjects.Kind.TRIGGER
+            listOf("FUNCTION", "PROCEDURE", "PROC", "ROUTINE", "AGGREGATE", "EVENT", "PACKAGE", "ALIAS").any { c.accept(it) } -> ScriptObjects.Kind.ROUTINE
+            c.accept("ROLE") || (postgres && (c.accept("USER") || c.accept("GROUP"))) -> ScriptObjects.Kind.ROLE
+            else -> null
+        }
+
+        /** The object at the cursor, which moves behind its name; `null` for a part of one (`PACKAGE BODY`). */
+        private fun objectKey(kind: ScriptObjects.Kind, c: Cursor): String? = when (kind) {
+            ScriptObjects.Kind.ROLE -> ident(c.next()).lowercase()
+            ScriptObjects.Kind.TRIGGER -> triggerName(c).key
+            else -> if (oracle && c.at("BODY") && c.peek(1)?.isSymbol(".") != true) null else qualifiedName(c).let { key(it.first, it.second) } + if (kind == ScriptObjects.Kind.ROUTINE) parameters(c) else ""
+        }
+
+        /** PostgreSQL has functions of the same name with other parameters. */
+        private fun parameters(c: Cursor): String =
+            if (postgres && c.isSymbol("(")) c.group().joinToString(" ", "(", ")") { it.text.lowercase() } else ""
+
+        private class TriggerName(val key: String, val name: String, val title: String, val table: String?)
+
+        /** `trigger (table)`, in the schema of its table, as the database import names it. */
+        private fun triggerName(c: Cursor): TriggerName {
+            c.accept("IF", "NOT", "EXISTS")
+            val name = qualifiedName(c)
+            val behind = c.k
+            while (!c.done && !c.at("ON")) c.k++
+            if (!c.accept("ON")) {
+                c.k = behind
+                return TriggerName(key(name.first, name.second), name.second, display(name), null)
+            }
+            val table = qualifiedName(c)
+            // only in PostgreSQL a name may belong to triggers of several tables
+            return TriggerName(
+                if (postgres) key(table.first, table.second) + "." + name.second else key(name.first, name.second),
+                name.second, display(table.first to name.second) + " (${table.second})", key(table.first, table.second),
+            )
+        }
+
+        private fun trigger(s: Statement, c: Cursor, head: Int) {
+            val t = triggerName(c)
+            own.add(ScriptObjects.Kind.TRIGGER, t.key, t.name, t.title, objectSql(s, t.title, head), schemaSetting, t.table)
+        }
+
+        private fun ownObject(s: Statement, c: Cursor, kind: ScriptObjects.Kind, head: Int) {
+            if (c.at("BODY") && c.peek(1)?.isSymbol(".") != true) {
+                // PACKAGE BODY, TYPE BODY: goes with what it belongs to
+                c.k++
+                val name = qualifiedName(c)
+                val key = key(name.first, name.second)
+                val text = objectSql(s, display(name), head)
+                if (!own.extend(kind, key, text, schemaSetting)) own.add(kind, key, name.second, display(name), text, schemaSetting)
+                return
+            }
+            c.accept("IF", "NOT", "EXISTS")
+            val name = qualifiedName(c)
+            val key = key(name.first, name.second) + if (kind == ScriptObjects.Kind.ROUTINE) parameters(c) else ""
+            val words = if (kind == ScriptObjects.Kind.TYPE) s.code.filter { it.kind == Token.Kind.WORD || it.kind == Token.Kind.QUOTED }.map { it.name.lowercase() }.toSet() else emptySet()
+            val needsTable = words.isNotEmpty() && tables.values.any { it.table.name.lowercase() in words }
+            own.add(kind, key, name.second, display(name), objectSql(s, display(name), head), schemaSetting, needsTable = needsTable)
+        }
+
+        /** Adds [s] to the block of the object it is about, if the script creates that. */
+        private fun extend(s: Statement, kind: ScriptObjects.Kind, key: String) {
+            own.extend(kind, key, SqlTokens.text(sql, s.code), schemaSetting)
+        }
+
+        /**
+         * The text of a statement that creates [title], with the comments on the lines before it, but not the name the export writes there; [head]: the index of what it creates
+         * (`FUNCTION`), before that MySQL names the owner (`DEFINER`), who is left out like every owner.
+         */
+        private fun objectSql(s: Statement, title: String, head: Int): String {
+            val from = s.code[head].start
+            val definer = if (mysql) (0 until head).firstOrNull { s.code[it].isWord("DEFINER") } else null
+            val text = if (!mysql) SqlTokens.text(sql, s.code)
+            else s.code.take(definer ?: head).joinToString("") { it.text + " " } + sql.substring(from, s.code.last().end)
+            // SQL Server: ALTER PROCEDURE stands for the definition too, a CREATE before it for an empty one
+            val created = if (sqlServer && s.code[0].isWord("ALTER")) "CREATE" + text.substring(5) else text
+            val comments = commentsBefore(s).filterNot { it.commentText.replace(NUMBER_BEHIND, "") == title || it.commentText == title || SSMS_HEADING.containsMatchIn(it.text) }
+            return comments.joinToString("") { it.text + "\n" } + created
+        }
+
+        /** [tokens] without passwords, whose owners ([who]) are noted. */
+        private fun withoutPasswords(tokens: List<Token>, who: String, role: Boolean): String {
+            val text = StringBuilder()
+            var from = tokens.first().start
+            var k = 0
+            fun cut(first: Int, next: Int) {
+                passwords += who
+                text.append(sql.substring(from, tokens[first].start).trimEnd()).append(' ')
+                from = tokens.getOrNull(next)?.start ?: tokens.last().end
+                k = next
+            }
+            while (k < tokens.size) {
+                val encrypted = if (tokens[k].isWord("ENCRYPTED") || tokens[k].isWord("UNENCRYPTED")) 1 else 0
+                val value = tokens.getOrNull(k + encrypted + 1)
+                when {
+                    role && tokens.getOrNull(k + encrypted)?.isWord("PASSWORD") == true && (value?.kind == Token.Kind.STRING || value?.isWord("NULL") == true) -> cut(k, k + encrypted + 2)
+                    // IDENTIFIED BY 'x', IDENTIFIED WITH plugin AS 'x' (MySQL, MariaDB, Oracle)
+                    tokens[k].isWord("IDENTIFIED") && listOf("BY", "WITH", "VIA").any { tokens.getOrNull(k + 1)?.isWord(it) == true } -> cut(k, (k + 2 until tokens.size).firstOrNull { n -> tokens[n].isSymbol(",") || listOf("WITH", "REQUIRE", "ACCOUNT").any { tokens[n].isWord(it) } } ?: tokens.size)
+                    else -> k++
+                }
+            }
+            return text.append(sql, from, tokens.last().end).toString().trim().replace(" ,", ",").replace(TRAILING_WITH, "")
+        }
+
+        private fun role(s: Statement, c: Cursor) {
+            c.accept("IF", "NOT", "EXISTS")
+            val name = ident(c.next())
+            // every server has it
+            if (postgres && name == "postgres") return
+            roles += name.lowercase()
+            // MySQL: CREATE ROLE a, b@'%'
+            c.rest().zipWithNext().forEach { (a, b) -> if (mysql && a.isSymbol(",")) roles += ident(b).lowercase() }
+            own.add(ScriptObjects.Kind.ROLE, name.lowercase(), name, name, withoutPasswords(withoutOwner(s.code), name, role = true), null)
+        }
+
+        /** SQL Server: `CREATE ROLE r AUTHORIZATION owner`. */
+        private fun withoutOwner(code: List<Token>): List<Token> = code.indexOfFirst { it.isWord("AUTHORIZATION") }.let { if (sqlServer && it > 0) code.take(it) else code }
+
+        private fun schema(s: Statement, c: Cursor) {
+            c.accept("IF", "NOT", "EXISTS")
+            if (c.done || c.at("AUTHORIZATION")) return
+            val name = c.next()
+            schemas[ident(name)] = when {
+                sqlServer -> SqlTokens.text(sql, withoutOwner(s.code))
+                postgres || h2 -> "CREATE SCHEMA IF NOT EXISTS ${name.text}"
+                else -> return
+            }
+        }
+
+        private fun grant(s: Statement) {
+            val on = s.code.indexOfFirst { it.isWord("ON") }
+            val to = s.code.indexOfLast { it.isWord("TO") || it.isWord("FROM") }
+            val names = if (to < 0) emptyList() else grantees(s.code.drop(to + 1))
+            grantees += names
+            // PostgreSQL: GRANT reader TO app
+            if (postgres && on < 0 && to > 1) grantees += grantees(s.code.subList(1, to))
+            val target = if (on < 0) null else runCatching {
+                val c = Cursor(sql, s.code, on + 1)
+                c.accept("TABLE")
+                qualifiedName(c).takeIf { !c.isSymbol(",") }?.let { key(it.first, it.second) }
+            }.getOrNull()
+            own.addRight(withoutPasswords(s.code, names.joinToString(", "), role = false), schemaSetting, target)
+        }
+
+        /** `a, "b", 'c'@'%' WITH GRANT OPTION`: the names, without those every database has. */
+        private fun grantees(tokens: List<Token>): List<String> = buildList {
+            val c = Cursor(sql, tokens)
+            do {
+                c.accept("GROUP")
+                if (c.done || c.peek()!!.kind !in setOf(Token.Kind.WORD, Token.Kind.QUOTED, Token.Kind.STRING)) break
+                val name = ident(c.next())
+                val host = if (mysql && c.acceptSymbol("@") && !c.done) "@" + ident(c.next()) else ""
+                if (name.lowercase() !in EVERYWHERE && !name.startsWith("pg_")) add(name + host)
+                while (!c.done && !c.isSymbol(",")) c.k++
+            } while (c.acceptSymbol(","))
+        }
+
+        /** What the script creates besides the diagram, with notes about it. */
+        private fun sqlBlocks(): List<SqlBlock> {
+            own.removeFor(partitionTables, serialSequences)
+            val views = tables.values.mapNotNull { h -> h.table.view?.let { h.table.name to it.sql } }
+            val used = tables.values.mapNotNull { it.table.schema }.map { it.lowercase() }.toSet() + listOfNotNull(config.identifiers.defaultSchema)
+            schemas.filterKeys { it.lowercase() !in used && own.names(it) }.forEach { (name, text) -> own.add(ScriptObjects.Kind.SCHEMA, name, name, name, text, null) }
+            return own.blocks(views, Txt.ddlImporter.rights, Txt.ddlImporter.defaultRights) { id("s") }
+        }
+
+        /**
+         * The export writes tables without the `SET search_path` they were created under: types, functions and sequences of the script that they
+         * use get their schema instead, the first of [schemas] that has them.
+         */
+        private fun qualify(holder: Holder, schemas: List<String>) {
+            val types = own.keys(ScriptObjects.Kind.TYPE)
+            val routines = own.keys(ScriptObjects.Kind.ROUTINE)
+            val sequences = own.keys(ScriptObjects.Kind.SEQUENCE)
+
+            /** The schema with a dot; `null`: none has it, or the usual one, which needs no name. */
+            fun prefix(name: String, keys: Set<String>): String? = schemas.firstOrNull { key(it, name) in keys }?.takeIf { key(it, "") != key(null, "") }?.let { config.naming.quote(it) + "." }
+
+            fun type(written: String): String {
+                // the type has lost its quotes, unless something follows it: My State, "My State"[]
+                val part = if (schemas.any { key(it, written) in types }) written else QUOTED_NAME.find(written)?.value ?: written.takeWhile { it !in " [(" }
+                val name = part.removeSurrounding("\"").replace("\"\"", "\"")
+                prefix(name, types)?.let { return it + config.naming.quote(name) + written.substring(part.length) }
+                return prefix(name.lowercase(), types).orEmpty() + written
+            }
+
+            fun expression(sql: String): String {
+                val code = SqlTokens.tokenize(sql).filter { !it.isComment }
+                val places = code.withIndex().mapNotNull { (k, t) ->
+                    val before = code.getOrNull(k - 1)
+                    val next = code.getOrNull(k + 1)
+                    val keys = when {
+                        before?.isSymbol(".") == true || next?.isSymbol(".") == true -> null
+                        t.kind == Token.Kind.WORD || t.kind == Token.Kind.QUOTED -> {
+                            if (before?.isSymbol("::") == true || before?.isWord("AS") == true) types
+                            else if (before?.isWord("FOR") == true && code.getOrNull(k - 2)?.isWord("VALUE") == true) sequences
+                            else if (next?.isSymbol("(") == true) routines else null
+                        }
+                        // nextval('s')
+                        t.kind == Token.Kind.STRING && t.text.startsWith("'") && before?.isSymbol("(") == true &&
+                            code.getOrNull(k - 2)?.let { f -> listOf("nextval", "currval", "setval").any { f.isWord(it) } } == true -> sequences
+                        else -> null
+                    } ?: return@mapNotNull null
+                    if (t.kind == Token.Kind.STRING) prefix(t.name, keys)?.let { t.start + 1 to it.replace("'", "''") } else prefix(ident(t), keys)?.let { t.start to it }
+                }
+                return places.foldRight(sql) { (at, prefix), text -> text.substring(0, at) + prefix + text.substring(at) }
+            }
+            holder.table = holder.table.let { t ->
+                t.copy(
+                    columns = t.columns.map { c ->
+                        c.copy(type = type(c.type), default = c.default.let { if (it is ColumnDefault.Expression) ColumnDefault.Expression(expression(it.sql)) else it }, rawConstraint = expression(c.rawConstraint))
+                    },
+                    indexes = t.indexes.map { i -> i.copy(columns = i.columns.map { it.copy(expression = it.expression?.let(::expression)) }, where = i.where?.let(::expression)) },
+                    checkConstraints = t.checkConstraints.map { it.copy(expression = expression(it.expression)) },
+                    rawConstraints = t.rawConstraints.map(::expression),
+                )
+            }
+        }
+
+        // ------------------------------------------------------------ Extensions, policies
 
         /** `CREATE EXTENSION [IF NOT EXISTS] name [WITH] [SCHEMA s] [VERSION v] [CASCADE]`: its name; every database has `plpgsql`. */
         private fun extension(s: Statement, c: Cursor) {
@@ -690,7 +1070,7 @@ object DdlImporter {
             if (schema != config.identifiers.defaultSchema && schema != "pg_catalog") warn(s.line, Txt.common.extensionSchemaNotTakenOver(name = name, schema = schema))
         }
 
-        /** `trigger (table)`, also of a policy, in the schema of its table, as the database import names it. */
+        /** `policy (table)`, in the schema of its table, as the database import names it. */
         private fun nameWithTable(c: Cursor): String {
             c.accept("IF", "NOT", "EXISTS")
             val name = qualifiedName(c).second
@@ -773,7 +1153,11 @@ object DdlImporter {
             when {
                 // the database's own tables, e.g. sqlite_sequence in the output of `sqlite3 .schema`
                 config.identifiers.internalPrefix?.let { name.second.startsWith(it, ignoreCase = true) } == true -> return
-                c.at("PARTITION", "OF") -> { partitions += display(name); return }
+                c.at("PARTITION", "OF") -> {
+                    partitions += display(name)
+                    partitionTables += key(name.first, name.second)
+                    return
+                }
                 !c.isSymbol("(") -> {
                     warn(s.line, Txt.ddlImporter.tableCreateTableNotTaken(table = display(name), keyword = c.peek()?.text?.uppercase()))
                     return
@@ -790,6 +1174,7 @@ object DdlImporter {
             if (unlogged) warn(s.line, Txt.ddlImporter.unloggedNotTakenOver(table = display(name)))
             val holder = Holder(Table(id("t"), name.second, Bounds(0, 0), schema = name.first))
             tables[key(name.first, name.second)] = holder
+            if (schemaSetting != null) holder.searched = searchPath
 
             val open = s.tokens.indexOfFirst { it === c.peek() }
             val close = SqlTokens.closing(s.tokens, open)
@@ -1322,18 +1707,55 @@ object DdlImporter {
         private fun alter(s: Statement, c: Cursor) {
             when {
                 c.accept("TABLE") -> alterTable(s, c)
-                c.accept("SEQUENCE") -> {
-                    c.accept("IF", "EXISTS")
-                    val sequence = qualifiedName(c)
-                    ownedBy(sequence, c)
-                }
                 oracle && c.accept("SESSION") -> sessionSchema(c)
                 // grants on what will be created later
-                postgres && c.accept("DEFAULT", "PRIVILEGES") -> grants++
+                postgres && c.accept("DEFAULT", "PRIVILEGES") -> {
+                    val to = s.code.indexOfLast { it.isWord("TO") || it.isWord("FROM") }
+                    if (to >= 0) grantees += grantees(s.code.drop(to + 1))
+                    // FOR ROLE a, b: whose objects
+                    if (c.accept("FOR", "ROLE") || c.accept("FOR", "USER")) grantees += grantees(c.rest().takeWhile { t -> !t.isWord("IN") && GRANTS.none { t.isWord(it) } })
+                    val early = tables.values.none { it.external == null } && sequences.isEmpty() && own.titles(ScriptObjects.Kind.ROUTINE).isEmpty()
+                    own.addRight(SqlTokens.text(sql, s.code), schemaSetting, null, early)
+                }
                 // another query, name or schema of something the diagram shows
                 (c.at("VIEW") || c.at("MATERIALIZED") || c.at("INDEX")) && c.rest().any { it.isWord("AS") || it.isWord("RENAME") || it.isWord("SCHEMA") } -> other(s)
-                // OWNER TO, ATTACH PARTITION, SET … of other objects: nothing a diagram shows
-                else -> Unit
+                else -> alterObject(s, c)
+            }
+        }
+
+        /** Changes of what became own SQL go along, apart from the owner. */
+        private fun alterObject(s: Statement, c: Cursor) {
+            val redefined = sqlServer && (c.at("FUNCTION") || c.at("PROCEDURE") || c.at("PROC") || c.at("TRIGGER"))
+            if (redefined) return if (c.accept("TRIGGER")) trigger(s, c, 1) else { c.k++; ownObject(s, c, ScriptObjects.Kind.ROUTINE, 1) }
+            val kind = objectKind(c) ?: return
+            c.accept("IF", "EXISTS")
+            if (kind == ScriptObjects.Kind.SEQUENCE) {
+                val sequence = qualifiedName(c)
+                if (!ownedBy(sequence, c) && !c.at("OWNER")) extend(s, kind, key(sequence.first, sequence.second))
+                return
+            }
+            val key = objectKey(kind, c) ?: return
+            if (kind == ScriptObjects.Kind.ROLE) {
+                if (sqlServer && (c.accept("ADD", "MEMBER") || c.accept("DROP", "MEMBER"))) {
+                    grantees += grantees(c.rest())
+                    if (key !in roles) {
+                        // not the fixed roles
+                        if (!key.startsWith("db_")) grantees += key
+                        return own.addRight(SqlTokens.text(sql, s.code), null, null)
+                    }
+                }
+                if (key !in roles) return
+                val text = withoutPasswords(s.code, key, role = true)
+                // nothing but the password
+                if (SqlTokens.tokenize(text).size > 3) own.extend(kind, key, text, null)
+                return
+            }
+            if (c.at("OWNER") || c.at("COMPILE") || c.at("ENABLE")) return
+            extend(s, kind, key)
+            if (kind != ScriptObjects.Kind.TRIGGER && c.accept("RENAME", "TO")) {
+                val name = ident(c.next())
+                val title = Cursor(sql, s.code, 2).let { display(qualifiedName(it).first to name) }
+                own.rename(kind, key, key.substringBefore('(').substringBeforeLast('.') + "." + name + if ('(' in key) "(" + key.substringAfter('(') else "", name, title)
             }
         }
 
@@ -1341,6 +1763,7 @@ object DdlImporter {
             c.accept("IF", "EXISTS")
             c.accept("ONLY")
             val name = qualifiedName(c)
+            own.usedByTables(s.code)
             val holder = table(name)
             if (holder == null) {
                 // pg_dump: ALTER TABLE a_sequence OWNER TO …
@@ -1375,6 +1798,12 @@ object DdlImporter {
                     postgres && a.accept("DISABLE", "ROW", "LEVEL", "SECURITY") -> holder.rowSecurity = false
                     postgres && a.accept("FORCE", "ROW", "LEVEL", "SECURITY") -> holder.rowSecurityForced = true
                     postgres && a.accept("NO", "FORCE", "ROW", "LEVEL", "SECURITY") -> holder.rowSecurityForced = false
+                    // DISABLE TRIGGER t, ENABLE ALWAYS TRIGGER t; ENABLE TRIGGER is how it is created
+                    (postgres || sqlServer) && (a.accept("DISABLE", "TRIGGER") || a.accept("ENABLE", "ALWAYS", "TRIGGER") || a.accept("ENABLE", "REPLICA", "TRIGGER")) -> {
+                        val trigger = qualifiedName(a).second
+                        val key = if (postgres) key(name.first, name.second) + "." + trigger else key(name.first, trigger)
+                        own.extend(ScriptObjects.Kind.TRIGGER, key, sql.substring(s.code.first().start, c.t[c.k].start) + SqlTokens.text(sql, part), schemaSetting)
+                    }
                     // a part that changes nothing a diagram shows; SET SCHEMA does
                     !a.at("SET", "SCHEMA") && a.peek()?.let { w ->
                         listOf("OWNER", "ENABLE", "DISABLE", "REPLICA", "CLUSTER", "SET", "RESET", "FORCE", "NO", "INHERIT",
@@ -1456,8 +1885,17 @@ object DdlImporter {
         private fun createSequence(s: Statement, c: Cursor) {
             c.accept("IF", "NOT", "EXISTS")
             val name = qualifiedName(c)
-            sequences += display(name) to key(name.first, name.second)
-            while (!c.done) if (!ownedBy(name, c)) c.k++
+            val key = key(name.first, name.second)
+            sequences += display(name) to key
+            var text = objectSql(s, display(name), s.code.indexOfFirst { it.isWord("SEQUENCE") })
+            while (!c.done) {
+                val from = c.k
+                // the table comes later than the sequence
+                if (ownedBy(name, c)) text = text.replace(SqlTokens.text(sql, c.t.subList(from, c.k)), "").trim() else c.k++
+            }
+            // a qualified name needs no setting, and a sequence names nothing else
+            val qualified = c.t.withIndex().any { (k, t) -> t.isWord("SEQUENCE") && (c.t.getOrNull(k + 2)?.isSymbol(".") == true || c.t.getOrNull(k + 5)?.isSymbol(".") == true) }
+            own.add(ScriptObjects.Kind.SEQUENCE, key, name.second, display(name), text, schemaSetting.takeUnless { qualified })
         }
 
         private fun ownedBy(sequence: Pair<String?, String>, c: Cursor): Boolean {
@@ -1499,8 +1937,11 @@ object DdlImporter {
                     }
                 }
             }
-            sequences.removeAll { (_, key) -> sequencesOwned.containsKey(key) && key in used }
+            serialSequences = sequences.map { it.second }.filter { sequencesOwned.containsKey(it) && it in used }.toSet()
         }
+
+        /** Sequences that the type `serial` creates itself. */
+        private var serialSequences = emptySet<String>()
 
         // ------------------------------------------------------------ CREATE INDEX
 
@@ -1642,18 +2083,20 @@ object DdlImporter {
             return IndexColumn(columnId, descending, expression, operatorClass)
         }
 
-        /** `--` comments on the lines directly before a statement. */
-        private fun leadingComment(s: Statement): String {
+        /** Comments on the lines directly before a statement. */
+        private fun leadingComment(s: Statement): String = commentsBefore(s).joinToString("\n") { it.commentText }
+
+        private fun commentsBefore(s: Statement): List<Token> {
             val leading = s.tokens.takeWhile { it.isComment }
             var line = s.line
-            val result = mutableListOf<String>()
+            val result = mutableListOf<Token>()
             for (t in leading.asReversed()) {
                 val end = t.line + t.text.count { it == '\n' }
                 if (end != line - 1 && end != line) break
-                result += t.commentText
+                result += t
                 line = t.line
             }
-            return result.asReversed().joinToString("\n")
+            return result.asReversed()
         }
 
         /**
@@ -1737,6 +2180,8 @@ object DdlImporter {
                 c.accept("INDEX") -> "index"
                 else -> {
                     if (c.at("CONSTRAINT")) constraintComments++
+                    val own = objectKind(c) ?: return
+                    objectKey(own, c)?.let { extend(s, own, it) }
                     return
                 }
             }
@@ -1792,6 +2237,19 @@ object DdlImporter {
             }
             if (arguments["name"] != "MS_Description") return
             if (arguments["level2type"].equals("CONSTRAINT", ignoreCase = true)) constraintComments++
+            // a comment of what became own SQL; with a variable it does not stand on its own
+            val kind = when ((arguments["level1type"] ?: arguments["level0type"])?.uppercase()) {
+                "TYPE" -> ScriptObjects.Kind.TYPE
+                "FUNCTION", "PROCEDURE" -> ScriptObjects.Kind.ROUTINE
+                "SEQUENCE" -> ScriptObjects.Kind.SEQUENCE
+                "TABLE", "VIEW" -> null
+                else -> return
+            }
+            if (kind != null) {
+                val name = arguments["level1name"] ?: return
+                if (arguments.values.none { it == null }) extend(s, kind, key(schemaOf(arguments["level0name"]), name))
+                return
+            }
             val text = arguments["value"].orEmpty()
             val name = schemaOf(arguments["level0name"]) to (arguments["level1name"] ?: return)
             val holder = table(name) ?: return warn(s.line, Txt.ddlImporter.commentTableNotFound(table = display(name)))
@@ -1889,14 +2347,20 @@ object DdlImporter {
             report(partitioned, Txt.common.partitioningOnlyTable)
             report(virtualTables, Txt.ddlImporter.virtualTable)
             report(synonyms, Txt.common.synonym)
-            report(triggers, Txt.common.trigger)
-            report(routines, Txt.common.functionProcedure)
-            report(types, Txt.common.ownTypeColumnsKeepType)
-            report(sequences.map { it.first }, Txt.common.standaloneSequence)
             report(others, Txt.ddlImporter.otherStatement)
             if (secured.isNotEmpty()) warn(null, Txt.common.rowLevelSecurityNotTakenOver(count = secured.size, names = secured.joinToString(", ")))
             report(policies, Txt.common.rowLevelSecurityPolicy)
-            if (grants > 0) warn(null, Txt.ddlImporter.grantsNotTakenOver(count = grants))
+            listOf(
+                ScriptObjects.Kind.ROLE to Txt.ddlImporter.role, ScriptObjects.Kind.SCHEMA to Txt.ddlImporter.schema, ScriptObjects.Kind.TYPE to Txt.ddlImporter.ownType,
+                ScriptObjects.Kind.SEQUENCE to Txt.common.standaloneSequence, ScriptObjects.Kind.ROUTINE to Txt.common.functionProcedure, ScriptObjects.Kind.TRIGGER to Txt.common.trigger,
+            ).forEach { (kind, what) ->
+                val names = own.titles(kind)
+                if (names.isNotEmpty()) warn(null, Txt.ddlImporter.takenAsOwnSql(count = names.size, what = what, names = names.joinToString(", ")))
+            }
+            if (passwords.isNotEmpty()) warn(null, Txt.ddlImporter.passwordNotTakenOver(names = passwords.joinToString(", ")))
+            if (own.rightsCount > 0) warn(null, Txt.ddlImporter.grantsTakenAsOwnSql(count = own.rightsCount))
+            val missing = grantees.filter { it.substringBefore('@').lowercase() !in roles }
+            if (own.rightsCount > 0 && missing.isNotEmpty()) warn(null, Txt.ddlImporter.rolesMustExist(names = missing.joinToString(", ")))
             if (constraintComments > 0) warn(null, Txt.ddlImporter.constraintCommentsNotTakenOver(count = constraintComments))
             if (data + copies > 0) warn(null, Txt.ddlImporter.dataNotTakenOverStatement(count = data + copies))
         }

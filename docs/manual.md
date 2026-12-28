@@ -355,8 +355,20 @@ Management Studio („Skripts generieren“) oder ein von Hand geschriebenes Skr
   Schlüsselspalten in der Tabelle so um, wie sie im Schlüssel stehen; die übrigen Spalten bleiben an ihrem Platz. So
   zeigt das Diagramm den Schlüssel, wie er ist, und der Export schreibt ihn genauso. Die Import-Hinweise nennen die Tabelle. Das gilt für
   alle Importe, auch die aus einer Datenbank.
-- **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Trigger, Funktionen, Kommentare an Constraints, eigene Typen,
-  eigenständige Sequenzen, Partitionen, Row-Level Security und Policies (PostgreSQL), Rechte (`GRANT`, `REVOKE`; nur ihre Anzahl, ohne die üblichen Zeilen von `pg_dump` zum Schema `public` und `GRANT REFERENCES ON …` bei Oracle), Daten (`INSERT`, `COPY`), `COLLATE` und `NULLS FIRST`/`NULLS LAST` an
+- **Als [eigenes SQL](#eigenes-sql) übernommen:** Funktionen, Prozeduren, Pakete, eigene Typen und Domains, eigenständige Sequenzen, Rollen und Trigger als je ein
+  Block, alle Rechte (`GRANT`, `REVOKE`, `DENY`) zusammen in einem Block „Rechte“. Die Import-Hinweise zählen sie auf. Ohne Hinweis übergangen werden nur die üblichen Zeilen von
+  `pg_dump` zum Schema `public` (auch `REVOKE … FROM PUBLIC`; ist das so gewollt, ergänze es im Block) und `GRANT REFERENCES ON …` bei Oracle, das der Export selbst schreibt.
+  - Die **Position** wählt der Import so, dass der Export wieder läuft: Eine Funktion, die ein Default oder Check braucht, kommt vor die Tabellen, sonst
+    vor die Views, und ans Ende, wenn sie selbst Views liest oder eine solche Funktion aufruft. Trigger und Rechte stehen am Ende.
+  - Spätere Änderungen (`ALTER TYPE … ADD VALUE`, `DISABLE TRIGGER`) und Kommentare (`COMMENT ON FUNCTION`) stehen mit im Block, ebenso Kommentare in den Zeilen direkt vor
+    der Anweisung. Besitzer (`OWNER TO`, `DEFINER`, `AUTHORIZATION`) fallen weg: Es ist, wer das Skript ausführt.
+  - **Passwörter** von Rollen übernimmt der Import nicht.
+  - Fehlen im Skript Rollen, die Rechte bekommen (`pg_dump` schreibt keine), nennen die Import-Hinweise sie. Es muss sie geben, bevor das exportierte Skript läuft.
+  - Steht im Skript `SET search_path` (PostgreSQL) oder `SET SCHEMA` (H2) mit einem anderen als dem üblichen Schema, steht es auch im Block, damit
+    Namen ohne Schema dasselbe bedeuten. Tabellen, die eigene Typen, Funktionen und Sequenzen ohne Schema verwenden, bekommen es dazugeschrieben. Abfragen von Views bleiben, wie sie sind. Bei Oracle geht das nicht (`CURRENT_SCHEMA`); prüfe dort Namen ohne Schema.
+  - Bei MySQL und MariaDB bleibt ein `sql_mode`, unter dem eine Routine anders gelesen wird (z. B. `ANSI_QUOTES`), im Block stehen.
+- **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Kommentare an Constraints, Partitionen samt ihren Triggern und Rechten, Row-Level Security und Policies (PostgreSQL),
+  Synonyme, Daten (`INSERT`, `COPY`), `COLLATE` und `NULLS FIRST`/`NULLS LAST` an
   Indexspalten, wenn sie vom Üblichen abweichen (bei SQLite bleibt `name COLLATE NOCASE` als Ausdruck erhalten), unbekannte Anweisungen und Bestandteile, die
   ERMaster2 nicht versteht. Die übrigen Anweisungen werden trotzdem gelesen. Anweisungen ohne Einfluss auf das Diagramm
   (`SET`, `DROP`, `OWNER TO` …) und Befehle der Kommandozeilenprogramme (psql: `\connect`, SQL*Plus: `prompt`, `rem`, sqlcmd: `:setvar`) werden still übergangen.
@@ -642,7 +654,8 @@ es benannte SQL-Blöcke auf und schreibt sie mit in den SQL-Export. Das geht bei
 - **Tabellen vorher löschen** löscht eigene Typen und Funktionen nicht. Soll das Skript mehrmals laufen, gehört das in den Block, z. B.
   `DROP TYPE IF EXISTS stimmung CASCADE;` oder `CREATE OR REPLACE FUNCTION …`.
 - **Keine Passwörter** eintragen: Der Text steht lesbar in der `.erm2`-Datei.
-- Die Importe übernehmen Funktionen, Typen und Trigger noch nicht als Blöcke, sondern nennen sie in den Import-Hinweisen.
+- Der [Import aus einer SQL-Datei](#import-aus-einer-sql-datei) legt solche Blöcke selbst an. Der Import aus einer laufenden Datenbank nennt Funktionen, Typen und Trigger nur
+  in den Import-Hinweisen; mit ihnen kommt das Modell über einen Dump der Datenbank (z. B. `pg_dump --schema-only`, `mysqldump --no-data --routines`).
 
 ![Ein SQL-Block im Panel](images/own-sql-block.png)
 
@@ -744,7 +757,7 @@ Die Werkzeuge der KI:
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | Indizes anlegen und löschen, fehlende Indizes auf Fremdschlüsselspalten ergänzen |
 | `add_unique_constraint`, `add_check_constraint`, `drop_constraint` | Unique- und Check-Constraints anlegen und löschen |
 | `add_view`, `update_view` | Views mit ihrer Abfrage anlegen und ändern; die Spalten leitet die App aus der Abfrage ab |
-| `import_ddl` | Tabellen, Views, Indizes und Fremdschlüssel aus SQL (`CREATE TABLE …`) für die Datenbank des Modells übernehmen; Fremdschlüssel dürfen auf vorhandene Tabellen zeigen, vorhandene Tabellen bleiben unverändert, nicht Verstandenes meldet die App der KI als Warnung |
+| `import_ddl` | Tabellen, Views, Indizes, Fremdschlüssel und [eigenes SQL](#eigenes-sql) (Funktionen, Trigger, Rechte …) aus SQL (`CREATE TABLE …`) für die Datenbank des Modells übernehmen; Fremdschlüssel dürfen auf vorhandene Tabellen zeigen, vorhandene Tabellen und Blöcke bleiben unverändert, nicht Verstandenes meldet die App der KI als Warnung |
 | `get_layout`, `move_elements`, `auto_arrange` | Positionen und Größen lesen, Tabellen, Views und Notizen verschieben, alles automatisch anordnen (wie **Bearbeiten → Alles automatisch anordnen**) |
 | `add_note`, `set_category` | Notizen anlegen, Tabellen Kategorien zuordnen |
 | `convert_model` | eine Kopie des Modells für eine andere Datenbank als neue `.erm2` speichern, wie [Für andere Datenbank speichern](#für-andere-datenbank-speichern); das offene Modell bleibt unverändert. Standard ist `<Name>-<Datenbank>.erm2` neben der Modelldatei; eine vorhandene Datei ersetzt die KI nur ausdrücklich. Mit `dry_run` bekommt die KI nur den Bericht und die Auswahl, mit `choices` wählt sie andere Typen; was sich ändert, steht in [conversion.md](conversion.md) |

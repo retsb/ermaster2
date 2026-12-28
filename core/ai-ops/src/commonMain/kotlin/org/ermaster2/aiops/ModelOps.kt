@@ -508,7 +508,7 @@ object ModelOps {
         val existing = d.tables.map { it.id }.toSet()
         val added = imported.tables.filter { it.id !in existing }
         val notes = if (warnings.isEmpty()) "" else "\nWarnings:\n" + warnings.joinToString("\n") { "- $it" }
-        if (added.isEmpty() && imported.relationships.isEmpty() && (imported.extensions - d.extensions.toSet()).isEmpty()) fail("The script creates no tables or views.$notes")
+        if (added.isEmpty() && imported.relationships.isEmpty() && (imported.extensions - d.extensions.toSet()).isEmpty() && imported.sqlBlocks.isEmpty()) fail("The script creates no tables or views.$notes")
         val tableIds = added.associate { it.id to DiagramEdits.newId("t") }
         val columnIds = added.associate { t -> t.id to t.columns.associate { it.id to DiagramEdits.newId("c") } }
         fun column(tableId: String, columnId: String) = columnIds[tableId]?.get(columnId) ?: columnId
@@ -538,11 +538,27 @@ object ModelOps {
         }
         // the first tables of a model bring its default schema along
         val defaultSchema = d.defaultSchema ?: imported.defaultSchema.takeIf { d.tables.isEmpty() }
-        val result = AutoPlacement.place(d.copy(tables = d.tables + tables, relationships = d.relationships + relationships, defaultSchema = defaultSchema, extensions = (d.extensions + imported.extensions).distinct()), tables.map { it.id }.toSet())
+        val (sqlBlocks, kept) = addedBlocks(d, imported.sqlBlocks)
+        val result = AutoPlacement.place(d.copy(tables = d.tables + tables, relationships = d.relationships + relationships, defaultSchema = defaultSchema, extensions = (d.extensions + imported.extensions).distinct(), sqlBlocks = d.sqlBlocks + sqlBlocks), tables.map { it.id }.toSet())
         val names = tables.joinToString(", ") { qualified(it) }.ifEmpty { "no tables" }
         val extensions = (imported.extensions - d.extensions.toSet()).ifEmpty { null }?.let { " Extensions: " + it.joinToString(", ") + "." }.orEmpty()
-        return OpResult(result, "Added $names and ${relationships.size} relationship(s).$extensions$notes")
+        val ownSql = if (sqlBlocks.isEmpty()) "" else " Own SQL: " + sqlBlocks.joinToString(", ") { it.name } + "."
+        val existingSql = if (kept.isEmpty()) "" else " Own SQL that exists already and was not changed (use set_own_sql): " + kept.joinToString(", ") + "."
+        return OpResult(result, "Added $names and ${relationships.size} relationship(s).$extensions$ownSql$existingSql$notes")
     }
+
+    /** The blocks of a script that are new, and the names of those that exist already, as tables do; grants always come along, in a block of their own. */
+    private fun addedBlocks(d: Diagram, imported: List<SqlBlock>): Pair<List<SqlBlock>, List<String>> {
+        val taken = d.sqlBlocks.map { it.name }.toMutableSet()
+        val (existing, new) = imported.filter { b -> d.sqlBlocks.none { it.name == b.name && it.sql == b.sql } }.partition { it.name in taken && !RIGHTS.containsMatchIn(it.sql) }
+        val added = new.map { b ->
+            val name = generateSequence(1) { it + 1 }.map { if (it == 1) b.name else "${b.name} $it" }.first { taken.add(it) }
+            b.copy(id = DiagramEdits.newId("s"), name = name)
+        }
+        return added to existing.map { it.name }
+    }
+
+    private val RIGHTS = Regex("""^\s*(?:SET\s+[^;]*;\s*)?(?:GRANT|REVOKE|DENY|ALTER\s+DEFAULT\s+PRIVILEGES)\b""", RegexOption.IGNORE_CASE)
 
     /** Indexes on the FK columns of every relationship that has none (databases that do not create them themselves). */
     fun addForeignKeyIndexes(d: Diagram): OpResult {

@@ -260,7 +260,8 @@ internal object SqlText {
                 // CREATE RULE … DO (INSERT …; INSERT …)
                 "(" -> if (rule) depth++ else parentheses.addLast(depth)
                 ")" -> if (rule) depth-- else parentheses.removeLastOrNull()
-                "BEGIN" -> if (parentheses.isEmpty() && (database != Database.POSTGRESQL || next == "ATOMIC")) depth++
+                // a trigger of SQLite has only one block; there `begin` may be a column
+                "BEGIN" -> if (parentheses.isEmpty() && (database != Database.POSTGRESQL || next == "ATOMIC") && (database != Database.SQLITE || depth == 0)) depth++
                 "CASE" -> if (!rule && (depth > 0 || mysql)) depth++
                 "LOOP", "WHILE" -> if (mysql) depth++
                 "REPEAT" -> if (mysql && next != "(") depth++

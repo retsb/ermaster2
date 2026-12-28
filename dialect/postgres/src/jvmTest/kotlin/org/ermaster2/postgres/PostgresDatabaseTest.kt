@@ -8,6 +8,7 @@ import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
+import org.ermaster2.erm.OwnSqlScripts
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.erm.withStoredSchemas
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
 import org.testcontainers.DockerClientFactory
+import org.testcontainers.images.builder.Transferable
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import java.nio.file.Files
@@ -267,7 +269,6 @@ class PostgresDatabaseTest {
                 assertEquals(names, PostgresDialect.config.extensionsUsed(diagram).map { it.name })
                 db.createConnection("").use { conn ->
                     reset(conn)
-                    conn.createStatement().use { it.execute("CREATE TYPE mood AS ENUM ('ok', 'bad')") }
                     conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(diagram)) }
                     val back = PostgresImporter.import(conn)
                     storedModel.assertKeeps(diagram, back.diagram)
@@ -339,6 +340,26 @@ class PostgresDatabaseTest {
                             assertEquals(listOf("5", "1", "f", "t", "on"), (1..5).map { rs.getString(it) })
                         }
                     }
+                }
+            }
+            val importedOwnSql = DynamicTest.dynamicTest("own SQL of imported scripts") {
+                OwnSqlScripts.models(Database.POSTGRESQL).forEach { (file, d) ->
+                    fun run(d: Diagram, name: String) = db.createConnection("").use { conn ->
+                        reset(conn)
+                        val sql = PostgresDdlGenerator.generate(d)
+                        Files.createDirectories(outDir)
+                        Files.writeString(outDir.resolve("own-sql-$name"), sql)
+                        db.copyFileToContainer(Transferable.of(sql), "/tmp/$name")
+                        val result = db.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-U", db.username, "-d", db.databaseName, "-f", "/tmp/$name")
+                        assertEquals(0, result.exitCode, "$name: ${result.stderr}")
+                        sql
+                    }
+                    OwnSqlScripts.assertKeeps(d, run(d, file))
+                    // pg_dump writes the same objects in its own words and order; its script runs again, too
+                    val fromDump = DdlImporter.import(dump(db), Database.POSTGRESQL).diagram
+                    fun names(d: Diagram) = d.sqlBlocks.map { "${it.position} ${it.name}" }.sorted()
+                    assertEquals(names(d), names(fromDump), file)
+                    run(fromDump, "dump-$file")
                 }
             }
             val defaultClasses = DynamicTest.dynamicTest("types an extension makes indexable") {
@@ -439,13 +460,13 @@ class PostgresDatabaseTest {
                         listOf(
                             "Index „room_label“ (shop.room): COLLATE und NULLS FIRST/LAST werden nicht übernommen: label COLLATE \"POSIX\" DESC NULLS LAST, lower(label) COLLATE \"default\"",
                             "2 Partition(en) (nur die partitionierte Tabelle) nicht übernommen: shop.event_2025, shop.event_2026",
-                            "1 Trigger nicht übernommen: shop.item_touch (item)",
-                            "1 Funktion(en)/Prozedur(en) nicht übernommen: shop.touch",
-                            "1 eigene(r) Typ(en) (Spalten behalten den Typnamen) nicht übernommen: shop.mood",
-                            "1 eigenständige Sequenz(en) nicht übernommen: shop.ticket_numbers",
                             "Row-Level Security von 3 Tabelle(n) nicht übernommen: shop.item, shop.event_2025, shop.room",
                             "1 Policy/Policies der Row-Level Security nicht übernommen: shop.item_read (item)",
-                            "Rechte nicht übernommen (1 Anweisung(en) wie GRANT oder REVOKE).",
+                            "1 eigene(r) Typ(en) als eigenes SQL übernommen: shop.mood",
+                            "1 eigenständige Sequenz(en) als eigenes SQL übernommen: shop.ticket_numbers",
+                            "1 Funktion(en)/Prozedur(en) als eigenes SQL übernommen: shop.touch",
+                            "1 Trigger als eigenes SQL übernommen: shop.item_touch (item)",
+                            "Rechte als eigenes SQL übernommen (1 Anweisung(en) wie GRANT oder REVOKE).",
                         ),
                         fromDump.warnings.map { it.replace(Regex("^Zeile \\d+: "), "") },
                     )
@@ -500,7 +521,7 @@ class PostgresDatabaseTest {
                     assertTrue(!itemRooms.view!!.materialized && "LEFT JOIN shop.room r ON r.id = i.id" in itemRooms.view!!.sql, itemRooms.view!!.sql)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, extensions, ownSql, defaultClasses, methodRules, checkedTypes, handWritten) + files.map { file ->
+            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, extensions, ownSql, importedOwnSql, defaultClasses, methodRules, checkedTypes, handWritten) + files.map { file ->
                 DynamicTest.dynamicTest(TestCorpus.label(file)) {
                     val diagram = TestCorpus.loadFor(file, Database.POSTGRESQL)
                     Files.createDirectories(outDir)

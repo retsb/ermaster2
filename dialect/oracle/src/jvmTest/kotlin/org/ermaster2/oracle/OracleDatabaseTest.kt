@@ -7,6 +7,7 @@ import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
+import org.ermaster2.erm.OwnSqlScripts
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.erm.withFoldedNames
@@ -168,6 +169,7 @@ class OracleDatabaseTest {
                                 DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
                                 DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                                 DynamicTest.dynamicTest("own SQL") { ownSql(server) },
+                                DynamicTest.dynamicTest("own SQL of imported scripts") { importedOwnSql(server) },
                                 DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
                                 DynamicTest.dynamicTest("type rules") { typeRules(server) },
                                 DynamicTest.dynamicTest("names and indexes") { names(server) },
@@ -315,16 +317,28 @@ class OracleDatabaseTest {
             ),
         )
         assertEquals(emptyList(), ModelCheck.check(d).map { it.message })
+        server.connect(runBySqlPlus(server, d, "own-sql"), PASSWORD).use { c -> assertEquals(listOf("42 new"), c.lines("SELECT n, state FROM answer")) }
+    }
+
+    /** The export of [d] as a new user, whose name it returns; everything has to compile. */
+    private fun runBySqlPlus(server: Server, d: Diagram, file: String): String {
         val user = server.user()
         val sql = OracleDdlGenerator.generate(d)
         Files.createDirectories(server.outDir)
-        Files.writeString(server.outDir.resolve("own-sql.sql"), sql)
+        Files.writeString(server.outDir.resolve("$file.sql"), sql)
         server.container.copyFileToContainer(Transferable.of("WHENEVER SQLERROR EXIT FAILURE\n$sql\nEXIT\n"), "/tmp/$user.sql")
         val result = server.container.execInContainer("sqlplus", "-s", "$user/$PASSWORD@//localhost:1521/FREEPDB1", "@/tmp/$user.sql")
-        assertEquals(0, result.exitCode, result.stdout)
+        assertEquals(0, result.exitCode, "$file: ${result.stdout}")
+        server.connect(user, PASSWORD).use { c -> assertEquals(emptyList(), c.lines("SELECT name, text FROM user_errors"), file) }
+        return user
+    }
+
+    private fun importedOwnSql(server: Server) = OwnSqlScripts.models(Database.ORACLE).forEach { (file, d) ->
+        val user = runBySqlPlus(server, d, "own-sql-$file")
+        OwnSqlScripts.assertKeeps(d, OracleDdlGenerator.generate(d))
         server.connect(user, PASSWORD).use { c ->
-            assertEquals(listOf("42 new"), c.lines("SELECT n, state FROM answer"))
-            assertEquals(emptyList(), c.lines("SELECT name, text FROM user_errors"))
+            val created = c.lines("SELECT LOWER(object_name) FROM user_objects WHERE object_type IN ('SEQUENCE', 'PACKAGE', 'FUNCTION', 'PROCEDURE', 'TRIGGER', 'TYPE') AND object_name NOT LIKE 'ISEQ$$%'")
+            assertEquals(d.sqlBlocks.map { it.name.substringBefore(" (") }.sorted(), created.sorted(), file)
         }
     }
 
