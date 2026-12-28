@@ -22,7 +22,10 @@ import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.SqlBlock
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
@@ -44,6 +47,7 @@ import kotlin.io.path.extension
 import kotlin.io.path.name
 import kotlin.io.path.nameWithoutExtension
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -342,6 +346,64 @@ class PostgresDatabaseTest {
                     }
                 }
             }
+            val rowSecurity = DynamicTest.dynamicTest("row-level security") {
+                fun column(id: String, name: String) = Column(id, name, "integer", notNull = true)
+                val policies = listOf(
+                    Policy("p1", "own", using = "visible(tenant)", comment = "Rows of the tenant"),
+                    Policy("p2", "not zero", PolicyCommand.SELECT, listOf("rls_reader", "current_user"), restrictive = true, using = "id <> 0"),
+                    Policy("p3", "insert_one", PolicyCommand.INSERT, listOf("rls_reader"), check = "(tenant = 1) OR (tenant = 2)"),
+                    Policy("p4", "change", PolicyCommand.UPDATE, using = "tenant = 1", check = "EXISTS (SELECT 1 FROM tenants t WHERE t.tenant = doc.tenant)"),
+                    Policy("p5", "remove", PolicyCommand.DELETE, using = "false"),
+                )
+                val d = Diagram(
+                    tables = listOf(
+                        Table("t1", "doc", Bounds(0, 0), columns = listOf(column("c1", "id"), column("c2", "tenant")), rowSecurity = RowSecurity(enabled = true, forced = true, policies = policies)),
+                        Table("t2", "closed", Bounds(0, 0), columns = listOf(column("c3", "id")), rowSecurity = RowSecurity(enabled = true)),
+                        Table("v1", "tenants", Bounds(0, 0), view = ViewDefinition("SELECT DISTINCT tenant FROM doc")),
+                        Table("v2", "as_caller", Bounds(0, 0), view = ViewDefinition("SELECT id FROM doc", securityInvoker = true)),
+                        Table("v3", "as_owner", Bounds(0, 0), view = ViewDefinition("SELECT id FROM doc")),
+                    ),
+                    sqlBlocks = listOf(
+                        SqlBlock("s1", "role", SqlPosition.BEFORE_TABLES, "DROP ROLE IF EXISTS rls_reader; CREATE ROLE rls_reader;"),
+                        SqlBlock("s2", "visible", SqlPosition.AT_END, "CREATE FUNCTION visible(t integer) RETURNS boolean LANGUAGE sql AS 'SELECT t = 1';"),
+                        SqlBlock("s3", "grants", SqlPosition.AT_END, "GRANT USAGE ON SCHEMA public TO rls_reader; GRANT ALL ON ALL TABLES IN SCHEMA public TO rls_reader;"),
+                    ),
+                )
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    fun count(sql: String) = conn.createStatement().use { st -> st.executeQuery(sql).use { it.next(); it.getInt(1) } }
+                    conn.createStatement().use { st ->
+                        st.execute(PostgresDdlGenerator.generate(d))
+                        st.execute("INSERT INTO doc VALUES (0, 1), (1, 1), (2, 1), (3, 2)")
+                        st.execute("INSERT INTO closed VALUES (1)")
+                        st.execute("SET ROLE rls_reader")
+                    }
+                    assertEquals(listOf(2, 0, 2, 4), listOf("doc", "closed", "as_caller", "as_owner").map { count("SELECT count(*) FROM $it") })
+                    conn.createStatement().use { st -> assertFails { st.execute("INSERT INTO doc VALUES (9, 3)") } }
+                    conn.createStatement().use { it.execute("RESET ROLE") }
+
+                    val imported = PostgresImporter.import(conn)
+                    assertEquals(listOf("Policies nennen Rollen, die es in der Datenbank geben muss: rls_reader, ${db.username}"), imported.warnings.filter { "Polic" in it || "Row-Level" in it })
+                    // PostgreSQL stores current_user of a policy as the role that created it
+                    fun Diagram.withoutCurrentUser() = copy(
+                        tables = tables.map { t -> t.copy(rowSecurity = t.rowSecurity.copy(policies = t.rowSecurity.policies.map { it.copy(roles = it.roles.filter { r -> r == "rls_reader" }) })) },
+                    )
+                    storedModel.assertKeeps(d.withoutCurrentUser(), imported.diagram.withoutCurrentUser())
+                    val back = imported.diagram.tables.single { it.name == "doc" }.rowSecurity.policies.associateBy { it.name }
+                    assertEquals("visible(tenant)" to "Rows of the tenant", back.getValue("own").let { it.using to it.comment })
+                    assertEquals("tenant = 1 OR tenant = 2", back.getValue("insert_one").check)
+                    // what the import read and what pg_dump writes create the same again
+                    val dumped = DdlImporter.import(dump(db), Database.POSTGRESQL).diagram
+                    storedModel.assertKeeps(imported.diagram, dumped)
+                    listOf(imported.diagram.copy(sqlBlocks = d.sqlBlocks.drop(1)), dumped).forEach { again ->
+                        reset(conn)
+                        conn.createStatement().use { st -> st.execute(PostgresDdlGenerator.generate(again)) }
+                        storedModel.assertKeeps(imported.diagram, PostgresImporter.import(conn).diagram)
+                    }
+                    reset(conn)
+                    conn.createStatement().use { it.execute("DROP OWNED BY rls_reader; DROP ROLE rls_reader") }
+                }
+            }
             val importedOwnSql = DynamicTest.dynamicTest("own SQL of imported scripts") {
                 OwnSqlScripts.models(Database.POSTGRESQL).forEach { (file, d) ->
                     fun run(d: Diagram, name: String) = db.createConnection("").use { conn ->
@@ -460,8 +522,8 @@ class PostgresDatabaseTest {
                         listOf(
                             "Index „room_label“ (shop.room): COLLATE und NULLS FIRST/LAST werden nicht übernommen: label COLLATE \"POSIX\" DESC NULLS LAST, lower(label) COLLATE \"default\"",
                             "2 Partition(en) (nur die partitionierte Tabelle) nicht übernommen: shop.event_2025, shop.event_2026",
-                            "Row-Level Security von 3 Tabelle(n) nicht übernommen: shop.item, shop.event_2025, shop.room",
-                            "1 Policy/Policies der Row-Level Security nicht übernommen: shop.item_read (item)",
+                            "Row-Level Security von 1 Tabelle(n) nicht übernommen: shop.event_2025",
+                            "1 Policy/Policies der Row-Level Security nicht übernommen: shop.event_all (event_2025)",
                             "1 eigene(r) Typ(en) als eigenes SQL übernommen: shop.mood",
                             "1 eigenständige Sequenz(en) als eigenes SQL übernommen: shop.ticket_numbers",
                             "1 Funktion(en)/Prozedur(en) als eigenes SQL übernommen: shop.touch",
@@ -480,8 +542,8 @@ class PostgresDatabaseTest {
                             "1 Funktion(en)/Prozedur(en) nicht übernommen: shop.touch",
                             "1 eigene(r) Typ(en) (Spalten behalten den Typnamen) nicht übernommen: shop.mood",
                             "1 eigenständige Sequenz(en) nicht übernommen: shop.ticket_numbers",
-                            "Row-Level Security von 3 Tabelle(n) nicht übernommen: shop.event_2025, shop.item, shop.room",
-                            "1 Policy/Policies der Row-Level Security nicht übernommen: shop.item_read (item)",
+                            "Row-Level Security von 1 Tabelle(n) nicht übernommen: shop.event_2025",
+                            "1 Policy/Policies der Row-Level Security nicht übernommen: shop.event_all (event_2025)",
                         ),
                         result.warnings,
                     )
@@ -521,7 +583,7 @@ class PostgresDatabaseTest {
                     assertTrue(!itemRooms.view!!.materialized && "LEFT JOIN shop.room r ON r.id = i.id" in itemRooms.view!!.sql, itemRooms.view!!.sql)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, extensions, ownSql, importedOwnSql, defaultClasses, methodRules, checkedTypes, handWritten) + files.map { file ->
+            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, extensions, ownSql, rowSecurity, importedOwnSql, defaultClasses, methodRules, checkedTypes, handWritten) + files.map { file ->
                 DynamicTest.dynamicTest(TestCorpus.label(file)) {
                     val diagram = TestCorpus.loadFor(file, Database.POSTGRESQL)
                     Files.createDirectories(outDir)
@@ -669,6 +731,7 @@ class PostgresDatabaseTest {
         ALTER TABLE shop.event_2025 ENABLE ROW LEVEL SECURITY;
         ALTER TABLE shop.room FORCE ROW LEVEL SECURITY;
         CREATE POLICY item_read ON shop.item FOR SELECT USING (price > 0);
+        CREATE POLICY event_all ON shop.event_2025 USING (true);
         GRANT SELECT ON shop.item TO PUBLIC;
     """.trimIndent()
 

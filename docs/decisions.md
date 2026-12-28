@@ -177,10 +177,15 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 - Own SQL from the SQL file import (2026-12-28, #177, `ScriptObjects`): one block per object, so that each can be moved and read, but all grants in one, since `REVOKE` behind `GRANT` depends on the order.
   The text is that of the script. What tables or views call stands before them, together with what it calls itself; everything else as late as what it reads (a function that reads a view, and whatever
   calls that function, at the end). Names are compared without schema; comments and strings do not count, and a function only where it is called. Owners (`OWNER TO`, `DEFINER`, `AUTHORIZATION`) and passwords are left out,
-  also in the import notes. Under `SET search_path` the block keeps the setting, while tables, which the export writes without it, get the schema in front of the types, functions and sequences they use.
+  also in the import notes. Under `SET search_path` the block keeps the setting, while tables, which the export writes without it, get the schema in front of the types, functions and sequences they use, and policies also before the tables and views in their subqueries.
   `REVOKE … ON SCHEMA public FROM PUBLIC` is kept from a script written by hand, but not from a dump: pg_dump writes it also where the schema was only created again, and the two cannot be told apart.
   The import from a running database keeps reporting functions, triggers and types only: reading them is work of its own per database, and a dump leads there too.
   Not solved: names without a schema under Oracle's `CURRENT_SCHEMA` and in queries of views; an object that a table needs and that itself needs a table, a function that reads one view and is called in another (the check warns where it can).
+- Row-level security (2026-12-28, #177, PostgreSQL only): a part of the table, not own SQL, since it says who sees its rows; the diagram marks a table only where it is enabled ("RLS"), because
+  policies alone protect nothing. The policies stand at the very end of the script, behind the own SQL, so that they may use every table, view and function. Roles stay outside of the model (own SQL); the imports name those that must exist.
+  Views get `security_invoker` as a switch, since a view otherwise bypasses the policies; other view options (`security_barrier`, `check_option`) are only named by the imports. Saving for another database drops row-level security with a
+  note per table; SQL Server's security policies and Oracle's VPD work differently (functions as predicates) and are not generated. Policies of single partitions are not modeled, like the partitions.
+  PostgreSQL stores `CURRENT_USER` in the roles of a policy (`TO`) as the role that ran the script, so the import from a database shows that role's name.
 - MySQL: `SET DEFAULT` is accepted by MySQL but not applied, so it is not offered; a self-referencing `ON UPDATE CASCADE`
   is refused by MySQL at run time; MySQL 9.7 does not check a foreign key whose supporting composite unique index has
   a NULL in a later column (8.4 does). View comments cannot be stored in MySQL (dropped by the export); a primary key

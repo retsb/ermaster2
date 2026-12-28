@@ -7,6 +7,7 @@ import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import kotlin.test.assertEquals
 
@@ -112,6 +113,7 @@ class StoredModel(
         val header = listOfNotNull(
             "view $name",
             if (materialized) "materialized=${t.view!!.materialized}" else null,
+            if (t.view!!.securityInvoker) "security_invoker" else null,
             if (viewComment) "-- ${comment(t.comment)}" else null,
         ).joinToString(" ")
         return listOf(header) +
@@ -157,7 +159,8 @@ class StoredModel(
                 ColumnChecks.COUNTED -> listOf("checks $name ${t.checkConstraints.count { it.expression.isNotBlank() } + columnCheckExpressions.size}")
             } +
             // the export skips an index without columns (the model check warns)
-            t.indexes.filter { it.columns.isNotEmpty() && !indexAsUnique(it) }.map { i -> index(name, i, columnNames) }
+            t.indexes.filter { it.columns.isNotEmpty() && !indexAsUnique(it) }.map { i -> index(name, i, columnNames) } +
+            rowSecurity(name, t.rowSecurity)
     }
 
     private fun column(table: String, c: Column) = listOfNotNull(
@@ -182,6 +185,13 @@ class StoredModel(
         indexOptions?.let { f -> "with=${f(i.options)}" },
         if (indexComment) "-- ${comment(i.comment)}" else null,
     ).joinToString(" ")
+
+    /** The database writes the conditions in its own words: only whether there is one. */
+    private fun rowSecurity(table: String, r: RowSecurity): List<String> =
+        (if (r.enabled || r.forced) listOf("row security $table enabled=${r.enabled} forced=${r.forced}") else emptyList()) +
+            r.policies.map { p ->
+                "policy $table.${p.name} ${p.command} to=${p.roles.sorted()} restrictive=${p.restrictive} using=${p.using.isNotBlank()} check=${p.check.isNotBlank()} -- ${comment(p.comment)}"
+            }
 
     private data class Unique(
         val name: String?,

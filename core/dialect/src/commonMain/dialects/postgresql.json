@@ -156,6 +156,8 @@
     "nullsNotDistinct": true,
     "deferrableUnique": true,
     "indexOptions": true,
+    "rowSecurity": true,
+    "securityInvokerViews": true,
     "referentialActions": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL", "SET_DEFAULT"]
   },
   "indexMethods": {

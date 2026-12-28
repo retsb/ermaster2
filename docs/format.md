@@ -39,13 +39,17 @@ column types and indexes that use them, e.g. `["postgis"]`. Versions before 1.3.
 `BEFORE_TABLES` (default), `BEFORE_VIEWS` (after tables, indexes and foreign keys) and `AT_END`; blocks of the same position
 come in the order of the list. Versions before 1.3.0 ignore it and lose it when they save the file.
 
+`rowSecurity` of a table (optional, PostgreSQL) is its row-level security: `enabled`, `forced` and `policies`, each with `id`, `name`, `command`
+(`ALL` (default), `SELECT`, `INSERT`, `UPDATE`, `DELETE`), `roles` (none = everyone), `restrictive`, the conditions `using` and `check` as SQL, and
+`comment`. Versions before 1.3.0 ignore it and `securityInvoker` of a view, and lose them when they save the file.
+
 | Element | Required | Notes |
 |---|---|---|
-| table | `id`, `name` | `columns`, `indexes`, `uniqueConstraints`, `checkConstraints`, `comment`, `schema` (not in SQLite, MySQL and MariaDB), `color` (`#rrggbb`), `bounds`; SQLite: `strict`, `withoutRowid`. With `view` it is a view. |
+| table | `id`, `name` | `columns`, `indexes`, `uniqueConstraints`, `checkConstraints`, `comment`, `schema` (not in SQLite, MySQL and MariaDB), `color` (`#rrggbb`), `bounds`; SQLite: `strict`, `withoutRowid`; PostgreSQL: `rowSecurity` (see below). With `view` it is a view. |
 | column | `id`, `name`, `type` | `type` as in the DDL of the model's database, e.g. for PostgreSQL (`bigint`, `varchar(64)`, `timestamptz`, `numeric(10,2)`, `text[]` …; H2 writes arrays as `integer array`). Flags `primaryKey`, `notNull`, `unique`; `identity` (PostgreSQL and H2 `ALWAYS`/`BY_DEFAULT`, SQLite `AUTOINCREMENT`, MySQL and MariaDB `AUTOINCREMENT` for `AUTO_INCREMENT`); `defaultValue` (literal) or `defaultSql` (expression such as `now()`); `comment`. |
 | index | `id`, `name` | `columns` (each a `column` ID or an `expression`, with `operatorClass`, `descending`), `unique`, `method` (PostgreSQL `btree` (default), `hash`, `gin`, `gist`, `brin`, `spgist`; with pgvector `hnsw`, `ivfflat`), `include` (column IDs), `where`, `nullsNotDistinct`, `options` (storage parameters written as `WITH (…)`, e.g. `m = 16, ef_construction = 64`), `comment`. |
 | relationship | `id`, `parent`, `child`, `columns` | A foreign key from the **child** table to the **parent** table. `columns` pairs a child column ID with a parent column ID (`{"child": …, "parent": …}`); the child's FK columns must exist in the child table, the parent columns should be its primary key or unique. `onDelete`/`onUpdate`: `NO_ACTION`, `RESTRICT`, `CASCADE`, `SET_NULL`, `SET_DEFAULT`. Cardinalities: `ONE`, `ZERO_OR_ONE`, `ZERO_OR_MANY`, `ONE_OR_MANY` (defaults: parent `ONE`, child `ZERO_OR_MANY`). |
-| view | `view.sql` | A table with `"view": {"sql": "SELECT …", "materialized": false}`. Its columns are derived from the query by the app; no keys or constraints. Views take part in no relationship. |
+| view | `view.sql` | A table with `"view": {"sql": "SELECT …", "materialized": false}`; PostgreSQL also `securityInvoker`. Its columns are derived from the query by the app; no keys or constraints. Views take part in no relationship. |
 | note | `id`, `text` | |
 | category | `id`, `name` | `nodes`: IDs of member tables and notes. |
 | noteConnection | `id`, `note`, `target` | `target`: a table or another note. |

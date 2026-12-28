@@ -106,15 +106,41 @@
         "rawOptions": { "type": "string", "description": "Table options as SQL text, e.g. WITH (fillfactor = 90)." },
         "strict": { "type": "boolean", "description": "SQLite: STRICT table (types enforced: INT, INTEGER, REAL, TEXT, BLOB, ANY)." },
         "withoutRowid": { "type": "boolean", "description": "SQLite: WITHOUT ROWID table (primary key required)." },
+        "rowSecurity": {
+          "type": "object",
+          "description": "PostgreSQL: row-level security. Policies have no effect unless it is enabled.",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "description": "ENABLE ROW LEVEL SECURITY." },
+            "forced": { "type": "boolean", "description": "FORCE ROW LEVEL SECURITY: also for the owner of the table." },
+            "policies": { "type": "array", "items": { "$ref": "#/$defs/policy" } }
+          }
+        },
         "view": {
           "type": "object",
           "description": "Makes the table a view. Its columns are derived from the query by the app; keys and constraints are not allowed.",
           "additionalProperties": false,
           "properties": {
             "sql": { "type": "string", "description": "The query after AS, e.g. SELECT ... FROM ..." },
-            "materialized": { "type": "boolean" }
+            "materialized": { "type": "boolean" },
+            "securityInvoker": { "type": "boolean", "description": "PostgreSQL security_invoker: the view reads with the rights of who uses it, so that row-level security of its tables applies." }
           }
         }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "description": "Unique per table." },
+        "command": { "enum": ["ALL", "SELECT", "INSERT", "UPDATE", "DELETE"] },
+        "roles": { "type": "array", "items": { "type": "string" }, "description": "Names of roles, also current_user; none = everyone (PUBLIC)." },
+        "restrictive": { "type": "boolean", "description": "AS RESTRICTIVE: has to be fulfilled besides the other policies." },
+        "using": { "type": "string", "description": "Condition for existing rows as SQL, e.g. tenant_id = current_tenant(); not for INSERT." },
+        "check": { "type": "string", "description": "WITH CHECK: condition for new rows as SQL; not for SELECT and DELETE." },
+        "comment": { "type": "string" }
       }
     },
     "column": {

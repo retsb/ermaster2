@@ -38,6 +38,11 @@ object DiagramSearch {
                 matches += Match(t.id, Txt.diagramSearch.check(name = it.name ?: it.expression, table = t.name))
             }
         }
+        d.tables.forEach { t ->
+            t.rowSecurity.policies.filter { it.name.hit() || it.using.hit() || it.check.hit() || it.comment.hit() || it.roles.any { r -> r.hit() } }.forEach {
+                matches += Match(t.id, Txt.common.policyOfTable(name = it.name, table = t.name))
+            }
+        }
         d.notes.filter { it.text.hit() }.forEach { n ->
             val first = n.text.lineSequence().first().let { if (it.length > 40) it.take(39) + "…" else it }
             matches += Match(n.id, Txt.diagramSearch.note(text = first))

@@ -458,6 +458,11 @@ private fun ViewProperties(editor: EditorState, v: Table) {
             change("mat") { it.copy(view = definition.copy(materialized = m)) }
         }
     }
+    if ((config.features.securityInvokerViews && !definition.materialized) || definition.securityInvoker) {
+        CheckLine(Txt.propertiesPanel.securityInvoker, definition.securityInvoker, "security-invoker") { v ->
+            change("invoker") { it.copy(view = definition.copy(securityInvoker = v)) }
+        }
+    }
     Labeled(Txt.propertiesPanel.querySqlAfter) {
         CompactField(
             definition.sql, { s -> change("sql") { it.copy(view = it.view!!.copy(sql = s)) } }, Modifier.fillMaxWidth().testTag("view-sql"),

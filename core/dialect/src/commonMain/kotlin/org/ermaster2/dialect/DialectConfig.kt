@@ -404,6 +404,10 @@ data class DialectConfig(
         val strictTables: Boolean = false,
         /** WITHOUT ROWID tables (SQLite). */
         val withoutRowid: Boolean = false,
+        /** Row-level security of tables with policies (PostgreSQL). */
+        val rowSecurity: Boolean = false,
+        /** Views that read with the rights of who uses them, `security_invoker` (PostgreSQL). */
+        val securityInvokerViews: Boolean = false,
         /** Key generation only on the single primary key column (SQLite AUTOINCREMENT). */
         val keyGenerationOnPrimaryKeyOnly: Boolean = false,
         /** Key generation on at most one column per table, the first column of a key or index (MySQL AUTO_INCREMENT). */

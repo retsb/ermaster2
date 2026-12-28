@@ -47,6 +47,7 @@ Principles:
 | Name of the primary key | kept | kept | dropped (always `PRIMARY`) | like MySQL | kept | kept | kept |
 | Collations (COLLATE) | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ |
 | Table options (free text) | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ |
+| Row-level security, `security_invoker` of views | kept | removed | removed | removed | removed | removed | removed |
 | STRICT, WITHOUT ROWID | removed | kept | removed | removed | removed | removed | removed |
 | Comments | kept | kept (as `--` in the SQL) | kept | kept | kept | kept (on indexes as `--` in the SQL) | kept (as the extended property `MS_Description`) |
 | Notes, categories, layout, colors | kept | kept | kept | kept | kept | kept | kept |

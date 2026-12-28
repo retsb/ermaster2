@@ -9,8 +9,11 @@ import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Point
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.SqlBlock
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
@@ -288,5 +291,46 @@ class ModelOpsTest {
         assertContains(added.message, "Extensions: unaccent.")
         assertEquals(emptyList(), ModelOps.setExtensions(d, emptyList()).diagram.extensions)
         assertFailsWith<AiOpException> { ModelOps.setExtensions(Diagram(database = Database.MYSQL), listOf("postgis")) }
+    }
+
+    @Test
+    fun `row-level security and policies are set, shown and deleted`() {
+        fun refused(part: String, call: () -> Unit) = assertContains(assertFailsWith<AiOpException> { call() }.message!!, part)
+        val first = ModelOps.setPolicy(shop(), "customer", "own", "select", listOf("app", "current_user"), using = "(id > 0)")
+        assertEquals("Created policy own on customer. Row-level security of customer is enabled now.", first.message)
+        var d = first.diagram
+        d = ModelOps.setPolicy(d, "customer", "own", command = "update", check = "(id > 1) AND (id < 9)", roles = listOf("PUBLIC"), newName = "mine", comment = "Only mine").diagram
+        val policy = d.tables.single { it.name == "customer" }.rowSecurity.policies.single()
+        assertEquals(Policy(policy.id, "mine", PolicyCommand.UPDATE, emptyList(), false, "id > 0", "(id > 1) AND (id < 9)", "Only mine"), policy)
+        assertContains(ModelOps.describeTable(d, "customer"), "Row-level security: enabled\n- policy mine: permissive, for UPDATE, to everyone (PUBLIC), USING (id > 0), WITH CHECK ((id > 1) AND (id < 9))")
+        assertContains(ModelOps.summary(d), "[row-level security]")
+        refused("no WITH CHECK") { ModelOps.setPolicy(d, "customer", "mine", command = "delete") }
+        refused("has no USING") { ModelOps.setPolicy(d, "customer", "mine", command = "insert") }
+        refused("no condition") { ModelOps.setPolicy(d, "customer", "other") }
+        refused("Unknown command") { ModelOps.setPolicy(d, "customer", "other", command = "merge", using = "true") }
+        refused("there are: mine") { ModelOps.dropPolicy(d, "customer", "own") }
+        refused("Give enabled or forced") { ModelOps.setRowSecurity(d, "customer") }
+        refused("no row-level security") { ModelOps.setRowSecurity(d.copy(database = Database.MYSQL), "customer", true) }
+        // switching it off on purpose stays, also when a policy changes
+        d = ModelOps.setRowSecurity(d, "customer", enabled = false, forced = true).diagram
+        d = ModelOps.setPolicy(d, "customer", "mine", using = "true").diagram
+        assertEquals(false to true, d.tables.single { it.name == "customer" }.rowSecurity.let { it.enabled to it.forced })
+        d = ModelOps.setRowSecurity(d, "customer", enabled = true).diagram
+        val dropped = ModelOps.dropPolicy(d, "customer", "mine")
+        assertEquals("Deleted policy mine from customer. Row-level security stays enabled.", dropped.message)
+        assertEquals(RowSecurity(enabled = true, forced = true), dropped.diagram.tables.single { it.name == "customer" }.rowSecurity)
+    }
+
+    @Test
+    fun `a view can read with the rights of its caller`() {
+        var d = ModelOps.addView(shop(), "ids", "SELECT id FROM customer", securityInvoker = true).diagram
+        assertContains(ModelOps.ddl(d), "CREATE VIEW ids WITH (security_invoker = true) AS")
+        assertContains(ModelOps.describeTable(d, "ids"), "Query (security_invoker): SELECT")
+        assertFailsWith<AiOpException> { ModelOps.updateView(d, "ids", materialized = true) }
+        assertFailsWith<AiOpException> { ModelOps.setRowSecurity(d, "ids", true) }
+        d = ModelOps.updateView(d, "ids", query = "SELECT email FROM customer").diagram
+        assertEquals(true, d.tables.last().view!!.securityInvoker, "another query keeps the flag")
+        assertEquals(false, ModelOps.updateView(d, "ids", securityInvoker = false).diagram.tables.last().view!!.securityInvoker)
+        assertFailsWith<AiOpException> { ModelOps.addView(shop().copy(database = Database.SQLITE), "ids", "SELECT 1", securityInvoker = true) }
     }
 }

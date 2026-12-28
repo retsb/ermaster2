@@ -75,6 +75,7 @@ selection and database, and putting rarely used settings behind a fold, not by l
   drop-down list below adds one. Its field on top filters the list and also takes a name that is not in it.
 - **What has no place on the canvas** (own SQL, 2026-12-28, #177) is listed in the overview, and a click opens it in the panel as if it were selected
   on the canvas. Esc leads back to the overview at once.
+- **A mark in the title of a table** ("view", "RLS", 2026-12-28, #177) is short, stands at the right and says something that changes how the whole table is to be read. Everything else belongs in the panel.
 - **The properties panel shows the frequent things, details on demand** (decision 2026-12-19): columns, indexes and
   constraints are compact rows; a click opens the details of one element, and only one is open at a time. Rarely
   used settings that belong to no element (table options such as STRICT, storage parameters) go into a folded

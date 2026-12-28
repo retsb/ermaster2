@@ -7,6 +7,7 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 
@@ -170,6 +171,10 @@ object ModelCheck {
             if (t.isView && t.view!!.materialized && !features.materializedViews) {
                 warning(t.id, Txt.modelCheck.hasNoMaterializedViewsExported(label = t.label(), database = config.name))
             }
+            if (t.view?.securityInvoker == true) {
+                if (!features.securityInvokerViews) unsupported(t.id, t.label(), "security_invoker")
+                else if (t.view!!.materialized) warning(t.id, Txt.modelCheck.securityInvokerMaterialized(label = t.label()))
+            }
             if (!t.isView) {
                 if (!t.primaryKeyName.isNullOrBlank() && !features.namedPrimaryKey) {
                     unsupported(t.id, t.label(), Txt.modelCheck.namePrimaryKey(primaryKeyName = t.primaryKeyName))
@@ -241,6 +246,23 @@ object ModelCheck {
             }
             t.checkConstraints.filter { it.expression.isBlank() }.forEach {
                 warning(t.id, Txt.modelCheck.checkConstraintWithoutConditionSkipped(table = t.name))
+            }
+            val security = t.rowSecurity
+            if (security != RowSecurity() && !features.rowSecurity) unsupported(t.id, t.label(), Txt.common.rowSecurity)
+            else {
+                val policyNames = security.policies.groupingBy { key(it.name) }.eachCount()
+                security.policies.forEach { p ->
+                    val what = Txt.common.policyOfTable(name = p.name.ifBlank { "?" }, table = t.name)
+                    name(t.id, p.name, what)
+                    if (p.name.isNotBlank() && policyNames.getValue(key(p.name)) > 1) error(t.id, Txt.modelCheck.nameOccursTimes(label = what, sameCount = policyNames.getValue(key(p.name))))
+                    if (p.using.isNotBlank() && !p.command.using) error(t.id, Txt.modelCheck.policyConditionRefused(what = what, condition = "USING", command = p.command.name))
+                    if (p.check.isNotBlank() && !p.command.check) error(t.id, Txt.modelCheck.policyConditionRefused(what = what, condition = "WITH CHECK", command = p.command.name))
+                    if (p.using.isBlank() && p.check.isBlank()) warning(t.id, Txt.modelCheck.policyWithoutCondition(what = what))
+                }
+                if (!security.enabled && security != RowSecurity()) warning(t.id, Txt.modelCheck.rowSecurityNotEnabled(table = t.name))
+                if (security.enabled && security.policies.none { !it.restrictive && (it.using.isNotBlank() || it.check.isNotBlank()) }) {
+                    warning(t.id, Txt.modelCheck.rowSecurityWithoutPolicy(table = t.name))
+                }
             }
         }
 
