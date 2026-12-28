@@ -214,7 +214,7 @@ ALTER TABLE lending.reservation
 
 /* Views */
 
-CREATE VIEW lending.open_loans AS
+CREATE VIEW lending.open_loans WITH (security_invoker = true) AS
 SELECT l.id, m.display_name, b.title, upper(l.loan_period) AS due_at
 FROM lending.loan l
 JOIN member m ON m.id = l.member_id
@@ -272,3 +272,19 @@ CREATE TRIGGER branch_code_stays BEFORE UPDATE ON branch
 
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO PUBLIC;
 REVOKE SELECT ON member FROM PUBLIC;
+
+
+-- Row-level security
+
+CREATE POLICY own_loans ON lending.loan
+	USING (returned IS NOT NULL OR EXISTS (SELECT 1 FROM member m WHERE m.id = member_id AND m.email = CURRENT_USER))
+	WITH CHECK (member_id IS NOT NULL);
+CREATE POLICY no_blocked_members ON lending.loan AS RESTRICTIVE FOR INSERT TO pg_monitor
+	WITH CHECK (member_id > 0);
+COMMENT ON POLICY no_blocked_members ON lending.loan IS 'Checked besides the other one';
+CREATE POLICY everyone_reads ON lending.reservation FOR SELECT USING (true);
+CREATE POLICY own_reservation ON lending.reservation FOR DELETE USING (member_email = CURRENT_USER);
+CREATE POLICY next_in_line ON lending.reservation FOR UPDATE USING (queue_position > 0) WITH CHECK (queue_position >= 0);
+ALTER TABLE lending.loan ENABLE ROW LEVEL SECURITY;
+ALTER TABLE lending.loan FORCE ROW LEVEL SECURITY;
+ALTER TABLE lending.reservation ENABLE ROW LEVEL SECURITY;

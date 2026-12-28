@@ -14,8 +14,10 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Policy
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
@@ -900,5 +902,25 @@ class DatabaseConversionTest {
         val category = source.copy(categories = listOf(Category("k", "k", emptyList())))
         assertEquals(source.extensions, CategoryEdits.view(category, "k").extensions)
         assertEquals(listOf("Erweiterungen geändert"), listOf(DiagramDiff.of(Diagram(), source).summary))
+    }
+
+    @Test
+    fun `row-level security goes with a note for every table that loses it`() {
+        val id = listOf(Column("c", "id", "bigint"))
+        val d = Diagram(
+            listOf(
+                Table("t1", "doc", at, columns = id, rowSecurity = RowSecurity(true, true, listOf(Policy("p1", "a", using = "true"), Policy("p2", "b", using = "true")))),
+                Table("t2", "log", at, columns = id, rowSecurity = RowSecurity(true)),
+                Table("t3", "docs", at, columns = id, view = ViewDefinition("SELECT id FROM doc", securityInvoker = true)),
+            ),
+        )
+        Database.entries.filter { it != Database.POSTGRESQL }.forEach { database ->
+            val result = DatabaseConversion.convert(d, database)
+            val removed = result.messages(NoteKind.REMOVED)
+            assertTrue(removed.any { it.endsWith("doc: Row-Level Security mit den Policies a, b entfernt; die Tabelle ist nicht mehr geschützt") }, "$database: $removed")
+            assertTrue(removed.any { it.endsWith("log: Row-Level Security entfernt; die Tabelle ist nicht mehr geschützt") }, "$database: $removed")
+            assertTrue(removed.any { it.endsWith("docs: security_invoker entfernt") }, "$database: $removed")
+            assertTrue(result.diagram.tables.all { it.rowSecurity == RowSecurity() && it.view?.securityInvoker != true }, "$database")
+        }
     }
 }

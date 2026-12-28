@@ -157,7 +157,7 @@ matching JDBC driver:
 - **Constraint names** that PostgreSQL generated itself (`orders_pkey`, `orders_customer_id_fkey` …) stay empty in the
   model; on export PostgreSQL generates them the same way again. Names chosen by hand are taken over.
 - **Not taken over** (listed in the import notes): triggers, functions, own types (columns keep the type name, e.g.
-  `shop.mood`), standalone sequences, partitions (only the partitioned table), inheritance (INHERITS), UNLOGGED, row-level security and its policies, foreign
+  `shop.mood`), standalone sequences, partitions (only the partitioned table), inheritance (INHERITS), UNLOGGED, row-level security of single partitions, foreign
   keys to tables in schemas that were not chosen, and on index columns a collation of their own (`COLLATE`) and a place
   of the NULLs that differs from the default (`NULLS FIRST`/`NULLS LAST`). Objects of extensions (e.g. PostGIS) are skipped silently; columns
   keep their types. Privileges (`GRANT`) are not taken over either, without a note.
@@ -361,9 +361,9 @@ or a hand-written script. The file is only read.
   - The import does not take over **passwords** of roles.
   - If the script lacks roles that get privileges (`pg_dump` writes none), the import notes name them. They must exist before the exported script runs.
   - If the script has `SET search_path` (PostgreSQL) or `SET SCHEMA` (H2) with a schema other than the usual one, the block has it too, so that
-    names without a schema mean the same. Tables that use own types, functions and sequences without a schema get it added. Queries of views stay as they are. This is not possible for Oracle (`CURRENT_SCHEMA`); check names without a schema there.
+    names without a schema mean the same. Tables that use own types, functions and sequences without a schema get it added, and so do policies, also for the tables and views in their subqueries. Queries of views stay as they are. This is not possible for Oracle (`CURRENT_SCHEMA`); check names without a schema there.
   - For MySQL and MariaDB an `sql_mode` under which a routine reads differently (e.g. `ANSI_QUOTES`) stays in the block.
-- **Not taken over** (listed in the import notes, with line number): comments on constraints, partitions with their triggers and privileges, row-level security and policies (PostgreSQL),
+- **Not taken over** (listed in the import notes, with line number): comments on constraints, partitions with their triggers, privileges and policies,
   synonyms, data (`INSERT`, `COPY`), `COLLATE` and `NULLS FIRST`/`NULLS LAST` on index columns where they
   differ from the usual (for SQLite, `name COLLATE NOCASE` stays as an expression), unknown statements and parts that ERMaster2 does not understand. The
   other statements are read anyway. Statements without effect on the diagram (`SET`, `DROP`, `OWNER TO` …) and
@@ -736,6 +736,7 @@ The AI's tools:
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | create and delete indexes, add missing indexes on foreign key columns |
 | `add_unique_constraint`, `add_check_constraint`, `drop_constraint` | create and delete unique and check constraints |
 | `add_view`, `update_view` | create and change views with their query; the app derives the columns from the query |
+| `set_row_security`, `set_policy`, `delete_policy` | switch [row-level security](#row-level-security-postgresql) of a table on, create, change and delete policies (PostgreSQL) |
 | `import_ddl` | take over tables, views, indexes, foreign keys and [own SQL](#own-sql) (functions, triggers, privileges …) from SQL (`CREATE TABLE …`) for the model's database; foreign keys may reference existing tables, existing tables and blocks stay unchanged, and whatever is not understood comes back to the AI as a warning |
 | `get_layout`, `move_elements`, `auto_arrange` | read positions and sizes, move tables, views and notes, arrange everything automatically (like **Edit → Arrange all automatically**) |
 | `add_note`, `set_category` | create notes, put tables into categories |
@@ -885,6 +886,7 @@ in
 - names, schemas and comments of tables and views, and the queries of views,
 - names and comments of columns,
 - names of indexes, unique and check constraints (for check constraints also in the condition),
+- names, conditions, roles and comments of policies,
 - texts of notes and names of relationships,
 - names and text of [own SQL](#own-sql).
 
@@ -950,6 +952,7 @@ probable mistake.
 | MySQL and MariaDB: a foreign key has the name of an index of its table; without a fitting index the database creates one with the foreign key's name, which is then a duplicate | foreign key and index `by_customer` |
 | a table without a schema has the name of one in the usual schema, and the diagram has no [default schema](#default-schema): in the current schema of the connection they may be the same | `customer` next to `public.customer` |
 | H2: a foreign key from a table with a schema to one without, and the diagram has no [default schema](#default-schema): H2 looks for the table in `public` | `sales.invoice` → `customer` |
+| PostgreSQL: policy without a condition; policies without row-level security enabled; row-level security without a permissive policy | |
 | element is skipped on export | index without columns, view without query, empty check constraint |
 | foreign key column does not match the type of the referenced column | `text` → `bigint` |
 | the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB or H2, ON UPDATE with Oracle |
@@ -1020,8 +1023,32 @@ In the panel of a table:
 - **Unique constraints (+ Unique):** over several columns, optionally named; for PostgreSQL also NULLS NOT DISTINCT and
   DEFERRABLE.
 - **Check constraints (+ Check):** condition as SQL, e.g. `price >= 0`.
+- **Policies (+ Policy)** and row-level security (PostgreSQL): see [Row-level security](#row-level-security-postgresql).
 - **Free-text constraints (+ Free text):** any constraint text, e.g. `EXCLUDE USING gist (…)`.
 - **Table options** (PostgreSQL): text after the closing bracket of `CREATE TABLE`, e.g. `WITH (fillfactor = 90)`.
+
+### Row-level security (PostgreSQL)
+
+![A policy in the panel, beside it the table marked RLS](images/row-security-en.png)
+
+With row-level security a role sees and changes only the rows a policy allows it.
+
+- **+ Policy** creates a policy; the first one switches row-level security of the table on. Such a table carries the mark **RLS** at the right of its
+  title.
+- **Row-level security enabled** (`ENABLE`): policies have no effect without this switch. Enabled but without a policy, the table is closed for
+  everyone row-level security applies to. **Also for the owner** (`FORCE`): otherwise the owner of the table sees everything. Superusers and roles
+  with `BYPASSRLS` always see everything.
+- A policy has a **name**, a **command** (`ALL`, `SELECT`, `INSERT`, `UPDATE`, `DELETE`), **roles** (separated by commas; empty = everyone),
+  **USING** (which existing rows) and **WITH CHECK** (which new or changed rows; empty = as USING) and a comment. The panel shows only the conditions
+  the command knows.
+- A row is allowed if **one** of the normal policies holds. Of the **restrictive** ones (`RESTRICTIVE`) **all** have to hold besides; alone they allow
+  nothing.
+- The export does not create the roles. If the script should have them, write them as [own SQL](#own-sql), and so for functions a condition
+  calls. The policies stand at the very end of the script, so they may use everything created before.
+- **Views** read with the rights of their owner and so bypass the policies of the tables where these do not apply to the owner. The switch
+  **Read with the rights of the caller** (`security_invoker`, from PostgreSQL 15) in the panel of the view prevents that.
+- The [check](#input-checks) reports duplicate names, conditions the command does not know, policies without a condition, policies without
+  row-level security enabled, and tables for which no policy allows anything. Only the database checks the conditions themselves.
 
 ### Vectors (pgvector)
 
@@ -1112,6 +1139,7 @@ In the panel of a view:
 - **Name, Schema, Comment, Color, Categories** as for tables.
 - **Materialized:** generates `CREATE MATERIALIZED VIEW`. The result is stored and updated with
   `REFRESH MATERIALIZED VIEW`.
+- **Read with the rights of the caller** (PostgreSQL from 15): generates `WITH (security_invoker = true)`, see [Row-level security](#row-level-security-postgresql).
 - **Query (SQL after AS):** the view's query, e.g. `SELECT … FROM … WHERE …`. A final semicolon is allowed.
 - **Columns:** are **derived from the query automatically** and updated while you type, and also when a table read by
   the query changes:
@@ -1271,7 +1299,7 @@ model.
 | Own SQL | the blocks of [own SQL](#own-sql); only offered if the model has some |
 | serial as IDENTITY | `bigserial` becomes `bigint GENERATED BY DEFAULT AS IDENTITY` |
 
-- The order in the script is: extensions, schemas, tables, indexes, foreign keys, views, comments. [Own SQL](#own-sql) stands
+- The order in the script is: extensions, schemas, tables, indexes, foreign keys, views, comments, row-level security. [Own SQL](#own-sql) stands
   before the tables, before the views and at the end. Views are in the
   order of the diagram, so that a view can use a view created before it. Views without a query are skipped with a
   comment in the script. Indexes come before the foreign keys, because a foreign key may reference a unique index.

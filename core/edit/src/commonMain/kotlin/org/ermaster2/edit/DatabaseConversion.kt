@@ -16,6 +16,7 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
@@ -175,6 +176,10 @@ object DatabaseConversion {
                     note(NoteKind.CHANGED, t.id, Txt.databaseConversion.becomesNormalViewHasNo(label = label, database = to.name))
                     r = r.copy(view = view.copy(materialized = false))
                 }
+                if (view.securityInvoker && !features.securityInvokerViews) {
+                    note(NoteKind.REMOVED, t.id, Txt.databaseConversion.securityInvokerRemoved(label = label))
+                    r = r.copy(view = r.view!!.copy(securityInvoker = false))
+                }
                 if (foreignSql && view.sql.isNotBlank()) note(NoteKind.CHECK, t.id, Txt.databaseConversion.checkQuery(label = label))
                 return r
             }
@@ -189,6 +194,11 @@ object DatabaseConversion {
             if (t.withoutRowid && !features.withoutRowid) {
                 note(NoteKind.REMOVED, t.id, Txt.databaseConversion.withoutRowidRemoved(label = label))
                 r = r.copy(withoutRowid = false)
+            }
+            if (t.rowSecurity != RowSecurity() && !features.rowSecurity) {
+                val policies = t.rowSecurity.policies.joinToString(", ") { it.name }
+                note(NoteKind.REMOVED, t.id, if (policies.isEmpty()) Txt.databaseConversion.rowSecurityRemoved(label = label) else Txt.databaseConversion.policiesRemoved(label = label, names = policies))
+                r = r.copy(rowSecurity = RowSecurity())
             }
             if (foreignSql && t.rawOptions.isNotBlank()) {
                 note(NoteKind.REMOVED, t.id, Txt.databaseConversion.tableOptionsRemoved(label = label, text = t.rawOptions.trim()))

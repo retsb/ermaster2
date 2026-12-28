@@ -157,7 +157,7 @@ es nach dem passenden JDBC-Treiber:
   Modell leer; beim Export vergibt PostgreSQL sie dann wieder genauso. Selbst gewählte Namen werden übernommen.
 - **Nicht übernommen** (steht in den Import-Hinweisen): Trigger, Funktionen, eigene Typen (Spalten behalten den
   Typnamen, z. B. `shop.mood`), eigenständige Sequenzen, Partitionen (nur die partitionierte Tabelle), Vererbung
-  (INHERITS), UNLOGGED, Row-Level Security und ihre Policies, Fremdschlüssel auf Tabellen in nicht gewählten Schemas, bei Indexspalten eine eigene Collation
+  (INHERITS), UNLOGGED, Row-Level Security einzelner Partitionen, Fremdschlüssel auf Tabellen in nicht gewählten Schemas, bei Indexspalten eine eigene Collation
   (`COLLATE`) und eine vom Standard abweichende Stelle der NULL-Werte (`NULLS FIRST`/`NULLS LAST`). Objekte von Erweiterungen (z. B.
   PostGIS) werden still übergangen; Spalten behalten deren Typen. Auch Rechte (`GRANT`) übernimmt der Import ohne Hinweis nicht.
 - **Erweiterungen:** Übernommen werden die, von denen eine Tabelle, ein Index oder eine View abhängt. Die übrigen nennen die
@@ -365,9 +365,9 @@ Management Studio („Skripts generieren“) oder ein von Hand geschriebenes Skr
   - **Passwörter** von Rollen übernimmt der Import nicht.
   - Fehlen im Skript Rollen, die Rechte bekommen (`pg_dump` schreibt keine), nennen die Import-Hinweise sie. Es muss sie geben, bevor das exportierte Skript läuft.
   - Steht im Skript `SET search_path` (PostgreSQL) oder `SET SCHEMA` (H2) mit einem anderen als dem üblichen Schema, steht es auch im Block, damit
-    Namen ohne Schema dasselbe bedeuten. Tabellen, die eigene Typen, Funktionen und Sequenzen ohne Schema verwenden, bekommen es dazugeschrieben. Abfragen von Views bleiben, wie sie sind. Bei Oracle geht das nicht (`CURRENT_SCHEMA`); prüfe dort Namen ohne Schema.
+    Namen ohne Schema dasselbe bedeuten. Tabellen, die eigene Typen, Funktionen und Sequenzen ohne Schema verwenden, bekommen es dazugeschrieben, ebenso Policies, auch für Tabellen und Views in ihren Unterabfragen. Abfragen von Views bleiben, wie sie sind. Bei Oracle geht das nicht (`CURRENT_SCHEMA`); prüfe dort Namen ohne Schema.
   - Bei MySQL und MariaDB bleibt ein `sql_mode`, unter dem eine Routine anders gelesen wird (z. B. `ANSI_QUOTES`), im Block stehen.
-- **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Kommentare an Constraints, Partitionen samt ihren Triggern und Rechten, Row-Level Security und Policies (PostgreSQL),
+- **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Kommentare an Constraints, Partitionen samt ihren Triggern, Rechten und Policies,
   Synonyme, Daten (`INSERT`, `COPY`), `COLLATE` und `NULLS FIRST`/`NULLS LAST` an
   Indexspalten, wenn sie vom Üblichen abweichen (bei SQLite bleibt `name COLLATE NOCASE` als Ausdruck erhalten), unbekannte Anweisungen und Bestandteile, die
   ERMaster2 nicht versteht. Die übrigen Anweisungen werden trotzdem gelesen. Anweisungen ohne Einfluss auf das Diagramm
@@ -757,6 +757,7 @@ Die Werkzeuge der KI:
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | Indizes anlegen und löschen, fehlende Indizes auf Fremdschlüsselspalten ergänzen |
 | `add_unique_constraint`, `add_check_constraint`, `drop_constraint` | Unique- und Check-Constraints anlegen und löschen |
 | `add_view`, `update_view` | Views mit ihrer Abfrage anlegen und ändern; die Spalten leitet die App aus der Abfrage ab |
+| `set_row_security`, `set_policy`, `delete_policy` | [Row-Level Security](#row-level-security-postgresql) einer Tabelle einschalten, Policies anlegen, ändern und löschen (PostgreSQL) |
 | `import_ddl` | Tabellen, Views, Indizes, Fremdschlüssel und [eigenes SQL](#eigenes-sql) (Funktionen, Trigger, Rechte …) aus SQL (`CREATE TABLE …`) für die Datenbank des Modells übernehmen; Fremdschlüssel dürfen auf vorhandene Tabellen zeigen, vorhandene Tabellen und Blöcke bleiben unverändert, nicht Verstandenes meldet die App der KI als Warnung |
 | `get_layout`, `move_elements`, `auto_arrange` | Positionen und Größen lesen, Tabellen, Views und Notizen verschieben, alles automatisch anordnen (wie **Bearbeiten → Alles automatisch anordnen**) |
 | `add_note`, `set_category` | Notizen anlegen, Tabellen Kategorien zuordnen |
@@ -908,6 +909,7 @@ Rücksicht auf Groß- und Kleinschreibung, in
 - Namen, Schemas und Kommentaren von Tabellen und Views sowie in den Abfragen der Views,
 - Namen und Kommentaren von Spalten,
 - Namen von Indizes, Unique- und Check-Constraints (bei Check-Constraints auch in der Bedingung),
+- Namen, Bedingungen, Rollen und Kommentaren von Policies,
 - Texten von Notizen und Namen von Beziehungen,
 - Namen und Text von [eigenem SQL](#eigenes-sql).
 
@@ -973,6 +975,7 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 | MySQL und MariaDB: Fremdschlüssel heißt wie ein Index seiner Tabelle; ohne passenden Index legt die Datenbank einen mit seinem Namen an, der dann doppelt ist | Fremdschlüssel und Index `by_customer` |
 | Tabelle ohne Schema heißt wie eine im üblichen Schema, und das Diagramm hat kein [Standardschema](#standardschema): im aktuellen Schema der Verbindung kann es dieselbe sein | `kunde` neben `public.kunde` |
 | H2: Fremdschlüssel aus einer Tabelle mit Schema auf eine ohne, und das Diagramm hat kein [Standardschema](#standardschema): H2 sucht die Tabelle in `public` | `sales.rechnung` → `kunde` |
+| PostgreSQL: Policy ohne Bedingung; Policies ohne eingeschaltete Row-Level Security; Row-Level Security ohne erlaubende Policy | |
 | Element wird beim Export übersprungen | Index ohne Spalten, View ohne Abfrage, leerer Check-Constraint |
 | Fremdschlüsselspalte passt im Typ nicht zur referenzierten Spalte | `text` → `bigint` |
 | Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin`, Index-Optionen oder DEFERRABLE in einem SQLite-Modell, Index über `lower(email)` bei MariaDB oder H2, ON UPDATE bei Oracle |
@@ -1043,8 +1046,32 @@ Im Panel einer Tabelle:
 - **Unique-Constraints (+ Unique):** über mehrere Spalten, optional benannt; bei PostgreSQL auch NULLS NOT DISTINCT
   und DEFERRABLE.
 - **Check-Constraints (+ Check):** Bedingung als SQL, z. B. `price >= 0`.
+- **Policies (+ Policy)** und Row-Level Security (PostgreSQL): siehe [Row-Level Security](#row-level-security-postgresql).
 - **Freitext-Constraints (+ Freitext):** beliebiger Constraint-Text, z. B. `EXCLUDE USING gist (…)`.
 - **Tabellenoptionen** (PostgreSQL): Text nach der schließenden Klammer von `CREATE TABLE`, z. B. `WITH (fillfactor = 90)`.
+
+### Row-Level Security (PostgreSQL)
+
+![Eine Policy im Panel, daneben die Tabelle mit dem Kennzeichen RLS](images/row-security.png)
+
+Mit Row-Level Security sieht und ändert eine Rolle nur die Zeilen, die eine Policy ihr erlaubt.
+
+- **+ Policy** legt eine Policy an; die erste schaltet die Row-Level Security der Tabelle ein. Eine solche Tabelle trägt rechts im Titel das
+  Kennzeichen **RLS**.
+- **Row-Level Security eingeschaltet** (`ENABLE`): Ohne diesen Schalter wirken Policies nicht. Eingeschaltet, aber ohne Policy ist die Tabelle für alle
+  gesperrt, für die Row-Level Security gilt. **Auch für den Eigentümer** (`FORCE`): sonst sieht der Eigentümer der Tabelle alles. Superuser und
+  Rollen mit `BYPASSRLS` sehen immer alles.
+- Eine Policy hat einen **Namen**, einen **Befehl** (`ALL`, `SELECT`, `INSERT`, `UPDATE`, `DELETE`), **Rollen** (mit Komma getrennt; leer = alle),
+  **USING** (welche vorhandenen Zeilen) und **WITH CHECK** (welche neuen oder geänderten Zeilen; leer = wie USING) und einen Kommentar. Das Panel
+  zeigt nur die Bedingungen, die der Befehl kennt.
+- Eine Zeile ist erlaubt, wenn **eine** der normalen Policies zutrifft. **Einschränkende** (`RESTRICTIVE`) müssen zusätzlich **alle** zutreffen; allein
+  erlauben sie nichts.
+- Die Rollen legt der Export nicht an. Wer sie im Skript haben will, schreibt sie als [eigenes SQL](#eigenes-sql), ebenso Funktionen, die eine
+  Bedingung aufruft. Die Policies stehen ganz am Ende des Skripts und dürfen deshalb alles verwenden, was vorher entsteht.
+- **Views** lesen mit den Rechten ihres Eigentümers und umgehen so die Policies der Tabellen, wenn diese für ihn nicht gelten. Der Schalter
+  **Mit den Rechten des Aufrufers lesen** (`security_invoker`, ab PostgreSQL 15) im Panel der View verhindert das.
+- Die [Prüfung](#prüfung-der-eingaben) meldet doppelte Namen, Bedingungen, die der Befehl nicht kennt, Policies ohne Bedingung, Policies ohne eingeschaltete
+  Row-Level Security und Tabellen, bei denen keine Policy etwas erlaubt. Die Bedingungen selbst prüft erst die Datenbank.
 
 ### Vektoren (pgvector)
 
@@ -1137,6 +1164,7 @@ Im Panel einer View:
 - **Name, Schema, Kommentar, Farbe, Kategorien** wie bei Tabellen.
 - **Materialisiert:** erzeugt `CREATE MATERIALIZED VIEW`. Das Ergebnis wird gespeichert und mit
   `REFRESH MATERIALIZED VIEW` aktualisiert.
+- **Mit den Rechten des Aufrufers lesen** (PostgreSQL ab 15): erzeugt `WITH (security_invoker = true)`, siehe [Row-Level Security](#row-level-security-postgresql).
 - **Abfrage (SQL nach AS):** die Abfrage der View, z. B. `SELECT … FROM … WHERE …`. Ein abschließendes Semikolon ist erlaubt.
 - **Spalten:** werden **automatisch aus der Abfrage ermittelt** und beim Tippen laufend aktualisiert, ebenso wenn
   sich eine gelesene Tabelle ändert:
@@ -1297,7 +1325,7 @@ einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und gehör
 | Eigenes SQL | die Blöcke mit [eigenem SQL](#eigenes-sql); nur angeboten, wenn das Modell welche hat |
 | serial als IDENTITY | `bigserial` wird zu `bigint GENERATED BY DEFAULT AS IDENTITY` |
 
-- Die Reihenfolge im Skript ist: Erweiterungen, Schemas, Tabellen, Indizes, Fremdschlüssel, Views, Kommentare. [Eigenes SQL](#eigenes-sql) steht
+- Die Reihenfolge im Skript ist: Erweiterungen, Schemas, Tabellen, Indizes, Fremdschlüssel, Views, Kommentare, Row-Level Security. [Eigenes SQL](#eigenes-sql) steht
   vor den Tabellen, vor den Views und am Ende. Views stehen in der Reihenfolge
   des Diagramms, damit eine View auf eine vorher angelegte View zugreifen kann. Views ohne Abfrage werden mit einem
   Kommentar im Skript übersprungen. Indizes stehen vor den Fremdschlüsseln,

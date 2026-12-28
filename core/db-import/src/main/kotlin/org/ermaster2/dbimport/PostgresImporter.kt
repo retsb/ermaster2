@@ -11,8 +11,11 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
@@ -30,7 +33,7 @@ import java.util.Properties
  * foreign keys, indexes (method, expressions, operator classes, DESC, INCLUDE, WHERE, NULLS NOT DISTINCT, WITH), table
  * options (`WITH (…)`, `PARTITION BY`). Names PostgreSQL chose itself (`orders_pkey`, `orders_customer_id_fkey` …)
  * stay unset in the model, so that the export leaves the choice to PostgreSQL again. Objects of extensions are
- * left out; triggers, functions, own types, sequences of their own, partitions, row-level security and its policies are reported.
+ * left out; triggers, functions, own types, sequences of their own, partitions with their row-level security are reported.
  * The connection is read-only.
  */
 object PostgresImporter {
@@ -111,13 +114,14 @@ object PostgresImporter {
                 """
                 SELECT c.oid, n.nspname, c.relname, c.relkind, coalesce(obj_description(c.oid, 'pg_class'), ''), c.relispartition,
                        array_to_string(c.reloptions, ', '), c.relpersistence, CASE WHEN c.relkind = 'p' THEN pg_get_partkeydef(c.oid) END,
-                       EXISTS (SELECT 1 FROM pg_inherits i WHERE i.inhrelid = c.oid)
+                       EXISTS (SELECT 1 FROM pg_inherits i WHERE i.inhrelid = c.oid),
+                       c.relrowsecurity, c.relforcerowsecurity
                 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE c.relkind IN ('r', 'p', 'v', 'm') AND $schemaFilter AND ${notExtension("c.oid", "pg_class")}
                 ORDER BY n.nspname, c.relname
                 """.trimIndent(),
                 *schemaArgs,
-            ) { Relation(it.getLong(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getBoolean(6), it.getString(7), it.getString(8), it.getString(9), it.getBoolean(10)) }
+            ) { Relation(it.getLong(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getBoolean(6), it.getString(7), it.getString(8), it.getString(9), it.getBoolean(10), it.getBoolean(11), it.getBoolean(12)) }
 
             val partitions = relations.filter { it.isPartition }
             if (partitions.isNotEmpty()) warn(Txt.postgresImporter.partitionNotTakenOverOnly(partitionsCount = partitions.size, names = partitions.joinToString(", ") { it.qualified }),)
@@ -256,6 +260,7 @@ object PostgresImporter {
                 indexes = indexes(r, byNumber), uniqueConstraints = uniqueConstraints, checkConstraints = checks,
                 rawConstraints = raw,
                 rawOptions = listOfNotNull(r.partitionKey?.let { "PARTITION BY $it" }, r.options?.takeIf { it.isNotBlank() }?.let { "WITH ($it)" }).joinToString(" "),
+                rowSecurity = RowSecurity(r.rowSecurity, r.rowSecurityForced, policies(r)),
             )
             return ReadRelation(r, table, constraints.filter { it.type == "f" }, byNumber, uniqueSets)
         }
@@ -320,14 +325,46 @@ object PostgresImporter {
         private fun indexElement(index: Long, position: Int): String =
             stripParentheses(query("SELECT pg_get_indexdef(?, ?, true)", index, position) { it.getString(1) }.single())
 
+        // ------------------------------------------------------------ Row-level security
+
+        /** Roles the policies name. */
+        private val policyRoles = sortedSetOf<String>()
+
+        private fun policies(r: Relation): List<Policy> = query(
+            """
+            SELECT p.polname, p.polcmd, p.polpermissive, pg_get_expr(p.polqual, p.polrelid, true), pg_get_expr(p.polwithcheck, p.polrelid, true),
+                   ARRAY(SELECT o.rolname::text FROM pg_roles o WHERE o.oid = ANY (p.polroles) ORDER BY 1), coalesce(obj_description(p.oid, 'pg_policy'), '')
+            FROM pg_policy p WHERE p.polrelid = ? ORDER BY p.polname
+            """.trimIndent(),
+            r.oid,
+        ) { rs ->
+            Policy(
+                id = id("p"), name = rs.getString(1),
+                command = when (rs.getString(2)) {
+                    "r" -> PolicyCommand.SELECT
+                    "a" -> PolicyCommand.INSERT
+                    "w" -> PolicyCommand.UPDATE
+                    "d" -> PolicyCommand.DELETE
+                    else -> PolicyCommand.ALL
+                },
+                // no role: everyone
+                roles = (rs.getArray(6).array as Array<*>).map { it.toString() }.also { policyRoles += it },
+                restrictive = !rs.getBoolean(3),
+                using = stripParentheses(rs.getString(4).orEmpty()), check = stripParentheses(rs.getString(5).orEmpty()),
+                comment = rs.getString(7),
+            )
+        }
+
         // ------------------------------------------------------------ Views
 
         private fun view(r: Relation): Table {
+            val (invoker, others) = r.options?.split(", ").orEmpty().filter { it.isNotBlank() }.partition { it.startsWith("security_invoker=") }
+            if (others.isNotEmpty()) warn(Txt.common.viewOptionsNotTakenOver(view = r.qualified, options = others.joinToString(", ")))
             val sql = query("SELECT pg_get_viewdef(?::oid, true)", r.oid) { it.getString(1) }.single().trim().removeSuffix(";").trimEnd()
             return Table(
                 id = id("t"), name = r.name, bounds = Bounds(0, 0), schema = r.schema, comment = r.comment,
                 columns = columns(r).map { it.second.copy(notNull = false, default = null) },
-                view = ViewDefinition(sql, materialized = r.kind == "m"),
+                view = ViewDefinition(sql, materialized = r.kind == "m", securityInvoker = invoker.any { postgresTrue(it.substringAfter('=')) }),
             )
         }
 
@@ -386,11 +423,12 @@ object PostgresImporter {
                     """.trimIndent(),
                 ) - adoptedSequences, Txt.common.standaloneSequence,
             )
-            val secured = names("SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE (c.relrowsecurity OR c.relforcerowsecurity) AND $schemaFilter AND ${notExtension("c.oid", "pg_class")} ORDER BY 1")
+            val secured = names("SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relispartition AND (c.relrowsecurity OR c.relforcerowsecurity) AND $schemaFilter AND ${notExtension("c.oid", "pg_class")} ORDER BY 1")
             if (secured.isNotEmpty()) warn(Txt.common.rowLevelSecurityNotTakenOver(count = secured.size, names = secured.joinToString(", ")))
             report(
-                names("SELECT n.nspname || '.' || p.polname || ' (' || c.relname || ')' FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE $schemaFilter AND ${notExtension("c.oid", "pg_class")} ORDER BY 1"), Txt.common.rowLevelSecurityPolicy,
+                names("SELECT n.nspname || '.' || p.polname || ' (' || c.relname || ')' FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relispartition AND $schemaFilter AND ${notExtension("c.oid", "pg_class")} ORDER BY 1"), Txt.common.rowLevelSecurityPolicy,
             )
+            policyRoles.filter { !it.startsWith("pg_") }.takeIf { it.isNotEmpty() }?.let { warn(Txt.common.policyRolesMustExist(names = it.joinToString(", "))) }
         }
 
         /**
@@ -487,7 +525,7 @@ object PostgresImporter {
 
     private data class Relation(
         val oid: Long, val schema: String, val name: String, val kind: String, val comment: String, val isPartition: Boolean,
-        val options: String?, val persistence: String, val partitionKey: String?, val inherits: Boolean,
+        val options: String?, val persistence: String, val partitionKey: String?, val inherits: Boolean, val rowSecurity: Boolean, val rowSecurityForced: Boolean,
     ) {
         val qualified get() = "$schema.$name"
     }
@@ -506,3 +544,6 @@ object PostgresImporter {
         val uniqueSets: List<Set<String>> = emptyList(),
     )
 }
+
+/** A boolean option as PostgreSQL reads it: also `t`, `tr`, `y` …; it keeps the text as it was written. */
+internal fun postgresTrue(value: String): Boolean = value.lowercase().let { it in setOf("on", "1") || (it.isNotEmpty() && ("true".startsWith(it) || "yes".startsWith(it))) }

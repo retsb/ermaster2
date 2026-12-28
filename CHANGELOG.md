@@ -13,6 +13,9 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   they name that are missing or created later, and about typing errors at the start of a statement (#177) (#181).
 - The import from an SQL file takes over functions, procedures, packages, types, standalone sequences, roles, triggers and privileges as own SQL, at the position where the export
   needs them, instead of only naming them. Passwords are left out, and the import notes name roles that must exist. The same goes for `import_ddl` (#177) (#182).
+- Row-level security of PostgreSQL in the model: policies and the switches ENABLE and FORCE in the panel of a table, the mark "RLS" in the title of tables that have it enabled, and
+  `security_invoker` for views, which otherwise bypass the policies. The SQL export writes them, the imports from a database and from an SQL file take them over, the check
+  reports policies without effect, and an AI has `set_row_security`, `set_policy` and `delete_policy` (#177) (#183).
 
 ### Fixed
 - The PostgreSQL export creates the extensions `pg_trgm`, `btree_gist` and `btree_gin` when an index or an exclusion constraint needs

@@ -230,6 +230,8 @@
         "indexOptions": { "description": "Storage parameters of an index, WITH (…).", "type": "boolean" },
         "strictTables": { "description": "STRICT tables (SQLite).", "type": "boolean" },
         "withoutRowid": { "description": "WITHOUT ROWID tables (SQLite).", "type": "boolean" },
+        "rowSecurity": { "description": "Row-level security of tables with policies (PostgreSQL).", "type": "boolean" },
+        "securityInvokerViews": { "description": "Views that read with the rights of who uses them, security_invoker (PostgreSQL).", "type": "boolean" },
         "keyGenerationOnPrimaryKeyOnly": { "description": "Key generation only on the single primary key column (SQLite AUTOINCREMENT).", "type": "boolean" },
         "keyGenerationStartsKey": { "description": "Key generation on at most one column per table, which has to be the first column of a key or index (MySQL AUTO_INCREMENT).", "type": "boolean" },
         "foreignKeyIndexes": { "description": "The database creates an index for a foreign key that has none (MySQL InnoDB); no hints on missing indexes.", "type": "boolean" },

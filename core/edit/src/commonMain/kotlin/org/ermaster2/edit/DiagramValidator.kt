@@ -1,6 +1,7 @@
 package org.ermaster2.edit
 
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Translated
 import org.ermaster2.model.Txt
 
@@ -71,11 +72,11 @@ object DiagramValidator {
                 u.copy(columnIds = cols)
             }
             // a view has no keys or constraints
-            if (t.isView && (t.columns.any { it.primaryKey || it.notNull || it.unique } || t.indexes.isNotEmpty() || t.uniqueConstraints.isNotEmpty())) {
+            if (t.isView && (t.columns.any { it.primaryKey || it.notNull || it.unique } || t.indexes.isNotEmpty() || t.uniqueConstraints.isNotEmpty() || t.rowSecurity != RowSecurity())) {
                 fixed { Txt.diagramValidator.viewKeysConstraintsRemoved(table = t.name) }
                 t.copy(
                     columns = t.columns.map { it.copy(primaryKey = false, notNull = false, unique = false) },
-                    indexes = emptyList(), uniqueConstraints = emptyList(), checkConstraints = emptyList(),
+                    indexes = emptyList(), uniqueConstraints = emptyList(), checkConstraints = emptyList(), rowSecurity = RowSecurity(),
                 )
             } else if (indexes != t.indexes || uniques != t.uniqueConstraints) t.copy(indexes = indexes, uniqueConstraints = uniques) else t
         }

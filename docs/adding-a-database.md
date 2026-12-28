@@ -78,6 +78,7 @@ The database test becomes an abstract base class with one subclass per member (`
       at the three positions of the generator; run a script with a function, a type and a trigger through the real client.
 - [ ] Own SQL from the SQL file import (`ScriptObjects`, `DdlImporter`): the kinds of objects, where a routine ends, passwords and owners; `OwnSqlScripts` gives the scripts to run in a
       database test (import, export, real client, dump, import again), also the showcase, which holds a routine, a trigger and grants if the database has them.
+- [ ] Row-level security (`rowSecurity`) and views with the rights of the caller (`securityInvokerViews`), if the database has them as PostgreSQL does: generator, both imports, a test that a role sees only its rows.
 - [ ] Check the combinations, not only single features: MySQL and MariaDB refuse a CHECK constraint on a column that a
       foreign key changes itself (ON UPDATE CASCADE/SET NULL, ON DELETE SET NULL).
 - [ ] `KEYWORDS`-like catalog tables may list operators (MariaDB: `<=>`, `&&`) and lack a "reserved" column: try every

@@ -15,7 +15,10 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -252,5 +255,53 @@ class ModelCheckTest {
         )
         // the name of the default schema itself is checked once
         assertEquals(1, messages("Sales", null).size)
+    }
+
+    @Test
+    fun `row-level security that PostgreSQL refuses or that protects nothing`() {
+        fun findings(security: RowSecurity) = ModelCheck.check(Diagram(listOf(Table("t", "doc", Bounds(0, 0), columns = listOf(Column("c", "id", "integer")), rowSecurity = security))))
+            .map { it.severity to it.message }
+        val ok = Policy("p", "p", using = "true")
+        assertEquals(emptyList(), findings(RowSecurity(true, true, listOf(ok, ok.copy(id = "q", name = "q", command = PolicyCommand.INSERT, using = "", check = "true")))))
+        assertEquals(
+            listOf(
+                ERROR to "Policy a (doc): USING ist bei INSERT nicht erlaubt", ERROR to "Policy b (doc): WITH CHECK ist bei SELECT nicht erlaubt",
+                ERROR to "Policy c (doc): WITH CHECK ist bei DELETE nicht erlaubt", WARNING to "Policy d (doc): ohne Bedingung wirkungslos",
+            ),
+            findings(
+                RowSecurity(
+                    true,
+                    policies = listOf(
+                        Policy("1", "a", PolicyCommand.INSERT, using = "true"), Policy("2", "b", PolicyCommand.SELECT, check = "true"),
+                        Policy("3", "c", PolicyCommand.DELETE, check = "true"), Policy("4", "d"),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(2, findings(RowSecurity(true, policies = listOf(ok, ok.copy(id = "q")))).count { it.first == ERROR && "2" in it.second })
+        assertEquals(ERROR, findings(RowSecurity(true, policies = listOf(ok, ok.copy(id = "q", name = "")))).single().first)
+        val off = "Tabelle doc: Row-Level Security ist nicht eingeschaltet (ENABLE), FORCE und Policies wirken nicht"
+        assertEquals(listOf(WARNING to off), findings(RowSecurity(policies = listOf(ok))))
+        assertEquals(listOf(WARNING to off), findings(RowSecurity(forced = true)))
+        val closed = "Tabelle doc: Row-Level Security ohne erlaubende Policy (PERMISSIVE mit Bedingung); Zeilen sieht nur, für wen sie nicht gilt, z. B. der Eigentümer ohne FORCE"
+        assertEquals(listOf(WARNING to closed), findings(RowSecurity(true)))
+        assertEquals(listOf(WARNING to closed), findings(RowSecurity(true, policies = listOf(ok.copy(restrictive = true)))))
+    }
+
+    @Test
+    fun `other databases say that they leave row-level security out`() {
+        val d = Diagram(
+            listOf(
+                Table("t", "doc", Bounds(0, 0), columns = listOf(Column("c", "id", "integer")), rowSecurity = RowSecurity(true)),
+                Table("v", "docs", Bounds(0, 0), view = ViewDefinition("SELECT id FROM doc", securityInvoker = true)),
+            ),
+            database = Database.SQLITE,
+        )
+        assertEquals(
+            listOf("Tabelle doc: Row-Level Security gibt es in SQLite nicht, wird beim Export ignoriert", "View docs: security_invoker gibt es in SQLite nicht, wird beim Export ignoriert"),
+            ModelCheck.check(d).map { it.message },
+        )
+        val materialized = Diagram(listOf(Table("v", "docs", Bounds(0, 0), view = ViewDefinition("SELECT 1 AS id", materialized = true, securityInvoker = true))))
+        assertEquals(listOf("View docs: security_invoker gibt es bei materialisierten Views nicht, wird beim Export ignoriert"), ModelCheck.check(materialized).map { it.message })
     }
 }

@@ -198,6 +198,8 @@ object McpTools {
 
     // ------------------------------------------------------------ Tools
 
+    private const val SECURITY_INVOKER = "PostgreSQL: reads with the rights of who uses the view, so that row-level security of its tables applies; otherwise with those of its owner"
+
     /** The options of the SQL export, as tool arguments (snake case) → [DdlOptions] field. */
     private val ddlOptionArguments = listOf(
         Triple("drop_tables", "dropTables", "Drop tables and views first (DROP … IF EXISTS)"),
@@ -216,7 +218,7 @@ object McpTools {
             props {}, emptyList(), readOnly = true,
         ) { host, _ -> "Model: ${host.name()}\n" + host.read { ModelOps.summary(it) } },
         Tool(
-            "describe_table", "Everything about one table or view: columns, keys, indexes, constraints, relationships.",
+            "describe_table", "Everything about one table or view: columns, keys, indexes, constraints, row-level security, relationships.",
             props { string("table", "Table or view name") }, listOf("table"), readOnly = true,
         ) { host, a -> host.read { ModelOps.describeTable(it, a.string("table")) } },
         Tool(
@@ -454,20 +456,57 @@ object McpTools {
                 boolean("materialized", "Materialized view (where the database has them)")
                 string("comment", "View comment")
                 string("schema", "Schema, if the database has schemas and it is not the default one")
+                boolean("security_invoker", SECURITY_INVOKER)
             },
             listOf("name", "query"),
         ) { host, a ->
-            host.change { ModelOps.addView(it, a.string("name"), a.string("query"), a.optBoolean("materialized") ?: false, a.optString("comment") ?: "", a.optString("schema")) }
+            host.change { ModelOps.addView(it, a.string("name"), a.string("query"), a.optBoolean("materialized") ?: false, a.optString("comment") ?: "", a.optString("schema"), a.optBoolean("security_invoker") ?: false) }
         },
         Tool(
-            "update_view", "Changes the query or the materialized flag of a view (rename, comment, schema: update_table).",
+            "update_view", "Changes the query or the flags of a view (rename, comment, schema: update_table).",
             props {
                 string("view", "View name")
                 string("query", "New query")
                 boolean("materialized", "Materialized view")
+                boolean("security_invoker", SECURITY_INVOKER)
             },
             listOf("view"),
-        ) { host, a -> host.change { ModelOps.updateView(it, a.string("view"), a.optString("query"), a.optBoolean("materialized")) } },
+        ) { host, a -> host.change { ModelOps.updateView(it, a.string("view"), a.optString("query"), a.optBoolean("materialized"), a.optBoolean("security_invoker")) } },
+        Tool(
+            "set_row_security", "PostgreSQL: turns row-level security of a table on or off. When it is on, rows are only accessible as far as a policy (set_policy) allows.",
+            props {
+                string("table", "Table name")
+                boolean("enabled", "ENABLE ROW LEVEL SECURITY")
+                boolean("forced", "FORCE ROW LEVEL SECURITY: also for the owner of the table")
+            },
+            listOf("table"),
+        ) { host, a -> host.change { ModelOps.setRowSecurity(it, a.string("table"), a.optBoolean("enabled"), a.optBoolean("forced")) } },
+        Tool(
+            "set_policy", "PostgreSQL: creates or changes a policy of row-level security; only the given properties change. The first policy of a table turns row-level security on.",
+            props {
+                string("table", "Table name")
+                string("name", "Name of the policy")
+                string("command", "all (default), select, insert, update or delete")
+                strings("roles", "Roles it applies to, also current_user; empty: everyone (PUBLIC)")
+                boolean("restrictive", "RESTRICTIVE: has to be fulfilled besides the others; default: one permissive policy is enough")
+                string("using", "USING: condition for existing rows as SQL, e.g. tenant_id = current_tenant(); not for insert")
+                string("check", "WITH CHECK: condition for new rows as SQL (default: that of using); not for select and delete")
+                string("comment", "Comment")
+                string("new_name", "Renames the policy")
+            },
+            listOf("table", "name"),
+        ) { host, a ->
+            host.change {
+                ModelOps.setPolicy(
+                    it, a.string("table"), a.string("name"), a.optString("command"), a.optStrings("roles"), a.optBoolean("restrictive"),
+                    a.optString("using"), a.optString("check"), a.optString("comment"), a.optString("new_name"),
+                )
+            }
+        },
+        Tool(
+            "delete_policy", "Deletes a policy; row-level security of the table stays as it is.",
+            props { string("table", "Table name"); string("name", "Name of the policy") }, listOf("table", "name"), destructive = true,
+        ) { host, a -> host.change { ModelOps.dropPolicy(it, a.string("table"), a.string("name")) } },
         Tool(
             "add_unique_constraint", "Creates a unique constraint over columns of a table (for one column, unique in add_columns/update_column is simpler).",
             props {
@@ -552,7 +591,7 @@ object McpTools {
         ) { host, a -> convert(host, a) },
         Tool(
             "import_ddl",
-            "Adds tables, views, indexes and foreign keys from SQL DDL (CREATE TABLE, CREATE INDEX, ALTER TABLE … ADD FOREIGN KEY, " +
+            "Adds tables, views, indexes, foreign keys and row-level security from SQL DDL (CREATE TABLE, CREATE INDEX, ALTER TABLE … ADD FOREIGN KEY, " +
                 "COMMENT ON, CREATE VIEW) written for the model's database. Foreign keys may reference tables of the model; " +
                 "tables that exist already are not changed. Functions, types, sequences, triggers, roles and grants become own SQL (get_own_sql). " +
                 "Statements that are not understood come back as warnings.",

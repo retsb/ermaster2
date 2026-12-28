@@ -29,6 +29,11 @@
 		// the Kotlin language server imports the Gradle build; the Java extension is only needed for the debugger
 		"java.import.gradle.enabled": false,
 		"java.import.maven.enabled": false,
+		// nothing builds by itself: Gradle runs in a terminal (or by an AI) must not meet a second one started by the editor
+		"java.autobuild.enabled": false,
+		"java.gradle.buildServer.enabled": "off",
+		"gradle.autoDetect": "off",
+		"intellij.workspace.reloadOnBuildFileSave": "prompt",
 		// breakpoints in .kt files for the Java debugger
 		"debug.allowBreakpointsEverywhere": true
 	},

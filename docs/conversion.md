@@ -48,6 +48,7 @@ Grundsätze:
 | Name des Primärschlüssels | bleibt | bleibt | entfällt (heißt immer `PRIMARY`) | wie MySQL | bleibt | bleibt | bleibt |
 | Sortierfolgen (COLLATE) | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ |
 | Tabellenoptionen (Freitext) | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ |
+| Row-Level Security, `security_invoker` von Views | bleiben | entfernt | entfernt | entfernt | entfernt | entfernt | entfernt |
 | STRICT, WITHOUT ROWID | entfernt | bleiben | entfernt | entfernt | entfernt | entfernt | entfernt |
 | Kommentare | bleiben | bleiben (im SQL als `--`) | bleiben | bleiben | bleiben | bleiben (an Indizes im SQL als `--`) | bleiben (als erweiterte Eigenschaft `MS_Description`) |
 | Notizen, Kategorien, Layout, Farben | bleiben | bleiben | bleiben | bleiben | bleiben | bleiben | bleiben |

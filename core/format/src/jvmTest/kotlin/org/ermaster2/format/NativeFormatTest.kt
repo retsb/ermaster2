@@ -15,8 +15,11 @@ import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.SqlBlock
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
@@ -354,5 +357,17 @@ class NativeFormatTest {
         val d = sample.copy(extensions = listOf("pg_trgm", "postgis"))
         assertEquals(d, NativeFormat.read(NativeFormat.write(d)))
         assertTrue("extensions" !in NativeFormat.write(sample))
+    }
+
+    @Test
+    fun `row-level security is kept, only written when there is some`() {
+        assertTrue("rowSecurity" !in NativeFormat.write(sample) && "securityInvoker" !in NativeFormat.write(sample))
+        val policies = listOf(Policy("p1", "p", PolicyCommand.UPDATE, listOf("app", "current_user"), true, "a > 0", "a > 1", "why"), Policy("p2", "q"))
+        val table = Table("rls", "secured", Bounds(0, 0), columns = listOf(Column("rc", "a", "int")), rowSecurity = RowSecurity(enabled = true, forced = true, policies = policies))
+        val view = Table("rlsv", "secured_view", Bounds(0, 0), view = ViewDefinition("SELECT a FROM secured", securityInvoker = true))
+        val d = Diagram(listOf(table, view))
+        val text = NativeFormat.write(d)
+        assertEquals(emptyList(), schemaErrors(text))
+        assertEquals(d, NativeFormat.read(text))
     }
 }

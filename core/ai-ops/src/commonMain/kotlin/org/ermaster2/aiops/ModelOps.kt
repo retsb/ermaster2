@@ -20,8 +20,11 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Language
 import org.ermaster2.model.Point
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.SqlBlock
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
@@ -98,7 +101,7 @@ object ModelOps {
         val tables = d.tables.filter { !it.isView }
         val views = d.tables.filter { it.isView }
         appendLine("Tables (${tables.size}):")
-        tables.forEach { t -> appendLine("- ${qualified(t)}: " + t.columns.joinToString(", ") { columnLine(it) } + comment(t.comment)) }
+        tables.forEach { t -> appendLine("- ${qualified(t)}: " + t.columns.joinToString(", ") { columnLine(it) } + (if (t.rowSecurity.enabled) " [row-level security]" else "") + comment(t.comment)) }
         if (views.isNotEmpty()) {
             appendLine("Views (${views.size}):")
             views.forEach { v -> appendLine("- ${qualified(v)}${if (v.view?.materialized == true) " (materialized)" else ""}: " + v.columns.joinToString(", ") { "${it.name} ${it.type}" }) }
@@ -125,7 +128,7 @@ object ModelOps {
         val t = d.findTable(name)
         return buildString {
             appendLine((if (t.isView) "View " else "Table ") + qualified(t) + comment(t.comment))
-            t.view?.let { appendLine("Query${if (it.materialized) " (materialized)" else ""}: ${it.sql}") }
+            t.view?.let { appendLine("Query${if (it.materialized) " (materialized)" else ""}${if (it.securityInvoker) " (security_invoker)" else ""}: ${it.sql}") }
             appendLine("Columns:")
             t.columns.forEach { c -> appendLine("- " + columnLine(c) + comment(c.comment)) }
             if (t.indexes.isNotEmpty()) {
@@ -139,6 +142,16 @@ object ModelOps {
             t.checkConstraints.forEach { appendLine("Check${it.name?.let { n -> " $n" } ?: ""}: ${it.expression}") }
             t.rawConstraints.forEach { appendLine("Constraint (SQL): $it") }
             if (t.rawOptions.isNotBlank()) appendLine("Table options (SQL): ${t.rawOptions}")
+            val security = t.rowSecurity
+            if (security != RowSecurity()) {
+                appendLine("Row-level security: " + (if (security.enabled) "enabled" else "not enabled, so its policies have no effect") + if (security.forced) ", forced for the owner" else "")
+                security.policies.forEach { p ->
+                    appendLine(
+                        "- policy ${p.name}: ${if (p.restrictive) "restrictive" else "permissive"}, for ${p.command.name}, to ${p.roles.joinToString(", ").ifEmpty { "everyone (PUBLIC)" }}" +
+                            (if (p.using.isBlank()) "" else ", USING (${p.using})") + (if (p.check.isBlank()) "" else ", WITH CHECK (${p.check})") + comment(p.comment),
+                    )
+                }
+            }
             val related = d.relationships.filter { it.parentTableId == t.id || it.childTableId == t.id }
             if (related.isNotEmpty()) {
                 appendLine("Relationships:")
@@ -273,23 +286,32 @@ object ModelOps {
     // ------------------------------------------------------------ Views
 
     /** View with its query; the app derives its columns from the query. */
-    fun addView(d: Diagram, name: String, query: String, materialized: Boolean = false, comment: String = "", schema: String? = null): OpResult {
+    fun addView(d: Diagram, name: String, query: String, materialized: Boolean = false, comment: String = "", schema: String? = null, securityInvoker: Boolean = false): OpResult {
+        checkSecurityInvoker(d, securityInvoker, materialized)
         val clean = name.trim()
         require(clean.isNotEmpty()) { "The view name is empty." }
         if (query.isBlank()) fail("The query of view $clean is empty.")
         val schemaName = d.ownSchema(schema)
         if (d.tables.any { it.name.equals(clean, ignoreCase = true) && d.schemaOf(it) == (schemaName ?: d.defaultSchema) }) fail("A table or view named \"$clean\" exists already.")
-        val view = Table(DiagramEdits.newId("t"), clean, Bounds(0, 0), schema = schemaName, comment = comment, view = ViewDefinition(query.trim(), materialized))
+        val view = Table(DiagramEdits.newId("t"), clean, Bounds(0, 0), schema = schemaName, comment = comment, view = ViewDefinition(query.trim(), materialized, securityInvoker))
         val result = AutoPlacement.place(d.copy(tables = d.tables + view), setOf(view.id))
         return OpResult(result, "Created ${if (materialized) "materialized " else ""}view ${qualified(view)}; its columns follow from the query (describe_table shows them).")
     }
 
-    /** Changes the query or the materialized flag of a view (name, comment and schema: [updateTable]). */
-    fun updateView(d: Diagram, name: String, query: String? = null, materialized: Boolean? = null): OpResult {
+    private fun checkSecurityInvoker(d: Diagram, securityInvoker: Boolean, materialized: Boolean) {
+        val config = DialectConfig.of(d.database)
+        if (securityInvoker && !config.features.securityInvokerViews) fail("${config.name} has no security_invoker views.")
+        if (securityInvoker && materialized) fail("A materialized view has no security_invoker.")
+    }
+
+    /** Changes the query, the materialized or the security_invoker flag of a view (name, comment and schema: [updateTable]). */
+    fun updateView(d: Diagram, name: String, query: String? = null, materialized: Boolean? = null, securityInvoker: Boolean? = null): OpResult {
         val v = d.findTable(name)
         val old = v.view ?: fail("${v.name} is a table, not a view.")
         if (query != null && query.isBlank()) fail("The query of view ${v.name} is empty.")
-        val result = DiagramEdits.updateTable(d, v.id) { it.copy(view = ViewDefinition(query?.trim() ?: old.sql, materialized ?: old.materialized)) }
+        val new = ViewDefinition(query?.trim() ?: old.sql, materialized ?: old.materialized, securityInvoker ?: old.securityInvoker)
+        checkSecurityInvoker(d, securityInvoker == true || (new.securityInvoker && materialized == true), new.materialized)
+        val result = DiagramEdits.updateTable(d, v.id) { it.copy(view = new) }
         return OpResult(result, "Updated view ${qualified(v)}.")
     }
 
@@ -466,6 +488,81 @@ object ModelOps {
         return OpResult(DiagramEdits.deleteTableItem(d, t.id, ids.single()), "Deleted the constraint from ${t.name}.")
     }
 
+    // ------------------------------------------------------------ Row-level security
+
+    private fun Diagram.findSecuredTable(name: String): Table {
+        val config = DialectConfig.of(database)
+        if (!config.features.rowSecurity) fail("${config.name} has no row-level security in the model.")
+        return findTable(name).also { if (it.isView) fail("${it.name} is a view; row-level security belongs to its tables (security_invoker makes the view respect it).") }
+    }
+
+    /** Turns row-level security of a table on or off; what is `null` stays. */
+    fun setRowSecurity(d: Diagram, tableName: String, enabled: Boolean? = null, forced: Boolean? = null): OpResult {
+        val t = d.findSecuredTable(tableName)
+        if (enabled == null && forced == null) fail("Give enabled or forced.")
+        val security = t.rowSecurity.copy(enabled = enabled ?: t.rowSecurity.enabled, forced = forced ?: t.rowSecurity.forced)
+        val result = DiagramEdits.updateTable(d, t.id) { it.copy(rowSecurity = security) }
+        return OpResult(result, "Row-level security of ${t.name}: ${if (security.enabled) "enabled" else "not enabled"}${if (security.forced) ", forced for the owner" else ""}; ${security.policies.size} policies.")
+    }
+
+    /**
+     * Creates the policy [name] of a table or changes it; what is `null` stays, an empty text or list removes it. The first
+     * policy of a table turns row-level security on.
+     */
+    fun setPolicy(
+        d: Diagram, tableName: String, name: String, command: String? = null, roles: List<String>? = null, restrictive: Boolean? = null,
+        using: String? = null, check: String? = null, comment: String? = null, newName: String? = null,
+    ): OpResult {
+        val t = d.findSecuredTable(tableName)
+        val clean = name.trim().ifEmpty { fail("The name of the policy is empty.") }
+        val old = t.rowSecurity.policies.firstOrNull { it.name == clean }
+        val target = newName?.trim()?.ifEmpty { fail("The new name is empty.") } ?: clean
+        if (t.rowSecurity.policies.any { it !== old && it.name == target }) fail("${t.name} has a policy \"$target\" already.")
+        val forCommand = command?.let { c ->
+            PolicyCommand.entries.firstOrNull { it.name.equals(c.trim(), ignoreCase = true) } ?: fail("Unknown command \"$c\"; there are: " + PolicyCommand.entries.joinToString(", ") { it.name.lowercase() } + ".")
+        }
+        fun condition(sql: String) = sql.trim().let { if (it.startsWith("(") && closes(it)) it.substring(1, it.length - 1).trim() else it }
+        val base = old ?: Policy(DiagramEdits.newId("p"), clean)
+        val policy = base.copy(
+            name = target, command = forCommand ?: base.command, restrictive = restrictive ?: base.restrictive, comment = comment ?: base.comment,
+            roles = roles?.map { it.trim() }?.filter { it.isNotEmpty() }?.let { r -> if (r.any { it.equals("public", ignoreCase = true) }) emptyList() else r.distinct() } ?: base.roles,
+            using = using?.let(::condition) ?: base.using, check = check?.let(::condition) ?: base.check,
+        )
+        if (policy.using.isNotEmpty() && !policy.command.using) fail("A policy for ${policy.command.name} has no USING, only WITH CHECK (check).")
+        if (policy.check.isNotEmpty() && !policy.command.check) fail("A policy for ${policy.command.name} has no WITH CHECK, only USING (using).")
+        if (policy.using.isEmpty() && policy.check.isEmpty()) fail("The policy has no condition; give using or check, e.g. using \"true\".")
+        val turnsOn = !t.rowSecurity.enabled && t.rowSecurity.policies.isEmpty()
+        val result = DiagramEdits.updateTable(d, t.id) {
+            val policies = if (old == null) it.rowSecurity.policies + policy else it.rowSecurity.policies.map { p -> if (p.id == old.id) policy else p }
+            it.copy(rowSecurity = it.rowSecurity.copy(enabled = it.rowSecurity.enabled || turnsOn, policies = policies))
+        }
+        return OpResult(result, (if (old == null) "Created" else "Changed") + " policy ${policy.name} on ${t.name}." + if (turnsOn) " Row-level security of ${t.name} is enabled now." else "")
+    }
+
+    /** Whether the parenthesis [sql] starts with is closed by its last character. */
+    private fun closes(sql: String): Boolean {
+        var depth = 0
+        var quote: Char? = null
+        sql.forEachIndexed { i, c ->
+            when {
+                quote != null -> if (c == quote) quote = null
+                c == '\'' || c == '"' -> quote = c
+                c == '(' -> depth++
+                c == ')' -> if (--depth == 0) return i == sql.lastIndex
+            }
+        }
+        return false
+    }
+
+    /** Deletes a policy; row-level security stays on, so that no access opens unnoticed. */
+    fun dropPolicy(d: Diagram, tableName: String, name: String): OpResult {
+        val t = d.findSecuredTable(tableName)
+        val policies = t.rowSecurity.policies
+        val policy = policies.firstOrNull { it.name == name.trim() }
+            ?: fail("${t.name} has no policy \"${name.trim()}\"; " + if (policies.isEmpty()) "it has none." else "there are: " + policies.joinToString(", ") { it.name } + ".")
+        return OpResult(DiagramEdits.deleteTableItem(d, t.id, policy.id), "Deleted policy ${policy.name} from ${t.name}." + if (t.rowSecurity.enabled) " Row-level security stays enabled." else "")
+    }
+
     // ------------------------------------------------------------ Positions
 
     /**
@@ -526,6 +623,7 @@ object ModelOps {
                 },
                 uniqueConstraints = t.uniqueConstraints.map { u -> u.copy(id = DiagramEdits.newId("u"), columnIds = u.columnIds.map(ids::getValue)) },
                 checkConstraints = t.checkConstraints.map { it.copy(id = DiagramEdits.newId("k")) },
+                rowSecurity = t.rowSecurity.copy(policies = t.rowSecurity.policies.map { it.copy(id = DiagramEdits.newId("p")) }),
             )
         }
         val relationships = imported.relationships.map { r ->

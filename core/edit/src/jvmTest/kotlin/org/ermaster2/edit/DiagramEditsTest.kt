@@ -13,8 +13,10 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Point
+import org.ermaster2.model.Policy
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 import org.junit.jupiter.api.Test
@@ -313,5 +315,23 @@ class DiagramEditsTest {
         assertEquals(listOf(null, "sales"), DiagramEdits.setSchema(d, setOf("t1"), "").tables.map { it.schema })
         // a category tab shows the same names as the whole diagram
         assertEquals("sales", CategoryEdits.view(base.copy(defaultSchema = "sales"), "cat").defaultSchema)
+    }
+
+    @Test
+    fun `the first policy turns row-level security on, a later one leaves the switch alone`() {
+        val table = Table("rls", "doc", Bounds(0, 0))
+        val (one, first) = DiagramEdits.addPolicy(Diagram(listOf(table)), "rls")
+        assertEquals(RowSecurity(enabled = true, policies = listOf(Policy(first, "doc_policy"))), one.tables.single().rowSecurity)
+        val off = DiagramEdits.updateTable(one, "rls") { it.copy(rowSecurity = it.rowSecurity.copy(enabled = false)) }
+        val (two, second) = DiagramEdits.addPolicy(off, "rls")
+        assertEquals(RowSecurity(policies = listOf(Policy(first, "doc_policy"), Policy(second, "doc_policy_2"))), two.tables.single().rowSecurity)
+        val changed = DiagramEdits.updatePolicy(two, "rls", second) { it.copy(using = "true") }
+        assertEquals(listOf("", "true"), changed.tables.single().rowSecurity.policies.map { it.using })
+        assertEquals(listOf(second), DiagramEdits.deleteTableItem(changed, "rls", first).tables.single().rowSecurity.policies.map { it.id })
+        // a copy gets policies of its own, and the search finds them
+        val pasted = ClipboardEdits.paste(changed, changed, 10, 10).first.tables.last().rowSecurity.policies
+        assertEquals(listOf("doc_policy", "doc_policy_2"), pasted.map { it.name })
+        assertTrue(pasted.none { it.id in setOf(first, second) })
+        assertEquals(listOf("Policy doc_policy_2 (doc)"), DiagramSearch.find(changed, "policy_2").map { it.label })
     }
 }

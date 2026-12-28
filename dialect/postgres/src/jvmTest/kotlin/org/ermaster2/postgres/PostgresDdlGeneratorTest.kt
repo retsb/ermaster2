@@ -10,8 +10,13 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
@@ -220,6 +225,47 @@ class PostgresDdlGeneratorTest {
         val sql = PostgresDdlGenerator.generate(uniqueTargetDiagram)
         assertTrue("\tADD FOREIGN KEY (tenant, account_number)\n\tREFERENCES account (tenant, number)\n;" in sql, sql)
         assertTrue("\tADD FOREIGN KEY (account_code)\n\tREFERENCES account (code)\n;" in sql, sql)
+    }
+
+    @Test
+    fun `policies stand behind everything else, also the own SQL`() {
+        val security = RowSecurity(
+            enabled = true, forced = true,
+            policies = listOf(
+                Policy("p1", "read", PolicyCommand.SELECT, listOf("app", "Ops Team", "current_user", "PUBLIC"), using = "allowed(id)", comment = "Who reads"),
+                Policy("p2", "All", restrictive = true, using = "id > 0", check = "id > 1"),
+            ),
+        )
+        val doc = Table("t", "doc", Bounds(0, 0), schema = "app", columns = listOf(Column("c", "id", "integer")), rowSecurity = security)
+        val d = Diagram(
+            listOf(
+                doc, Table("f", "forced", Bounds(0, 0), rowSecurity = RowSecurity(forced = true)),
+                Table("v", "docs", Bounds(0, 0), view = ViewDefinition("SELECT id FROM app.doc", securityInvoker = true)),
+                Table("m", "stored", Bounds(0, 0), view = ViewDefinition("SELECT id FROM app.doc", materialized = true, securityInvoker = true)),
+            ),
+            sqlBlocks = listOf(SqlBlock("s", "allowed", SqlPosition.AT_END, "CREATE FUNCTION allowed(i int) RETURNS boolean LANGUAGE sql AS 'SELECT true';")),
+        )
+        val sql = PostgresDdlGenerator.generate(d)
+        assertTrue("CREATE VIEW docs WITH (security_invoker = true) AS\n" in sql && "CREATE MATERIALIZED VIEW stored AS\n" in sql, sql)
+        assertEquals(
+            """
+            /* Row-Level Security */
+
+            ALTER TABLE forced FORCE ROW LEVEL SECURITY;
+
+            CREATE POLICY read ON app.doc FOR SELECT TO app, "Ops Team", CURRENT_USER, PUBLIC
+            	USING (allowed(id));
+            COMMENT ON POLICY read ON app.doc IS 'Who reads';
+            CREATE POLICY "All" ON app.doc AS RESTRICTIVE
+            	USING (id > 0)
+            	WITH CHECK (id > 1);
+            ALTER TABLE app.doc ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE app.doc FORCE ROW LEVEL SECURITY;
+            """.trimIndent(),
+            sql.substring(sql.indexOf("/* Row-Level Security */")).trim(),
+        )
+        assertTrue(sql.indexOf("CREATE FUNCTION allowed") < sql.indexOf("CREATE POLICY"))
+        assertFalse("COMMENT ON POLICY" in PostgresDdlGenerator.generate(d, DdlOptions(comments = false)))
     }
 }
 

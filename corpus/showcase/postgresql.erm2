@@ -644,7 +644,30 @@
         ],
         "rawConstraints": [
           "EXCLUDE USING gist (loan_period WITH &&) WHERE (\"order\" IS NOT NULL)"
-        ]
+        ],
+        "rowSecurity": {
+          "enabled": true,
+          "forced": true,
+          "policies": [
+            {
+              "id": "p1",
+              "name": "own_loans",
+              "using": "returned IS NOT NULL OR EXISTS (SELECT 1 FROM member m WHERE m.id = member_id AND m.email = CURRENT_USER)",
+              "check": "member_id IS NOT NULL"
+            },
+            {
+              "id": "p2",
+              "name": "no_blocked_members",
+              "command": "INSERT",
+              "roles": [
+                "pg_monitor"
+              ],
+              "restrictive": true,
+              "check": "member_id > 0",
+              "comment": "Checked besides the other one"
+            }
+          ]
+        }
       },
       {
         "id": "t69",
@@ -679,7 +702,31 @@
             "type": "integer",
             "notNull": true
           }
-        ]
+        ],
+        "rowSecurity": {
+          "enabled": true,
+          "policies": [
+            {
+              "id": "p3",
+              "name": "everyone_reads",
+              "command": "SELECT",
+              "using": "true"
+            },
+            {
+              "id": "p4",
+              "name": "own_reservation",
+              "command": "DELETE",
+              "using": "member_email = CURRENT_USER"
+            },
+            {
+              "id": "p5",
+              "name": "next_in_line",
+              "command": "UPDATE",
+              "using": "queue_position > 0",
+              "check": "queue_position >= 0"
+            }
+          ]
+        }
       },
       {
         "id": "t74",
@@ -758,7 +805,8 @@
           }
         ],
         "view": {
-          "sql": "SELECT l.id, m.display_name, b.title, upper(l.loan_period) AS due_at\nFROM lending.loan l\nJOIN member m ON m.id = l.member_id\nJOIN lending.copy c ON c.branch_id = l.branch_id AND c.copy_number = l.copy_number\nJOIN book b ON b.isbn = c.isbn\nWHERE l.returned IS NULL"
+          "sql": "SELECT l.id, m.display_name, b.title, upper(l.loan_period) AS due_at\nFROM lending.loan l\nJOIN member m ON m.id = l.member_id\nJOIN lending.copy c ON c.branch_id = l.branch_id AND c.copy_number = l.copy_number\nJOIN book b ON b.isbn = c.isbn\nWHERE l.returned IS NULL",
+          "securityInvoker": true
         }
       },
       {

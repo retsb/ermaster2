@@ -17,7 +17,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +34,9 @@ import org.ermaster2.edit.DiagramEdits.moved
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
@@ -52,6 +59,9 @@ internal fun TableItems(editor: EditorState, table: Table) {
     val addIndex = { expandNew { DiagramEdits.addIndex(it, tid, listOfNotNull(focusedColumn)) } }
     val addUnique = { expandNew { DiagramEdits.addUniqueConstraint(it, tid, listOfNotNull(focusedColumn)) } }
     val addCheck = { expandNew { DiagramEdits.addCheckConstraint(it, tid) } }
+    val addPolicy = { expandNew { DiagramEdits.addPolicy(it, tid) } }
+    val policies = table.rowSecurity.policies
+    val offersPolicies = DialectConfig.of(editor.diagram.database).features.rowSecurity
     val addFreeText = { editor.edit { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints + "") } }; editor.focusCanvas() }
 
     SectionHeader(Txt.common.indexes, table.indexes.size, Txt.tableItems.addIndex, addIndex)
@@ -79,11 +89,15 @@ internal fun TableItems(editor: EditorState, table: Table) {
             }
         }
     }
+    // the switches also without policies: row-level security alone locks everybody but the owner out
+    if (table.rowSecurity != RowSecurity()) RowSecuritySection(editor, table, addPolicy)
+
     val empty = listOfNotNull(
         (Txt.tableItems.addIndex to addIndex).takeIf { table.indexes.isEmpty() },
         (Txt.tableItems.addUnique to addUnique).takeIf { table.uniqueConstraints.isEmpty() },
         (Txt.tableItems.addCheck to addCheck).takeIf { table.checkConstraints.isEmpty() },
         (Txt.tableItems.freeText to addFreeText).takeIf { table.rawConstraints.isEmpty() },
+        (Txt.tableItems.addPolicy to addPolicy).takeIf { offersPolicies && policies.isEmpty() && table.rowSecurity == RowSecurity() },
     )
     if (empty.isNotEmpty()) FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         empty.forEach { (label, add) -> TinyButton(label, add) }
@@ -306,10 +320,71 @@ private fun CheckEditor(editor: EditorState, table: Table, c: CheckConstraint) {
     }
 }
 
+// ------------------------------------------------------------ Row-level security
+
 @Composable
-private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun RowSecuritySection(editor: EditorState, table: Table, addPolicy: () -> Unit) {
+    val tid = table.id
+    val security = table.rowSecurity
+    fun change(key: String, f: (RowSecurity) -> RowSecurity) = editor.edit("$tid.$key") { DiagramEdits.updateTable(it, tid) { t -> t.copy(rowSecurity = f(t.rowSecurity)) } }
+    Spacer(Modifier.height(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(Txt.tableItems.sectionCount(title = Txt.tableItems.policies, count = security.policies.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        TextButton(onClick = addPolicy) { Text(Txt.tableItems.addPolicy) }
+    }
+    CheckRow(Txt.tableItems.rowSecurityEnabled, security.enabled, "row-security") { v -> change("rls") { it.copy(enabled = v) } }
+    CheckRow(Txt.tableItems.rowSecurityForced, security.forced, "row-security-forced") { v -> change("rlsForced") { it.copy(forced = v) } }
+    security.policies.forEach { key(it.id) { PolicyEditor(editor, table, it) } }
+}
+
+@Composable
+private fun PolicyEditor(editor: EditorState, table: Table, p: Policy) {
+    val tid = table.id
+    fun change(key: String, f: (Policy) -> Policy) = editor.edit("$tid.${p.id}.$key") { DiagramEdits.updatePolicy(it, tid, p.id, f) }
+
+    Expandable(editor, p.id, "${p.name.ifBlank { "?" }}: ${p.command.name}${if (p.restrictive) " RESTRICTIVE" else ""}${if (p.roles.isEmpty()) "" else " → " + p.roles.joinToString(", ")}") {
+        Labeled(Txt.common.name) {
+            CompactField(p.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth(), tag = "policy-name")
+        }
+        Labeled(Txt.tableItems.policyCommand) {
+            Dropdown(p.command.name, PolicyCommand.entries, { it.name }, Modifier.fillMaxWidth()) { v -> change("command") { it.copy(command = v) } }
+        }
+        Labeled(Txt.tableItems.policyRoles) {
+            // the text stays as typed while it means these roles: "app, app" on the way to "app, app_admin"
+            var typed by remember(p.id) { mutableStateOf("") }
+            CompactField(
+                typed.takeIf { roleNames(it) == p.roles } ?: p.roles.joinToString(", "),
+                { v ->
+                    typed = v
+                    if (roleNames(v) != p.roles) change("roles") { it.copy(roles = roleNames(v)) }
+                },
+                Modifier.fillMaxWidth(), placeholder = Txt.tableItems.policyRolesAll, tag = "policy-roles",
+            )
+        }
+        // a condition the command does not have stays visible only while there is one
+        if (p.command.using || p.using.isNotBlank()) Labeled(Txt.tableItems.policyUsing) {
+            CompactField(p.using, { v -> change("using") { it.copy(using = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2, placeholder = Txt.tableItems.policyExample, tag = "policy-using")
+        }
+        if (p.command.check || p.check.isNotBlank()) Labeled(Txt.tableItems.policyCheck) {
+            CompactField(
+                p.check, { v -> change("check") { it.copy(check = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2,
+                placeholder = if (p.command.using && p.using.isNotBlank()) Txt.tableItems.policyCheckSame else Txt.tableItems.policyExample, tag = "policy-check",
+            )
+        }
+        CheckRow(Txt.tableItems.policyRestrictive, p.restrictive) { v -> change("restrictive") { it.copy(restrictive = v) } }
+        Labeled(Txt.common.comment) {
+            CompactField(p.comment, { v -> change("comment") { it.copy(comment = v) } }, Modifier.fillMaxWidth())
+        }
+        TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, p.id) }; editor.focusCanvas() }) { Text(Txt.tableItems.deletePolicy) }
+    }
+}
+
+private fun roleNames(text: String): List<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+@Composable
+private fun CheckRow(label: String, checked: Boolean, tag: String? = null, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-        SmallCheckbox(checked, Modifier.width(24.dp), onChange)
+        SmallCheckbox(checked, Modifier.width(24.dp).then(if (tag == null) Modifier else Modifier.testTag(tag)), onChange)
         Text(label, style = MaterialTheme.typography.bodySmall)
     }
 }
