@@ -174,6 +174,13 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   variables, `WITH` names and temporary tables would give false warnings. Typing errors are found only where few words are possible, at the start of a statement (`OwnSqlSyntax`, word lists
   in `statements` of the dialect configuration); a parser per database would be out of proportion. All of it is a warning, since a list may lack a word of a newer version.
   Known limit: a column named `begin` or `end` without a table name before it and outside of parentheses, inside a MySQL routine, can make the export split the routine at the wrong place; `DELIMITER` lines in the block help.
+- Own SQL from the SQL file import (2026-12-28, #177, `ScriptObjects`): one block per object, so that each can be moved and read, but all grants in one, since `REVOKE` behind `GRANT` depends on the order.
+  The text is that of the script. What tables or views call stands before them, together with what it calls itself; everything else as late as what it reads (a function that reads a view, and whatever
+  calls that function, at the end). Names are compared without schema; comments and strings do not count, and a function only where it is called. Owners (`OWNER TO`, `DEFINER`, `AUTHORIZATION`) and passwords are left out,
+  also in the import notes. Under `SET search_path` the block keeps the setting, while tables, which the export writes without it, get the schema in front of the types, functions and sequences they use.
+  `REVOKE … ON SCHEMA public FROM PUBLIC` is kept from a script written by hand, but not from a dump: pg_dump writes it also where the schema was only created again, and the two cannot be told apart.
+  The import from a running database keeps reporting functions, triggers and types only: reading them is work of its own per database, and a dump leads there too.
+  Not solved: names without a schema under Oracle's `CURRENT_SCHEMA` and in queries of views; an object that a table needs and that itself needs a table, a function that reads one view and is called in another (the check warns where it can).
 - MySQL: `SET DEFAULT` is accepted by MySQL but not applied, so it is not offered; a self-referencing `ON UPDATE CASCADE`
   is refused by MySQL at run time; MySQL 9.7 does not check a foreign key whose supporting composite unique index has
   a NULL in a later column (8.4 does). View comments cannot be stored in MySQL (dropped by the export); a primary key

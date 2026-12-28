@@ -90,9 +90,9 @@ class DdlImporterTest {
                 "Zeile 27: Kommentar übersprungen: „customer.missing“ nicht gefunden.",
                 "Zeile 28: Index „nowhere_idx“ übersprungen: Tabelle „nowhere“ nicht gefunden.",
                 "Zeile 29: „broken“: nicht verstanden, übersprungen: x int DEFAULT",
-                "1 Trigger nicht übernommen: orders_touch (orders)",
-                "2 Funktion(en)/Prozedur(en) nicht übernommen: touch, add",
                 "1 weitere Anweisung(en) nicht übernommen: CREATE RULE r AS ON DELETE TO orders DO INSTEAD NOTHING (Zeile 23)",
+                "2 Funktion(en)/Prozedur(en) als eigenes SQL übernommen: touch, add",
+                "1 Trigger als eigenes SQL übernommen: orders_touch (orders)",
                 "Daten nicht übernommen (2 Anweisung(en) wie INSERT oder COPY).",
             ),
             result.warnings,
@@ -176,7 +176,7 @@ class DdlImporterTest {
                 "Zeile 11: Tabelle „pet“: Die Spalten des Primärschlüssels stehen in der Reihenfolge des Schlüssels (name, owner), die von der Spaltenreihenfolge der Datenbank abweicht.",
                 "Zeile 17: View „owners“: Die Spaltenliste hinter dem Namen wird nicht übernommen; die Spalten heißen wie in der Abfrage.",
                 "1 virtuelle Tabelle(n) nicht übernommen: notes",
-                "1 Trigger nicht übernommen: pet_check (pet)",
+                "1 Trigger als eigenes SQL übernommen: pet_check (pet)",
             ),
             result.warnings,
         )
@@ -266,7 +266,7 @@ class DdlImporterTest {
         """.trimIndent()
         assertEquals(Database.MARIADB, DdlImporter.guessDatabase(sql))
         val result = DdlImporter.import(sql, Database.MARIADB)
-        assertEquals(listOf("1 eigenständige Sequenz(en) nicht übernommen: seq"), result.warnings)
+        assertEquals(listOf("1 eigenständige Sequenz(en) als eigenes SQL übernommen: seq"), result.warnings)
         val doc = result.diagram.tables.single()
         assertEquals(Database.MARIADB, result.diagram.database)
         assertEquals(
@@ -341,7 +341,7 @@ class DdlImporterTest {
         assertEquals(
             listOf(
                 "Zeile 16: „customer“: Präfixlänge bei „email“ nicht übernommen.",
-                "1 Trigger nicht übernommen: touch (purchase)",
+                "1 Trigger als eigenes SQL übernommen: touch (purchase)",
                 "Daten nicht übernommen (1 Anweisung(en) wie INSERT oder COPY).",
             ),
             result.warnings,
@@ -508,7 +508,7 @@ class DdlImporterTest {
             "CREATE OR ALTER VIEW dbo.v AS SELECT Id FROM dbo.Event;\nGO\nCREATE OR ALTER PROCEDURE p AS SELECT 1;\nGO\n"
         val result = Texts.inLanguage(Language.ENGLISH) { DdlImporter.import(sql, Database.SQLSERVER) }
         assertEquals(listOf("Event", "Log", "Ticket", "v"), result.diagram.tables.map { it.name })
-        assertEquals(listOf("1 function(s)/procedure(s) not taken over: p"), result.warnings)
+        assertEquals(listOf("1 function(s)/procedure(s) taken over as own SQL: p"), result.warnings)
         val oracle = "CREATE TABLE event (type VARCHAR2(9), id NUMBER);\nCREATE TABLE b (type NUMBER);\nCREATE TYPE x AS OBJECT (a NUMBER);\n/\nCREATE TABLE c (id NUMBER);"
         assertEquals(listOf("event", "b", "c"), DdlImporter.import(oracle, Database.ORACLE).diagram.tables.map { it.name })
     }
@@ -632,7 +632,7 @@ class DdlImporterTest {
             CREATE TABLE note (id integer DEFAULT nextval('other'::regclass));
         """.trimIndent()
         val result = DdlImporter.import(sql, Database.POSTGRESQL)
-        assertEquals(listOf("1 eigenständige Sequenz(en) nicht übernommen: other"), result.warnings)
+        assertEquals(listOf("1 eigenständige Sequenz(en) als eigenes SQL übernommen: other"), result.warnings)
         val (payment, year, note) = result.diagram.tables
         assertEquals("serial" to null, payment.columns[0].let { it.type to it.default })
         assertEquals(setOf("id", "amount", "at"), year.columns.map { it.name }.toSet())
@@ -748,12 +748,12 @@ class DdlImporterTest {
             listOf(
                 "Row-Level Security von 2 Tabelle(n) nicht übernommen: doc, note",
                 "1 Policy/Policies der Row-Level Security nicht übernommen: doc_read (doc)",
-                "Rechte nicht übernommen (3 Anweisung(en) wie GRANT oder REVOKE).",
+                "Rechte als eigenes SQL übernommen (3 Anweisung(en) wie GRANT oder REVOKE).", "Diese Rollen oder Benutzer legt das Skript nicht an; es muss sie in der Datenbank geben: app",
             ),
             DdlImporter.import(sql, Database.POSTGRESQL).warnings,
         )
         assertEquals(
-            listOf("Rechte nicht übernommen (3 Anweisung(en) wie GRANT oder REVOKE)."),
+            listOf("Rechte als eigenes SQL übernommen (3 Anweisung(en) wie GRANT oder REVOKE).", "Diese Rollen oder Benutzer legt das Skript nicht an; es muss sie in der Datenbank geben: app"),
             DdlImporter.import("CREATE TABLE t (id int)\nGO\nGRANT SELECT ON t TO app\nGO\nDENY DELETE ON t TO app\nGO\nREVOKE INSERT ON t FROM app\nGO\n", Database.SQLSERVER).warnings,
         )
     }
@@ -770,7 +770,7 @@ class DdlImporterTest {
         """.trimIndent()
         val result = DdlImporter.import(sql, Database.SQLSERVER)
         assertEquals(listOf("a", "b"), result.diagram.tables.map { it.name })
-        assertEquals(listOf("Rechte nicht übernommen (4 Anweisung(en) wie GRANT oder REVOKE)."), result.warnings)
+        assertEquals(listOf("Rechte als eigenes SQL übernommen (4 Anweisung(en) wie GRANT oder REVOKE).", "Diese Rollen oder Benutzer legt das Skript nicht an; es muss sie in der Datenbank geben: app"), result.warnings)
     }
 
     @Test
@@ -783,7 +783,7 @@ class DdlImporterTest {
         """.trimIndent()
         assertEquals(emptyList(), DdlImporter.import(usual, Database.POSTGRESQL).warnings)
         assertEquals(
-            listOf("Rechte nicht übernommen (2 Anweisung(en) wie GRANT oder REVOKE)."),
+            listOf("Rechte als eigenes SQL übernommen (2 Anweisung(en) wie GRANT oder REVOKE).", "Diese Rollen oder Benutzer legt das Skript nicht an; es muss sie in der Datenbank geben: app"),
             DdlImporter.import("$usual\nREVOKE CREATE ON SCHEMA public FROM PUBLIC;\nGRANT USAGE ON SCHEMA public TO app;", Database.POSTGRESQL).warnings,
         )
     }
@@ -793,7 +793,7 @@ class DdlImporterTest {
         val script = "CREATE TABLE a (id number(9) PRIMARY KEY);\nGRANT REFERENCES ON a TO shop;\n"
         assertEquals(emptyList(), DdlImporter.import(script, Database.ORACLE).warnings)
         assertEquals(
-            listOf("Rechte nicht übernommen (1 Anweisung(en) wie GRANT oder REVOKE)."),
+            listOf("Rechte als eigenes SQL übernommen (1 Anweisung(en) wie GRANT oder REVOKE).", "Diese Rollen oder Benutzer legt das Skript nicht an; es muss sie in der Datenbank geben: shop"),
             DdlImporter.import(script + "GRANT SELECT ON a TO shop;", Database.ORACLE).warnings,
         )
     }

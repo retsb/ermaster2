@@ -72,7 +72,7 @@ class PostgresDdlImportTest {
     fun `the showcase model matches its DDL`() {
         val dir = TestCorpus.dir.resolve("showcase")
         val imported = DdlImporter.import(dir.resolve("postgresql.sql").readText(), Database.POSTGRESQL)
-        assertEquals(emptyList(), imported.warnings)
+        assertEquals(emptyList(), imported.warnings.filter { "eigenes SQL" !in it })
         val model = TestCorpus.load(dir.resolve("postgresql.erm2"))
         for (o in options) assertEquals(PostgresDdlGenerator.generate(imported.diagram, o), PostgresDdlGenerator.generate(model, o), "$o")
     }

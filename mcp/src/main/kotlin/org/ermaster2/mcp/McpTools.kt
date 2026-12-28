@@ -554,7 +554,8 @@ object McpTools {
             "import_ddl",
             "Adds tables, views, indexes and foreign keys from SQL DDL (CREATE TABLE, CREATE INDEX, ALTER TABLE … ADD FOREIGN KEY, " +
                 "COMMENT ON, CREATE VIEW) written for the model's database. Foreign keys may reference tables of the model; " +
-                "tables that exist already are not changed. Statements that are not understood come back as warnings.",
+                "tables that exist already are not changed. Functions, types, sequences, triggers, roles and grants become own SQL (get_own_sql). " +
+                "Statements that are not understood come back as warnings.",
             props { string("sql", "The DDL script") },
             listOf("sql"),
         ) { host, a ->

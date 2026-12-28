@@ -143,3 +143,26 @@ from one station to another';
 COMMENT ON COLUMN rental.route IS 'start and end as a vector, for similar rides';
 COMMENT ON TABLE bikes_at_station IS 'Free bikes per station';
 COMMENT ON MATERIALIZED VIEW monthly_revenue IS 'Refreshed by hand at the end of the month';
+
+
+-- Own SQL: what the model keeps as text
+
+CREATE SEQUENCE invoice_no START WITH 1000;
+
+CREATE OR REPLACE PACKAGE fares AS
+  FUNCTION per_km(km number) RETURN number;
+END fares;
+/
+CREATE OR REPLACE PACKAGE BODY fares AS
+  FUNCTION per_km(km number) RETURN number IS
+  BEGIN
+    RETURN ROUND(km * 0.35, 2);
+  END;
+END fares;
+/
+
+CREATE OR REPLACE TRIGGER rental_fare BEFORE UPDATE OF ended ON rental FOR EACH ROW
+BEGIN
+  :NEW.fare := fares.per_km(:NEW.distance_km);
+END;
+/

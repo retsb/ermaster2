@@ -160,3 +160,24 @@ EXEC sp_addextendedproperty @name = N'MS_Description', @value = N'the day view o
 EXEC sp_addextendedproperty @name = N'MS_Description', @value = N'Rechnungen – one per patient and quarter', @level0type = N'SCHEMA', @level0name = N'billing', @level1type = N'TABLE', @level1name = N'invoice';
 EXEC sp_addextendedproperty @name = N'MS_Description', @value = N'What the patients still owe', @level0type = N'SCHEMA', @level0name = N'billing', @level1type = N'VIEW', @level1name = N'open_amounts';
 GO
+
+
+-- Own SQL: what the model keeps as text
+
+CREATE SEQUENCE dbo.InvoiceNo AS int START WITH 1000;
+GO
+
+CREATE FUNCTION billing.vat(@total money) RETURNS money AS
+BEGIN
+	DECLARE @vat money = @total * 0.19;
+	RETURN @vat;
+END;
+GO
+
+CREATE TRIGGER billing.invoice_paid ON billing.invoice AFTER UPDATE AS
+UPDATE billing.invoice SET "status" = 'paid' WHERE paid >= total AND id IN (SELECT id FROM inserted);
+GO
+
+GRANT SELECT ON billing.open_amounts TO public;
+DENY DELETE ON billing.invoice TO public;
+GO

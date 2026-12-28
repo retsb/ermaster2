@@ -22,8 +22,9 @@ object OwnSql {
         if (blocks.isEmpty()) return ""
         // CREATE FUNCTION and the like must be alone in their batch
         val batches = diagram.database == Database.SQLSERVER
-        // a function may read what the script creates only later; at the end everything is there and PostgreSQL may check it
-        val unchecked = diagram.database == Database.POSTGRESQL && position != SqlPosition.AT_END && blocks.any { CREATE_ROUTINE.containsMatchIn(SqlText.withoutComments(it.sql, diagram.database)) }
+        // a function may read what the script creates only later; at the end that can only be another function, else PostgreSQL may check it
+        val routines = if (diagram.database != Database.POSTGRESQL) 0 else blocks.sumOf { CREATE_ROUTINE.findAll(SqlText.withoutComments(it.sql, diagram.database)).count() }
+        val unchecked = routines > if (position == SqlPosition.AT_END) 1 else 0
         // SQL*Plus ends a statement at an empty line
         val blankLines = diagram.database == Database.ORACLE && blocks.any { hasBlankLines(it.sql) }
         return buildString {

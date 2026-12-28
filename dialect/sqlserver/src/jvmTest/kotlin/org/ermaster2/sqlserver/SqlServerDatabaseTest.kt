@@ -8,6 +8,7 @@ import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
+import org.ermaster2.erm.OwnSqlScripts
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
@@ -172,6 +173,7 @@ class SqlServerDatabaseTest {
                         DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
                         DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                         DynamicTest.dynamicTest("own SQL") { ownSql(server) },
+                        DynamicTest.dynamicTest("own SQL of imported scripts") { importedOwnSql(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server) },
                         DynamicTest.dynamicTest("names and indexes") { names(server) },
@@ -292,6 +294,22 @@ class SqlServerDatabaseTest {
         server.asDev { c ->
             c.script(SqlServerDdlGenerator.generate(d), server.outDir.resolve("own-sql.sql"))
             assertEquals(listOf("42 new"), c.lines("SELECT n, state FROM answer"))
+        }
+    }
+
+    private fun importedOwnSql(server: Server) = OwnSqlScripts.models(Database.SQLSERVER).forEach { (file, model) ->
+        // types that pubs makes with sp_addtype, which the import does not take over
+        val types = if (file != "pubs.sql") emptyList() else listOf("id" to "varchar(11)", "tid" to "varchar(6)", "empid" to "char(9)")
+            .map { (name, type) -> SqlBlock("type_$name", name, SqlPosition.BEFORE_TABLES, "CREATE TYPE $name FROM $type NOT NULL") }
+        val d = model.copy(sqlBlocks = types + model.sqlBlocks)
+        val sql = SqlServerDdlGenerator.generate(d)
+        OwnSqlScripts.assertKeeps(d, sql)
+        // its tables need XML schemas and computed columns, which the model does not have
+        if (file == "adventureworks.sql") return@forEach
+        server.asDev { c ->
+            c.script(sql, server.outDir.resolve("own-sql-$file"))
+            val created = c.lines("SELECT name FROM sys.objects WHERE type IN ('SO', 'FN', 'IF', 'TF', 'P', 'TR') AND is_ms_shipped = 0 UNION ALL SELECT name FROM sys.types WHERE is_user_defined = 1")
+            assertEquals(d.sqlBlocks.map { it.name.substringBefore(" (").substringAfter('.') }.filter { it != "Rechte" }.sorted(), created.sorted(), file)
         }
     }
 

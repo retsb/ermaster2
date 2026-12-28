@@ -132,7 +132,9 @@ internal object OwnSqlReferences {
     private fun grantedOn(rights: String, objects: String): List<String> {
         val words = rights.replace(PARENTHESES, " ").replace(regex("""^\s*GRANT\s+OPTION\s+FOR\b"""), " ").split(',').map { it.trim().substringBefore(' ').lowercase() }
         if (words.any { it !in TABLE_RIGHTS }) return emptyList()
-        return objects.trim().replace(GRANT_PREFIX, "").replace(PARENTHESES, "").split(',').mapNotNull { WHOLE_NAME.matchEntire(it.trim())?.groupValues?.get(1) }
+        val names = objects.trim().replace(GRANT_PREFIX, "").replace(PARENTHESES, "").split(',').map { WHOLE_NAME.matchEntire(it.trim())?.groupValues?.get(1) }
+        // ALL TABLES IN SCHEMA a, b: the others are schemas, too
+        return if (names.first() == null) emptyList() else names.filterNotNull()
     }
 
     /** `SETOF` also takes plain types: only what is no known type can be a table. */

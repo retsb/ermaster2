@@ -16,7 +16,7 @@ class OracleShowcaseTest {
     fun `the showcase model matches its DDL`() {
         val dir = TestCorpus.dir.resolve("showcase")
         val imported = DdlImporter.import(dir.resolve("oracle.sql").readText(), Database.ORACLE)
-        assertEquals(emptyList(), imported.warnings)
+        assertEquals(emptyList(), imported.warnings.filter { "eigenes SQL" !in it })
         val model = TestCorpus.load(dir.resolve("oracle.erm2"))
         assertEquals(Database.ORACLE, model.database)
         for (o in listOf(DdlOptions(), DdlOptions(dropTables = true), DdlOptions(comments = false))) {

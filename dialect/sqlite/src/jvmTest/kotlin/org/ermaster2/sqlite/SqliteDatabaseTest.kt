@@ -6,6 +6,7 @@ import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.erm.KeyOrder
+import org.ermaster2.erm.OwnSqlScripts
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
@@ -69,6 +70,16 @@ class SqliteDatabaseTest {
         c.script(SqliteDdlGenerator.generate(d))
         c.update("INSERT INTO ticket (id) VALUES (1)")
         assertEquals("new" to 7, c.rows("SELECT state FROM ticket").single()["state"] to c.rows("PRAGMA user_version").single().values.single())
+    }
+
+    @Test
+    fun `own SQL of imported scripts runs again`() = OwnSqlScripts.models(Database.SQLITE).forEach { (file, d) ->
+        val sql = SqliteDdlGenerator.generate(d)
+        OwnSqlScripts.assertKeeps(d, sql)
+        db { c ->
+            c.script(sql)
+            assertEquals(d.sqlBlocks.map { it.name.substringBefore(" (") }.sorted(), c.rows("SELECT name FROM sqlite_schema WHERE type = 'trigger' ORDER BY name").map { it["name"] }, file)
+        }
     }
 
     @Test

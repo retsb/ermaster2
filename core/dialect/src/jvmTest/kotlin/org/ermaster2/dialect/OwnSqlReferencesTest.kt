@@ -48,7 +48,7 @@ class OwnSqlReferencesTest {
         val fine = listOf(
             "CREATE TRIGGER x AFTER INSERT ON Ticket EXECUTE FUNCTION f()", "GRANT SELECT ON log.audit, public.ticket, open_ticket TO app",
             "GRANT SELECT ON audit TO app", "GRANT EXECUTE ON FUNCTION f TO app; GRANT USAGE ON SCHEMA log TO app; GRANT admin TO app",
-            "GRANT SELECT ON ALL TABLES IN SCHEMA log TO app; GRANT ALL ON SEQUENCE s TO app; GRANT ALL ON DATABASE d TO app; GRANT REFERENCES ON ticket TO app",
+            "GRANT SELECT ON ALL TABLES IN SCHEMA log, meta, work TO app; GRANT ALL ON SEQUENCE s TO app; GRANT ALL ON DATABASE d TO app; GRANT REFERENCES ON ticket TO app",
             "CREATE FUNCTION f() RETURNS SETOF record AS ''; CREATE FUNCTION g() RETURNS SETOF timestamp with time zone AS ''; CREATE FUNCTION h() RETURNS SETOF double precision AS ''",
             "ALTER DEFAULT PRIVILEGES IN SCHEMA public\n  GRANT SELECT ON TABLES TO app; GRANT ALL ON ticket_id_seq TO app", "ALTER TABLE ticket RENAME TO b; GRANT SELECT ON b TO app",
             "CREATE FUNCTION f() RETURNS SETOF geometry AS ''; CREATE FUNCTION g() RETURNS SETOF name AS ''", "CREATE SEQUENCE no; GRANT SELECT ON no TO app", "GRANT SELECT ON billing.invoice TO app", "GRANT SELECT ON pg_catalog.pg_class, pg_stat_activity TO app",

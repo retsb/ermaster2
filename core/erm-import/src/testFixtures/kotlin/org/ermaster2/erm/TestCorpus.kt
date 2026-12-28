@@ -53,10 +53,11 @@ object TestCorpus {
      * conversion keeps as they are, with the checks over them, and the known gaps
      * of the conversion ([conversionGaps]). A model that is already for [database] (a showcase of that database)
      * comes as it is, except for the known gaps; a script for [database] comes without its views and free-text constraints, which may need functions
-     * the model does not hold.
+     * the model does not hold. Own SQL stays out in any case: it is run by the real client of the database ([OwnSqlScripts]), and an import from the
+     * database only reports what it created.
      */
     fun loadFor(file: Path, database: Database): Diagram {
-        val model = load(file)
+        val model = load(file).copy(sqlBlocks = emptyList())
         if (model.database == database && file.extension != "sql") return withoutGaps(model, file, database)
         val converted = withoutGaps(if (model.database == database) model else DatabaseConversion.convert(model, database).diagram, file, database)
         val types = DialectConfig.of(database).typeSystem
