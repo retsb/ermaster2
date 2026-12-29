@@ -13,6 +13,7 @@ class MigrationScript {
     /** What the user has to do, for a section of its own. */
     val byHand = mutableListOf<String>()
     val isEmpty: Boolean get() = out.isEmpty()
+    val length: Int get() = out.length
 
     /** Statements under a heading, with a [note] if there are any. */
     fun section(title: String, note: String? = null, body: MutableList<String>.() -> Unit) {
@@ -39,12 +40,12 @@ class MigrationScript {
         /** Names in the same [scope] exclude each other. */
         data class Rename<T, W>(val scope: String, val from: T, val to: T, val what: W)
 
-        /** The renames in an order in which every name is free when it is needed; names that change places go through a temporary one. */
-        fun <T, W> inOrder(renames: List<Rename<T, W>>, temporary: (T, Int) -> T, write: (Rename<T, W>) -> Unit) {
+        /** The renames in an order in which every name is free when it is needed; names that change places go through a temporary one. [clash]: whether two names exclude each other. */
+        fun <T, W> inOrder(renames: List<Rename<T, W>>, temporary: (T, Int) -> T, clash: (T, T) -> Boolean = { a, b -> a == b }, write: (Rename<T, W>) -> Unit) {
             val left = renames.filterTo(mutableListOf()) { it.from != it.to }
             var n = 0
             while (left.isNotEmpty()) {
-                val free = left.indexOfFirst { r -> left.none { it !== r && it.scope == r.scope && it.from == r.to } }
+                val free = left.indexOfFirst { r -> left.none { it !== r && it.scope == r.scope && clash(it.from, r.to) } }
                 if (free >= 0) write(left.removeAt(free))
                 else left[0] = left[0].let { r -> temporary(r.from, ++n).let { t -> write(r.copy(to = t)); r.copy(from = t) } }
             }
@@ -55,8 +56,12 @@ class MigrationScript {
 /** Reads the names in SQL fragments of a model (checks, expressions, queries) as far as a migration needs them; no parser. */
 class SqlWords(private val database: Database) {
     private val quote = if (database == Database.MYSQL || database == Database.MARIADB) "`" else "\""
-    private val word = Regex("""$quote(?:[^$quote]|$quote$quote)+$quote|[\p{L}_][\p{L}\p{N}_$]*""")
-    private val check = Regex("""(?:\bCONSTRAINT\s+($quote(?:[^$quote]|$quote$quote)+$quote|[^\s$quote(]+)\s+)?\bCHECK\s*\(""", RegexOption.IGNORE_CASE)
+    private val brackets = database == Database.SQLSERVER
+
+    /** A name in quotes; SQL Server also takes brackets. */
+    private val quoted = """$quote(?:[^$quote]|$quote$quote)+$quote""" + if (brackets) """|\[(?:[^\]]|\]\])+\]""" else ""
+    private val word = Regex("""$quoted|[\p{L}_][\p{L}\p{N}_$]*""")
+    private val check = Regex("""(?:\bCONSTRAINT\s+($quoted|[^\s$quote(]+)\s+)?\bCHECK\s*\(""", RegexOption.IGNORE_CASE)
 
     /** [sql] with blanks for its comments and strings. */
     fun code(sql: String): String = SqlText.scan(sql, database, strings = true, script = false).text
@@ -77,6 +82,7 @@ class SqlWords(private val database: Database) {
     /** The name as the database knows it; PostgreSQL folds plain ones to lower case. */
     fun unquote(name: String): String = when {
         name.startsWith(quote) -> name.substring(1, name.length - 1).replace(quote + quote, quote)
+        brackets && name.startsWith("[") -> name.substring(1, name.length - 1).replace("]]", "]")
         database == Database.POSTGRESQL -> name.lowercase()
         else -> name
     }

@@ -277,7 +277,7 @@ class CliTest {
         assertContains(ok("generate-migration", "old.erm2"), "ALTER TABLE customer RENAME COLUMN email TO mail;\n")
         val refused = cli("lite.erm2", "generate-migration", "lite.erm2")
         assertEquals(1, refused.code)
-        assertContains(refused.err, "Migration scripts exist only for PostgreSQL, MySQL, MariaDB, H2 so far, this model is for SQLite.")
+        assertContains(refused.err, "Migration scripts exist only for PostgreSQL, MySQL, MariaDB, H2, SQL Server so far, this model is for SQLite.")
     }
 
     @Test

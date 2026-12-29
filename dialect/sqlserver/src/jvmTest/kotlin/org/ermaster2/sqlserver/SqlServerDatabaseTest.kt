@@ -593,7 +593,7 @@ class SqlServerDatabaseTest {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val PASSWORD = "Test1234!x"
 
         /** Connections that try the reserved words at the same time. */
@@ -602,7 +602,7 @@ class SqlServerDatabaseTest {
         /** Corpus models at the same time on one server. */
         const val CORPUS_PARALLEL = 4
 
-        private val GO = Regex("""^\s*GO\s*$""", RegexOption.IGNORE_CASE)
+        private val GO = Regex("""^\s*GO\s*(?:--.*)?$""", RegexOption.IGNORE_CASE)
 
         /** Batches of a script: split at lines that hold only `GO`. */
         fun batches(sql: String): List<String> {

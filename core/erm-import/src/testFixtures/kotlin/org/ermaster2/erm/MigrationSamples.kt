@@ -35,7 +35,8 @@ class MigrationSamples(
     private val bigint: String = "bigint",
     private val varchar: String = "varchar",
     private val identity: Identity = Identity.BY_DEFAULT,
-    private val generated: (String) -> String = { "GENERATED ALWAYS AS ($it)" },
+    /** `null`: the model has no generated columns for this database; they are ordinary ones in the samples. */
+    private val generated: ((String) -> String)? = { "GENERATED ALWAYS AS ($it)" },
     private val currentTimestamp: String = "CURRENT_TIMESTAMP",
     /** Schemas are created by the script. */
     private val schemas: Boolean = true,
@@ -47,7 +48,7 @@ class MigrationSamples(
     private fun table(id: String, name: String, vararg columns: Column) = Table(id, name, where, columns = columns.toList())
     private fun int(id: String, name: String = id, raw: String = "") = Column(id, name, int, rawConstraint = raw)
     private fun text(id: String, name: String = id, length: Int = 50) = Column(id, name, "$varchar($length)")
-    private fun computed(id: String, expression: String) = Column(id, id, int, rawConstraint = generated(expression))
+    private fun computed(id: String, expression: String) = Column(id, id, int, rawConstraint = generated?.invoke(expression).orEmpty())
     private fun model(vararg tables: Table) = Diagram(database = database, tables = tables.toList())
     private fun view(id: String, sql: String) = Table(id, id, where, view = ViewDefinition(sql))
     private fun index(id: String, name: String, vararg columns: String, unique: Boolean = false) = Index(id, name, unique, columns = columns.map { IndexColumn(it) })
@@ -133,7 +134,8 @@ class MigrationSamples(
         put("two indexes change names", indexed("foo", "bar") to indexed("bar", "foo"))
         fun checks(vararg expressions: String) = model(table("t", "t", int("x"), int("y")).copy(checkConstraints = expressions.map { check(it, id = it) }))
         put("one of several checks without a name", checks("x > 0", "y > 0", "x < 10") to checks("x > 0", "x < 10"))
-        put("a check as free text gets a second one", model(table("t", "t", int("x", raw = "CHECK (x > 0)"))) to model(table("t", "t", int("x", raw = "CHECK (x > 0) CHECK (x < 10)"))))
+        // SQL Server takes only one check at a column
+        if (database != Database.SQLSERVER) put("a check as free text gets a second one", model(table("t", "t", int("x", raw = "CHECK (x > 0)"))) to model(table("t", "t", int("x", raw = "CHECK (x > 0) CHECK (x < 10)"))))
         put("a column goes with its checks", model(table("t", "t", int("x", raw = "CHECK (x > 0)"), int("y", raw = "CHECK (y > 0)"))) to model(table("t", "t", int("y", raw = "CHECK (y > 0)"))))
         fun free(vararg constraints: String) = model(table("p", "p", plain), table("t", "t", plain, int("p", "p_id"), int("n")).copy(rawConstraints = constraints.toList()))
         put("keys as free text", free("UNIQUE (n)", "CONSTRAINT f FOREIGN KEY (p_id) REFERENCES p (id)") to free("CONSTRAINT u UNIQUE (n, p_id)", "FOREIGN KEY (p_id) REFERENCES p (id)", "CHECK (n > 0)"))
@@ -206,6 +208,9 @@ class MigrationSamples(
             put("a name as free text that stays in the old schema", model(written("a", "s1")) to model(written("a", "s2"), written("b", "s1")))
             fun refers(schema: String) = table("c", "c", int("p")).copy(schema = "s3", rawConstraints = listOf("CONSTRAINT f FOREIGN KEY (p) REFERENCES $schema.a (id)"))
             put("a foreign key as free text to a table that changes schemas", model(named("a", "a", "s1", "a"), refers("s1")) to model(named("a", "a", "s2", "a"), named("b", "b", "s1", "a"), refers("s2")))
+            val inSchemas = { a: Pair<String, String>, b: Pair<String, String> -> model(full("a", a.second).at(a.first), full("b", b.second).at(b.first)) }
+            put("two tables change schemas and names", inSchemas("s1" to "x", "s2" to "y") to inSchemas("s2" to "y", "s1" to "x"))
+            put("a table takes the name of another one that changes its schema", inSchemas("s1" to "x", "s2" to "x_neu") to inSchemas("s1" to "x_neu", "s1" to "x"))
             put("a schema of its own", model(rich("a", "a").at("s1"), table("c", "c", int("p"))).copy(relationships = listOf(fk("r", null, "a", "c", "p"))) to model(rich("a", "a").at("s2"), table("c", "c", int("p"))).copy(relationships = listOf(fk("r", null, "a", "c", "p"))))
             put("another schema and another name", model(rich("a", "a").at("s1"), table("z", "b", plain).at("s1")) to model(rich("a", "b").at("s2").let { it.copy(columns = it.columns + int("new")) }, table("z", "b", plain).at("s1")))
             put("two tables change schemas", model(full("a", "t").at("s1"), full("b", "t").at("s2")) to model(full("a", "t").at("s2"), full("b", "t").at("s1")))
@@ -224,7 +229,7 @@ class MigrationSamples(
             Rows("generated", t(plain, int("x"), computed("g", "x * 2")) to t(plain, int("x", "z"), computed("g", "z * 3")), listOf("INSERT INTO t (id, x) VALUES (1, 7)"), "SELECT id, z, g FROM t", listOf("1|7|21")),
             Rows("wider numbers", t(plain, int("n")) to t(plain, int("n").copy(type = bigint)), listOf("INSERT INTO t (id, n) VALUES (1, 2147483647)"), "SELECT id, n FROM t", listOf("1|2147483647")),
             Rows("a default for a new column", t(plain) to t(plain, int("n").copy(notNull = true, default = ColumnDefault.Expression("5"))), listOf("INSERT INTO t (id) VALUES (0)"), "SELECT id, n FROM t", listOf("0|5")),
-        )
+        ).filter { generated != null || it.name != "generated" }
     }
 
     class Rows(val name: String, val models: Pair<Diagram, Diagram>, val insert: List<String>, val select: String, val expected: List<String>)
@@ -277,7 +282,7 @@ class MigrationSamples(
                 22 -> table { t -> val c = t.columns.random(random); t.copy(columns = t.columns.map { if (it === c) it.copy(name = "${it.name}_alt") else it } + Column("taken$n", c.name, c.type)) }
                 23 -> table { t ->
                     val source = t.columns.firstOrNull { it.type in setOf(int, bigint, "int") && it.rawConstraint.isBlank() }
-                    if (source == null) t else t.copy(columns = listOf(Column("gen$n", "berechnet_$n", bigint, rawConstraint = generated("${q(source.name)} * 2"))) + t.columns)
+                    if (source == null) t else t.copy(columns = listOf(Column("gen$n", "berechnet_$n", bigint, rawConstraint = generated?.invoke("${q(source.name)} * 2").orEmpty())) + t.columns)
                 }
             }
         }
@@ -377,9 +382,19 @@ class MigrationCheck(
         return true
     }
 
-    private fun activated(script: String) = script.split("\n").joinToString("\n") { if (statement.containsMatchIn(it)) it.removePrefix("-- ") else it }
+    private fun activated(script: String): String {
+        // a string may go on in the next line
+        var open = false
+        return script.split("\n").joinToString("\n") { line ->
+            if (!open && !statement.containsMatchIn(line)) return@joinToString line
+            line.removePrefix("-- ").also { open = '\'' in ((if (open) "'" else "") + it).replace(QUOTED, "") }
+        }
+    }
 
     companion object {
+        /** Strings and quoted names that end in the same line. */
+        private val QUOTED = Regex("'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"")
+
         /** The place of a column in its table, in a line of the catalog. */
         private val COLUMN_NUMBER = Regex("^(column\\|[^|]*\\|[^|]*\\|)[0-9]+")
 
