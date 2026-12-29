@@ -73,7 +73,7 @@ private class Migration(before: Diagram, after: Diagram) : StepMigration(before,
 
     override fun renameTable(from: Table, to: String) = rename(name(from), to, "OBJECT")
     override fun renameColumn(table: Table, from: String, to: String) = rename("${name(table)}.${q(from)}", to, "COLUMN")
-    override fun renameConstraint(table: Table, from: String, to: String) = rename(config.naming.qualify(table.schema, from), to, "OBJECT")
+    override fun renameConstraint(table: Table, from: String, to: String, key: Key) = rename(config.naming.qualify(table.schema, from), to, "OBJECT")
     override fun renameIndex(table: Table, from: String, to: String) = rename("${name(table)}.${q(from)}", to, "INDEX")
     override fun moveTable(table: Table, schema: String) = "ALTER SCHEMA ${q(schema)} TRANSFER ${name(table)};"
     override fun moveHint(table: Table) = hint(Txt.migration.losesRights(table = name(table)))

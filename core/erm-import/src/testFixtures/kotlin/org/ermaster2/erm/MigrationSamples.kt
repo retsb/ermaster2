@@ -340,13 +340,13 @@ class MigrationCheck(
         assertEquals(sample.expected, select(sample.select), sample.name)
     }
 
-    /** Both directions of every pair; all failures at once. */
-    fun pairs(samples: MigrationSamples) {
+    /** Both directions of every pair; all failures at once. [refused]: pairs with a model the database does not take. */
+    fun pairs(samples: MigrationSamples, refused: Set<String> = emptySet()) {
         val failures = samples.pairs.flatMap { (name, pair) ->
             listOf(pair, pair.second to pair.first).mapIndexedNotNull { i, (from, to) ->
                 // without foreign keys in the export the ones that are there stay
                 if (from.exportOptions.foreignKeys && !to.exportOptions.foreignKeys) return@mapIndexedNotNull null
-                try { check(from, to); null } catch (e: Throwable) { "$name, ${if (i == 0) "there" else "back"}: ${e.message ?: e.stackTraceToString()}" }
+                try { if (check(from, to, mayBeInvalid = name in refused) == name in refused) fail("the database takes it"); null } catch (e: Throwable) { "$name, ${if (i == 0) "there" else "back"}: ${e.message ?: e.stackTraceToString()}" }
             }
         }
         if (failures.isNotEmpty()) fail("${failures.size} failed\n" + failures.joinToString("\n\n"))

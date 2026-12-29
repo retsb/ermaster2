@@ -33,7 +33,7 @@ private class Migration(before: Diagram, after: Diagram) : StepMigration(before,
 
     override fun renameTable(from: Table, to: String) = "ALTER TABLE ${name(from)} RENAME TO ${q(to)};"
     override fun renameColumn(table: Table, from: String, to: String) = "ALTER TABLE ${name(table)} ALTER COLUMN ${q(from)} RENAME TO ${q(to)};"
-    override fun renameConstraint(table: Table, from: String, to: String) = "ALTER TABLE ${name(table)} RENAME CONSTRAINT ${q(from)} TO ${q(to)};"
+    override fun renameConstraint(table: Table, from: String, to: String, key: Key) = "ALTER TABLE ${name(table)} RENAME CONSTRAINT ${q(from)} TO ${q(to)};"
     override fun renameIndex(table: Table, from: String, to: String) = "ALTER INDEX ${config.naming.qualify(table.schema, from)} RENAME TO ${q(to)};"
     override fun dropIndex(table: Table, name: String) = "DROP INDEX ${config.naming.qualify(table.schema, name)};"
     override fun dropExpression(table: Table, column: Column) = "ALTER TABLE ${name(table)} ALTER COLUMN ${q(column.name)} DROP EXPRESSION;"

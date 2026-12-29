@@ -718,7 +718,7 @@ oder einer Sicherung, und zeigt links neben der Zeichenfläche, was sich am Sche
 - Was verglichen wird und wann Umbenennungen erkannt werden, steht unter [Zwei Fassungen vergleichen](#zwei-fassungen-vergleichen);
   für die Kommandozeile gelten dieselben Regeln.
 
-**Migrationsskript…** (PostgreSQL, MySQL, MariaDB, H2, SQL Server) zeigt das SQL, das eine Datenbank vom alten auf den neuen Stand bringt, zum Kopieren oder Speichern.
+**Migrationsskript…** (PostgreSQL, MySQL, MariaDB, H2, SQL Server, Oracle) zeigt das SQL, das eine Datenbank vom alten auf den neuen Stand bringt, zum Kopieren oder Speichern.
 Es ist ein Entwurf: Bitte vorher [Migrationsskript](#migrationsskript) lesen.
 
 ![Migrationsskript](images/migration.png)
@@ -779,7 +779,7 @@ Die Werkzeuge der KI:
 | `get_model`, `describe_table` | Überblick über das Modell, Einzelheiten einer Tabelle |
 | `validate_model`, `generate_ddl` | dieselbe Prüfung und dieselben Hinweise wie in der App; DDL für die Datenbank des Modells, mit den Optionen des [SQL-Exports](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, nur die, die die Datenbank anbietet). Ohne Angabe gelten die im Modell gespeicherten; eine Angabe gilt nur für diesen Aufruf |
 | `compare_model` | was sich am Schema gegenüber einer älteren Fassung des Modells (einer anderen `.erm2`-Datei) geändert hat, siehe [Zwei Fassungen vergleichen](#zwei-fassungen-vergleichen) |
-| `generate_migration` | SQL-Skript, das eine Datenbank (PostgreSQL, MySQL, MariaDB, H2, SQL Server) von einer älteren Fassung des Modells auf diese bringt, siehe [Migrationsskript](#migrationsskript); führt nichts aus |
+| `generate_migration` | SQL-Skript, das eine Datenbank (PostgreSQL, MySQL, MariaDB, H2, SQL Server, Oracle) von einer älteren Fassung des Modells auf diese bringt, siehe [Migrationsskript](#migrationsskript); führt nichts aus |
 | `export_ddl`, `export_image` | DDL bzw. das Diagramm als PNG (Skalierung, Standard 2 wie in der App) oder SVG in eine Datei schreiben, wie im Menü **Export**. Standard ist `<Name>.sql` bzw. `<Name>.png` neben der Modelldatei; relative Pfade gelten ab ihrem Ordner. Nur `.sql`/`.ddl` bzw. `.png`/`.svg`, eine vorhandene Datei ersetzt die KI nur ausdrücklich |
 | `show_diagram` | das Diagramm als Bild für die KI selbst, z. B. um nach `auto_arrange` das Layout anzusehen (große Diagramme verkleinert auf höchstens 2000 Pixel) |
 | `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
@@ -904,7 +904,7 @@ ermaster2-cli shop.erm2 compare-model shop-old.erm2
 
 ### Migrationsskript
 
-`generate-migration` schreibt aus denselben zwei Fassungen ein SQL-Skript, das eine Datenbank vom alten auf den neuen Stand bringt, für PostgreSQL, MySQL, MariaDB, H2 und SQL Server:
+`generate-migration` schreibt aus denselben zwei Fassungen ein SQL-Skript, das eine Datenbank vom alten auf den neuen Stand bringt, für PostgreSQL, MySQL, MariaDB, H2, SQL Server und Oracle:
 
 ```bash
 ermaster2-cli shop.erm2 generate-migration shop-old.erm2 > migration.sql
@@ -952,11 +952,11 @@ COMMIT;
   unverändert passt. Wer das will, entfernt die Kommentarzeichen. Andere Anweisungen können davon abhängen; dann schlägt das Skript ohne sie fehl.
 - **Vorhandene Daten** können eine Anweisung scheitern lassen, etwa `NOT NULL` ohne Default oder ein neuer Schlüssel; ein Kommentar weist darauf hin.
   Bei PostgreSQL steht alles in einer Transaktion: Schlägt etwas fehl, bleibt die Datenbank, wie sie war.
-  Bei **MySQL, MariaDB und H2** geht das nicht, siehe unten.
+  Bei **MySQL, MariaDB, H2 und Oracle** geht das nicht, siehe unten.
 - **Was von einer geänderten Spalte abhängt** (Views, Fremdschlüssel, Policies, berechnete Spalten), wird vorher gelöscht und danach neu angelegt.
   Rechte (`GRANT`) an solchen Views und materialisierte Inhalte entstehen dabei neu; Rechte also bei Bedarf wieder vergeben.
 - **Von Hand zu erledigen** ist, was unter dieser Überschrift steht: geändertes eigenes SQL an der Stelle, an die es im Export gehört (neues ist
-  im Skript enthalten), am Ende entferntes eigenes SQL, Tabellenoptionen, Constraints als freier Text und (nicht bei MySQL und MariaDB) eine andere Reihenfolge der Spalten. Views und Trigger, die eigenes SQL anlegt, kennt das Skript nicht; hängen sie an einer geänderten Spalte, meldet PostgreSQL das. MySQL, MariaDB und (bei umbenannten Spalten und Tabellen) H2 und SQL Server melden es erst, wenn der View oder Trigger das nächste Mal benutzt wird.
+  im Skript enthalten), am Ende entferntes eigenes SQL, Tabellenoptionen, Constraints als freier Text und (nicht bei MySQL und MariaDB) eine andere Reihenfolge der Spalten. Views und Trigger, die eigenes SQL anlegt, kennt das Skript nicht; hängen sie an einer geänderten Spalte, meldet PostgreSQL das. MySQL, MariaDB und (bei umbenannten Spalten und Tabellen) H2, SQL Server und Oracle melden es erst, wenn der View oder Trigger das nächste Mal benutzt wird.
 - Es gelten die [Optionen des SQL-Exports](#sql), die im neuen Modell gespeichert sind, zum Beispiel ohne Fremdschlüssel oder
   Kommentare. Was nach den Optionen des alten Modells schon da ist, bleibt.
 - Für andere Datenbanken gibt es das Skript noch nicht.
@@ -985,6 +985,14 @@ Für **SQL Server** gilt außerdem:
 - Rechte, Trigger und Indizes, die nur in der Datenbank oder in eigenem SQL stehen, gehen nicht auf eine neu angelegte Tabelle über, und Rechte gehen verloren, wenn eine Tabelle das Schema wechselt. Ein Kommentar nennt die Tabelle.
 - `IDENTITY` kann bei einer vorhandenen Spalte weder dazukommen noch wegfallen. Das Skript legt die Tabelle neu an und kopiert die Zeilen; das Löschen der alten steht auskommentiert am Ende.
 - Manche Typen kann SQL Server nicht ineinander umwandeln, zum Beispiel `int` in `date`. Dann muss die Spalte neu angelegt werden und verliert ihre Werte; das steht auskommentiert im Skript.
+- Neue Spalten stehen immer am Ende der Tabelle; ein Kommentar nennt Tabellen, deren Reihenfolge vom Modell abweicht.
+- Für Check-Constraints ohne Namen gilt dasselbe wie bei MySQL und MariaDB.
+
+Für **Oracle** gilt außerdem:
+
+- Das Skript ist für `SQL*Plus` oder SQLcl. Auch Oracle kann Änderungen am Schema nicht zurückrollen: vorher **sichern**, vorher entscheiden, welche auskommentierten Anweisungen gelten sollen, und mit `WHENEVER SQLERROR EXIT` dafür sorgen, dass es beim ersten Fehler anhält.
+- Einen anderen Typ schreibt das Skript nur dann offen, wenn er dieselbe Art Werte aufnimmt und größer ist. Alles andere steht auskommentiert im Skript und klappt oft nur in einer leeren Spalte. Typen wie `clob`, `blob` und `json` lassen sich gar nicht umwandeln; dann muss die Spalte neu angelegt werden und verliert ihre Werte.
+- Eine vorhandene Spalte kann nicht zur Identity werden, und eine Tabelle kann das Schema nicht wechseln, weil Schemas Benutzer sind. Das Skript legt die Tabelle neu an und kopiert die Zeilen; das Löschen der alten steht auskommentiert am Ende. Rechte und Trigger gehen nicht mit über. Neue Benutzer legt es nicht an, sondern nennt sie nur.
 - Neue Spalten stehen immer am Ende der Tabelle; ein Kommentar nennt Tabellen, deren Reihenfolge vom Modell abweicht.
 - Für Check-Constraints ohne Namen gilt dasselbe wie bei MySQL und MariaDB.
 

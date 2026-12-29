@@ -9,6 +9,7 @@ import org.ermaster2.mysql.MariadbDialect
 import org.ermaster2.mysql.MysqlDialect
 import org.ermaster2.mysql.MysqlMigration
 import org.ermaster2.oracle.OracleDialect
+import org.ermaster2.oracle.OracleMigration
 import org.ermaster2.postgres.PostgresDialect
 import org.ermaster2.postgres.PostgresMigration
 import org.ermaster2.sqlite.SqliteDialect
@@ -33,6 +34,7 @@ object Dialects {
         Database.MYSQL, Database.MARIADB -> MysqlMigration
         Database.H2 -> H2Migration
         Database.SQLSERVER -> SqlServerMigration
+        Database.ORACLE -> OracleMigration
         else -> null
     }
 }
