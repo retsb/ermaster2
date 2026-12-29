@@ -131,9 +131,51 @@ tasks.withType<AbstractJPackageTask>().configureEach {
 // jpackage replaces the icon with its default when building .deb/.rpm from the app image, despite --icon.
 // Files in --resource-dir take precedence: app/icons contains ermaster2.png (Linux) and ermaster2.ico (Windows), and
 // ermaster2.desktop: jpackage's template with "%f", without which not every Linux desktop passes the file on (#5).
+// On Linux also the scripts of the packages: jpackage's own fail without a desktop, and then a .deb can neither be installed nor
+// removed, an .rpm not removed (#207). They are taken from the JDK and changed here, so that they stay in step with it.
+val jpackageTemplates = tasks.register<Exec>("jpackageTemplates") {
+    val jdk = compose.desktop.application.javaHome
+    val out = layout.buildDirectory.dir("jpackage-templates").get().asFile
+    onlyIf { System.getProperty("os.name") == "Linux" }
+    inputs.file("$jdk/release") // names the exact version
+    outputs.dir(out)
+    commandLine("$jdk/bin/jimage", "extract", "--dir", out.path, "--include", "regex:/jdk.jpackage/.*/template[.](postinst|prerm|spec)", "$jdk/lib/modules")
+}
+val jpackageResources = tasks.register<Sync>("jpackageResources") {
+    val scripts = mapOf("template.postinst" to "postinst", "template.prerm" to "prerm", "template.spec" to "ermaster2.spec")
+    val note = "ermaster2: No menu entry or file type .erm2, or only in part. That is normal without a desktop; the programs in /opt/ermaster2/bin work."
+
+    // Not "( … ) || …": there the shell ignores "set -e", and jpackage's functions would go on after an error and could empty the
+    // system's defaults.list.
+    fun tolerant(commands: String, after: String) = "set +e\n(\nset -e\n$commands\n)\n$after\nset -e"
+    from("icons")
+    from(jpackageTemplates) {
+        include("**/template.*")
+        eachFile { path = scripts.getValue(name) }
+        includeEmptyDirs = false
+        filter { line ->
+            when (line) {
+                "DESKTOP_COMMANDS_INSTALL" -> tolerant(line, "[ \$? = 0 ] || echo \"$note\"")
+                "DESKTOP_COMMANDS_UNINSTALL" -> tolerant(line, ":")
+                // jpackage names no libraries for an .rpm, as it does for a .deb; without these nothing can be drawn. Only recommended (dnf
+                // installs them by default): openSUSE did not find libGL under this name and would refuse the package
+                "Autoreq: 0" -> "$line\nRecommends: libGL.so.1()(64bit) libX11.so.6()(64bit) libfontconfig.so.1()(64bit)"
+                else -> line
+            }
+        }
+    }
+    into(layout.buildDirectory.dir("jpackage-resources"))
+    doLast {
+        if (System.getProperty("os.name") != "Linux") return@doLast
+        for ((name, count) in mapOf("postinst" to 1, "prerm" to 1, "ermaster2.spec" to 3)) {
+            val found = destinationDir.resolve(name).readLines().count { it == "set +e" || it.startsWith("Recommends: libGL") }
+            check(found == count) { "jpackage's template for $name is not as expected, see the comment in app/build.gradle.kts" }
+        }
+    }
+}
 tasks.withType<AbstractJPackageTask>().configureEach {
     if (name.startsWith("package") && !name.contains("Distribution")) {
-        inputs.dir(project.file("icons"))
-        freeArgs.addAll("--resource-dir", project.file("icons").absolutePath)
+        inputs.files(jpackageResources)
+        freeArgs.addAll("--resource-dir", layout.buildDirectory.dir("jpackage-resources").get().asFile.absolutePath)
     }
 }

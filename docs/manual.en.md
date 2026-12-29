@@ -805,6 +805,9 @@ claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio
 - If the same file is open in the app, the changes appear there like
   [changes from outside](#changes-from-outside-eg-by-an-ai): highlighted, with **Keep** and **Discard**.
 - Only `.erm2` files; `.erm` files are imported in the app.
+- On **Linux without a desktop** (server, container, CI) the packages install too, without a menu entry; the
+  [command line](#command-line) works there as well. Showing, exporting and arranging the diagram needs the system
+  libraries libGL, libX11 and libfontconfig. On Debian, Ubuntu and Fedora the installation brings them along; if they are missing, the answer says so.
 
 ### Command line
 

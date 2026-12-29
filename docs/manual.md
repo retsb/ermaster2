@@ -827,6 +827,9 @@ claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio
 - Ist dieselbe Datei in der App offen, erscheinen die Änderungen dort wie
   [Änderungen von außen](#änderungen-von-außen-z-b-durch-eine-ki): hervorgehoben, mit **Behalten** und **Verwerfen**.
 - Nur `.erm2`-Dateien; `.erm`-Dateien werden in der App importiert.
+- Unter **Linux ohne Desktop** (Server, Container, CI) lassen sich die Pakete auch installieren, dann ohne Menüeintrag; auch die
+  [Kommandozeile](#kommandozeile) funktioniert dort. Zum Anzeigen, Exportieren und Anordnen des Diagramms
+  sind die Systembibliotheken libGL, libX11 und libfontconfig nötig. Unter Debian, Ubuntu und Fedora bringt die Installation sie mit; fehlen sie, sagt das die Antwort.
 
 ### Kommandozeile
 
