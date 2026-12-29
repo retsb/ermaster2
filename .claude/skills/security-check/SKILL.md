@@ -26,7 +26,7 @@ publish the advisory after it. A hole that was never released is an ordinary bug
 
 | Surface | Must hold | Where |
 |---|---|---|
-| `.erm`, `.erm2`, SQL files | no DTDs or external entities; deep nesting and long input end in an error or in time that grows with the size | `ErmImporter`, `NativeFormat`, `DdlImporter`, `SqlTokens` |
+| `.erm`, `.erm2`, SQL files | no DTDs or external entities; deep nesting and long input end in an error or in time that grows with the size | `ErmImporter`, `NativeFormat`, `DdlImporter`, `SqlTokens`, `SqlText`, `OwnSql…`; measure with 100 KB of one repeated piece, repeated groups in regular expressions are possessive (`(?:[^']\|'')*+`), otherwise long text ends in a StackOverflowError (#216) |
 | Database files (SQLite, H2) | opened read-only, active content does not run, the file name adds no options to the URL | `JdbcDrivers`, `H2ActiveContentTest` |
 | Database servers | nothing is written, no password stored or logged, the server gets no local files | the importers, `AppSettings` |
 | Driver download | HTTPS, pinned SHA-256 checked before loading | `JdbcDrivers` |

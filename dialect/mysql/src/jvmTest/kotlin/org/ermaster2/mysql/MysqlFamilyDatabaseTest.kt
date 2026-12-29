@@ -175,7 +175,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server, image) },
                         DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                         DynamicTest.dynamicTest("own SQL") { ownSql(server) },
-                        DynamicTest.dynamicTest("own SQL of imported scripts") { importedOwnSql(server) },
+                        DynamicTest.dynamicTest("own SQL of imported scripts") { importedOwnSql(server, image) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
                         DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
@@ -301,9 +301,9 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
         return name
     }
 
-    private fun importedOwnSql(server: Server) = OwnSqlScripts.models(database).forEach { (file, model) ->
+    private fun importedOwnSql(server: Server, image: String) = OwnSqlScripts.models(database).forEach { (file, model) ->
         // Sakila's view actor_info names the database
-        val d = model.copy(tables = model.tables.map { t -> t.copy(view = t.view?.let { it.copy(sql = it.sql.replace("sakila.", "")) }) })
+        val d = knownTo(image, model.copy(tables = model.tables.map { t -> t.copy(view = t.view?.let { it.copy(sql = it.sql.replace("sakila.", "")) }) }))
         val name = runByClient(server, d, "own-sql-$file")
         OwnSqlScripts.assertKeeps(d, MysqlDdlGenerator.generate(d))
         val created = server.connect(name).use { c ->
@@ -423,16 +423,18 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
 
     // ------------------------------------------------------------ Test corpus
 
+    /** [d] without the columns whose types only newer versions know, on the oldest one. */
+    private fun knownTo(image: String, d: Diagram): Diagram = if (image != images.first()) d else d.tables.fold(d) { left, t ->
+        DiagramEdits.deleteColumns(left, t.id, t.columns.filter { (config.typeSystem.classify(it.type) as? TypeCheck.Known)?.base in newerTypes }.mapTo(HashSet()) { it.id })
+    }
+
     /**
      * A model of the corpus saved for the database as the app does it, without what the report lists for
      * checking (`TestCorpus.loadFor`).
      */
     private fun corpusModel(server: Server, image: String, file: Path) {
         val saved = TestCorpus.loadFor(file, database)
-        // types only newer versions know stay out on the oldest one
-        val diagram = if (image != images.first()) saved else saved.tables.fold(saved) { d, t ->
-            DiagramEdits.deleteColumns(d, t.id, t.columns.filter { (config.typeSystem.classify(it.type) as? TypeCheck.Known)?.base in newerTypes }.mapTo(HashSet()) { it.id })
-        }
+        val diagram = knownTo(image, saved)
         val errors = ModelCheck.check(diagram).filter { it.isError }
         val sql = MysqlDdlGenerator.generate(diagram)
         output(TestCorpus.label(file).substringBeforeLast('.') + ".sql", sql)
