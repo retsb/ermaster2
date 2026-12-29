@@ -20,7 +20,8 @@ import kotlin.test.assertTrue
 /**
  * Screenshots of the whole editor with the sample model `samples/shop.erm2` (build/test-output → docs/images/): for the
  * top of the README with the English UI, light and dark (readme-light.png, readme-dark.png); for the manuals
- * editor.png and editor-dark.png (with their English variants) and language-ja.png.
+ * editor.png and editor-dark.png (with their English variants) and language-ja.png; for the website's page on `.erm` files
+ * (#153) erm-import.png and erm-import-en.png, with an ERMaster model of another project (`corpus/public/README.md`).
  */
 @OptIn(ExperimentalTestApi::class)
 class ReadmeShotTest {
@@ -58,6 +59,16 @@ class ReadmeShotTest {
         editor.selection = setOf(editor.diagram.tables.single { it.name == "注文" }.id)
         waitForIdle()
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", Files.createDirectories(Path.of("build/test-output")).resolve("language-ja.png").toFile())
+    }
+
+    @Test
+    fun `the website screenshot shows an ERMaster file just opened`() = runDesktopComposeUiTest(width = 1280, height = 760) {
+        val editor = open(Path.of(System.getProperty("ermaster2.corpus"), "public/erm/maihamadb.erm"))
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        editor.view(ViewCommand.FIT_ALL)
+        waitForIdle()
+        assertTrue(editor.importWarnings.isNotEmpty(), "the page explains the import notes")
+        manualShot("erm-import") { onRoot().captureToImage().toAwtImage() }
     }
 
     private fun shop(): Diagram = NativeFormat.read(Files.readString(Path.of("../samples/shop.erm2")))

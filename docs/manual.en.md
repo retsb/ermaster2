@@ -729,7 +729,7 @@ The AI's tools:
 |---|---|
 | `get_model`, `describe_table` | overview of the model, details of one table |
 | `validate_model`, `generate_ddl` | the same check and hints as in the app; DDL for the model's database, with the options of the [SQL export](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, only those the database offers). Without them, the options stored in the model hold; one given here holds for that call only |
-| `export_ddl`, `export_image` | write the DDL or the diagram as PNG (scale, default 2 as in the app) or SVG to a file, like **File → Export**. Default is `<name>.sql` or `<name>.png` next to the model's file; relative paths start in its folder. Only `.sql`/`.ddl` or `.png`/`.svg`; the AI replaces an existing file only explicitly |
+| `export_ddl`, `export_image` | write the DDL or the diagram as PNG (scale, default 2 as in the app) or SVG to a file, like the **Export** menu. Default is `<name>.sql` or `<name>.png` next to the model's file; relative paths start in its folder. Only `.sql`/`.ddl` or `.png`/`.svg`; the AI replaces an existing file only explicitly |
 | `show_diagram` | the diagram as an image for the AI itself, e.g. to look at the layout after `auto_arrange` (large diagrams scaled down to at most 2000 pixels) |
 | `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
 | `set_default_schema` | set or empty the [default schema](#default-schema) of the model |

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  // Shared by index.html and de/index.html, which hold their own texts
+  // Shared by all pages, which hold their own texts; a guide has only some of the parts
   const root = document.documentElement;
   const TEXT = root.lang === 'de' ? { copy: 'Kopieren', copied: 'Kopiert!' } : { copy: 'Copy', copied: 'Copied!' };
   const byId = (id) => document.getElementById(id);
@@ -81,6 +81,24 @@
     setTimeout(() => { btn.textContent = TEXT.copy; }, 1500);
   }));
 
+  // Cards fade in. Only now hide them: without this script everything stays visible
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      io.unobserve(entry.target);
+      entry.target.classList.add('is-visible');
+      // Afterwards the card's own transitions apply again
+      setTimeout(() => entry.target.classList.remove('reveal', 'is-visible'), 600);
+    });
+  }, { threshold: 0.1 });
+  root.classList.add('fade');
+  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+
+  fetch('https://api.github.com/repos/retsb/ermaster2/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => { if (data?.tag_name) byId('releaseBadgeText').textContent = `${data.tag_name} · Apache 2.0`; })
+    .catch(() => {});
+
   // The diagram at the top. It has a size of its own and is scaled to the page, so that the tables never overlap;
   // narrow screens get a layout with two columns. The wide layout is also in the HTML, for pages without JavaScript.
   const LAYOUTS = {
@@ -95,6 +113,7 @@
     { one: 'product', many: 'review', ai: true }
   ];
   const canvas = byId('erCanvas');
+  if (!canvas) return; // only the start pages have it
   const stage = byId('erStage');
   const svg = byId('erEdges');
   const tables = [...stage.querySelectorAll('.er-table')];
@@ -192,22 +211,4 @@
   byId('mcpUndoBtn').addEventListener('click', () => setAi('idle'));
   window.addEventListener('resize', fit);
   fit();
-
-  // Cards fade in. Only now hide them: without this script everything stays visible
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      if (!entry.isIntersecting) return;
-      io.unobserve(entry.target);
-      entry.target.classList.add('is-visible');
-      // Afterwards the card's own transitions apply again
-      setTimeout(() => entry.target.classList.remove('reveal', 'is-visible'), 600);
-    });
-  }, { threshold: 0.1 });
-  root.classList.add('fade');
-  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
-
-  fetch('https://api.github.com/repos/retsb/ermaster2/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((data) => { if (data?.tag_name) byId('releaseBadgeText').textContent = `${data.tag_name} · Apache 2.0`; })
-    .catch(() => {});
 })();
