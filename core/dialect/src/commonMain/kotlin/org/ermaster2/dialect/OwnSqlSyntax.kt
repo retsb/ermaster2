@@ -65,7 +65,7 @@ internal object OwnSqlSyntax {
 
     /** Not `TYPE BODY`, whose members follow. */
     private val TYPE_AS = Regex(
-        """^CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?TYPE\s+(?!BODY\s)(?:IF\s+NOT\s+EXISTS\s+)?$PART(?:\s*\.\s*$PART)*\s+(?:[^(;]*?\s)??(?:AS|IS)\b\s*(\w+|\()""",
+        """^CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?TYPE\s+(?!BODY\s)(?:IF\s+NOT\s+EXISTS\s+)?$PART(?:\s*\.\s*$PART)*+\s+(?:[^(;]*?\s)??(?:AS|IS)\b\s*(\w+|\()""",
         RegexOption.IGNORE_CASE,
     )
 }

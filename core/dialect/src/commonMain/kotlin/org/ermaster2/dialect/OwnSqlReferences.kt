@@ -17,14 +17,14 @@ internal object OwnSqlReferences {
     data class Finding(val name: String, val table: Table?)
 
     private const val PART = """(?:"[^"]+"|`[^`]+`|\[[^\]]+\]|[\p{L}_][\p{L}\p{N}_$#]*)"""
-    private const val NAME = """$PART(?:\s*\.\s*$PART)*"""
+    private const val NAME = """$PART(?:\s*\.\s*$PART)*+"""
     private val PARTS = Regex(PART)
     private val WHOLE_NAME = Regex("""($NAME)\s*(?:\([^)]*\))?""")
 
     private fun regex(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 
     private val TRIGGER = regex(
-        """\bCREATE\s+(?:OR\s+(?:REPLACE|ALTER)\s+)?(?:(?:CONSTRAINT|TEMP|TEMPORARY|(?:NON)?EDITIONABLE|DEFINER\s*=\s*\S+)\s+)*TRIGGER\b[^;]{0,2000}?\bON\s+($NAME)""",
+        """\bCREATE\s+(?:OR\s+(?:REPLACE|ALTER)\s+)?(?:(?:CONSTRAINT|TEMP|TEMPORARY|(?:NON)?EDITIONABLE|DEFINER\s*=\s*\S+)\s+)*+TRIGGER\b[^;]{0,2000}?\bON\s+($NAME)""",
     )
     private val POLICY = regex("""\bCREATE\s+POLICY\s+$PART\s+ON\s+($NAME)""")
 

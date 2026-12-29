@@ -12,6 +12,8 @@ import org.ermaster2.model.Table
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 class SqlServerMigrationTest {
     @Test
@@ -30,6 +32,14 @@ class SqlServerMigrationTest {
         val guard = "GO\nIF @@ERROR <> 0 AND @@TRANCOUNT > 0 ROLLBACK TRANSACTION;\nIF @@TRANCOUNT = 0 SET NOEXEC ON;\nGO"
         assertTrue("EXEC a;\n$guard\nEXEC b;" in script, script)
         assertTrue("EXEC @failed1 = sp_rename N't.a', N'b', N'COLUMN'; IF @failed1 <> 0 THROW 50000" in script, script)
+    }
+
+    @Test
+    fun `own SQL with many batches is written fast`() {
+        val own = SqlBlock("s", "own", SqlPosition.AT_END, "CREATE PROC p AS SELECT 1\nGO\n".repeat(60_000))
+        val time = measureTime { SqlServerMigration.generate(table(), table().copy(sqlBlocks = listOf(own))) }
+        // well below two seconds here; quadratic it took more than a minute
+        assertTrue(time < 15.seconds, "$time")
     }
 
     @Test

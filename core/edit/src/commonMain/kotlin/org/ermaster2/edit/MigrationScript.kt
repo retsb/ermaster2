@@ -59,7 +59,7 @@ class SqlWords(private val database: Database) {
     private val brackets = database == Database.SQLSERVER
 
     /** A name in quotes; SQL Server also takes brackets. */
-    private val quoted = """$quote(?:[^$quote]|$quote$quote)+$quote""" + if (brackets) """|\[(?:[^\]]|\]\])+\]""" else ""
+    private val quoted = """$quote(?:[^$quote]|$quote$quote)++$quote""" + if (brackets) """|\[(?:[^\]]|\]\])++\]""" else ""
     private val word = Regex("""$quoted|[\p{L}_][\p{L}\p{N}_$]*""")
     private val check = Regex("""(?:\bCONSTRAINT\s+($quoted|[^\s$quote(]+)\s+)?\bCHECK\s*\(""", RegexOption.IGNORE_CASE)
 

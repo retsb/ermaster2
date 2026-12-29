@@ -723,7 +723,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
     }
 
     private companion object {
-        const val ANY_NAME = """"(?:[^"]|"")+"|\[(?:[^\]]|\]\])+\]|[^\s"(.\[]+"""
+        const val ANY_NAME = """"(?:[^"]|"")++"|\[(?:[^\]]|\]\])++\]|[^\s"(.\[]+"""
         const val NAME = "($ANY_NAME)"
         val GENERATED = Regex("""\bAS\s*\(""", RegexOption.IGNORE_CASE)
         val CHECK_NAME = Regex("""\bCONSTRAINT\s+$NAME\s+CHECK\b""", RegexOption.IGNORE_CASE)

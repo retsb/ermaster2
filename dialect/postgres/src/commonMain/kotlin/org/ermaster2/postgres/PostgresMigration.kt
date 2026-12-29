@@ -572,13 +572,13 @@ private class Migration(before: Diagram, private val after: Diagram) {
     private companion object {
         const val OLD_SEQUENCE = "migration_tmp_sequence"
         const val CONSTRAINT = "CONSTRAINT"
-        val REFERENCES = Regex("""\bREFERENCES\s+(?:(?:"(?:[^"]|"")+"|[^\s".(]+)\s*\.\s*)?("(?:[^"]|"")+"|[^\s".(]+)""", RegexOption.IGNORE_CASE)
+        val REFERENCES = Regex("""\bREFERENCES\s+(?:(?:"(?:[^"]|"")++"|[^\s".(]+)\s*\.\s*)?("(?:[^"]|"")++"|[^\s".(]+)""", RegexOption.IGNORE_CASE)
         val STORED = Regex("""\bSTORED\s*$""", RegexOption.IGNORE_CASE)
         val INHERITS = Regex("""\bINHERITS\s*\(""", RegexOption.IGNORE_CASE)
 
         /** Table constraints `ALTER TABLE … ADD` takes, unlike `LIKE`. */
         val ADDABLE = Regex("""^\s*(CONSTRAINT|CHECK|UNIQUE|PRIMARY|FOREIGN|EXCLUDE)\b""", RegexOption.IGNORE_CASE)
-        val CONSTRAINT_NAME = Regex("""^\s*CONSTRAINT\s+("(?:[^"]|"")+"|[^\s"(]+)""", RegexOption.IGNORE_CASE)
+        val CONSTRAINT_NAME = Regex("""^\s*CONSTRAINT\s+("(?:[^"]|"")++"|[^\s"(]+)""", RegexOption.IGNORE_CASE)
     }
 }
 
@@ -623,7 +623,7 @@ private fun baseType(type: String): String = type.trim().let { t -> config.types
 
 private fun sameType(a: String, b: String) = a == b || (listOf(a, b).none { '"' in it || '\'' in it } && config.typeSystem.normalize(a) == config.typeSystem.normalize(b))
 
-private val TYPE = Regex("""^([a-z][a-z0-9_ ]*?)(?:\(([0-9]+)(?:,([0-9]+))?\))?((?:\[[0-9]*])*)$""")
+private val TYPE = Regex("""^([a-z][a-z0-9_ ]*?)(?:\(([0-9]+)(?:,([0-9]+))?\))?((?:\[[0-9]*])*+)$""")
 
 private fun typeName(type: String) = TYPE.find(config.typeSystem.normalize(type))?.let { it.groupValues[1] + it.groupValues[4] } ?: type
 

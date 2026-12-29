@@ -41,7 +41,7 @@ internal class SqlRewrite(private val from: DialectConfig, private val to: Diale
     }
 
     /** A regular expression match in the source's spelling, `code ~ '^[A-Z]+$'`. */
-    private val regex = from.sql.regexOperator?.let { Regex("""(?<![\w$.)\]"`])($OPERAND)\s*(!)?${Regex.escape(it)}(?![*~])\s*('(?:[^']|'')*')""") }
+    private val regex = from.sql.regexOperator?.let { Regex("""(?<![\w$.)\]"`])($OPERAND)\s*(!)?${Regex.escape(it)}(?![*~])\s*('(?:[^']|'')*+')""") }
 
     /** [text] (rewritten) still matches a regular expression, which the target has no way to write: it has to go. */
     fun unsupported(text: String): Boolean = to.sql.regexMatch == null && regex != null && from.sql.regexMatch != null &&
@@ -78,9 +78,9 @@ internal class SqlRewrite(private val from: DialectConfig, private val to: Diale
 
     private companion object {
         /** A cast to a text type, `::text`, `::character varying(20)[]`. */
-        val TEXT_CAST = Regex("""(?i)::\s*(?:text|character varying|varchar|bpchar|character|name)(?:\s*\(\s*\d+\s*\))?(?:\s*\[\s*])*""")
+        val TEXT_CAST = Regex("""(?i)::\s*(?:text|character varying|varchar|bpchar|character|name)(?:\s*\(\s*\d+\s*\))?(?:\s*\[\s*])*+""")
 
-        private const val LIST = """((?:'(?:[^']|'')*'|[^\]'])*)"""
+        private const val LIST = """((?:'(?:[^']|'')*+'|[^\]'])*+)"""
 
         /** `= ANY (ARRAY[…])`, also with the extra parentheses PostgreSQL writes around the array. */
         val ANY_ARRAY = Regex("""(?i)\s*=\s*ANY\s*\(\s*\(?\s*ARRAY\s*\[$LIST]\s*\)?\s*\)""")
@@ -90,9 +90,9 @@ internal class SqlRewrite(private val from: DialectConfig, private val to: Diale
         private const val NAME = """(?:[\w$.]+|"[^"]+"|`[^`]+`|\[[^\]]+])"""
         private const val OPERAND = """(?:$NAME\s*\([^()]*\)|\(\s*$NAME\s*\)|$NAME)"""
 
-        private const val ATOM = """(?:'(?:[^']|'')*'|[\w$."`\[\]]+(?:\s*\([^()]*\))?|\([^()]*\))"""
-        val CONCAT_CHAIN = Regex("""$ATOM(?:\s*\|\|\s*$ATOM)+""")
-        val STRING = Regex("""'(?:[^']|'')*'""")
+        private const val ATOM = """(?:'(?:[^']|'')*+'|[\w$."`\[\]]+(?:\s*\([^()]*\))?|\([^()]*\))"""
+        val CONCAT_CHAIN = Regex("""$ATOM(?:\s*\|\|\s*$ATOM)++""")
+        val STRING = Regex("""'(?:[^']|'')*+'""")
 
         /** [regex] replaced by [replacement] where a match does not start inside a string literal. */
         fun replaceOutsideStrings(text: String, regex: Regex, replacement: (MatchResult) -> String): String {

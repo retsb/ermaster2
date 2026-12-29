@@ -14,7 +14,7 @@ internal object ExcludeConstraint {
 
     private val START = Regex("""\bEXCLUDE\s*(?:USING\s+"?(\w+)"?\s*)?\(""", RegexOption.IGNORE_CASE)
     private val WITH = Regex("""\s+WITH\s+(\S+)\s*$""", RegexOption.IGNORE_CASE)
-    private val COLUMN = Regex("""^(?:"((?:[^"]|"")+)"|([\p{L}_][\p{L}\p{N}_$]*))(?=\s|$)""")
+    private val COLUMN = Regex("""^(?:"((?:[^"]|"")++)"|([\p{L}_][\p{L}\p{N}_$]*))(?=\s|$)""")
     private val NO_CLASS = Regex("""\bCOLLATE\s+(?:[\w$]+\.|"[^"]*"\.)?(?:"[^"]*"|[\w$]+)|\b(?:ASC|DESC)\b|\bNULLS\s+(?:FIRST|LAST)\b""", RegexOption.IGNORE_CASE)
 
     fun parse(constraint: String): List<Element> {

@@ -10,7 +10,7 @@ object OwnSql {
 
     /** `CREATE [OR REPLACE] TYPE|DOMAIN [IF NOT EXISTS] name`, the name as written, also qualified and quoted. */
     private val CREATE_TYPE = Regex(
-        """\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?(?:TYPE|DOMAIN)\s+(?:IF\s+NOT\s+EXISTS\s+)?((?:"[^"]+"|\[[^\]]+\]|[^\s.("\[;]+)(?:\s*\.\s*(?:"[^"]+"|\[[^\]]+\]|[^\s.("\[;]+))*)""",
+        """\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?(?:TYPE|DOMAIN)\s+(?:IF\s+NOT\s+EXISTS\s+)?((?:"[^"]+"|\[[^\]]+\]|[^\s.("\[;]+)(?:\s*\.\s*(?:"[^"]+"|\[[^\]]+\]|[^\s.("\[;]+))*+)""",
         RegexOption.IGNORE_CASE,
     )
     private val NAME_PART = Regex(""""[^"]+"|\[[^\]]+\]|[^\s.]+""")
@@ -76,8 +76,9 @@ object OwnSql {
             breaks.distinct().sorted().forEach { at ->
                 append(sql, from, at)
                 from = at
-                val rest = sql.substring(at, sql.indexOf('\n', at).let { if (it < 0) sql.length else it })
-                if (rest.isNotBlank()) {
+                var behind = at
+                while (behind < sql.length && sql[behind] != '\n' && sql[behind].isWhitespace()) behind++
+                if (behind < sql.length && sql[behind] != '\n') {
                     append('\n')
                     while (sql[from] == ' ' || sql[from] == '\t') from++
                 }

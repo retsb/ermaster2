@@ -923,4 +923,17 @@ class DatabaseConversionTest {
             assertTrue(result.diagram.tables.all { it.rowSecurity == RowSecurity() && it.view?.securityInvoker != true }, "$database")
         }
     }
+
+    /** One step of a regular expression per character ended in a StackOverflowError (#216). */
+    @Test
+    fun `long texts are taken over`() {
+        val text = "'" + "a''b".repeat(2_000) + "'"
+        val d = Diagram(database = Database.POSTGRESQL, tables = listOf(Table("t", "t", at, columns = listOf(
+            Column("a", "a", "text", default = ColumnDefault.Expression(text)), Column("b", "b", "text", default = ColumnDefault.Expression("$text::text")),
+        ), checkConstraints = listOf(CheckConstraint("c", "c", "a <> $text")))))
+        for (target in Database.entries - Database.POSTGRESQL) {
+            val t = DatabaseConversion.convert(d, target).diagram.t("t")
+            assertTrue("a''b" in t.checkConstraints.single().expression && t.c("a").default != null, "$target")
+        }
+    }
 }
