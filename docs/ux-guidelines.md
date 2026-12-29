@@ -92,7 +92,8 @@ selection and database, and putting rarely used settings behind a fold, not by l
 ## 5. Orientation on the canvas
 
 - **The user always sees that there is more than the visible part.** Scroll bars are present, but calm: thin,
-  low contrast, the platform's standard behavior.
+  low contrast, the platform's standard behavior. The same holds in the side panel and in dialogs: what scrolls is a `ScrollColumn`, which shows its bar
+  as soon as something does not fit (2026-12-29, #186).
 - A step that changes the visible content must not leave an empty screen: switching to a category tab, opening a
   file or importing shows the content ("show everything" if it lies outside).
 - The widths of the side panes can be dragged; they and the size of the window are remembered per user.

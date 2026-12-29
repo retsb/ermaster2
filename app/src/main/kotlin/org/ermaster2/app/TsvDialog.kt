@@ -77,7 +77,7 @@ internal fun TsvPanel(diagram: Diagram, initialText: String, initialTable: Strin
         )
         Spacer(Modifier.height(10.dp))
         HorizontalDivider()
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp).testTag("tsv-preview")) {
+        ScrollColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp).testTag("tsv-preview")) {
             if (plan.fields.isNotEmpty()) {
                 val fields = plan.fields.joinToString(" | ") { it?.label ?: "–" }
                 Text(

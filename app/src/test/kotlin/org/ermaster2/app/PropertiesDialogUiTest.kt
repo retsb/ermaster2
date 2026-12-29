@@ -13,12 +13,14 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -57,6 +59,8 @@ import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
+import java.io.File
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -646,5 +650,23 @@ class PropertiesDialogUiTest {
         assertTrue(field.fetchSemanticsNode().size.height > 30)
         val image = field.captureToImage().toAwtImage()
         assertTrue((0 until image.height).any { y -> (0 until image.width).any { x -> image.getRGB(x, y) == LightExtraColors.sqlKeyword.toArgb() } })
+    }
+
+    @Test
+    fun `the policy fields show a scroll bar only when there is more than fits`() {
+        val policy = Policy("p1", "own_rows", using = "tenant_id = 5 AND EXISTS (SELECT 1 FROM member WHERE name = 'x')", check = "tenant_id = 5")
+        for ((height, more) in listOf(660 to false, 420 to true)) {
+            runDesktopComposeUiTest(920, height) {
+                val editor = EditorState(diagram.copy(tables = listOf(orders.copy(rowSecurity = RowSecurity(enabled = true, policies = listOf(policy))), customer)))
+                editor.openDialog(setOf("t1"))
+                setContent { AppTheme { Surface { PropertiesDialogContent(editor) } } }
+                waitForIdle()
+                onNodeWithTag("tab-policies").performClick()
+                waitForIdle()
+                File("build/test-output").mkdirs()
+                ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File("build/test-output/dialog-policies-$height.png"))
+                onAllNodesWithTag("scrollbar").assertCountEquals(if (more) 1 else 0)
+            }
+        }
     }
 }

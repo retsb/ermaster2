@@ -396,11 +396,17 @@ internal fun PolicyFields(editor: EditorState, table: Table, p: Policy) {
     val tid = table.id
     fun change(key: String, f: (Policy) -> Policy) = editor.edit("$tid.${p.id}.$key") { DiagramEdits.updatePolicy(it, tid, p.id, f) }
 
-    Labeled(Txt.common.name) {
-        CompactField(p.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth(), tag = "policy-name")
-    }
-    Labeled(Txt.tableItems.policyCommand) {
-        Dropdown(p.command.name, PolicyCommand.entries, { it.name }, Modifier.fillMaxWidth()) { v -> change("command") { it.copy(command = v) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1.6f)) {
+            Labeled(Txt.common.name) {
+                CompactField(p.name, { v -> change("name") { it.copy(name = v) } }, Modifier.fillMaxWidth(), tag = "policy-name")
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Labeled(Txt.tableItems.policyCommand) {
+                Dropdown(p.command.name, PolicyCommand.entries, { it.name }, Modifier.fillMaxWidth()) { v -> change("command") { it.copy(command = v) } }
+            }
+        }
     }
     Labeled(Txt.tableItems.policyRoles) {
         // the text stays as typed while it means these roles: "app, app" on the way to "app, app_admin"

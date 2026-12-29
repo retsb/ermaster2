@@ -162,6 +162,8 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   `EditorState.edit` refreshes them after every change; IDs, comments and hand-entered types stay by name, and the state
   before the current editing step is a fallback so that a comment survives typing. The database test compares derived
   names and types with the PostgreSQL catalog. If the query cannot be analyzed, the columns stay manual.
+  Functions in the query give types when the model's own SQL creates them, in PostgreSQL only (2026-12-29, #186): elsewhere the columns stand in the body.
+  Not known, with a hint: results of `OUT` parameters, overloads that return different things, `record` without columns in the query.
 - The DDL writes indexes before foreign keys, because a foreign key may reference a unique index.
   With the export option "Indizes" switched off, such a foreign key fails in the database.
 - Deferrable unique constraints are not offered as FK targets (PostgreSQL rejects them).

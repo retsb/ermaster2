@@ -68,7 +68,7 @@ Contents:
   bar and the system dialogs (file chooser, color chooser, questions) stay light.
 
   ![Dark appearance](images/editor-dark-en.png)
-- **SQL in color:** fields that hold SQL (the query of a view, own SQL, conditions, expressions, free text) highlight keywords, strings, comments and names in quotes. Words
+- **SQL in color:** fields that hold SQL (the query of a view, own SQL, conditions, expressions, free text) highlight keywords, strings, numbers, functions, comments and names in quotes. Words
   that the model's database also allows as names, e.g. `TYPE`, are mostly colored only in capitals. The colors help with reading, they are no check.
 - **Side panel or dialogs:** **Settings → Edit properties** chooses where the properties are: "In the side panel" (default) or
   "In dialogs", see [Properties in dialogs](#properties-in-dialogs).
@@ -1185,10 +1185,11 @@ In the panel of a view:
   - **Names** as in PostgreSQL: the alias (`AS …`), otherwise the column name, for functions their name (`count`),
     otherwise `?column?`.
   - **Types** from the tables and views of the diagram that the query reads (`FROM`, `JOIN`, subqueries, `WITH`); `*`
-    and `t.*` are resolved. Casts (`::date`), `count`, texts and numbers give a type too. Where no type follows (e.g.
+    and `t.*` are resolved. With PostgreSQL also from functions that the model's [own SQL](#own-sql) creates and that return a table, `TABLE (…)` or a plain
+    type (`FROM open_tickets('new') t`). Column aliases (`FROM t AS x(a, b)`) rename the columns. Casts (`::date`), `count`, texts and numbers give a type too. Where no type follows (e.g.
     `sum(…)`, `CASE`), the type field stays free for entering one.
   - **Comments** are entered per column; they are kept by column name, even when the query changes.
-  - Hints appear as warnings below, e.g. about tables that are not in the diagram, or duplicate column names.
+  - Hints appear as warnings below, e.g. about tables that are not in the diagram, functions with an unknown result, or duplicate column names.
   - If the query cannot be analyzed (syntax error, `*` on an unknown table), the columns stay unchanged and can be
     maintained by hand (**+ Column**).
   - In the SQL export, only the column comments produce statements of their own (`COMMENT ON COLUMN`).

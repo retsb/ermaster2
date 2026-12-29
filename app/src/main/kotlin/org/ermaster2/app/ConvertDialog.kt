@@ -86,7 +86,7 @@ internal fun ConvertPanel(
                 }
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).verticalScroll(rememberScrollState())) {
+        ScrollColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
             if (result.rules.isNotEmpty()) {
                 Heading(Txt.convertDialog.choices)
                 Text(

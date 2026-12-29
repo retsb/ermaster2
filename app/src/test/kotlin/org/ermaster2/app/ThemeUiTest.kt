@@ -98,7 +98,7 @@ class ThemeUiTest {
             check("foreign key", extra.foreignKey, scheme.surface)
             check("foreign key in an opened column", extra.foreignKey, scheme.surfaceVariant)
             check("placeholder", extra.placeholder, scheme.surface)
-            for ((what, color) in listOf("keyword" to extra.sqlKeyword, "string" to extra.sqlString, "comment" to extra.sqlComment, "quoted name" to extra.sqlIdentifier)) check("SQL $what", color, scheme.surface)
+            for ((what, color) in listOf("keyword" to extra.sqlKeyword, "string" to extra.sqlString, "comment" to extra.sqlComment, "number" to extra.sqlNumber, "function" to extra.sqlFunction, "quoted name" to extra.sqlIdentifier)) check("SQL $what", color, scheme.surface)
             for ((kind, color) in listOf("error" to scheme.error, "warning" to extra.warning)) {
                 check(kind, color, scheme.surface)
                 check("$kind in its box", color, color.copy(alpha = HINT_BACKGROUND).compositeOver(scheme.surface))

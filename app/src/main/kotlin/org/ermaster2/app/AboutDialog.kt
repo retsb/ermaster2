@@ -102,12 +102,14 @@ internal fun AboutPanel(onClose: () -> Unit) {
         shown?.let { legal ->
             Spacer(Modifier.height(12.dp))
             val text = AppInfo.legalText(legal.file) ?: Txt.aboutDialog.textNotFound
-            SelectionContainer(Modifier.weight(1f).fillMaxWidth()) {
-                Text(
-                    text,
-                    fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp,
-                    modifier = Modifier.verticalScroll(rememberScrollState()).testTag("about-legal"),
-                )
+            ScrollColumn(Modifier.weight(1f).fillMaxWidth()) {
+                SelectionContainer {
+                    Text(
+                        text,
+                        fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp,
+                        modifier = Modifier.testTag("about-legal"),
+                    )
+                }
             }
         }
     }

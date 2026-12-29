@@ -203,7 +203,7 @@ class PostgresDatabaseTest {
             val derived = DynamicTest.dynamicTest("view columns derived from the query match the catalog") {
                 db.createConnection("").use { conn ->
                     reset(conn)
-                    val diagram = derivedColumnsDiagram
+                    val diagram = functionColumnsDiagram
                     conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(diagram)) }
                     for (v in diagram.tables.filter { it.isView && it.view!!.sql.isNotBlank() }) {
                         val analysis = ViewColumns.analyze(diagram, v)

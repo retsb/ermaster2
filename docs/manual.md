@@ -68,7 +68,7 @@ Inhalt:
   sind immer hell. Die Menüleiste und die Dialoge des Systems (Dateiauswahl, Farbauswahl, Rückfragen) bleiben hell.
 
   ![Dunkle Darstellung](images/editor-dark.png)
-- **SQL in Farbe:** Felder, in denen SQL steht (Abfrage einer View, eigenes SQL, Bedingungen, Ausdrücke, Freitext), heben Schlüsselwörter, Texte, Kommentare und Namen in
+- **SQL in Farbe:** Felder, in denen SQL steht (Abfrage einer View, eigenes SQL, Bedingungen, Ausdrücke, Freitext), heben Schlüsselwörter, Texte, Zahlen, Funktionen, Kommentare und Namen in
   Anführungszeichen hervor. Wörter, die in der Datenbank des Modells auch ein Name sein dürfen, z. B. `TYPE`, werden meist nur in Großbuchstaben gefärbt. Die Farben sind eine
   Lesehilfe, keine Prüfung.
 - **Seitenleiste oder Dialoge:** Unter **Einstellungen → Eigenschaften bearbeiten** lässt sich wählen, wo die Eigenschaften
@@ -1211,10 +1211,11 @@ Im Panel einer View:
   sich eine gelesene Tabelle ändert:
   - **Namen** wie in PostgreSQL: Alias (`AS …`), sonst Spaltenname, bei Funktionen deren Name (`count`), sonst `?column?`.
   - **Typen** aus den Tabellen und Views des Diagramms, die die Abfrage liest (`FROM`, `JOIN`, Unterabfragen, `WITH`);
-    `*` und `t.*` werden aufgelöst. Bei Casts (`::date`), `count`, Texten und Zahlen ergibt sich der Typ ebenfalls.
+    `*` und `t.*` werden aufgelöst. Bei PostgreSQL auch aus Funktionen, die das [eigene SQL](#eigenes-sql) des Modells anlegt und die eine Tabelle, `TABLE (…)` oder
+    einen einfachen Typ zurückgeben (`FROM offene_tickets('neu') t`). Spaltenaliasse (`FROM t AS x(a, b)`) benennen die Spalten um. Bei Casts (`::date`), `count`, Texten und Zahlen ergibt sich der Typ ebenfalls.
     Wo er sich nicht ergibt (z. B. `sum(…)`, `CASE`), bleibt das Typ-Feld frei zum Eintragen.
   - **Kommentare** trägst du je Spalte ein; sie bleiben über den Spaltennamen erhalten, auch wenn du die Abfrage änderst.
-  - Darunter stehen Hinweise als Warnung, z. B. auf Tabellen, die nicht im Diagramm sind, oder doppelte Spaltennamen.
+  - Darunter stehen Hinweise als Warnung, z. B. auf Tabellen, die nicht im Diagramm sind, Funktionen mit unbekanntem Ergebnis oder doppelte Spaltennamen.
   - Lässt sich die Abfrage nicht auswerten (Syntaxfehler, `*` auf eine unbekannte Tabelle), bleiben die Spalten
     unverändert und lassen sich von Hand pflegen (**+ Spalte**).
   - Im SQL-Export erzeugen nur die Spaltenkommentare eigene Anweisungen (`COMMENT ON COLUMN`).

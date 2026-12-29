@@ -10,13 +10,17 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.SqlSection
+import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.model.Database
 
-/** Simple syntax highlighting for the DDL preview and the fields with SQL: comments, strings, names in quotes, keywords. */
+/** Simple syntax highlighting for the DDL preview and the fields with SQL: comments, strings, names in quotes, keywords, numbers, functions. */
 object SqlHighlighter {
 
-    /** Words, variables (`@table`) and temporary tables (`#order`) as a whole: these are no keywords. */
-    private val WORD = Regex("""[\p{L}_@#][\p{L}\p{N}_@#$]*+""")
+    /** Numbers and words; variables (`@table`) and temporary tables (`#order`) as a whole: these are no keywords. */
+    private val WORD = Regex("""[\p{L}_@#][\p{L}\p{N}_@#$]*+|0[xX][0-9a-fA-F]++|\d++(?:\.\d++)?+(?:[eE][+-]?\d++)?+""")
+
+    /** Behind these the name before a parenthesis is that of a table or of a list of columns: `INSERT INTO t(a)`, `f() AS t(a)`; or a part of a type: `interval day(3) to second(2)`. */
+    private val BEFORE_COLUMNS = setOf("TABLE", "INTO", "REFERENCES", "AS", "WITH", "RECURSIVE", "EXISTS", "VIEW", "TYPE", "INDEX", "INTERVAL", "TO")
 
     /** Keywords: [anyCase] also in lower case, [upperCase] only in upper case, because they are usual names as well (`key`, `comment`). */
     class Words(val upperCase: Set<String>, val anyCase: Set<String> = emptySet()) {
@@ -45,6 +49,9 @@ object SqlHighlighter {
         """,
     )
 
+    /** Never functions, also where they have no color, as in the preview of the export; types not every configuration lists by this name. */
+    private val NO_FUNCTION = CLEAR + USUAL - setOf("LEFT", "RIGHT", "REPLACE", "IF") + words("KEY PRIMARY FOREIGN UNIQUE CHECK INCLUDE CHAR NCHAR VARCHAR NVARCHAR VARYING NUMERIC DECIMAL")
+
     private fun words(text: String) = text.trim().split(Regex("\\s+")).toSet()
 
     /** Keywords for a field in which the user writes SQL for the database of [config]. */
@@ -62,20 +69,51 @@ object SqlHighlighter {
         val string = SpanStyle(color = colors.sqlString)
         val comment = SpanStyle(color = colors.sqlComment, fontStyle = FontStyle.Italic)
         val identifier = SpanStyle(color = colors.sqlIdentifier)
+        val number = SpanStyle(color = colors.sqlNumber)
+        val function = SpanStyle(color = colors.sqlFunction)
+        val typeSystem = DialectConfig.of(database).typeSystem
+        // varchar(20) is no function, nor is enum('a'), which is no valid type without its values; the same few types occur again and again
+        val types = HashMap<String, Boolean>()
+        fun isType(word: String) = types.getOrPut(word.lowercase()) { typeSystem.classify(word).let { it is TypeCheck.Known || it == TypeCheck.Invalid } }
 
         fun code(part: String, offset: Int) {
-            fun keywords(from: Int, to: Int) {
+            var before = ""
+            var index = false
+
+            fun plain(from: Int, to: Int) {
+                var end = from
                 // only up to the next section: with few words in the text each search would run through the rest of it
                 for (m in WORD.findAll(part.substring(from, to))) {
                     val start = from + m.range.first
+                    val next = start + m.value.length
                     // behind a dot stands a name: t.user
-                    if (part.getOrNull(start - 1) != '.' && words.isKeyword(m.value)) add(keyword, offset + start, offset + start + m.value.length)
+                    val qualified = part.getOrNull(start - 1) == '.'
+                    for (k in end until start) {
+                        if (!qualified && !part[k].isWhitespace()) before = ""
+                        if (part[k] == ';') index = false
+                    }
+                    val word = m.value.uppercase()
+                    // CREATE INDEX i ON t(a), but JOIN t ON lower(a) = b
+                    val columns = before in BEFORE_COLUMNS || (index && before == "ON")
+                    val style = when {
+                        m.value[0].isDigit() -> number
+                        !qualified && words.isKeyword(m.value) -> keyword
+                        part.getOrNull(next) == '(' && !columns && (qualified || (word !in NO_FUNCTION && !isType(m.value))) -> function
+                        else -> null
+                    }
+                    if (style != null) add(style, offset + start, offset + next)
+                    // in app.f the word before is the one before app
+                    if (part.getOrNull(next) != '.') before = word
+                    if (word == "INDEX") index = true
+                    end = next
                 }
             }
             var last = 0
             for (s in SqlSection.of(part, database, script)) {
-                keywords(last, s.start)
+                plain(last, s.start)
                 last = s.end
+                // "app".t stands behind the same word as t
+                if (s.kind != SqlSection.Kind.NAME) before = ""
                 when (s.kind) {
                     SqlSection.Kind.COMMENT -> add(comment, offset + s.start, offset + s.end)
                     SqlSection.Kind.STRING -> add(string, offset + s.start, offset + s.end)
@@ -91,7 +129,7 @@ object SqlHighlighter {
                     }
                 }
             }
-            keywords(last, part.length)
+            plain(last, part.length)
         }
         code(sql, 0)
     }

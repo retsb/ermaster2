@@ -159,7 +159,8 @@ internal fun PropertiesContent(editor: EditorState, modifier: Modifier) {
     val sqlBlock = single?.let { id -> diagram.sqlBlocks.firstOrNull { it.id == id } }
     val category = shownCategory(editor)
     ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
-        Column(Modifier.verticalScroll(rememberScrollState()).then(modifier)) {
+        // the bar lies in the padding of the panel
+        ScrollColumn(inset = 0.dp, contentModifier = modifier) {
             // separate field states per element so that nothing carries over when the selection changes
             key(single ?: editor.activeCategoryId) {
                 when {

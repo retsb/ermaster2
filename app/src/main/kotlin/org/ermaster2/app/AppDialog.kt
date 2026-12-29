@@ -60,7 +60,7 @@ internal fun DialogBody(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.testTag(tag).padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 12.dp)) {
-        Column(Modifier.weight(1f, fill).then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier), content = content)
+        if (scroll) ScrollColumn(Modifier.weight(1f, fill), content = content) else Column(Modifier.weight(1f, fill), content = content)
         HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 8.dp))
         footer()
     }
