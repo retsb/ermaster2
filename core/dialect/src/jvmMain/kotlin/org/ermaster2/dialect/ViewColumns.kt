@@ -53,7 +53,7 @@ sealed interface ViewAnalysis {
  */
 object ViewColumns {
 
-    fun analyze(d: Diagram, view: Table): ViewAnalysis = analyze(d, view.view?.sql.orEmpty(), setOf(view.id))
+    fun analyze(d: Diagram, view: Table): ViewAnalysis = analyze(Model(d), view.view?.sql.orEmpty(), setOf(view.id))
 
     /**
      * Updates the columns of every view whose query can be analyzed. Columns keep their ID and comment
@@ -66,9 +66,10 @@ object ViewColumns {
         if (views == 0) return d
         synchronized(cache) { maxCached = maxOf(maxCached, views * 2) }
         var changed = false
+        val model = Model(d)
         val tables = d.tables.map { t ->
             if (!t.isView || t.view!!.sql.isBlank()) return@map t
-            val analysis = analyze(d, t) as? ViewAnalysis.Columns ?: return@map t
+            val analysis = analyze(model, t.view!!.sql, setOf(t.id)) as? ViewAnalysis.Columns ?: return@map t
             val earlier = before?.table(t.id)?.columns.orEmpty().filter { e -> t.columns.none { it.name.equals(e.name, ignoreCase = true) } }
             val columns = merge(t.columns + earlier, analysis.columns)
             if (columns == t.columns) t else t.copy(columns = columns).also { changed = true }
@@ -91,12 +92,23 @@ object ViewColumns {
 
     // ------------------------------------------------------------ Analysis
 
-    private fun analyze(d: Diagram, sql: String, visiting: Set<String>): ViewAnalysis {
+    /** The diagram with its tables by name: a search through all of them for each table of each view would be slow in a large model. */
+    private class Model(val d: Diagram) {
+        private val byName by lazy { d.tables.groupBy { key(it.name) } }
+
+        fun named(name: String): List<Table> = byName[key(name)].orEmpty()
+
+        /** Letter by letter as `equals(ignoreCase = true)` compares; `lowercase()` of the whole name differs for `İl` or a final sigma. */
+        private fun key(name: String) = String(CharArray(name.length) { name[it].uppercaseChar().lowercaseChar() })
+    }
+
+    private fun analyze(model: Model, sql: String, visiting: Set<String>): ViewAnalysis {
+        val d = model.d
         if (sql.isBlank()) return ViewAnalysis.Failed(Txt.viewColumns.noQuery)
         val select = parse(sql) ?: return ViewAnalysis.Failed(Txt.viewColumns.queryCannotAnalyzedSyntax)
         val hints = mutableListOf<String>()
         return try {
-            val columns = Analyzer(d, visiting, hints).select(select, emptyMap())
+            val columns = Analyzer(model, visiting, hints).select(select, emptyMap())
             val duplicates = columns.groupBy { it.name.lowercase() }.filter { it.value.size > 1 }.keys
             // SQLite renames duplicates itself (x, x:1); PostgreSQL and MySQL reject the view
             if (d.database != Database.SQLITE) {
@@ -114,7 +126,8 @@ object ViewColumns {
     /** [function]: the name of the function the source is, if it is one. */
     private class Source(val alias: String, val columns: List<DerivedColumn>?, val function: String? = null)
 
-    private class Analyzer(val d: Diagram, val visiting: Set<String>, val hints: MutableList<String>) {
+    private class Analyzer(val model: Model, val visiting: Set<String>, val hints: MutableList<String>) {
+        private val d = model.d
         private val config = DialectConfig.of(d.database)
         private val sqlite = d.database == Database.SQLITE
         private val mysql = config.family == "mysql"
@@ -255,9 +268,9 @@ object ViewColumns {
 
         /** Columns of a table or view of the diagram; a view is analyzed itself (guarded against cycles). */
         private fun relation(schema: String?, name: String): List<DerivedColumn>? {
-            val match = config.inSchema(d, d.tables.filter { same(it.name, name) }, schema).firstOrNull() ?: return null
+            val match = config.inSchema(d, model.named(name).filter { same(it.name, name) }, schema).firstOrNull() ?: return null
             if (match.isView && match.id !in visiting) {
-                (analyze(d, match.view!!.sql, visiting + match.id) as? ViewAnalysis.Columns)?.let { return it.columns }
+                (analyze(model, match.view!!.sql, visiting + match.id) as? ViewAnalysis.Columns)?.let { return it.columns }
             }
             return match.columns.map { DerivedColumn(it.name, if (postgres) baseType(it.type) else it.type) }
         }
