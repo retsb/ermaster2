@@ -97,6 +97,8 @@ Inhalt:
 | **Speichern** (Strg+S) | speichert als `.erm2` |
 | **Speichern unter…** (Strg+Umschalt+S) | neuer Dateiname |
 | **Für andere Datenbank speichern…** | Kopie des Modells für eine andere Datenbank als neue `.erm2`, siehe [Für andere Datenbank speichern](#für-andere-datenbank-speichern) |
+| **Mit älterer Fassung vergleichen…** | zeigt, was sich gegenüber einer älteren `.erm2` geändert hat, siehe [Mit älterer Fassung vergleichen](#mit-älterer-fassung-vergleichen) |
+| **Änderungen ab jetzt verfolgen** | merkt sich den jetzigen Stand und zeigt, was sich seitdem ändert, siehe [Mit älterer Fassung vergleichen](#mit-älterer-fassung-vergleichen) |
 
 - **Speichern** schreibt die Datei erst vollständig neben die alte und ersetzt sie dann in einem Schritt; ein Abbruch
   hinterlässt keine halbe Datei. Zugriffsrechte der Datei bleiben erhalten, eine neue Datei bekommt die üblichen Rechte.
@@ -701,6 +703,31 @@ an, z. B. ein PostgreSQL-Modell für MySQL. Das geöffnete Modell bleibt unverä
 Was mit Views, Constraints, Indizes, Fremdschlüsseln, Namen, Typen und Defaults je Zieldatenbank geschieht, fasst
 [Für andere Datenbank speichern – was sich ändert](conversion.md) zusammen.
 
+### Mit älterer Fassung vergleichen
+
+**Datei → Mit älterer Fassung vergleichen…** fragt nach einer älteren `.erm2`-Datei des Modells, zum Beispiel einer aus git
+oder einer Sicherung, und zeigt links neben der Zeichenfläche, was sich am Schema seitdem geändert hat.
+
+![Liste der Unterschiede neben der Zeichenfläche](images/compare.png)
+
+- `+` ist neu, `−` ist weggefallen, `~` ist geändert; darunter stehen der alte und der neue Wert.
+- **Ein Klick führt zum Element** und öffnet im Eigenschaftenbereich die Spalte, den Index, den Constraint oder die Policy. Was in einer Tabelle weggefallen ist, führt zur
+  Tabelle; eine weggefallene Tabelle, View oder Beziehung lässt sich nicht anklicken. Sind die Eigenschaften in Dialogen eingestellt, wählt der Klick das Element nur aus; ein Doppelklick auf
+  der Zeichenfläche öffnet es. Eigenes SQL und Einstellungen des Modells öffnen ihren Dialog sofort.
+- Die Liste bleibt beim Weiterarbeiten stehen und folgt jeder Änderung, auch einer ungespeicherten. Das ✕ schließt sie.
+- Was verglichen wird und wann Umbenennungen erkannt werden, steht unter [Zwei Fassungen vergleichen](#zwei-fassungen-vergleichen);
+  für die Kommandozeile gelten dieselben Regeln.
+
+**Migrationsskript…** (nur PostgreSQL) zeigt das SQL, das eine Datenbank vom alten auf den neuen Stand bringt, zum Kopieren oder Speichern.
+Es ist ein Entwurf: Bitte vorher [Migrationsskript für PostgreSQL](#migrationsskript-für-postgresql) lesen.
+
+![Migrationsskript](images/migration.png)
+
+**Datei → Änderungen ab jetzt verfolgen** braucht keine ältere Datei: ERMaster2 merkt sich den jetzigen Stand, auch einen ungespeicherten, und Liste und Skript
+wachsen mit jeder Änderung mit. Speichern ändert daran nichts. Im Skript steht das Ergebnis, nicht jeder Schritt: Eine Spalte, die angelegt und wieder
+gelöscht wurde, kommt nicht vor. Der Anfangsstand ist nur gemerkt, bis das Modell oder die Liste geschlossen wird; vorher fragt ERMaster2 nach, wenn das Skript
+noch nicht gespeichert oder kopiert ist (bei Datenbanken ohne Skript immer, wenn sich etwas geändert hat). Für längere Arbeiten eine Kopie der Datei aufheben und später damit vergleichen.
+
 ### Änderungen von außen, z. B. durch eine KI
 
 Eine geöffnete `.erm2`-Datei darf gleichzeitig ein anderes Programm bearbeiten, etwa eine KI wie Claude Code, ein
@@ -850,7 +877,8 @@ Der Ordner steht nach der Installation nicht im Suchpfad; entweder den ganzen Pf
 
 ### Zwei Fassungen vergleichen
 
-`compare-model` zeigt, was sich am Schema gegenüber einer älteren Fassung geändert hat, zum Beispiel gegenüber der in git:
+`compare-model` zeigt, was sich am Schema gegenüber einer älteren Fassung geändert hat, zum Beispiel gegenüber der in git
+(in der App: [Mit älterer Fassung vergleichen](#mit-älterer-fassung-vergleichen)):
 
 ```bash
 git show HEAD:./shop.erm2 > shop-old.erm2

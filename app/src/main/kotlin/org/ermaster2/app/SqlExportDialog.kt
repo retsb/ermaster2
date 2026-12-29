@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialects.Dialects
+import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Texts
@@ -90,9 +91,6 @@ internal fun SqlExportPanel(
     val options = diagram.exportOptions
     // the language is a key: the SQL headings are translated
     val sql = remember(diagram, Texts.language) { dialect.generate(diagram) }
-    // expand tabs only for display; saving and copying keep them
-    val colors = extraColors
-    val highlighted = remember(sql, colors) { SqlHighlighter.highlight(sql.replace("\t", "    "), diagram.database, colors) }
     val offered = dialect.config.export.options
     var copied by remember(sql) { mutableStateOf(false) }
 
@@ -162,22 +160,27 @@ internal fun SqlExportPanel(
                 }
             }
             Spacer(Modifier.width(16.dp))
-            val vertical = rememberScrollState()
-            val horizontal = rememberScrollState()
-            Box(
-                Modifier.weight(1f).fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Box(Modifier.fillMaxSize().verticalScroll(vertical).horizontalScroll(horizontal).padding(12.dp).testTag("sql-preview")) {
-                    SelectionContainer {
-                        Text(highlighted, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, softWrap = false)
-                    }
-                }
-                if (vertical.maxValue in 1 until Int.MAX_VALUE) VerticalScrollbar(rememberScrollbarAdapter(vertical), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(bottom = 12.dp))
-                if (horizontal.maxValue in 1 until Int.MAX_VALUE) HorizontalScrollbar(rememberScrollbarAdapter(horizontal), Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(end = 12.dp))
+            SqlPreview(sql, diagram.database, Modifier.weight(1f).fillMaxHeight(), "sql-preview")
+        }
+    }
+}
+
+/** [sql] in color, to read and select; it scrolls in both directions. */
+@Composable
+internal fun SqlPreview(sql: String, database: Database, modifier: Modifier, tag: String) {
+    // expand tabs only for display; saving and copying keep them
+    val colors = extraColors
+    val highlighted = remember(sql, colors) { SqlHighlighter.highlight(sql.replace("\t", "    "), database, colors) }
+    val vertical = rememberScrollState()
+    val horizontal = rememberScrollState()
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).border(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Box(Modifier.fillMaxSize().verticalScroll(vertical).horizontalScroll(horizontal).padding(12.dp).testTag(tag)) {
+            SelectionContainer {
+                Text(highlighted, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, softWrap = false)
             }
         }
+        if (vertical.maxValue in 1 until Int.MAX_VALUE) VerticalScrollbar(rememberScrollbarAdapter(vertical), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(bottom = 12.dp))
+        if (horizontal.maxValue in 1 until Int.MAX_VALUE) HorizontalScrollbar(rememberScrollbarAdapter(horizontal), Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(end = 12.dp))
     }
 }
 

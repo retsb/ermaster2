@@ -53,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -382,6 +383,24 @@ internal fun ColumnHeader() {
     }
 }
 
+/** The row of [partId], which comes into view when [EditorState.scrollToPart] names it. */
+@Composable
+internal fun Modifier.scrollTarget(editor: EditorState, partId: String): Modifier {
+    val row = remember { BringIntoViewRequester() }
+    LaunchedEffect(editor.scrollToPart) {
+        if (editor.scrollToPart == partId) {
+            try {
+                withFrameNanos { } // the row has just been expanded: its height is known after the layout
+                row.bringIntoView()
+            } finally {
+                // also when another element is selected meanwhile; a newer request stays
+                if (editor.scrollToPart == partId) editor.scrollToPart = null
+            }
+        }
+    }
+    return bringIntoViewRequester(row)
+}
+
 /** A column in the grid of a table; [details]: the selected one shows its other properties below, otherwise they stand elsewhere. */
 @Composable
 internal fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: Boolean, details: Boolean = true) {
@@ -405,7 +424,7 @@ internal fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey:
     }
 
     Column(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().scrollTarget(editor, c.id)
             .background(if (expanded) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent, RoundedCornerShape(4.dp))
             .onFocusEvent { if (it.hasFocus) editor.focusedColumnId = c.id }
             .clickable { editor.focusedColumnId = if (expanded && details) null else c.id }

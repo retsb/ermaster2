@@ -155,7 +155,7 @@ private fun SectionHeader(title: String, count: Int, addLabel: String, onAdd: ()
 private fun Expandable(editor: EditorState, id: String, summary: String, content: @Composable () -> Unit) {
     val expanded = editor.expandedItemId == id
     Column(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().scrollTarget(editor, id)
             .background(if (expanded) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent, RoundedCornerShape(4.dp))
             .padding(2.dp)
     ) {

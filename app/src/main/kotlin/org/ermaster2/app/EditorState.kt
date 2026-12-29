@@ -517,6 +517,7 @@ class EditorState(
         val match = matches[searchIndex]
         reveal(match.elementId)
         if (match.columnId != null) focusedColumnId = match.columnId
+        scrollTo(match.elementId, match.columnId)
     }
 
     /** Opens the current hit in a dialog, whatever has been selected since. */
@@ -533,6 +534,16 @@ class EditorState(
         selection = setOf(elementId)
         revealRequest = elementId to ((revealRequest?.second ?: 0) + 1)
     }
+
+    /** An older version of the model, whose differences are listed beside the canvas; `null` = no comparison. */
+    internal var comparison: OlderVersion?
+        // the open file may be replaced by one for another database, and undo leads back
+        get() = olderVersion?.takeIf { it.diagram.database == diagram.database }
+        set(value) { olderVersion = value }
+    private var olderVersion by mutableStateOf<OlderVersion?>(null)
+
+    /** Column, index, constraint or policy the panel should scroll to; cleared by its row. */
+    var scrollToPart by mutableStateOf<String?>(null)
 
     // ------------------------------------------------------------ Model check
 
@@ -604,6 +615,24 @@ class EditorState(
             inColumn && issue.field == ModelCheck.Field.TYPE -> focusColumnType = issue.columnId
             else -> focusCanvas()
         }
+    }
+
+    /**
+     * Leads to the table, view, relationship or own SQL [elementId], in the panel to its column, index, constraint or policy [partId].
+     * With properties in dialogs only what has no place on the canvas opens one, as in the search: a dialog would cover the list the user comes from.
+     */
+    fun showPart(elementId: String, partId: String?) {
+        if (propertiesInDialogs && isSqlBlock(elementId)) return openDialog(setOf(elementId))
+        reveal(elementId)
+        focusedColumnId = partId?.takeIf { diagram.table(elementId)?.column(it) != null }
+        expandedItemId = partId.takeIf { focusedColumnId == null }
+        scrollTo(elementId, partId)
+        focusCanvas()
+    }
+
+    /** Only the panel has rows to scroll to, and it lists no columns of a view. */
+    private fun scrollTo(elementId: String, partId: String?) {
+        scrollToPart = partId.takeIf { !propertiesInDialogs && diagram.table(elementId)?.isView == false }
     }
 
     /** Selects [ids] and, with properties in dialogs, opens theirs; an open dialog (the one of the model) ends and keeps its changes. */

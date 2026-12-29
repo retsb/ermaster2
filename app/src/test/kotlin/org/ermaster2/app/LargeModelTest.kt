@@ -10,6 +10,7 @@ import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.DiagramSearch
 import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.edit.ForeignKeyIndexes
+import org.ermaster2.edit.SchemaDiff
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
@@ -68,6 +69,18 @@ class LargeModelTest {
             Table("v$i", "view_$i", Bounds(0, 0), view = ViewDefinition(sql))
         }
         return AutoArrange.arrange(ViewColumns.refresh(Diagram(tables + views, relationships)), DiagramStyle())
+    }
+
+    /** Every third table renamed, a column of every other one changed, and every tenth table deleted. */
+    private fun changed(d: Diagram): Diagram = DiagramEdits.delete(d, d.tables.filterIndexed { i, _ -> i % 10 == 9 }.map { it.id }.toSet()).let { kept ->
+        kept.copy(tables = kept.tables.mapIndexed { i, t ->
+            when {
+                t.isView -> t
+                i % 3 == 0 -> t.copy(name = "new_${t.name}")
+                i % 3 == 1 -> t.copy(columns = t.columns.map { if (it.name == "value_1") it.copy(type = "bigint") else it })
+                else -> t
+            }
+        })
     }
 
     private val small = model(125)
@@ -143,6 +156,8 @@ class LargeModelTest {
             repeat(100) { i -> editor.edit { DiagramEdits.moveNodes(it, setOf("t$i"), 5, 5) } }
             repeat(100) { editor.undo() }
         },
+        grows("compare two versions", { it to changed(it) }) { (old, new) -> SchemaDiff.of(old, new) },
+        grows("migration script", { it to changed(it) }) { (old, new) -> Dialects.migration(new.database)!!.generate(old, new) },
         grows("diagram layout") { DiagramRenderer().layout(it) },
         grows("draw", { DiagramRenderer().layout(it) }) { layout ->
             Surface.makeRasterN32Premul(1600, 1000).use { surface ->

@@ -35,6 +35,9 @@ data class PanelWidths(val palette: Float = PALETTE, val properties: Float = PRO
         private const val MAX_PALETTE = 360f
         private const val MIN_PROPERTIES = 320f
         private const val MIN_CANVAS = 200f
+
+        /** All three at their narrowest, with the splitters. */
+        const val NARROWEST = MIN_PALETTE + MIN_PROPERTIES + MIN_CANVAS + 10f
     }
 }
 

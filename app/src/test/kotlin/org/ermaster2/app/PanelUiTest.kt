@@ -117,6 +117,15 @@ class PanelUiTest {
     }
 
     @Test
+    fun `dragging one splitter keeps the width the other pane has with more room`() = runDesktopComposeUiTest(width = 800, height = 700) {
+        var saved: PanelWidths? = null
+        setContent { AppTheme { Surface { MainLayout(editor(listOf("bigint")), PanelWidths(196f, 700f), { saved = it }) {} } } }
+        onNodeWithTag("splitter-palette").performMouseInput { moveTo(center); press(); repeat(10) { moveBy(Offset(-4f, 0f)) }; release() }
+        waitForIdle()
+        assertEquals(700f, saved!!.properties)
+    }
+
+    @Test
     fun `widths fit into a small window`() {
         assertEquals(PanelWidths(150f, 320f), PanelWidths(196f, 900f).fitted(600f))
         assertEquals(PanelWidths(196f, 604f), PanelWidths(196f, 900f).fitted(1000f))
