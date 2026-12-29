@@ -68,6 +68,8 @@ Contents:
   bar and the system dialogs (file chooser, color chooser, questions) stay light.
 
   ![Dark appearance](images/editor-dark-en.png)
+- **SQL in color:** fields that hold SQL (the query of a view, own SQL, conditions, expressions, free text) highlight keywords, strings, comments and names in quotes. Words
+  that the model's database also allows as names, e.g. `TYPE`, are mostly colored only in capitals. The colors help with reading, they are no check.
 - **Side panel or dialogs:** **Settings → Edit properties** chooses where the properties are: "In the side panel" (default) or
   "In dialogs", see [Properties in dialogs](#properties-in-dialogs).
 - **Help:** **Help → Manual (in the browser)** opens this manual on GitHub, in the language set. **Help → About

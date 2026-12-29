@@ -75,7 +75,7 @@ internal fun TableItems(editor: EditorState, table: Table) {
                 CompactField(
                     text,
                     { v -> editor.edit("$tid.raw$i") { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints.toMutableList().apply { set(i, v) }) } } },
-                    Modifier.weight(1f), placeholder = examples.freeConstraint?.let { Txt.tableItems.example(example = it) }.orEmpty(),
+                    Modifier.weight(1f), placeholder = examples.freeConstraint?.let { Txt.tableItems.example(example = it) }.orEmpty(), outputTransformation = sqlColors(editor),
                 )
                 ActionIcon(RowAction.REMOVE, Txt.propertiesPanel.remove) {
                     editor.edit { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawConstraints = t.rawConstraints.filterIndexed { j, _ -> j != i }) } }
@@ -108,7 +108,7 @@ internal fun TableOptionsField(editor: EditorState, table: Table) {
     if (examples.tableOptions != null || table.rawOptions.isNotBlank()) Labeled(Txt.tableItems.tableOptions) {
         CompactField(
             table.rawOptions, { v -> editor.edit("$tid.options") { DiagramEdits.updateTable(it, tid) { t -> t.copy(rawOptions = v) } } },
-            Modifier.fillMaxWidth(), placeholder = examples.tableOptions?.let { Txt.tableItems.example(example = it) }.orEmpty(),
+            Modifier.fillMaxWidth(), placeholder = examples.tableOptions?.let { Txt.tableItems.example(example = it) }.orEmpty(), outputTransformation = sqlColors(editor),
         )
     }
 }
@@ -223,7 +223,7 @@ internal fun IndexFields(editor: EditorState, table: Table, index: Index) {
     index.columns.forEachIndexed { i, c ->
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 1.dp)) {
             if (c.expression != null) {
-                CompactField(c.expression.orEmpty(), { v -> changeElement(i, "expr") { it.copy(expression = v) } }, Modifier.weight(1.3f), placeholder = Txt.tableItems.expressionEGLowerName)
+                CompactField(c.expression.orEmpty(), { v -> changeElement(i, "expr") { it.copy(expression = v) } }, Modifier.weight(1.3f), placeholder = Txt.tableItems.expressionEGLowerName, outputTransformation = sqlColors(editor))
             } else {
                 Dropdown(table.columnName(c.columnId), table.columns, { it.name }, Modifier.weight(1.3f)) { col ->
                     changeElement(i, "col") { it.copy(columnId = col.id) }
@@ -275,7 +275,7 @@ internal fun IndexFields(editor: EditorState, table: Table, index: Index) {
         }
     }
     if (features.partialIndexes || !index.where.isNullOrBlank()) Labeled(Txt.tableItems.wherePartialIndex) {
-        CompactField(index.where.orEmpty(), { v -> change("where") { it.copy(where = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = Txt.tableItems.noConditionWholeTable)
+        CompactField(index.where.orEmpty(), { v -> change("where") { it.copy(where = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = Txt.tableItems.noConditionWholeTable, outputTransformation = sqlColors(editor))
     }
     if (features.indexOptions || index.options.isNotBlank()) Labeled(Txt.tableItems.options) {
         val example = config.indexMethods.rulesOf(index.method)?.example ?: config.examples.indexOptions
@@ -357,7 +357,7 @@ internal fun CheckFields(editor: EditorState, table: Table, c: CheckConstraint) 
         CompactField(c.name.orEmpty(), { v -> change("name") { it.copy(name = v.ifBlank { null }) } }, Modifier.fillMaxWidth(), placeholder = Txt.common.assignedDatabase)
     }
     Labeled(Txt.tableItems.condition) {
-        CompactField(c.expression, { v -> change("expr") { it.copy(expression = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2, placeholder = Txt.tableItems.conditionExample)
+        CompactField(c.expression, { v -> change("expr") { it.copy(expression = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2, placeholder = Txt.tableItems.conditionExample, outputTransformation = sqlColors(editor))
     }
     TextButton(onClick = { editor.edit { DiagramEdits.deleteTableItem(it, tid, c.id) }; editor.focusCanvas() }) { Text(Txt.tableItems.deleteConstraint) }
 }
@@ -416,12 +416,12 @@ internal fun PolicyFields(editor: EditorState, table: Table, p: Policy) {
     }
     // a condition the command does not have stays visible only while there is one
     if (p.command.using || p.using.isNotBlank()) Labeled(Txt.tableItems.policyUsing) {
-        CompactField(p.using, { v -> change("using") { it.copy(using = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2, placeholder = Txt.tableItems.policyExample, tag = "policy-using")
+        CompactField(p.using, { v -> change("using") { it.copy(using = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2, placeholder = Txt.tableItems.policyExample, tag = "policy-using", outputTransformation = sqlColors(editor))
     }
     if (p.command.check || p.check.isNotBlank()) Labeled(Txt.tableItems.policyCheck) {
         CompactField(
             p.check, { v -> change("check") { it.copy(check = v) } }, Modifier.fillMaxWidth(), singleLine = false, minLines = 2,
-            placeholder = if (p.command.using && p.using.isNotBlank()) Txt.tableItems.policyCheckSame else Txt.tableItems.policyExample, tag = "policy-check",
+            placeholder = if (p.command.using && p.using.isNotBlank()) Txt.tableItems.policyCheckSame else Txt.tableItems.policyExample, tag = "policy-check", outputTransformation = sqlColors(editor),
         )
     }
     CheckRow(Txt.tableItems.policyRestrictive, p.restrictive) { v -> change("restrictive") { it.copy(restrictive = v) } }

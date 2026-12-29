@@ -112,6 +112,8 @@ selection and database, and putting rarely used settings behind a fold, not by l
   in `DiagramStyle.Colors`; the panel and the web viewer take them from there.
 - **Text is readable:** at least 4.5:1 against its background, placeholders and hints included (`ThemeUiTest`,
   `DiagramColorsTest`).
+- **SQL is colored wherever it is written or shown** (2026-12-29, #187): a field for SQL gets `outputTransformation = sqlColors(editor)`. Words that are usual
+  names too (`type`, `state`) are colored only in capitals, unless the database reserves them.
 - **Symbols are drawn icons, not characters:** the system's emoji font shows ✖ and ⚠ in colors of its own
   (`HintIcon`).
 - Icons are own vector drawings in the spirit of ERMaster's (`ToolIcons.kt`).

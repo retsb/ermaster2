@@ -13,9 +13,10 @@ internal object SqlText {
     /**
      * [sql] with blanks for its comments, of the same length and with the same lines. What only looks like one in a string, a quoted name
      * or a function body between dollar signs stays, and so do the executable comments of MySQL. With [strings] these strings and
-     * bodies become blanks too.
+     * bodies become blanks too. [section] is told every comment, string, quoted name and body: its kind, start and end.
+     * [script] is off for a single expression or query: at its start no commands of the clients stand (`REM`, `\echo`, `.read`).
      */
-    fun scan(sql: String, database: Database, strings: Boolean): Scan {
+    fun scan(sql: String, database: Database, strings: Boolean, script: Boolean = true, section: (SqlSection.Kind, Int, Int) -> Unit = { _, _, _ -> }): Scan {
         val mysql = database.isMysql
         val dollars = database == Database.POSTGRESQL || database == Database.H2
         val brackets = database == Database.SQLSERVER || database == Database.SQLITE
@@ -37,9 +38,17 @@ internal object SqlText {
 
         fun endOfQuoted(from: Int, quote: Char, escapes: Boolean): Int {
             var end = from + 1
-            while (end < sql.length && sql[end] != quote) end += if (escapes && sql[end] == '\\') 2 else 1
+            // a doubled quote stands for itself
+            while (end < sql.length && (sql[end] != quote || sql.getOrNull(end + 1) == quote)) end += if (sql[end] == quote || (escapes && sql[end] == '\\')) 2 else 1
             if (end >= sql.length) unclosed = unclosed ?: quote.toString()
             return minOf(end + 1, sql.length)
+        }
+
+        /** `[a]]b]`: SQL Server doubles the bracket, SQLite has no way to write it. */
+        fun endOfBrackets(from: Int): Int {
+            var end = endOf("]", from, "[")
+            while (database == Database.SQLSERVER && sql.getOrNull(end) == ']') end = endOf("]", end + 1, "[")
+            return end
         }
 
         fun endOfComment(from: Int): Int {
@@ -72,15 +81,17 @@ internal object SqlText {
                     val rows = sql.indexOf('\n', k).let { if (it < 0) sql.length else it }
                     val end = COPY_END.find(sql, rows)?.range?.last?.plus(1) ?: sql.length
                     blank(rows, end)
+                    section(SqlSection.Kind.STRING, rows, end)
                     k = end
                     continue
                 }
             }
             // `\connect x`, `\echo it's done`, `SELECT … \gexec` (psql): up to the end of the line, and it ends the statement
-            if (c == '\\' && database == Database.POSTGRESQL && k + 1 < sql.length && (sql[k + 1].isLetter() || sql[k + 1] == '!')) {
+            if (script && c == '\\' && database == Database.POSTGRESQL && k + 1 < sql.length && (sql[k + 1].isLetter() || sql[k + 1] == '!')) {
                 val line = lineEnd(k)
                 val end = if (COPY_CLIENT.containsMatchIn(sql.substring(k, line))) COPY_END.find(sql, line)?.range?.last?.plus(1) ?: line else line
                 blank(k, end)
+                section(SqlSection.Kind.COMMENT, k, end)
                 out[k] = ';'
                 atStart = true
                 statement = end
@@ -88,16 +99,18 @@ internal object SqlText {
                 continue
             }
             // `.read file` (sqlite3)
-            if (c == '.' && database == Database.SQLITE && atStart) {
+            if (script && c == '.' && database == Database.SQLITE && atStart) {
                 val end = lineEnd(k)
                 blank(k, end)
+                section(SqlSection.Kind.COMMENT, k, end)
                 k = end
                 continue
             }
-            if (database == Database.ORACLE && atStart && !c.isWhitespace()) {
+            if (script && database == Database.ORACLE && atStart && !c.isWhitespace()) {
                 if (SQLPLUS_TEXT.matchesAt(sql, k)) {
                     val end = lineEnd(k)
                     blank(k, end)
+                    section(SqlSection.Kind.COMMENT, k, end)
                     k = end
                     continue
                 }
@@ -107,28 +120,32 @@ internal object SqlText {
             // nq'…' (Oracle)
             val national = k > 0 && sql[k - 1] in "nN" && (k == 1 || !isWordPart(sql[k - 2]))
             // JavaScript functions of MySQL 9; elsewhere there `$$` is the usual delimiter
-            val script = c == '$' && database == Database.MYSQL && SCRIPT_BODY.containsMatchIn(out.substring(maxOf(0, k - 20), k))
-            val dollar = if (c == '$' && (dollars || script) && !inWord) DOLLAR_QUOTE.matchAt(sql, k)?.value else null
+            val javaScript = c == '$' && database == Database.MYSQL && SCRIPT_BODY.containsMatchIn(out.substring(maxOf(0, k - 20), k))
+            val dollar = if (c == '$' && (dollars || javaScript) && !inWord) DOLLAR_QUOTE.matchAt(sql, k)?.value else null
             val prefix = if ((!inWord || national) && !mysql && k + 1 < sql.length && sql[k + 1] == '\'') c.lowercaseChar() else ' '
             val comment = sql.startsWith("--", k) || sql.startsWith("/*", k)
             if (!c.isWhitespace() && c != ';' && !comment) atStart = c == '/' && database == Database.ORACLE && SLASH_AT.matchesAt(sql, k)
             k = when {
-                dollar != null -> endOf(dollar, k + dollar.length, dollar).also { if (strings) blank(k, it) }
+                dollar != null -> endOf(dollar, k + dollar.length, dollar).also { if (strings) blank(k, it); section(if (javaScript) SqlSection.Kind.STRING else SqlSection.Kind.BODY, k, it) }
                 // E'it\'s' (PostgreSQL)
-                prefix == 'e' && database == Database.POSTGRESQL -> endOfQuoted(k + 1, '\'', escapes = true).also { if (strings) blank(k, it) }
+                prefix == 'e' && database == Database.POSTGRESQL -> endOfQuoted(k + 1, '\'', escapes = true).also { if (strings) blank(k, it); section(SqlSection.Kind.STRING, k, it) }
                 // q'[it's]' (Oracle)
                 prefix == 'q' && database == Database.ORACLE && k + 2 < sql.length -> {
                     val open = sql[k + 2]
-                    endOf("${CLOSING[open] ?: open}'", k + 3, "q'$open").also { if (strings) blank(k, it) }
+                    endOf("${CLOSING[open] ?: open}'", k + 3, "q'$open").also { if (strings) blank(k, it); section(SqlSection.Kind.STRING, k, it) }
                 }
-                c == '\'' || c == '"' || c == '`' -> endOfQuoted(k, c, escapes = mysql && c != '`').also { if (strings && (c == '\'' || (mysql && c == '"'))) blank(k, it) }
-                c == '[' && brackets -> endOf("]", k, "[")
+                c == '\'' || c == '"' || c == '`' -> {
+                    val string = c == '\'' || (mysql && c == '"')
+                    endOfQuoted(k, c, escapes = mysql && c != '`').also { if (strings && string) blank(k, it); section(if (string) SqlSection.Kind.STRING else SqlSection.Kind.NAME, k, it) }
+                }
+                c == '[' && brackets -> endOfBrackets(k).also { section(SqlSection.Kind.NAME, k, it) }
                 (sql.startsWith("--", k) && !(mysql && k + 2 < sql.length && !sql[k + 2].isWhitespace())) || (mysql && c == '#') || (database == Database.H2 && sql.startsWith("//", k)) -> {
                     val end = lineEnd(k)
                     blank(k, end)
+                    section(SqlSection.Kind.COMMENT, k, end)
                     end
                 }
-                sql.startsWith("/*", k) && !(mysql && (sql.startsWith("/*!", k) || sql.startsWith("/*M!", k))) -> endOfComment(k).also { blank(k, it) }
+                sql.startsWith("/*", k) && !(mysql && (sql.startsWith("/*!", k) || sql.startsWith("/*M!", k))) -> endOfComment(k).also { blank(k, it); section(SqlSection.Kind.COMMENT, k, it) }
                 else -> k + 1
             }
         }
