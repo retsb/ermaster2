@@ -36,7 +36,8 @@ import notes. When the import learns something, `PublicScriptsTest` fails and wr
 | Reactive SchoolApp | schoolapp (`SchoolER.erm`) | H2 | [mloayzagahona/reactive-schoolapp](https://github.com/mloayzagahona/reactive-schoolapp) `318f35c0202c` | MIT | `licenses/reactive-schoolapp.txt` |
 
 The `.sql` beside a model is what ERMaster itself exported from it (for JeeSite without foreign keys, for schoolapp
-`SchoolER.sql`). `PublicErmTest` compares both and checks the numbers of tables, columns, relationships and indexes
+`SchoolER.sql`). The website shows a screenshot of maihamadb (`docs/images/erm-import.png`, `erm-import-en.png`), with its source.
+`PublicErmTest` compares both and checks the numbers of tables, columns, relationships and indexes
 and the import notes.
 
 **Changes to the originals:** the files are renamed; line ends as above, without blank lines at the end; the password of the local test database in the

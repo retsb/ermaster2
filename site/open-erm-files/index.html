@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Open .erm files without Eclipse — ERMaster2</title>
+  <meta name="description" content="Open ERMaster .erm files without Eclipse: free desktop app for Linux, Windows and macOS. What is taken over, and how to export SQL, PNG or SVG." />
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
+  <link rel="alternate" hreflang="en" href="https://retsb.github.io/ermaster2/open-erm-files/" />
+  <link rel="alternate" hreflang="de" href="https://retsb.github.io/ermaster2/de/erm-dateien-oeffnen/" />
+  <link rel="alternate" hreflang="x-default" href="https://retsb.github.io/ermaster2/open-erm-files/" />
+  <link rel="canonical" href="https://retsb.github.io/ermaster2/open-erm-files/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="ERMaster2" />
+  <meta property="og:url" content="https://retsb.github.io/ermaster2/open-erm-files/" />
+  <meta property="og:title" content="Open .erm files without Eclipse — ERMaster2" />
+  <meta property="og:description" content="Open ERMaster .erm files without Eclipse: free desktop app for Linux, Windows and macOS. What is taken over, and how to export SQL, PNG or SVG." />
+  <meta property="og:image" content="https://retsb.github.io/ermaster2/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+  <meta property="og:image:alt" content="ERMaster2: an ER diagram with tables in three categories" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="de_DE" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script>
+    // Before the first paint, so that the page does not flash in the other theme
+    (() => {
+      let theme = null;
+      try { theme = localStorage.getItem('erm2-theme'); } catch { /* storage blocked */ }
+      document.documentElement.classList.add('js');
+      document.documentElement.dataset.theme = theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    })();
+  </script>
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <div class="spotlight" aria-hidden="true"></div>
+
+  <!-- Header -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="../" class="brand" aria-label="ERMaster2 Home">
+        <img class="brand-logo" src="../assets/logo.svg" alt="" width="34" height="34" />
+        <span class="brand-name">ERMaster<span class="brand-accent">2</span></span>
+      </a>
+
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="../#features">Features</a>
+        <a href="../#demo">Demo</a>
+        <a href="../#dialects">Databases</a>
+        <a href="../#quickstart">Quickstart</a>
+        <a href="../#links">Docs</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="icon-btn pill-btn" href="../de/erm-dateien-oeffnen/" hreflang="de" lang="de" aria-label="Deutsch">DE</a>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"></path>
+          </svg>
+        </button>
+        <a class="icon-btn" href="https://github.com/retsb/ermaster2" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"></path>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="guide container">
+    <a id="releaseBadge" href="https://github.com/retsb/ermaster2/releases/latest" target="_blank" rel="noopener noreferrer" class="status-pill"><span id="releaseBadgeText">Apache 2.0 · Open Source</span></a>
+    <h1>Open .erm files without Eclipse</h1>
+    <p class="guide-lead">You have an ERMaster diagram, a file ending in <code>.erm</code>, but no Eclipse with the ERMaster plugin? Install the free desktop app ERMaster2, choose <strong>File → Open…</strong> and pick the file. It runs on Linux, Windows and macOS and brings its own Java runtime.</p>
+    <p class="guide-actions"><a href="https://github.com/retsb/ermaster2/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Download ERMaster2</a></p>
+
+    <figure>
+      <img src="../assets/erm-import-en.png" width="1280" height="760" alt="ERMaster2 with an opened .erm file: 16 tables of a MySQL model with their relationships, positions and colors" />
+      <figcaption>An ERMaster file right after opening, with its original layout and colors. Model: <a href="https://github.com/dbflute-example/dbflute-example-with-non-rdb" target="_blank" rel="noopener noreferrer">DBFlute example</a>, Apache 2.0.</figcaption>
+    </figure>
+
+    <h2>Is it an ERMaster file?</h2>
+    <p>Other programs use the ending <code>.erm</code> too. An ERMaster file is XML: open it in a text editor, and it starts like this:</p>
+    <pre class="code-block"><code>&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;diagram&gt;</code></pre>
+    <p>Files of <strong>ERFlute</strong>, a fork of ERMaster, look similar but have a format of their own. ERMaster2 does not open them and says so.</p>
+
+    <h2>Step by step</h2>
+    <ol>
+      <li><strong>Install ERMaster2.</strong> There are packages for <a href="../#quickstart">Linux, Windows and macOS</a>. They are not signed yet, so Windows and macOS may warn at the first start; the quickstart says what to do.</li>
+      <li><strong>Open the file</strong> with <strong>File → Open…</strong> A double click does not work for <code>.erm</code>, only for ERMaster2's own files.</li>
+      <li><strong>Read the import notes.</strong> If the status bar shows a number of them at the bottom right, click it: the list says what was left out or reinterpreted.</li>
+      <li><strong>Save</strong> with <strong>File → Save</strong>. This creates a new <code>.erm2</code> file; your <code>.erm</code> file stays unchanged.</li>
+    </ol>
+
+    <h2>What is taken over</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">In the .erm file</th><th scope="col">In ERMaster2</th></tr></thead>
+        <tbody>
+          <tr><td>Tables, columns, keys, indexes, relationships, views, notes, categories</td><td>taken over, with positions and colors</td></tr>
+          <tr><td>Database of the model</td><td>PostgreSQL, MySQL, SQLite, H2, Oracle and SQL Server are kept; any other becomes PostgreSQL</td></tr>
+          <tr><td>Column types</td><td>become the matching types of this database, for example <code>text</code> → <code>varchar(max)</code> for SQL Server</td></tr>
+          <tr><td>Logical names</td><td>move into the comment where they differ from the physical name</td></tr>
+          <tr><td>Column groups</td><td>become normal columns of each table</td></tr>
+          <tr><td>Sequences, triggers, tablespaces, test data, inserted images, relationships with views</td><td>left out</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>More in the manual: <a href="https://github.com/retsb/ermaster2/blob/develop/docs/manual.en.md#files" target="_blank" rel="noopener noreferrer">files</a> and <a href="https://github.com/retsb/ermaster2/blob/develop/docs/manual.en.md#database" target="_blank" rel="noopener noreferrer">how the types are taken over</a>.</p>
+
+    <h2>What you can do with it then</h2>
+    <ul>
+      <li>Edit the diagram, with undo and a check of the model.</li>
+      <li>Create the SQL script (DDL) for the database, or a PNG or SVG image, in the <strong>Export</strong> menu.</li>
+      <li>Move the model to another database, for example from MySQL to PostgreSQL, with <strong>File → Save for another database…</strong> A <a href="https://github.com/retsb/ermaster2/blob/develop/docs/conversion.en.md" target="_blank" rel="noopener noreferrer">report</a> shows what changes.</li>
+      <li>Keep the model in Git: <code>.erm2</code> files are readable JSON.</li>
+    </ul>
+
+    <h2>Questions</h2>
+    <h3>Can I go back to .erm?</h3>
+    <p>No, ERMaster2 only reads <code>.erm</code>. Your original file stays as it is, but changes you make in ERMaster2 are only in the <code>.erm2</code> file.</p>
+    <h3>Can I open the file in the browser?</h3>
+    <p>Not directly. The <a href="../viewer/?file=shop.erm2" target="_blank" rel="noopener noreferrer">web viewer</a> shows <code>.erm2</code> files, so open the <code>.erm</code> file in the app and save it first.</p>
+    <h3>What does it cost?</h3>
+    <p>Nothing. ERMaster2 is open source under the Apache 2.0 license.</p>
+    <h3>Is this the original ERMaster?</h3>
+    <p>No. ERMaster2 is an independent project, written from scratch, and not affiliated with the authors of the Eclipse plugin.</p>
+    <h3>My file does not open or looks wrong</h3>
+    <p>Please <a href="https://github.com/retsb/ermaster2/issues" target="_blank" rel="noopener noreferrer">report it</a>. Issues are public, so do not attach a file with confidential content; it may also contain the connection data of your database.</p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <p class="footer-brand"><strong>ERMaster2</strong> · Apache 2.0</p>
+        <p class="footer-note">Independent open-source project. Not affiliated with or maintained by the authors of the original Eclipse ERMaster plugin.</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/retsb/ermaster2" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/retsb/ermaster2/blob/develop/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+        <a href="https://github.com/retsb/ermaster2/blob/develop/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Contributing</a>
+        <a href="https://github.com/retsb/ermaster2/blob/develop/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+        <a href="https://github.com/retsb/ermaster2/blob/develop/LICENSE" target="_blank" rel="noopener noreferrer">License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../app.js"></script>
+</body>
+</html>

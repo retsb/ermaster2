@@ -23,6 +23,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - The columns of a view get their types also from the functions its query reads from, when the model's own SQL creates them (PostgreSQL); a hint names functions whose result is not
   known. Column aliases in the query (`FROM t AS x(a, b)`) rename the columns (#186) (#190).
 - SQL also shows numbers and function names in color, and the side panel, the dialogs and the preview of the SQL export have a scroll bar when not everything fits (#186) (#190).
+- The website has a page on [opening `.erm` files without Eclipse](https://retsb.github.io/ermaster2/open-erm-files/), in English and German: step by step, what is taken over, and
+  what can be done with the model then (#153) (#194).
 
 ### Fixed
 - The PostgreSQL export creates the extensions `pg_trgm`, `btree_gist` and `btree_gin` when an index or an exclusion constraint needs

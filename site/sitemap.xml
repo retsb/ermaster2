@@ -13,6 +13,18 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://retsb.github.io/ermaster2/" />
   </url>
   <url>
+    <loc>https://retsb.github.io/ermaster2/open-erm-files/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://retsb.github.io/ermaster2/open-erm-files/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://retsb.github.io/ermaster2/de/erm-dateien-oeffnen/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://retsb.github.io/ermaster2/open-erm-files/" />
+  </url>
+  <url>
+    <loc>https://retsb.github.io/ermaster2/de/erm-dateien-oeffnen/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://retsb.github.io/ermaster2/open-erm-files/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://retsb.github.io/ermaster2/de/erm-dateien-oeffnen/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://retsb.github.io/ermaster2/open-erm-files/" />
+  </url>
+  <url>
     <loc>https://retsb.github.io/ermaster2/viewer/</loc>
   </url>
 </urlset>

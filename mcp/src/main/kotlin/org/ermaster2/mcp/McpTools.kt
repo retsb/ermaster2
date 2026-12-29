@@ -233,7 +233,7 @@ object McpTools {
         ) { host, a -> host.read { ModelOps.ddl(it, a.ddlOptions(it)) } },
         Tool(
             "export_ddl",
-            "Writes the SQL DDL of the whole model to a file, like File → Export → SQL in the app; answers with the path " +
+            "Writes the SQL DDL of the whole model to a file, like Export → SQL in the app; answers with the path " +
                 "and the size. Options as for generate_ddl.",
             props {
                 string("path", "Path of the .sql file; $RELATIVE_PATHS. Default: " +
@@ -269,7 +269,7 @@ object McpTools {
         },
         Tool(
             "export_image",
-            "Writes the diagram as an image file, like File → Export → Image in the app: PNG or SVG, by the file's extension; " +
+            "Writes the diagram as an image file, like Export → Image in the app: PNG or SVG, by the file's extension; " +
                 "answers with the path and the size.",
             props {
                 string("path", "Path of the .png or .svg file; $RELATIVE_PATHS. Default: " +
