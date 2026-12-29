@@ -35,6 +35,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - The import from an SQL file reads routines with another `DELIMITER` (MySQL, MariaDB) to their end, also without `BEGIN` and with a comment behind the delimiter, packages
   of MariaDB, strings `q'[…]'` (Oracle), and takes an event trigger of PostgreSQL for a trigger. A parameter or column named `begin` no longer swallows the rest of the script,
   and its notes no longer show passwords (#177) (#182).
+- Changes in large models with many views are faster: 100 changes with 1000 tables and 250 views took 0.4 seconds, now about 0.1 (#191) (#192).
 
 ## [1.2.1] – 2026-12-24
 

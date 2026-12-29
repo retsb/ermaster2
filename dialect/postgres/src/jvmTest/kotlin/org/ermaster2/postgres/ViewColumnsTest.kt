@@ -282,4 +282,14 @@ class ViewColumnsTest {
         }.inWholeMilliseconds
         assertTrue(millis < 3_000, "$millis ms")
     }
+
+    @Test
+    fun `names in other letters are found where the database ignores case`() {
+        for ((name, written) in listOf("İl" to "il", "ılçe" to "ILÇE", "ΟΔΟΣ" to "οδοσ", "Straße" to "STRAßE")) {
+            val table = Table("t9", name, Bounds(0, 0), columns = listOf(Column("c1", "id", "bigint")))
+            val v = view("SELECT * FROM `$written`")
+            val result = ViewColumns.analyze(Diagram(listOf(table, v), database = Database.MYSQL), v)
+            assertEquals(listOf(DerivedColumn("id", "bigint")), assertIs<ViewAnalysis.Columns>(result, name).columns)
+        }
+    }
 }
