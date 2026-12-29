@@ -29,7 +29,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+      # saves no cache: the database jobs of build.yml would take it for the one of the Linux build, as this job is also called build (#174)
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
       - name: Build the web viewer
         run: ./gradlew :web:wasmJsBrowserDistribution
       - name: Put the website together

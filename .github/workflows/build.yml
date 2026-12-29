@@ -160,7 +160,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+      # reads the cache of the job build (Linux), which every develop build renews, and saves none of its own: that one was
+      # renewed only weekly, and all database jobs then downloaded new libraries at once (#174)
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+        env:
+          # known from the code of the action (v6), not documented; without it the job finds just any cache of a Linux job
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: build
       - name: SQL in the real database
         env:
           DATABASE: ${{ matrix.database }}
