@@ -6,6 +6,7 @@ import org.ermaster2.h2.H2Dialect
 import org.ermaster2.model.Database
 import org.ermaster2.mysql.MariadbDialect
 import org.ermaster2.mysql.MysqlDialect
+import org.ermaster2.mysql.MysqlMigration
 import org.ermaster2.oracle.OracleDialect
 import org.ermaster2.postgres.PostgresDialect
 import org.ermaster2.postgres.PostgresMigration
@@ -24,9 +25,10 @@ object Dialects {
         Database.SQLSERVER -> SqlServerDialect
     }
 
-    /** What writes migration scripts for [database]; `null` where there is none yet (#178). */
+    /** What writes migration scripts for [database]; `null` where there is none yet (#199). */
     fun migration(database: Database): MigrationGenerator? = when (database) {
         Database.POSTGRESQL -> PostgresMigration
+        Database.MYSQL, Database.MARIADB -> MysqlMigration
         else -> null
     }
 }

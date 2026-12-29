@@ -65,7 +65,7 @@ texts up to date while working on them (details, dated decisions, links to commi
 | `core/ai-ops` | operations for an AI by name instead of ID (`ModelOps`: read, validate, DDL, tables, columns, relationships …); refusals throw `AiOpException` with an English message that names what exists | pure, no UI or network; the MCP tools (`mcp`) map onto it |
 | `core/format` | `.erm2` (JSON with `format`/`version`/`database`), own transfer classes | reflect every model change here; incompatible → raise `FORMAT_VERSION` (migration only if the user asks; version 1 was dropped without one) |
 | `core/dialect` | one configuration file per database (`src/commonMain/dialects/<id>.json`, schema `dialect.schema.json`; embedded as `DialectSources` at build time), `TypeSystem`, `Naming`, `ModelCheck`, `Dialect` interface; JVM: `ViewColumns` (view columns from the query, JSqlParser) | database knowledge that is data goes into the JSON, not into code; never hard-code PostgreSQL elsewhere, ask `DialectConfig.of(diagram.database)` |
-| `dialect/postgres`, `sqlite`, `mysql` (MySQL and MariaDB), `h2`, `oracle`, `sqlserver` | one DDL generator per database, PostgreSQL also `PostgresMigration` (script between two versions of a model, #178) (details: `.claude/rules/database-tests.md`) | add every new SQL feature to the database test |
+| `dialect/postgres`, `sqlite`, `mysql` (MySQL and MariaDB), `h2`, `oracle`, `sqlserver` | one DDL generator per database, PostgreSQL and MySQL also `PostgresMigration`, `MysqlMigration` (script between two versions of a model, #178, #199; shared parts in `core/edit`: `MigrationScript`, `SqlWords`) (details: `.claude/rules/database-tests.md`) | add every new SQL feature to the database test |
 | `dialect/all` | `Dialects.of(database)`, `Dialects.migration(database)` | knows every dialect module |
 | `mcp` | MCP tools (`McpTools`) shared by the app's HTTP server (in `app`) and the stdio server (`--mcp-stdio`); details: `.claude/rules/mcp-cli.md` | JVM only; stdout belongs to the protocol |
 | `cli` | command line `ermaster2-cli`, derived from `McpTools`; details: `.claude/rules/mcp-cli.md` | JVM only; stdout holds only the result |
@@ -126,7 +126,7 @@ Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker,
 | `app` | `:app:test` (UI tests, screenshots; `LargeModelTest`: the time of every function grows with the model, not with its square) | 80 s |
 | `dialect/sqlite`, `dialect/h2` | `:dialect:sqlite:jvmTest`, `:dialect:h2:jvmTest` (in-process) | 3–6 s |
 | `dialect/postgres` | `:dialect:postgres:jvmTest :dialect:postgres:databaseTest` (measured 2026-12-29, with the migrations) | 50 s |
-| `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest :dialect:mysql:databaseTest` (MySQL and MariaDB at once, data in tmpfs; measured 2026-12-22) | 30 s |
+| `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest :dialect:mysql:databaseTest` (MySQL and MariaDB at once, data in tmpfs; measured 2026-12-29, with the migrations) | 80 s |
 | `dialect/oracle` | `:dialect:oracle:jvmTest :dialect:oracle:databaseTest` (measured 2026-12-22) | 3 min |
 | `dialect/sqlserver` | `:dialect:sqlserver:jvmTest :dialect:sqlserver:databaseTest` | 30–50 s |
 | `web` | `:web:wasmJsBrowserDistribution` (no tests; check in the browser, `.claude/rules/web.md`) | – |

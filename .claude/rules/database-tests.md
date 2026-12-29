@@ -37,7 +37,7 @@ test without Docker, which runs in every build.
 - `dialect/mysql`: MySQL 8.4 and 9.7 and MariaDB 10.11 and 13.1 via Testcontainers (`GenericContainer`), also the whole
   corpus translated to each; reads it back with `MysqlImporter` and compares with `mysqldump`/`mariadb-dump` →
   `DdlImporter`; checks the reserved words and type rules of `mysql.json`/`mariadb.json` against the servers.
-  `MysqlFamilyDatabaseTest` serves both. The data directory is a tmpfs, without binary log, doublewrite and flush at
+  `MysqlFamilyDatabaseTest` serves both, `MysqlMigrationDatabaseTest.kt` the migration scripts (own containers). The data directory is a tmpfs, without binary log, doublewrite and flush at
   commit (nothing has to survive the test; that took the module from 5.5 min to 16 s). Scripts:
   `dialect/mysql/build/test-output/sql/<id>/`.
 - `dialect/oracle`: Oracle Database Free 23.4 and 23.26.4 via Testcontainers (`gvenzl/oracle-free:*-slim`, driver

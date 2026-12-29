@@ -2,10 +2,15 @@ package org.ermaster2.postgres
 
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.OwnSql
-import org.ermaster2.dialect.SqlText
 import org.ermaster2.edit.MigrationGenerator
+import org.ermaster2.edit.MigrationScript
+import org.ermaster2.edit.MigrationScript.Companion.Rename
+import org.ermaster2.edit.MigrationScript.Companion.comment
+import org.ermaster2.edit.MigrationScript.Companion.inOrder
+import org.ermaster2.edit.MigrationScript.Companion.oneLine
 import org.ermaster2.edit.SchemaDiff
 import org.ermaster2.edit.SchemaProperty
+import org.ermaster2.edit.SqlWords
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.Database
@@ -44,8 +49,8 @@ private class Migration(before: Diagram, private val after: Diagram) {
     private val diff = comparison.matches
     private val oldNames = ConstraintNames(old)
     private val newNames = ConstraintNames(new)
-    private val out = StringBuilder()
-    private val byHand = mutableListOf<String>()
+    private val script = MigrationScript()
+    private val byHand get() = script.byHand
 
     private val kept = diff.tables.filter { it.isKept }.map(::KeptTable)
     private val added = diff.tables.filter { it.old == null }.map { it.new!! }
@@ -174,7 +179,7 @@ private class Migration(before: Diagram, private val after: Diagram) {
                 val again = m.isKept && mentions(m.old!!, names(rebuilt + replaced) + reused)
                 if (name != null && ((m.new ?: m.old)!!.let(ADDABLE::containsMatchIn))) add(ConstraintStep(name.takeIf { m.old != null }, name.takeIf { m.new != null }, m.new, again))
                 else if (m.old == null && ADDABLE.containsMatchIn(m.new!!)) add(ConstraintStep(null, "", m.new, false, held = nameless && !CONSTRAINT_NAME.containsMatchIn(m.new!!)))
-                else if (!m.isKept || again) byHand += hint(Txt.postgresMigration.constraintByHand(table = newName, constraint = oneLine(m.new ?: m.old!!)))
+                else if (!m.isKept || again) byHand += hint(Txt.migration.constraintByHand(table = newName, constraint = oneLine(m.new ?: m.old!!)))
             }
         }
 
@@ -222,29 +227,29 @@ private class Migration(before: Diagram, private val after: Diagram) {
     // ------------------------------------------------------------ The script
 
     fun write(): String {
-        section(Txt.postgresMigration.dropDependents) { dropDependents() }
-        section(Txt.postgresMigration.removed) { removed() }
-        section(Txt.postgresMigration.renames) { renames() }
+        section(Txt.migration.dropDependents) { dropDependents() }
+        section(Txt.migration.removed) { removed() }
+        section(Txt.migration.renames) { renames() }
         val extensions = diff.extensions.filter { it.old == null || !oldOptions.extensions }.map { it.new }
         if (options.extensions) section(Txt.postgresDdlGenerator.extensions) { config.extensionsUsed(after).filter { it.name in extensions }.forEach { add(new.createExtension(it.name)) } }
         ownSql(SqlPosition.BEFORE_TABLES)
         section(Txt.common.tablesSection) { new.tables.filter { it in added }.forEach { add(new.statements { createTable(it) }) } }
-        section(Txt.postgresMigration.columns) {
+        section(Txt.migration.columns) {
             kept.forEach { t ->
                 // a generated column can only use what is there already, with its final type
                 val (generated, ordinary) = t.match.columns.partition { m -> m.new?.let(::isGenerated) == true }
                 (ordinary + generated).forEach { column(t, it) }
             }
         }
-        section(Txt.postgresMigration.constraints, Txt.postgresMigration.dataMayViolate) {
+        section(Txt.migration.constraints, Txt.migration.dataMayViolate) {
             kept.forEach { t -> t.constraints.filter { it.create }.forEach { add("ALTER TABLE ${t.newName} ADD ${it.sql};".let { sql -> if (it.held) comment(sql) else sql }) } }
         }
         val unique = kept.any { t -> t.indexes.any { it.create && it.unique } }
-        section(Txt.common.indexes, Txt.postgresMigration.dataMayViolate.takeIf { unique }) {
+        section(Txt.common.indexes, Txt.migration.dataMayViolate.takeIf { unique }) {
             kept.forEach { t -> t.indexes.filter { it.create }.forEach { add(it.sql!!) } }
             if (options.indexes) new.tables.filter { it in added }.forEach { t -> t.indexes.forEach { i -> new.createIndex(t, i)?.let(::add) } }
         }
-        section(Txt.common.foreignKeys, Txt.postgresMigration.dataMayViolate) {
+        section(Txt.common.foreignKeys, Txt.migration.dataMayViolate) {
             val create = foreignKeys.filter { it.create }.mapTo(HashSet()) { it.new!!.id }
             new.relationships.filter { it.first.id in create }.forEach { add(it.second) }
         }
@@ -257,48 +262,34 @@ private class Migration(before: Diagram, private val after: Diagram) {
         ownSql(SqlPosition.AT_END)
         section(Txt.common.rowSecurity) { rowSecurity() }
         // behind the columns whose types come from it, and the tables that move
-        section(Txt.postgresMigration.unused) {
+        section(Txt.migration.unused) {
             if (options.extensions) diff.extensions.filter { it.new == null }.forEach { add(comment("DROP EXTENSION ${quoteIdentifier(it.old!!)};")) }
             if (options.createSchemas) (config.schemasToCreate(old.diagram.tables) - config.schemasToCreate(after.tables).toSet()).forEach { add(comment("DROP SCHEMA ${quoteIdentifier(it)};")) }
         }
-        section(Txt.postgresMigration.byHand) {
+        section(Txt.migration.byHand) {
             kept.forEach { t ->
-                if (t.match.has(SchemaProperty.OPTIONS)) add(hint(Txt.postgresMigration.tableOptions(table = t.newName, before = oneLine(t.old.rawOptions), after = oneLine(t.new.rawOptions))))
-                if (t.isOrderDifferent) add(hint(Txt.postgresMigration.columnOrder(table = t.newName)))
-                if (t.match.change != null && (INHERITS.containsMatchIn(t.old.rawOptions) || INHERITS.containsMatchIn(t.new.rawOptions))) add(hint(Txt.postgresMigration.inherits(table = t.newName)))
+                if (t.match.has(SchemaProperty.OPTIONS)) add(hint(Txt.migration.tableOptions(table = t.newName, before = oneLine(t.old.rawOptions), after = oneLine(t.new.rawOptions))))
+                if (t.isOrderDifferent) add(hint(Txt.migration.columnOrder(table = t.newName)))
+                if (t.match.change != null && (INHERITS.containsMatchIn(t.old.rawOptions) || INHERITS.containsMatchIn(t.new.rawOptions))) add(hint(Txt.migration.inherits(table = t.newName)))
             }
             addAll(byHand)
             // behind everything that may still have used it
-            if (options.ownSql && oldOptions.ownSql) diff.sqlBlocks.filter { it.new == null }.forEach { add(hint(Txt.postgresMigration.ownSqlRemoved(name = oneLine(it.old!!.name)))) }
+            if (options.ownSql && oldOptions.ownSql) diff.sqlBlocks.filter { it.new == null }.forEach { add(hint(Txt.migration.ownSqlRemoved(name = oneLine(it.old!!.name)))) }
         }
-        val head = "/* " + Txt.postgresMigration.header + " */\n" + (if (comparison.byNameOnly) hint(Txt.postgresMigration.byNameOnly) + "\n" else "") + "\n"
-        if (out.isEmpty()) return "/* " + Txt.postgresMigration.nothing + " */\n"
-        return head + "BEGIN;\n\n" + out + "COMMIT;\n"
+        val head = "/* " + Txt.migration.header + " */\n" + (if (comparison.byNameOnly) hint(Txt.migration.byNameOnly) + "\n" else "") + "\n"
+        if (script.isEmpty) return "/* " + Txt.migration.nothing + " */\n"
+        return head + "BEGIN;\n\n" + script + "COMMIT;\n"
     }
 
-    /** Statements under a heading, with a [note] if there are any. */
-    private fun section(title: String, note: String? = null, body: MutableList<String>.() -> Unit) {
-        val statements = buildList(body).filter { it.isNotBlank() }
-        if (statements.isEmpty()) return
-        out.append("/* ").append(title).append(" */\n\n")
-        note?.let { out.append(hint(it)).append('\n') }
-        statements.forEach { out.append(it).append('\n') }
-        out.append('\n')
-    }
-
+    private fun section(title: String, note: String? = null, body: MutableList<String>.() -> Unit) = script.section(title, note, body)
     private fun hint(text: String) = comment(text)
-
-    /** [text] as a comment, a statement to be activated by hand too. */
-    private fun comment(text: String) = text.lines().joinToString("\n") { "-- $it" }
-
-    private fun oneLine(text: String) = text.trim().replace(Regex("""\s+"""), " ")
 
     private fun MutableList<String>.dropDependents() {
         val inTheWay = kept.filter { it.isKeyTouched }.map { it.old }
         old.tables.forEach { t ->
             (t.columns.map { it.rawConstraint } + t.rawConstraints).forEach { raw ->
                 val parent = REFERENCES.find(code(raw))?.let { unquote(it.groupValues[1]) }
-                if (inTheWay.any { it.name == parent }) add(hint(Txt.postgresMigration.rawForeignKey(table = qualify(t.schema, t.name), constraint = oneLine(raw))))
+                if (inTheWay.any { it.name == parent }) add(hint(Txt.migration.rawForeignKey(table = qualify(t.schema, t.name), constraint = oneLine(raw))))
             }
         }
         kept.forEach { t -> t.match.policies.filter(t::dropsPolicy).forEach { add("DROP POLICY ${quoteIdentifier(it.old!!.name)} ON ${t.oldName};") } }
@@ -320,37 +311,24 @@ private class Migration(before: Diagram, private val after: Diagram) {
         val names = after.tables.mapTo(HashSet()) { schema(it) to it.name }
         old.tables.asReversed().filter { it in removed }.forEach { t ->
             val name = qualify(t.schema, t.name)
-            if (schema(t) to t.name in names) add(hint(Txt.postgresMigration.nameNeeded(name = name)))
-            else oldNames.relations(t).filter { it in newNames.relations(schema(t)) }.forEach { add(hint(Txt.postgresMigration.nameNeeded(name = qualify(t.schema, it)))) }
+            if (schema(t) to t.name in names) add(hint(Txt.migration.nameNeeded(name = name)))
+            else oldNames.relations(t).filter { it in newNames.relations(schema(t)) }.forEach { add(hint(Txt.migration.nameNeeded(name = qualify(t.schema, it)))) }
             add(comment("DROP TABLE $name;"))
         }
         kept.forEach { t ->
-            t.match.columns.filter { it.new == null }.forEach { m ->
+            // a generated column before its source
+            t.match.columns.filter { it.new == null }.sortedBy { !isGenerated(it.old!!) }.forEach { m ->
                 val c = m.old!!
-                if (t.new.columns.any { it.name == c.name }) add(hint(Txt.postgresMigration.nameNeeded(name = "${t.oldName}.${quoteIdentifier(c.name)}")))
+                if (t.new.columns.any { it.name == c.name }) add(hint(Txt.migration.nameNeeded(name = "${t.oldName}.${quoteIdentifier(c.name)}")))
                 val sql = "ALTER TABLE ${t.oldName} DROP COLUMN ${quoteIdentifier(c.name)};"
                 // nothing is lost with a computed value
                 add(if (isGenerated(c)) sql else comment(sql))
-                if (!isGenerated(c) && required(c) && c.default == null && generation(c, oldOptions) == Generation.NONE) add(hint(Txt.postgresMigration.stillRequired(column = quoteIdentifier(c.name))))
+                if (!isGenerated(c) && required(c) && c.default == null && generation(c, oldOptions) == Generation.NONE) add(hint(Txt.migration.stillRequired(column = quoteIdentifier(c.name))))
             }
         }
     }
 
     // ------------------------------------------------------------ Renames
-
-    /** Names in the same [scope] exclude each other. */
-    private data class Rename<T>(val scope: String, val from: T, val to: T, val what: Relation? = null)
-
-    /** The renames in an order in which every name is free when it is needed; names that change places go through a temporary one. */
-    private fun <T> inOrder(renames: List<Rename<T>>, temporary: (T, Int) -> T, write: (Rename<T>) -> Unit) {
-        val left = renames.filterTo(mutableListOf()) { it.from != it.to }
-        var n = 0
-        while (left.isNotEmpty()) {
-            val free = left.indexOfFirst { r -> left.none { it !== r && it.scope == r.scope && it.from == r.to } }
-            if (free >= 0) write(left.removeAt(free))
-            else left[0] = left[0].let { r -> temporary(r.from, ++n).let { t -> write(r.copy(to = t)); r.copy(from = t) } }
-        }
-    }
 
     private fun MutableList<String>.renames() {
         if (options.createSchemas) {
@@ -359,7 +337,7 @@ private class Migration(before: Diagram, private val after: Diagram) {
         }
         val relations = relations()
         val occupied = old.diagram.tables.mapTo(HashSet()) { schema(it) to it.name }
-        inOrder(kept.map { Rename("", schema(it.old) to it.old.name, schema(it.new) to it.new.name) }, { (s, _), n -> s to "migration_tmp_$n" }) { r ->
+        inOrder(kept.map { Rename("", schema(it.old) to it.old.name, schema(it.new) to it.new.name, Unit) }, { (s, _), n -> s to "migration_tmp_$n" }) { r ->
             val (schema, name) = r.from
             fun rename(s: String) = add("ALTER TABLE ${table(s, name)} RENAME TO ${quoteIdentifier(r.to.second)};")
             fun move(n: String) = add("ALTER TABLE ${table(schema, n)} SET SCHEMA ${quoteIdentifier(r.to.first)};")
@@ -372,19 +350,19 @@ private class Migration(before: Diagram, private val after: Diagram) {
         }
         val tmp = { _: String, n: Int -> "migration_tmp_$n" }
         kept.forEach { t ->
-            inOrder(t.match.columns.filter { it.isKept && it.old!!.id !in t.rebuilt }.map { Rename("", it.old!!.name, it.new!!.name) }, tmp) {
+            inOrder(t.match.columns.filter { it.isKept && it.old!!.id !in t.rebuilt }.map { Rename("", it.old!!.name, it.new!!.name, Unit) }, tmp) {
                 add("ALTER TABLE ${t.newName} RENAME COLUMN ${quoteIdentifier(it.from)} TO ${quoteIdentifier(it.to)};")
             }
         }
         // the names PostgreSQL gave follow the table and its columns, so that the next migration finds them
         val steps = kept.flatMap { t -> t.constraints.filter { it.oldName != null && it.newName != null && !it.drop }.map { t to it } }
-        val constraints = steps.filter { !it.second.indexed }.map { (t, c) -> Rename(t.newName, c.oldName!!, c.newName!!) } +
+        val constraints = steps.filter { !it.second.indexed }.map { (t, c) -> Rename(t.newName, c.oldName!!, c.newName!!, Unit) } +
             foreignKeys.filter { it.old != null && it.new != null && !it.drop }.map { fk ->
                 val child = after.tables.first { it.id == fk.new!!.childTableId }
-                Rename(qualify(child.schema, child.name), oldNames.foreignKey(fk.old!!), newNames.foreignKey(fk.new!!))
+                Rename(qualify(child.schema, child.name), oldNames.foreignKey(fk.old!!), newNames.foreignKey(fk.new!!), Unit)
             }
         inOrder(constraints, tmp) { add("ALTER TABLE ${it.scope} RENAME CONSTRAINT ${quoteIdentifier(it.from)} TO ${quoteIdentifier(it.to)};") }
-        inOrder(relations.map { Rename(schema(it.table.new), it.from, it.to, it) }, tmp) { add(it.what!!.rename(it.what.table.new, it.from, it.to)) }
+        inOrder(relations.map { Rename(schema(it.table.new), it.from, it.to, it) }, tmp) { add(it.what.rename(it.what.table.new, it.from, it.to)) }
     }
 
     /** A key, index or sequence of a table: they share the names of the schema with the tables. */
@@ -437,12 +415,12 @@ private class Migration(before: Diagram, private val after: Diagram) {
         val definition = "ALTER TABLE ${t.newName} ADD COLUMN ${new.column(n, unique = false)};"
         when {
             o == null -> {
-                if (required(n) && n.default == null && generation(n, options) == Generation.NONE && !isGenerated(n)) add(hint(Txt.postgresMigration.addRequired(column = quoteIdentifier(n.name))))
+                if (required(n) && n.default == null && generation(n, options) == Generation.NONE && !isGenerated(n)) add(hint(Txt.migration.addRequired(column = quoteIdentifier(n.name))))
                 add(definition)
             }
             o.id in t.rebuilt -> add(definition)
             o.id in t.replaced -> {
-                add(hint(Txt.postgresMigration.replaced(column = quoteIdentifier(n.name))))
+                add(hint(Txt.migration.replaced(column = quoteIdentifier(n.name))))
                 add(comment("ALTER TABLE ${t.newName} DROP COLUMN ${quoteIdentifier(n.name)};"))
                 add(comment(definition))
                 if (options.comments && n.comment.isNotBlank()) add(comment("COMMENT ON COLUMN ${t.newName}.${quoteIdentifier(n.name)} IS ${literal(n.comment)};"))
@@ -465,7 +443,7 @@ private class Migration(before: Diagram, private val after: Diagram) {
         val onlyMode = oldGeneration in identities && newGeneration in identities
 
         if (isRawByHand(m)) {
-            byHand += hint(Txt.postgresMigration.columnConstraint(column = "${t.newName}.${quoteIdentifier(n.name)}", before = oneLine(o.rawConstraint), after = oneLine(n.rawConstraint)))
+            byHand += hint(Txt.migration.columnConstraint(column = "${t.newName}.${quoteIdentifier(n.name)}", before = oneLine(o.rawConstraint), after = oneLine(n.rawConstraint)))
         }
 
         val statements = mutableListOf<String>()
@@ -500,7 +478,7 @@ private class Migration(before: Diagram, private val after: Diagram) {
 
         val nullability = mutableListOf<String>()
         if (!required(o) && required(n)) {
-            nullability += hint(Txt.postgresMigration.setRequired(column = quoteIdentifier(n.name)))
+            nullability += hint(Txt.migration.setRequired(column = quoteIdentifier(n.name)))
             (n.default?.let(PostgresDdlGenerator::defaultSql) ?: "DEFAULT".takeIf { newGeneration == Generation.SERIAL })
                 ?.let { nullability += comment("UPDATE ${t.newName} SET ${quoteIdentifier(n.name)} = $it WHERE ${quoteIdentifier(n.name)} IS NULL;") }
             nullability += "$alter SET NOT NULL;"
@@ -535,7 +513,7 @@ private class Migration(before: Diagram, private val after: Diagram) {
             }
         }
         if (typeChanged && !widens(oldType, newType)) {
-            add(hint(Txt.postgresMigration.narrower(column = quoteIdentifier(n.name), before = oldType, after = newType)))
+            add(hint(Txt.migration.narrower(column = quoteIdentifier(n.name), before = oldType, after = newType)))
             addAll(statements.map { if (it.startsWith("-- ")) it else comment(it) })
         } else addAll(statements)
         if (!generationChanged) addAll(nullability)
@@ -584,11 +562,11 @@ private class Migration(before: Diagram, private val after: Diagram) {
     private fun ownSql(position: SqlPosition) {
         if (!options.ownSql) return
         // here, as what follows may need the change
-        if (oldOptions.ownSql) section(Txt.postgresMigration.byHand) {
-            diff.sqlBlocks.filter { it.isKept && it.change != null && it.new!!.position == position }.forEach { add(hint(Txt.postgresMigration.ownSqlChanged(name = oneLine(it.new!!.name)))) }
+        if (oldOptions.ownSql) section(Txt.migration.byHand) {
+            diff.sqlBlocks.filter { it.isKept && it.change != null && it.new!!.position == position }.forEach { add(hint(Txt.migration.ownSqlChanged(name = oneLine(it.new!!.name)))) }
         }
         val blocks = diff.sqlBlocks.filter { it.old == null || !oldOptions.ownSql }.map { it.new }
-        out.append(OwnSql.section(after.copy(sqlBlocks = after.sqlBlocks.filter { it in blocks }), position))
+        script.append(OwnSql.section(after.copy(sqlBlocks = after.sqlBlocks.filter { it in blocks }), position))
     }
 
     private companion object {
@@ -607,41 +585,21 @@ private class Migration(before: Diagram, private val after: Diagram) {
 // ------------------------------------------------------------ Reading SQL fragments
 
 private val FREE_FOREIGN_KEY = Regex("""^(?![\s\S]*\bCONSTRAINT\b)[\s\S]*\bREFERENCES\b""", RegexOption.IGNORE_CASE)
-private val WORD = Regex(""""(?:[^"]|"")+"|[\p{L}_][\p{L}\p{N}_$]*""")
 private val GENERATED = Regex("""\bGENERATED\s+ALWAYS\s+AS\s*\(""", RegexOption.IGNORE_CASE)
-private val CHECK = Regex("""(?:\bCONSTRAINT\s+("(?:[^"]|"")+"|[^\s"(]+)\s+)?\bCHECK\s*\(""", RegexOption.IGNORE_CASE)
 
-/** [sql] with blanks for its comments and strings. */
-private fun code(sql: String) = SqlText.scan(sql, Database.POSTGRESQL, strings = true, script = false).text
+private val words = SqlWords(Database.POSTGRESQL)
 
-private fun unquote(name: String) = if (name.startsWith('"')) name.substring(1, name.length - 1).replace("\"\"", "\"") else name.lowercase()
-
-private fun words(sql: String) = WORD.findAll(code(sql)).map { unquote(it.value) }
-
-/** Whether [sql] names one of [names] (lower case) as a word: rather once too often than an object that is in the way. */
-private fun mentions(sql: String, names: Set<String>) = names.isNotEmpty() && words(sql).any { it.lowercase() in names }
+private fun code(sql: String) = words.code(sql)
+private fun unquote(name: String) = words.unquote(name)
+private fun mentions(sql: String, names: Set<String>) = words.mentions(sql, names)
 
 private fun isGenerated(c: Column) = GENERATED.containsMatchIn(c.rawConstraint)
 
-/** Every `CHECK` in the free-text constraint of a column, and where it stands. */
-private fun rawChecks(c: Column): List<Pair<CheckConstraint, IntRange>> {
-    val sql = c.rawConstraint
-    val code = code(sql)
-    val found = mutableListOf<Pair<CheckConstraint, IntRange>>()
-    var from = 0
-    while (true) {
-        val m = CHECK.find(code, from) ?: return found
-        var depth = 1
-        var end = m.range.last + 1
-        while (end < code.length && depth > 0) when (code[end++]) { '(' -> depth++; ')' -> depth-- }
-        found += CheckConstraint("column ${c.id} ${found.size}", m.groupValues[1].ifEmpty { null }?.let(::unquote), sql.substring(m.range.last + 1, maxOf(m.range.last + 1, end - 1))) to (m.range.first until end)
-        from = end
-    }
-}
+private fun rawChecks(c: Column) = words.checks(c)
 
 /** Whether the free-text constraint changed and is more than some `CHECK`s, so that the script cannot tell what to do. */
 private fun isRawByHand(m: SchemaDiff.Match<Column>): Boolean {
-    fun onlyChecks(c: Column) = rawChecks(c).fold(c.rawConstraint) { sql, (_, range) -> sql.replaceRange(range, " ".repeat(range.last - range.first + 1)) }.isBlank()
+    fun onlyChecks(c: Column) = words.withoutChecks(c).isEmpty()
     return m.has(SchemaProperty.CONSTRAINT) && isGenerated(m.old!!) == isGenerated(m.new!!) && !(onlyChecks(m.old!!) && onlyChecks(m.new!!))
 }
 
@@ -651,7 +609,7 @@ private fun onlyColumn(t: Table, expression: String): String? {
 
     // a word before a string is a type: date '2000-01-01'
     fun isColumn(end: Int) = !CALL.matchesAt(code, end) && !LITERAL.matchesAt(expression, end)
-    return WORD.findAll(code).filter { isColumn(it.range.last + 1) }.map { unquote(it.value) }.filter { w -> t.columns.any { it.name == w } }.toSet().singleOrNull()
+    return words.words(code).filter { isColumn(it.second) }.map { it.first }.filter { w -> t.columns.any { it.name == w } }.toSet().singleOrNull()
 }
 
 private val CALL = Regex("""\s*\(""")

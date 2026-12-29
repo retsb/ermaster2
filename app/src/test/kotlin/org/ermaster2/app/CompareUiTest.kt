@@ -289,8 +289,8 @@ class CompareUiTest {
     }
 
     @Test
-    fun `MySQL shows the list without a script`() = runDesktopComposeUiTest(width = 1000, height = 700) {
-        show(editor(new.copy(database = Database.MYSQL), old.copy(database = Database.MYSQL)))
+    fun `SQLite shows the list without a script`() = runDesktopComposeUiTest(width = 1000, height = 700) {
+        show(editor(new.copy(database = Database.SQLITE), old.copy(database = Database.SQLITE)))
         line("Spalte email").assertExists()
         onNodeWithText("Migrationsskript…").assertDoesNotExist()
     }

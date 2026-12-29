@@ -1,6 +1,7 @@
 package org.ermaster2.postgres
 
 import org.ermaster2.erm.DatabaseVersions
+import org.ermaster2.erm.MigrationCases
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
@@ -62,7 +63,7 @@ class PostgresMigrationDatabaseTest {
                 DynamicTest.dynamicTest("random changes of the corpus") {
                     val checked = AtomicInteger()
                     val failures = ConcurrentLinkedQueue<String>()
-                    val left = ConcurrentLinkedQueue(models.flatMap { (name, model) -> (1..SEEDS).map { Triple(name, if (it % 2 == 0) MigrationModels.withAppIds(model) else model, it) } })
+                    val left = ConcurrentLinkedQueue(models.flatMap { (name, model) -> (1..SEEDS).map { Triple(name, if (it % 2 == 0) MigrationCases.withAppIds(model) else model, it) } })
                     val databases = (1..4).map { "random_$it" }
                     db.createConnection("").use { conn -> conn.createStatement().use { st -> databases.forEach { st.execute("CREATE DATABASE $it") } } }
                     databases.map { name ->

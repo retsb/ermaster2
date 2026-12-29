@@ -29,6 +29,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   to review: what deletes data or may change it is commented out, and what the script cannot do is named in it (#178) (#197).
 - File → Compare with an older version: the differences from another `.erm2` file of the model beside the canvas, each leading to its element, and for PostgreSQL the
   migration script to read, copy and save. File → Track changes from now on does the same from the current state, without an older file (#178) (#198).
+- The migration script also for MySQL and MariaDB, in the app, on the command line and for an AI. It keeps the order of the columns, looks up the names the server gave to constraints,
+  and says that these databases cannot roll schema changes back (#200) (#205).
 - SQL also shows numbers and function names in color, and the side panel, the dialogs and the preview of the SQL export have a scroll bar when not everything fits (#186) (#190).
 - The website has a page on [opening `.erm` files without Eclipse](https://retsb.github.io/ermaster2/open-erm-files/), in English and German: step by step, what is taken over, and
   what can be done with the model then (#153) (#194).
@@ -44,6 +46,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - The import from an SQL file reads routines with another `DELIMITER` (MySQL, MariaDB) to their end, also without `BEGIN` and with a comment behind the delimiter, packages
   of MariaDB, strings `q'[…]'` (Oracle), and takes an event trigger of PostgreSQL for a trigger. A parameter or column named `begin` no longer swallows the rest of the script,
   and its notes no longer show passwords (#177) (#182).
+- The export for MySQL and MariaDB writes the comment of a generated column behind its expression; before, the database refused the script (#200) (#205).
 - Changes in large models with many views are faster: 100 changes with 1000 tables and 250 views took 0.4 seconds, now about 0.1 (#191) (#192).
 
 ## [1.2.1] – 2026-12-24
