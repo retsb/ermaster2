@@ -29,6 +29,7 @@ test without Docker, which runs in every build.
   PostgreSQL plus pgvector), read back with the PostgreSQL import. Scripts: `dialect/postgres/build/test-output/sql/`.
 - `dialect/sqlite`: SQLite in-process (`sqlite-jdbc`, no Docker), also the whole test corpus switched to SQLite and read
   back with the SQLite import; the reserved words of `sqlite.json` are checked against SQLite itself.
+  `SqliteMigrationTest` runs the migration scripts.
   Scripts: `dialect/sqlite/build/test-output/sql/`.
 - `dialect/h2`: H2 in-process, no Docker: the current version (`libs.h2`) and the oldest supported one
   (`libs.h2.oldest`, loaded from its own class loader), also the whole corpus translated to H2; checks the reserved

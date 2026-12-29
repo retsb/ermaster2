@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import org.ermaster2.dialects.Dialects
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.write
@@ -289,10 +290,10 @@ class CompareUiTest {
     }
 
     @Test
-    fun `SQLite shows the list without a script`() = runDesktopComposeUiTest(width = 1000, height = 700) {
+    fun `every database has a script`() = runDesktopComposeUiTest(width = 1000, height = 700) {
+        for (database in Database.entries) assertTrue("ALTER TABLE" in Dialects.migration(database).generate(old.copy(database = database), new.copy(database = database)), "$database")
         show(editor(new.copy(database = Database.SQLITE), old.copy(database = Database.SQLITE)))
-        line("Spalte email").assertExists()
-        onNodeWithText("Migrationsskript…").assertDoesNotExist()
+        onNodeWithText("Migrationsskript…").assertExists()
     }
 
     @Test

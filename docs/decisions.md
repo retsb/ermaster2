@@ -107,6 +107,11 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   through a new column with its values. Keys and indexes over a column with a new type are created again, also where Oracle would not need it. The right to refer to a parent
   of another user is given only where the old model had no foreign key to it, as only its owner can do so. Limits: those of H2; naming the unnamed primary key of an index-organized table
   and copying a table with a `long` column fail.
+- The migration script for SQLite (`SqliteMigration`, 2026-12-29, #204) is not a `StepMigration`: most changes need the table anew. Unlike elsewhere the `DROP TABLE` is active, because
+  a table left behind would keep its foreign keys and block deletes; instead nothing is lost in the copy (removed columns stay, columns whose affinity may change values are kept twice). The old
+  table is renamed first, so that its `DROP` can only work inside the transaction, and an `INSERT OR ROLLBACK` into a table with a check guards it: `sqlite3` without `-bail` and other tools go on
+  after an error. `legacy_alter_table` is on only while tables give way, so that foreign keys, views and triggers of others go on meaning the name. The order of columns and names of constraints
+  are reason enough for a new table. Only new foreign keys fail on rows that violate them: many databases have older violations.
 
 ## Known limitations
 

@@ -236,7 +236,7 @@ object McpTools {
         },
         Tool(
             "generate_migration",
-            "SQL script that changes a database from an older version of the model, another .erm2 file (e.g. one saved from Git), to this one, for PostgreSQL, MySQL, MariaDB, H2, SQL Server and Oracle. " +
+            "SQL script that changes a database from an older version of the model, another .erm2 file (e.g. one saved from Git), to this one. " +
                 "A draft to review: it assumes the database matches the older version, statements that delete data or may change it are comments (-- ), " +
                 "and what has to be done by hand is named in comments. Nothing is changed or executed. compare_model shows the differences.",
             props { string("path", "Path of the older .erm2 file; $RELATIVE_PATHS") }, listOf("path"), readOnly = true,

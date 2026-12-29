@@ -90,6 +90,10 @@ class SqlWords(private val database: Database) {
     /** Every word outside of strings and comments, with the end of its place. */
     fun words(sql: String): Sequence<Pair<String, Int>> = word.findAll(code(sql)).map { unquote(it.value) to it.range.last + 1 }
 
+    /** [sql] with other names for some words outside of strings and comments; the keys of [names] in lower case, the values as they stand in SQL. */
+    fun rename(sql: String, names: Map<String, String>): String =
+        if (names.isEmpty()) sql else word.findAll(code(sql)).toList().asReversed().fold(sql) { text, m -> names[unquote(m.value).lowercase()]?.let { text.replaceRange(m.range, it) } ?: text }
+
     /** Whether [sql] names one of [names] (lower case) as a word: rather once too often than an object that is in the way. */
     fun mentions(sql: String?, names: Set<String>): Boolean = sql != null && names.isNotEmpty() && words(sql).any { it.first.lowercase() in names }
 

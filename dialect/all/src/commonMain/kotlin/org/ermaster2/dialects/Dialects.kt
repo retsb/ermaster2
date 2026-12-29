@@ -13,6 +13,7 @@ import org.ermaster2.oracle.OracleMigration
 import org.ermaster2.postgres.PostgresDialect
 import org.ermaster2.postgres.PostgresMigration
 import org.ermaster2.sqlite.SqliteDialect
+import org.ermaster2.sqlite.SqliteMigration
 import org.ermaster2.sqlserver.SqlServerDialect
 import org.ermaster2.sqlserver.SqlServerMigration
 
@@ -28,13 +29,13 @@ object Dialects {
         Database.SQLSERVER -> SqlServerDialect
     }
 
-    /** What writes migration scripts for [database]; `null` where there is none yet (#199). */
-    fun migration(database: Database): MigrationGenerator? = when (database) {
+    /** What writes migration scripts for [database]. */
+    fun migration(database: Database): MigrationGenerator = when (database) {
         Database.POSTGRESQL -> PostgresMigration
         Database.MYSQL, Database.MARIADB -> MysqlMigration
         Database.H2 -> H2Migration
         Database.SQLSERVER -> SqlServerMigration
         Database.ORACLE -> OracleMigration
-        else -> null
+        Database.SQLITE -> SqliteMigration
     }
 }

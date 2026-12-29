@@ -100,7 +100,7 @@ internal fun MigrationDialog(editor: EditorState, older: OlderVersion, onSave: (
 internal fun MigrationPanel(editor: EditorState, older: OlderVersion, onSave: (String) -> Unit, onClose: () -> Unit) {
     val diagram = editor.diagram
     // the language is a key: the headings and hints of the script are translated
-    val sql = remember(diagram, older, Texts.language) { Dialects.migration(diagram.database)?.generate(older.diagram, diagram).orEmpty() }
+    val sql = remember(diagram, older, Texts.language) { Dialects.migration(diagram.database).generate(older.diagram, diagram) }
     var copied by remember(sql) { mutableStateOf(false) }
 
     DialogBody("migration", scroll = false, footer = {
@@ -144,7 +144,7 @@ internal fun ComparePanel(editor: EditorState, older: OlderVersion, modifier: Mo
         }
         Spacer(Modifier.height(8.dp))
         ChangeList(editor, lines, Modifier.weight(1f))
-        if (!diff.isEmpty && Dialects.migration(diagram.database) != null) {
+        if (!diff.isEmpty) {
             OutlinedButton(onClick = onShowScript, Modifier.padding(top = 8.dp)) { Text(Txt.compare.showScript) }
         }
     }
