@@ -1,6 +1,7 @@
 #!/bin/sh
 # Do the packages just built on this system open .erm2 files by double click, and does the macOS app have its icon (#5)?
-# Looks at the .deb, the .msi and the macOS app in the .dmg; the .rpm and .exe are made from the same settings.
+# Do the Linux packages install without a desktop (#207)?
+# Looks at the .deb, the .msi and the macOS app in the .dmg; the .exe and most of the .rpm are made from the same settings.
 # Reads the packages, installs nothing. Used by the workflows after :app:packageDistributionForCurrentOS.
 set -eu
 cd "$(git rev-parse --show-toplevel)"
@@ -17,6 +18,12 @@ case "$(uname -s)" in
         grep -q '^Exec=.*ermaster2 %f$' "$desktop" || fail "The .desktop file does not pass the file on (%f)"
         grep -q "^MimeType=.*$mime" "$desktop" || fail "The .desktop file does not name $mime"
         grep -q 'pattern="\*\.erm2"' "$(find "$tmp" -name '*MimeInfo.xml')" || fail "The MIME type has no pattern *.erm2"
+        # without a desktop the xdg tools fail, the installation must not (#207)
+        dpkg-deb -e "$(ls $out/deb/*.deb)" "$tmp/control"
+        grep -qx 'set +e' "$tmp/control/postinst" || fail "The .deb cannot be installed without a desktop"
+        grep -qx 'set +e' "$tmp/control/prerm" || fail "The .deb cannot be removed without a desktop"
+        [ "$(rpm -qp --scripts $out/rpm/*.rpm | grep -cx 'set +e')" = 2 ] || fail "The .rpm cannot be installed and removed without a desktop"
+        rpm -qp --recommends $out/rpm/*.rpm | grep -q '^libGL' || fail "The .rpm does not name the libraries for drawing"
         ;;
     Darwin)
         hdiutil attach -nobrowse -readonly -mountpoint "$tmp/dmg" "$(ls $out/dmg/*.dmg)" > /dev/null

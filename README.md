@@ -93,6 +93,7 @@ More in the manual: [files](docs/manual.en.md#files) and [how the database and i
   model; whatever the app refuses comes back with an explanation instead of breaking the model.
 - Off by default, reachable from this computer only and protected by a token; setting up Claude Code is one command
   copied from the settings dialog. See the [manual](docs/manual.en.md#ai-interface-mcp).
+- Listed in the MCP directory [Glama](https://glama.ai/mcp/servers/retsb/ermaster2).
 - The same operations work in a terminal, for assistants with a shell, scripts and CI:
   `ermaster2-cli shop.erm2 add-columns orders "note text"`, `… validate-model`, `… generate-ddl > schema.sql`.
   See the [tutorial](docs/tutorial-cli.en.md), which builds a model by hand and with an AI, and the

@@ -117,8 +117,10 @@ object McpTools {
         val required: List<String>,
         val readOnly: Boolean = false,
         val destructive: Boolean = false,
-        val run: suspend (ModelHost, Args) -> String,
+        run: suspend (ModelHost, Args) -> String,
     ) {
+        val run: suspend (ModelHost, Args) -> String = { host, args -> drawing { run(host, args) } }
+
         /** What the call answers: the text of [run]; tools that answer with an image override it. */
         open suspend fun content(host: ModelHost, args: Args): List<ContentBlock> = listOf(TextContent(run(host, args)))
     }
@@ -273,7 +275,7 @@ object McpTools {
             props { number("scale", "Scale factor, 0.1 to 2 (default 1)") }, emptyList(), readOnly = true,
             run = { _, _ -> error("answers with an image") },
         ) {
-            override suspend fun content(host: ModelHost, args: Args): List<ContentBlock> {
+            override suspend fun content(host: ModelHost, args: Args): List<ContentBlock> = drawing {
                 val requested = args.optNumber("scale")?.also { require(it in 0.1..2.0) { "\"scale\" must be between 0.1 and 2." } } ?: 1.0
                 val (png, size) = host.read { d ->
                     val bounds = renderer.layout(d).bounds
@@ -282,7 +284,7 @@ object McpTools {
                     ImageExport.png(d, scale, renderer) to scale
                 }
                 val note = if (size < requested.toFloat()) " (scaled down to ${"%.2f".format(java.util.Locale.ROOT, size)} to fit)" else ""
-                return listOf(TextContent("The diagram at scale ${"%.2f".format(java.util.Locale.ROOT, size)}$note."), ImageContent(Base64.encode(png), "image/png"))
+                listOf(TextContent("The diagram at scale ${"%.2f".format(java.util.Locale.ROOT, size)}$note."), ImageContent(Base64.encode(png), "image/png"))
             }
         },
         Tool(
@@ -758,6 +760,34 @@ object McpTools {
             lines.forEach { appendLine("- $it") }
         }
     }.trimEnd()
+
+    /** Runs [block]; without the system's graphics libraries (a server, a container) it refuses and names what is missing (#207). */
+    internal inline fun <T> drawing(block: () -> T): T =
+        try {
+            block()
+        } catch (e: LinkageError) {
+            throw AiOpException(missingLibrary(e) ?: throw e)
+        }
+
+    /** Why Skiko's library could not be loaded the first time: later Java only says that the class is not there. */
+    @Volatile
+    internal var loadError: String? = null
+
+    /** What to say about [error] if Skiko's library could not be loaded. */
+    internal fun missingLibrary(error: LinkageError): String? {
+        val messages = generateSequence<Throwable>(error) { it.cause }.take(10).mapNotNull { it.message }.toList()
+        if (messages.none { "skiko" in it || "org.jetbrains.ski" in it }) return null
+        // Skiko's own exception comes first and only says that loading failed; the reason is in its cause
+        val reason = loadError ?: messages.last().also { loadError = it }
+        val library = MISSING_LIBRARY.find(reason)?.groupValues?.get(1)
+        if (library == null) return "The diagram cannot be drawn, the graphics library cannot be loaded: $reason"
+        return "The diagram cannot be drawn: the system library $library is missing." +
+            " On Linux drawing needs libGL, libX11 and libfontconfig (Debian, Ubuntu: apt-get install libgl1 libx11-6 libfontconfig1;" +
+            " Fedora: dnf install libglvnd-glx libX11 fontconfig). Start ERMaster2 again afterwards. Everything that does not draw works without them."
+    }
+
+    /** As the dynamic linker writes it: the library that was to be loaded, the missing one, the reason in the system's language. */
+    private val MISSING_LIBRARY = Regex("""libskiko[^:]*: (lib[\w.+-]+\.so[\w.]*): """)
 
     /** Same layout as the editor's (default style). */
     private val renderer by lazy { DiagramRenderer() }

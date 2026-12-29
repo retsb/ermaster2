@@ -40,6 +40,10 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   what can be done with the model then (#153) (#194).
 
 ### Fixed
+- The Linux packages can be installed and removed without a desktop (server, container, CI), then without a menu entry. Before, `apt` left the `.deb` half installed and
+  could not remove it, and `dnf` could not remove the `.rpm`. The `.rpm` now also brings the system libraries that drawing needs (#207) (#211).
+- Without the graphics libraries of the system, `show_diagram`, `export_image` and `auto_arrange` say what is missing, for an AI and on the command line, instead of
+  "Internal error" or a stack trace (#207) (#211).
 - The PostgreSQL export creates the extensions `pg_trgm`, `btree_gist` and `btree_gin` when an index or an exclusion constraint needs
   them; before, the script failed in an empty database (#175) (#180).
 - The import from an SQL file no longer drops row-level security without a word: the import notes name the tables with
