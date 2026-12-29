@@ -751,6 +751,7 @@ Die Werkzeuge der KI:
 |---|---|
 | `get_model`, `describe_table` | Überblick über das Modell, Einzelheiten einer Tabelle |
 | `validate_model`, `generate_ddl` | dieselbe Prüfung und dieselben Hinweise wie in der App; DDL für die Datenbank des Modells, mit den Optionen des [SQL-Exports](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, nur die, die die Datenbank anbietet). Ohne Angabe gelten die im Modell gespeicherten; eine Angabe gilt nur für diesen Aufruf |
+| `compare_model` | was sich am Schema gegenüber einer älteren Fassung des Modells (einer anderen `.erm2`-Datei) geändert hat, siehe [Zwei Fassungen vergleichen](#zwei-fassungen-vergleichen) |
 | `export_ddl`, `export_image` | DDL bzw. das Diagramm als PNG (Skalierung, Standard 2 wie in der App) oder SVG in eine Datei schreiben, wie im Menü **Export**. Standard ist `<Name>.sql` bzw. `<Name>.png` neben der Modelldatei; relative Pfade gelten ab ihrem Ordner. Nur `.sql`/`.ddl` bzw. `.png`/`.svg`, eine vorhandene Datei ersetzt die KI nur ausdrücklich |
 | `show_diagram` | das Diagramm als Bild für die KI selbst, z. B. um nach `auto_arrange` das Layout anzusehen (große Diagramme verkleinert auf höchstens 2000 Pixel) |
 | `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
@@ -816,6 +817,7 @@ ermaster2-cli shop.erm2 describe-table orders
 ermaster2-cli shop.erm2 generate-ddl --drop-tables --comments=false > schema.sql
 ermaster2-cli shop.erm2 import-ddl --sql-file more.sql --dry-run
 ermaster2-cli shop.erm2 convert-model sqlite --path shop-sqlite.erm2
+ermaster2-cli shop.erm2 compare-model shop-old.erm2
 ```
 
 | System | Programm |
@@ -840,9 +842,35 @@ Der Ordner steht nach der Installation nicht im Suchpfad; entweder den ganzen Pf
   Die Kommandozeile kennt nur die Datei: Ungespeicherte Änderungen in der App vorher speichern, sonst ersetzt der Stand
   der Datei sie (Rückgängig holt sie zurück).
 - **Exit-Codes:** 0 erledigt; 1 abgelehnt, oder `validate-model` hat Fehler oder eine beschädigte Datei gefunden (Warnungen und Hinweise zählen nicht);
-  2 falscher Aufruf; 3 Datei fehlt oder ist nicht lesbar oder schreibbar. Fehlermeldungen gehen nach stderr.
+  2 falscher Aufruf; 3 Datei fehlt oder ist nicht lesbar oder schreibbar; 4 `compare-model` hat Unterschiede gefunden. Fehlermeldungen gehen nach stderr.
 - Ausgaben in Dateien und Pipes sind UTF-8. Die Windows PowerShell 5.1 liest sie in ihrer eigenen Codepage und lässt `"`
   in Argumenten weg; für SQL-Dateien dort besser `export-ddl` statt `>` nehmen.
+
+### Zwei Fassungen vergleichen
+
+`compare-model` zeigt, was sich am Schema gegenüber einer älteren Fassung geändert hat, zum Beispiel gegenüber der in git:
+
+```bash
+git show HEAD:./shop.erm2 > shop-old.erm2
+ermaster2-cli shop.erm2 compare-model shop-old.erm2
+```
+
+```
+4 difference(s):
+~ table customer
+  ~ column mail: renamed from email; type varchar(50) → varchar(100)
+  + column phone: type varchar(20); not null
+  - column fax: type text
++ relationship orders → customer: columns customer_id=id; child table orders; parent table customer; on delete CASCADE
+```
+
+- `+` ist neu, `-` ist weggefallen, `~` ist geändert. Bei Unterschieden endet der Befehl mit dem Exit-Code 4, ohne mit 0.
+- **Verglichen wird, was in die Datenbank kommt:** Tabellen, Spalten, Schlüssel, Constraints, Indizes, Beziehungen, Views, Policies, Kommentare,
+  Erweiterungen und eigenes SQL. Positionen, Farben, Notizen, Kategorien, Kardinalitäten und Exportoptionen zählen nicht.
+- **Umbenennungen** erkennt der Befehl, weil Tabellen und Spalten in der Datei eine feste ID haben. Das setzt voraus, dass die neue Fassung aus der
+  alten weiterbearbeitet wurde. Zwei getrennte Importe zählen ihre IDs jeweils neu: Widersprechen sie den Namen, geht der Vergleich nach den Namen
+  und sagt das. Umbenanntes erscheint dann als weggefallen und neu, und einzelne Umbenennungen können auch falsch erkannt sein.
+- Beide Modelle müssen für dieselbe Datenbank sein.
 
 ## Auswählen und Bearbeiten
 

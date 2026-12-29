@@ -226,6 +226,13 @@ object McpTools {
             props {}, emptyList(), readOnly = true,
         ) { host, _ -> host.read { ModelOps.validate(it) } },
         Tool(
+            "compare_model",
+            "What changed in the schema since an older version of the model, another .erm2 file (e.g. one saved from Git): tables, columns, keys, indexes, " +
+                "constraints, relationships, views, policies, extensions and own SQL that were added (+), removed (-) or changed (~). " +
+                "Positions, colors, notes, categories and export options are not compared. Nothing is changed.",
+            props { string("path", "Path of the older .erm2 file; $RELATIVE_PATHS") }, listOf("path"), readOnly = true,
+        ) { host, a -> compare(host, a.string("path")) },
+        Tool(
             "generate_ddl",
             "SQL DDL (CREATE TABLE …) of the whole model for its database, with the SQL export options stored in the model (get_model names those that differ from the default). " +
                 "To save it to a file, use export_ddl instead of copying the text.",
@@ -659,6 +666,16 @@ object McpTools {
     private fun write(file: Path, bytes: ByteArray) {
         file.parent?.let { Files.createDirectories(it) }
         Files.write(file, bytes)
+    }
+
+    private suspend fun compare(host: ModelHost, path: String): String {
+        val file = (host.file()?.toAbsolutePath()?.normalize()?.parent?.resolve(path) ?: Path.of(path)).toAbsolutePath().normalize()
+        // all of it on the host's thread (the UI thread in the app): checking the file and its messages switch the language
+        return host.read { d ->
+            val old = Texts.inLanguage(Language.ENGLISH) { FileHost.load(file) }
+            val problems = Texts.inLanguage(Language.ENGLISH) { old.problems.map { it.message } }
+            (if (problems.isEmpty()) "" else "Repaired on loading $file: ${problems.joinToString("; ")}.\n") + ModelOps.compare(old.diagram, d)
+        }
     }
 
     private suspend fun convert(host: ModelHost, a: Args): String {

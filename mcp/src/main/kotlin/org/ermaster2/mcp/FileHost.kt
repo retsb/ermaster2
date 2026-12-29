@@ -57,8 +57,7 @@ class FileHost(file: Path? = null, private val dryRun: Boolean = false) : ModelH
     suspend fun problems(file: Path): List<String> = lock.withLock { problemsOf(checked(file)) }
 
     private fun problemsOf(target: Path): List<String> {
-        if (!Files.isRegularFile(target)) fail("There is no file $target.")
-        val problems = repaired(target).problems
+        val problems = load(target).problems
         return english { problems.map { it.message } }
     }
 
@@ -78,22 +77,31 @@ class FileHost(file: Path? = null, private val dryRun: Boolean = false) : ModelH
         return ViewColumns.refresh(repaired(file).diagram)
     }
 
-    private fun repaired(file: Path): DiagramValidator.Result =
-        try {
-            DiagramValidator.repair(NativeFormat.read(file))
-        } catch (e: Exception) {
-            fail("$file cannot be read: ${e.message}")
+    companion object {
+        /** The model in [file] and what was repaired in it; refuses a file that is missing or no readable model. */
+        internal fun load(file: Path): DiagramValidator.Result {
+            val target = checked(file)
+            if (!Files.isRegularFile(target)) fail("There is no file $target.")
+            return repaired(target)
         }
 
-    private fun checked(file: Path): Path {
-        val target = file.toAbsolutePath().normalize()
-        if (!target.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) {
-            fail("Only .${NativeFormat.EXTENSION} files can be edited here (.erm files are imported in the app): $target")
+        private fun repaired(file: Path): DiagramValidator.Result =
+            try {
+                DiagramValidator.repair(NativeFormat.read(file))
+            } catch (e: Exception) {
+                fail("$file cannot be read: ${e.message}")
+            }
+
+        private fun checked(file: Path): Path {
+            val target = file.toAbsolutePath().normalize()
+            if (!target.extension.equals(NativeFormat.EXTENSION, ignoreCase = true)) {
+                fail("Only .${NativeFormat.EXTENSION} files can be used here (.erm files are imported in the app): $target")
+            }
+            return target
         }
-        return target
+
+        private fun fail(message: String): Nothing = throw ModelFileException(message)
+
+        private fun <T> english(block: () -> T): T = Texts.inLanguage(Language.ENGLISH, block)
     }
-
-    private fun fail(message: String): Nothing = throw ModelFileException(message)
-
-    private fun <T> english(block: () -> T): T = Texts.inLanguage(Language.ENGLISH, block)
 }

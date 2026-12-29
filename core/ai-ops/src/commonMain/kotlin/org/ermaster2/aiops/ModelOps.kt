@@ -7,6 +7,9 @@ import org.ermaster2.edit.CategoryEdits
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.ExistingColumnsRelationship
 import org.ermaster2.edit.ForeignKeyIndexes
+import org.ermaster2.edit.SchemaDiff
+import org.ermaster2.edit.SchemaElement
+import org.ermaster2.edit.SchemaProperty
 import org.ermaster2.model.AutoPlacement
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Category
@@ -174,6 +177,53 @@ object ModelOps {
 
     /** DDL of the whole model for its database. */
     fun ddl(d: Diagram, options: DdlOptions = d.exportOptions): String = english { Dialects.of(d.database).generate(d, options) }
+
+    /** Answer of [compare] when nothing differs. */
+    const val NO_DIFFERENCES = "No differences in the schema."
+
+    /** What changed in the schema from [old], an older version of the model, to [d]: one line per element, `+` added, `-` removed, `~` changed. */
+    fun compare(old: Diagram, d: Diagram): String {
+        if (old.database != d.database) {
+            fail("The other model is for ${DialectConfig.of(old.database).name}, this one for ${DialectConfig.of(d.database).name}; only models for the same database can be compared.")
+        }
+        val diff = SchemaDiff.of(old, d)
+        val note = if (diff.byNameOnly) "Imported tables and columns have other IDs in the two files (e.g. imported anew), so these were matched by name: a renamed one counts as removed and added.\n" else ""
+        if (diff.isEmpty) return note + NO_DIFFERENCES
+        return note + "${diff.count} difference(s):\n" + diff.changes.joinToString("\n") { change(it, "") }
+    }
+
+    private fun change(c: SchemaDiff.Change, indent: String): String {
+        val sign = when (c.kind) {
+            SchemaDiff.Kind.ADDED -> "+"
+            SchemaDiff.Kind.REMOVED -> "-"
+            SchemaDiff.Kind.CHANGED -> "~"
+        }
+        fun words(name: String) = name.lowercase().replace('_', ' ')
+        val details = c.details.mapNotNull { x ->
+            val what = words(x.property.name)
+            when {
+                // long texts, and the own order of statements, are for looking up
+                x.property in LONG_TEXTS -> if (c.kind == SchemaDiff.Kind.CHANGED) "$what changed" else null
+                c.kind == SchemaDiff.Kind.CHANGED -> when {
+                    x.property == SchemaProperty.NAME && x.before.isNotEmpty() && x.after.isNotEmpty() -> "renamed from ${x.before}"
+                    x.property.flag -> "$what ${x.before.ifEmpty { "no" }} → ${x.after.ifEmpty { "no" }}"
+                    else -> "$what ${oneLine(x.before)} → ${oneLine(x.after)}"
+                }
+                // the line names it already
+                x.property == SchemaProperty.NAME || x.property == SchemaProperty.SCHEMA || (x.before + x.after) == c.name -> null
+                x.property.flag -> what
+                else -> "$what ${oneLine(x.before + x.after)}"
+            }
+        }
+        val name = if (c.name.isEmpty()) "" else " " + oneLine(c.name)
+        val line = indent + sign + " " + words(c.element.name) + name + if (details.isEmpty()) "" else ": " + details.joinToString("; ")
+        return (listOf(line) + c.children.map { change(it, "$indent  ") }).joinToString("\n")
+    }
+
+    /** A value within a line of [compare]; `none` if there is none. */
+    private fun oneLine(text: String): String = text.ifEmpty { "none" }.replace(Regex("""\s*\n\s*"""), " ").let { if (it.length > 120) it.take(117) + "…" else it }
+
+    private val LONG_TEXTS = setOf(SchemaProperty.QUERY, SchemaProperty.SQL)
 
     // ------------------------------------------------------------ Tables
 

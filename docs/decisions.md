@@ -66,6 +66,10 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   considered.
 - An additional FK column to the same parent numbers the role, not the column: `parent2_id`, `project2_id`, one number
   for all columns of a relationship (decision 2026-12-18, #31).
+- Two versions of a model are compared by ID, then by name (`SchemaDiff`, 2026-12-29, #178). IDs the app gives are random and always
+  count. Imports count theirs (`t1`, `c2` …), so two imports use the same ones for different things: counted IDs hold for tables and
+  columns only, and not at all when they contradict the names. A renamed element then appears as removed and added, which is
+  better than a rename that is made up.
 
 ## Known limitations
 
