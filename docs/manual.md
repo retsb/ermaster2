@@ -752,6 +752,7 @@ Die Werkzeuge der KI:
 | `get_model`, `describe_table` | Überblick über das Modell, Einzelheiten einer Tabelle |
 | `validate_model`, `generate_ddl` | dieselbe Prüfung und dieselben Hinweise wie in der App; DDL für die Datenbank des Modells, mit den Optionen des [SQL-Exports](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, nur die, die die Datenbank anbietet). Ohne Angabe gelten die im Modell gespeicherten; eine Angabe gilt nur für diesen Aufruf |
 | `compare_model` | was sich am Schema gegenüber einer älteren Fassung des Modells (einer anderen `.erm2`-Datei) geändert hat, siehe [Zwei Fassungen vergleichen](#zwei-fassungen-vergleichen) |
+| `generate_migration` | SQL-Skript, das eine PostgreSQL-Datenbank von einer älteren Fassung des Modells auf diese bringt, siehe [Migrationsskript für PostgreSQL](#migrationsskript-für-postgresql); führt nichts aus |
 | `export_ddl`, `export_image` | DDL bzw. das Diagramm als PNG (Skalierung, Standard 2 wie in der App) oder SVG in eine Datei schreiben, wie im Menü **Export**. Standard ist `<Name>.sql` bzw. `<Name>.png` neben der Modelldatei; relative Pfade gelten ab ihrem Ordner. Nur `.sql`/`.ddl` bzw. `.png`/`.svg`, eine vorhandene Datei ersetzt die KI nur ausdrücklich |
 | `show_diagram` | das Diagramm als Bild für die KI selbst, z. B. um nach `auto_arrange` das Layout anzusehen (große Diagramme verkleinert auf höchstens 2000 Pixel) |
 | `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
@@ -818,6 +819,7 @@ ermaster2-cli shop.erm2 generate-ddl --drop-tables --comments=false > schema.sql
 ermaster2-cli shop.erm2 import-ddl --sql-file more.sql --dry-run
 ermaster2-cli shop.erm2 convert-model sqlite --path shop-sqlite.erm2
 ermaster2-cli shop.erm2 compare-model shop-old.erm2
+ermaster2-cli shop.erm2 generate-migration shop-old.erm2 > migration.sql
 ```
 
 | System | Programm |
@@ -871,6 +873,64 @@ ermaster2-cli shop.erm2 compare-model shop-old.erm2
   alten weiterbearbeitet wurde. Zwei getrennte Importe zählen ihre IDs jeweils neu: Widersprechen sie den Namen, geht der Vergleich nach den Namen
   und sagt das. Umbenanntes erscheint dann als weggefallen und neu, und einzelne Umbenennungen können auch falsch erkannt sein.
 - Beide Modelle müssen für dieselbe Datenbank sein.
+
+### Migrationsskript für PostgreSQL
+
+`generate-migration` schreibt aus denselben zwei Fassungen ein SQL-Skript, das eine PostgreSQL-Datenbank vom alten auf den neuen Stand bringt:
+
+```bash
+ermaster2-cli shop.erm2 generate-migration shop-old.erm2 > migration.sql
+```
+
+Für das Beispiel oben:
+
+```sql
+/* Draft of a migration, please review: it assumes that the database matches the old model.
+   What deletes data or may change it is commented out. */
+
+BEGIN;
+
+/* Removed (deletes data, so commented out) */
+
+-- ALTER TABLE customer DROP COLUMN fax;
+
+/* Schemas and renames */
+
+ALTER TABLE customer RENAME COLUMN email TO mail;
+
+/* Columns */
+
+ALTER TABLE customer ALTER COLUMN mail TYPE varchar(100);
+-- phone is NOT NULL without a default: fails if the table has rows.
+ALTER TABLE customer ADD COLUMN phone varchar(20) NOT NULL;
+
+/* Foreign keys */
+
+-- Fails if existing data violates it.
+ALTER TABLE orders
+    ADD FOREIGN KEY (customer_id)
+    REFERENCES customer (id)
+    ON DELETE CASCADE
+;
+
+COMMIT;
+```
+
+**Das Skript ist ein Entwurf: bitte lesen, bevor es läuft**, und zuerst an einer Kopie der Datenbank ausprobieren. ERMaster2 führt es nicht aus.
+
+- **Voraussetzung:** Die Datenbank hat den Stand des alten Modells. Das prüft ERMaster2 nicht. Constraints ohne Namen spricht das Skript mit dem Namen an,
+  den PostgreSQL ihnen gibt.
+- **Auskommentiert** (`-- `) ist, was Daten löscht oder ändern kann: entfernte Tabellen, Spalten, Erweiterungen und Schemas und Typen, in die nicht jeder alte Wert
+  unverändert passt. Wer das will, entfernt die Kommentarzeichen. Andere Anweisungen können davon abhängen; dann schlägt das Skript ohne sie fehl.
+- **Vorhandene Daten** können eine Anweisung scheitern lassen, etwa `NOT NULL` ohne Default oder ein neuer Schlüssel; ein Kommentar weist darauf hin.
+  Alles steht in einer Transaktion: Schlägt etwas fehl, bleibt die Datenbank, wie sie war.
+- **Was von einer geänderten Spalte abhängt** (Views, Fremdschlüssel, Policies, berechnete Spalten), wird vorher gelöscht und danach neu angelegt.
+  Rechte (`GRANT`) an solchen Views und materialisierte Inhalte entstehen dabei neu; Rechte also bei Bedarf wieder vergeben.
+- **Von Hand zu erledigen** ist, was unter dieser Überschrift steht: geändertes eigenes SQL an der Stelle, an die es im Export gehört (neues ist
+  im Skript enthalten), am Ende entferntes eigenes SQL, Tabellenoptionen, Constraints als freier Text und eine andere Reihenfolge der Spalten. Views und Trigger, die eigenes SQL anlegt, kennt das Skript nicht; hängen sie an einer geänderten Spalte, meldet PostgreSQL das.
+- Es gelten die [Optionen des SQL-Exports](#sql), die im neuen Modell gespeichert sind, zum Beispiel ohne Fremdschlüssel oder
+  Kommentare. Was nach den Optionen des alten Modells schon da ist, bleibt.
+- Für andere Datenbanken gibt es das Skript noch nicht.
 
 ## Auswählen und Bearbeiten
 

@@ -272,6 +272,12 @@ class CliTest {
         assertEquals(1, other.code)
         assertContains(other.err, "The other model is for SQLite, this one for ")
         assertContains(cli("--help").out, "4 differences found by compare-model")
+
+        // the script is no answer to "is it different": 0 also with differences
+        assertContains(ok("generate-migration", "old.erm2"), "ALTER TABLE customer RENAME COLUMN email TO mail;\n")
+        val refused = cli("lite.erm2", "generate-migration", "lite.erm2")
+        assertEquals(1, refused.code)
+        assertContains(refused.err, "Migration scripts exist only for PostgreSQL so far, this model is for SQLite.")
     }
 
     @Test
@@ -365,7 +371,7 @@ class CliTest {
             examples.forEach { line ->
                 val args = Regex("\"([^\"]*)\"|(\\S+)").findAll(line.substringBefore(" > ")).map { m -> m.groupValues[1] + m.groupValues[2] }.drop(1).toList()
                 // the older version, which the manual takes from git
-                if ("compare-model" in args) Files.copy(file, dir.resolve("shop-old.erm2"), StandardCopyOption.REPLACE_EXISTING)
+                if ("shop-old.erm2" in args) Files.copy(file, dir.resolve("shop-old.erm2"), StandardCopyOption.REPLACE_EXISTING)
                 val result = cli(*args.toTypedArray())
                 assertEquals(0, result.code, "$line\n${result.err}")
             }
@@ -386,6 +392,8 @@ class CliTest {
         for (manual in listOf("manual.md", "manual.en.md")) {
             val shown = Files.readString(Path.of("../docs", manual)).replace("\r\n", "\n").substringAfter("\n```\n4 difference(s):").substringBefore("```")
             assertEquals("4 difference(s):$shown", answer, manual)
+            val script = Files.readString(Path.of("../docs", manual)).replace("\r\n", "\n").substringAfter("\n```sql\n/* Draft of a migration").substringBefore("```")
+            assertEquals("/* Draft of a migration$script", ok("generate-migration", "shop-old.erm2").replace("\t", "    "), manual)
         }
     }
 }

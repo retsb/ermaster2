@@ -730,6 +730,7 @@ The AI's tools:
 | `get_model`, `describe_table` | overview of the model, details of one table |
 | `validate_model`, `generate_ddl` | the same check and hints as in the app; DDL for the model's database, with the options of the [SQL export](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, only those the database offers). Without them, the options stored in the model hold; one given here holds for that call only |
 | `compare_model` | what changed in the schema since an older version of the model (another `.erm2` file), see [Comparing two versions](#comparing-two-versions) |
+| `generate_migration` | SQL script that takes a PostgreSQL database from an older version of the model to this one, see [Migration script for PostgreSQL](#migration-script-for-postgresql); runs nothing |
 | `export_ddl`, `export_image` | write the DDL or the diagram as PNG (scale, default 2 as in the app) or SVG to a file, like the **Export** menu. Default is `<name>.sql` or `<name>.png` next to the model's file; relative paths start in its folder. Only `.sql`/`.ddl` or `.png`/`.svg`; the AI replaces an existing file only explicitly |
 | `show_diagram` | the diagram as an image for the AI itself, e.g. to look at the layout after `auto_arrange` (large diagrams scaled down to at most 2000 pixels) |
 | `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
@@ -796,6 +797,7 @@ ermaster2-cli shop.erm2 generate-ddl --drop-tables --comments=false > schema.sql
 ermaster2-cli shop.erm2 import-ddl --sql-file more.sql --dry-run
 ermaster2-cli shop.erm2 convert-model sqlite --path shop-sqlite.erm2
 ermaster2-cli shop.erm2 compare-model shop-old.erm2
+ermaster2-cli shop.erm2 generate-migration shop-old.erm2 > migration.sql
 ```
 
 | System | Program |
@@ -849,6 +851,64 @@ ermaster2-cli shop.erm2 compare-model shop-old.erm2
   old one. Two separate imports each count their IDs anew: where these contradict the names, the comparison goes by the names and says so.
   What was renamed then appears as removed and added, and a single rename may also be recognized wrongly.
 - Both models must be for the same database.
+
+### Migration script for PostgreSQL
+
+`generate-migration` writes an SQL script from the same two versions that takes a PostgreSQL database from the old state to the new one:
+
+```bash
+ermaster2-cli shop.erm2 generate-migration shop-old.erm2 > migration.sql
+```
+
+For the example above:
+
+```sql
+/* Draft of a migration, please review: it assumes that the database matches the old model.
+   What deletes data or may change it is commented out. */
+
+BEGIN;
+
+/* Removed (deletes data, so commented out) */
+
+-- ALTER TABLE customer DROP COLUMN fax;
+
+/* Schemas and renames */
+
+ALTER TABLE customer RENAME COLUMN email TO mail;
+
+/* Columns */
+
+ALTER TABLE customer ALTER COLUMN mail TYPE varchar(100);
+-- phone is NOT NULL without a default: fails if the table has rows.
+ALTER TABLE customer ADD COLUMN phone varchar(20) NOT NULL;
+
+/* Foreign keys */
+
+-- Fails if existing data violates it.
+ALTER TABLE orders
+    ADD FOREIGN KEY (customer_id)
+    REFERENCES customer (id)
+    ON DELETE CASCADE
+;
+
+COMMIT;
+```
+
+**The script is a draft: please read it before running it**, and try it on a copy of the database first. ERMaster2 does not run it.
+
+- **Precondition:** the database has the state of the old model. ERMaster2 does not check that. The script addresses constraints without a name by the
+  name PostgreSQL gives them.
+- **Commented out** (`-- `) is what deletes data or may change it: removed tables, columns, extensions and schemas, and types that do not hold every old value
+  unchanged. Remove the comment signs if that is what you want. Other statements may depend on it; without it the script then fails.
+- **Existing data** can make a statement fail, such as `NOT NULL` without a default or a new key; a comment points it out.
+  Everything is in one transaction: if something fails, the database stays as it was.
+- **What depends on a changed column** (views, foreign keys, policies, generated columns) is dropped before and created again after.
+  Such views lose their privileges (`GRANT`), so grant them again if needed; materialized ones are filled anew.
+- **To be done by hand** is what stands under this heading: changed own SQL at the place where the export has it (new own SQL is part of the
+  script), and at the end removed own SQL, table options, constraints as free text and another order of the columns. The script does not know views and triggers that own SQL creates; if they depend on a changed column, PostgreSQL reports it.
+- The [options of the SQL export](#sql) stored in the new model apply, for example without foreign keys or comments.
+  What exists already by the options of the old model stays.
+- There is no such script for other databases yet.
 
 ## Selecting and editing
 

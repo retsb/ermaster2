@@ -70,6 +70,14 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   count. Imports count theirs (`t1`, `c2` …), so two imports use the same ones for different things: counted IDs hold for tables and
   columns only, and not at all when they contradict the names. A renamed element then appears as removed and added, which is
   better than a rename that is made up.
+- A migration script (`PostgresMigration`, 2026-12-29, #178) is a draft for the user to review; ERMaster2 never runs it. Statements that delete data or may
+  change it are comments, at the place where they work once activated; when in doubt whether a type holds every old value, it counts as narrower.
+  What depends on a changed column is dropped under its old name and created again under the new one. The names PostgreSQL gave to constraints
+  and sequences are derived by its own rules (`ConstraintNames`) and renamed along with their table and columns, so that the next migration finds
+  them; only those of NOT NULL constraints (PostgreSQL 18 and later) keep the old name, as no statement addresses them by name. Unchanged SQL that
+  names something whose name went over to another element is created again too, since PostgreSQL follows the element, not the name.
+  The test (`PostgresMigrationDatabaseTest`) compares the catalog with that of a schema created from scratch, also for random changes of the
+  corpus (more of them: `ERMASTER2_MIGRATION_SEEDS`). Only PostgreSQL has one (`Dialects.migration`).
 
 ## Known limitations
 

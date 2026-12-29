@@ -1,6 +1,7 @@
 package org.ermaster2.edit
 
 import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Diagram
@@ -8,8 +9,10 @@ import org.ermaster2.model.Index
 import org.ermaster2.model.Policy
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.SqlBlock
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
+import org.ermaster2.model.UniqueConstraint
 
 /** Kinds of elements a [SchemaDiff] names. */
 enum class SchemaElement { MODEL, TABLE, VIEW, COLUMN, PRIMARY_KEY, UNIQUE, CHECK, CONSTRAINT, INDEX, POLICY, RELATIONSHIP, EXTENSION, OWN_SQL }
@@ -68,7 +71,7 @@ enum class SchemaProperty(val flag: Boolean = false) {
  * nothing about each other, unlike the ones the app gives: they count for tables and columns only, and not when they
  * contradict the names ([byNameOnly]).
  */
-data class SchemaDiff(val changes: List<Change>, val byNameOnly: Boolean = false) {
+class SchemaDiff(val changes: List<Change>, val byNameOnly: Boolean, val matches: Matches) {
     enum class Kind { ADDED, REMOVED, CHANGED }
 
     /** [before] and [after] as text, empty for "none". */
@@ -93,6 +96,39 @@ data class SchemaDiff(val changes: List<Change>, val byNameOnly: Boolean = false
         val count: Int get() = (if (kind != Kind.CHANGED || details.isNotEmpty()) 1 else 0) + children.sumOf { it.count }
     }
 
+    /** The same element in both versions, or what only one of them has; [change] is `null` if it is as before. */
+    open class Match<out T : Any>(val old: T?, val new: T?, val change: Change?) {
+        val isKept: Boolean get() = old != null && new != null
+
+        /** Kept, but different in more than [except]. */
+        fun differs(vararg except: SchemaProperty): Boolean = isKept && change?.details.orEmpty().any { it.property !in except }
+
+        fun has(property: SchemaProperty): Boolean = isKept && change?.details.orEmpty().any { it.property == property }
+    }
+
+    /** A table with what belongs together in it; the lists are empty for one that was added or removed. */
+    class TableMatch(
+        old: Table?, new: Table?, change: Change?,
+        val columns: List<Match<Column>> = emptyList(),
+        /** The table itself stands for its key. */
+        val primaryKey: Match<Table> = Match(null, null, null),
+        /** Also `UNIQUE` at a column, with the ID of the column. */
+        val uniques: List<Match<UniqueConstraint>> = emptyList(),
+        val checks: List<Match<CheckConstraint>> = emptyList(),
+        val constraints: List<Match<String>> = emptyList(),
+        val indexes: List<Match<Index>> = emptyList(),
+        val policies: List<Match<Policy>> = emptyList(),
+    ) : Match<Table>(old, new, change)
+
+    /** All elements of both versions, for a migration, which also needs what stayed as it was. */
+    class Matches(
+        val tables: List<TableMatch>,
+        val views: List<Match<Table>>,
+        val relationships: List<Match<Relationship>>,
+        val extensions: List<Match<String>>,
+        val sqlBlocks: List<Match<SqlBlock>>,
+    )
+
     val isEmpty: Boolean get() = changes.isEmpty()
     val count: Int get() = changes.sumOf { it.count }
 
@@ -108,8 +144,10 @@ data class SchemaDiff(val changes: List<Change>, val byNameOnly: Boolean = false
 /** A property of an element: [text] for reading, [key] for comparing (references by what they refer to, not by name). */
 private class Property(val property: SchemaProperty, val text: String, val key: String = text)
 
-/** An element in one of the two versions. */
-private class Element(val kind: SchemaElement, val label: String, val id: String?, val properties: List<Property>)
+/** An element in one of the two versions; [item] is what it stands for in the model. */
+private class Element(val kind: SchemaElement, val label: String, val id: String?, val properties: List<Property>, val item: Any? = null) {
+    infix fun of(item: Any) = Element(kind, label, id, properties, item)
+}
 
 private class SchemaComparison(private val old: Diagram, private val new: Diagram) {
     private val config = DialectConfig.of(new.database)
@@ -128,19 +166,22 @@ private class SchemaComparison(private val old: Diagram, private val new: Diagra
     )
     private val after = Side(new, new.tables.associate { it.id to it.id }, new.tables.flatMap { t -> t.columns.map { (t.id to it.id) to it.id } }.toMap())
 
-    fun run() = SchemaDiff(
-        listOfNotNull(model()) +
-            changes(extensions(old), extensions(new)) +
-            tables.mapNotNull { (o, n) -> table(o, n) } +
-            views.mapNotNull { (o, n) -> view(o, n) } +
-            pairs(
-                old.relationships.filter { it.columns.isNotEmpty() }, new.relationships.filter { it.columns.isNotEmpty() }, { it.id },
-                listOf({ r -> r.name?.ifBlank { null }?.let { "$it of ${before.table(r.childTableId)}" } }, before::relationshipKey),
-                listOf({ r -> r.name?.ifBlank { null }?.let { "$it of ${after.table(r.childTableId)}" } }, after::relationshipKey),
-            ).mapNotNull { (o, n) -> change(o?.let(before::relationship), n?.let(after::relationship)) } +
-            ownSql.mapNotNull { (o, n) -> change(o?.let(::block), n?.let(::block)) },
-        byNameOnly = !trustIds,
-    )
+    fun run(): SchemaDiff {
+        val extensions = matches<String>(byLabel(extensions(old), extensions(new)))
+        val tables = tables.map { (o, n) -> table(o, n) }
+        val views = views.map { (o, n) -> SchemaDiff.Match(o, n, view(o, n)) }
+        val relationships = pairs(
+            old.relationships.filter { it.columns.isNotEmpty() }, new.relationships.filter { it.columns.isNotEmpty() }, { it.id },
+            listOf({ r -> r.name?.ifBlank { null }?.let { "$it of ${before.table(r.childTableId)}" } }, before::relationshipKey),
+            listOf({ r -> r.name?.ifBlank { null }?.let { "$it of ${after.table(r.childTableId)}" } }, after::relationshipKey),
+        ).map { (o, n) -> SchemaDiff.Match(o, n, change(o?.let(before::relationship), n?.let(after::relationship))) }
+        val blocks = ownSql.map { (o, n) -> SchemaDiff.Match(o, n, change(o?.let(::block), n?.let(::block))) }
+        return SchemaDiff(
+            listOfNotNull(model()) + (extensions + tables + views + relationships + blocks).mapNotNull { it.change },
+            byNameOnly = !trustIds,
+            SchemaDiff.Matches(tables, views, relationships, extensions, blocks),
+        )
+    }
 
     // ------------------------------------------------------------ What belongs together
 
@@ -217,7 +258,12 @@ private class SchemaComparison(private val old: Diagram, private val new: Diagra
     }
 
     /** Elements without an ID of their own, the same if their labels are. */
-    private fun changes(o: List<Element>, n: List<Element>) = pairs(o, n, { null }, listOf { it.label }, listOf { it.label }).mapNotNull { (a, b) -> change(a, b) }
+    private fun byLabel(o: List<Element>, n: List<Element>) = pairs(o, n, { null }, listOf { it.label }, listOf { it.label })
+
+    /** [T]: what the elements stand for ([Element.item]). */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> matches(pairs: List<Pair<Element?, Element?>>): List<SchemaDiff.Match<T>> =
+        pairs.map { (a, b) -> SchemaDiff.Match(a?.item as T?, b?.item as T?, change(a, b)) }
 
     private fun model(): SchemaDiff.Change? {
         // the order of the statements within a position; blocks that came, went or moved to another one say so themselves
@@ -232,33 +278,34 @@ private class SchemaComparison(private val old: Diagram, private val new: Diagra
         )
     }
 
-    private fun extensions(d: Diagram) = config.extensionsUsed(d).map { element(SchemaElement.EXTENSION, it.name, null) }
+    private fun extensions(d: Diagram) = config.extensionsUsed(d).map { element(SchemaElement.EXTENSION, it.name, null) of it.name }
 
-    private fun block(b: org.ermaster2.model.SqlBlock) =
+    private fun block(b: SqlBlock) =
         element(SchemaElement.OWN_SQL, b.name, b.id, text(SchemaProperty.POSITION, b.position.name.lowercase()), text(SchemaProperty.SQL, b.sql))
 
     /** Whether two tables are in the same schema; that the default one is another says the model itself. */
     private fun sameSchema(o: Table?, n: Table?) =
         o != null && n != null && (old.schemaOf(o) == new.schemaOf(n) || (o.schema.isNullOrBlank() && n.schema.isNullOrBlank()))
 
-    private fun table(o: Table?, n: Table?): SchemaDiff.Change? {
-        if (o == null || n == null) return change(o?.let { before.table(it) }, n?.let { after.table(it) })
+    private fun table(o: Table?, n: Table?): SchemaDiff.TableMatch {
+        if (o == null || n == null) return SchemaDiff.TableMatch(o, n, change(o?.let { before.table(it) }, n?.let { after.table(it) }))
         val pairs = columns.getValue(n.id)
         val kept = pairs.mapNotNull { (a, b) -> if (a != null && b != null) a to b else null }
         val oldOrder = kept.sortedBy { (a, _) -> o.columns.indexOf(a) }
         val moved = oldOrder != kept
-        val children = pairs.mapNotNull { (a, b) -> change(a?.let { before.column(it) }, b?.let { after.column(it) }) } +
-            listOfNotNull(change(before.primaryKey(o), after.primaryKey(n))) +
-            compare(before.uniques(o), after.uniques(n)) +
-            compare(before.checks(o), after.checks(n)) +
-            changes(before.constraints(o), after.constraints(n)) +
-            compare(before.indexes(o), after.indexes(n)) +
-            compare(o.rowSecurity.policies.map(before::policy), n.rowSecurity.policies.map(after::policy))
-        return change(
+        val columns = pairs.map { (a, b) -> SchemaDiff.Match(a, b, change(a?.let { before.column(it) }, b?.let { after.column(it) })) }
+        val primaryKey = SchemaDiff.Match(o.takeIf { it.primaryKey.isNotEmpty() }, n.takeIf { it.primaryKey.isNotEmpty() }, change(before.primaryKey(o), after.primaryKey(n)))
+        val uniques = matches<UniqueConstraint>(compare(before.uniques(o), after.uniques(n)))
+        val checks = matches<CheckConstraint>(compare(before.checks(o), after.checks(n)))
+        val constraints = matches<String>(byLabel(before.constraints(o), after.constraints(n)))
+        val indexes = matches<Index>(compare(before.indexes(o), after.indexes(n)))
+        val policies = matches<Policy>(compare(o.rowSecurity.policies.map(before::policy), n.rowSecurity.policies.map(after::policy)))
+        val change = change(
             before.table(o, sameSchema(o, n), Property(SchemaProperty.COLUMN_ORDER, oldOrder.joinToString(", ") { it.first.name }, if (moved) "old" else "")),
             after.table(n, sameSchema(o, n), Property(SchemaProperty.COLUMN_ORDER, kept.joinToString(", ") { it.second.name }, if (moved) "new" else "")),
-            children,
+            (columns + primaryKey + uniques + checks + constraints + indexes + policies).mapNotNull { it.change },
         )
+        return SchemaDiff.TableMatch(o, n, change, columns, primaryKey, uniques, checks, constraints, indexes, policies)
     }
 
     private fun view(o: Table?, n: Table?): SchemaDiff.Change? {
@@ -272,10 +319,10 @@ private class SchemaComparison(private val old: Diagram, private val new: Diagra
     }
 
     /** Constraints, indexes and policies: by ID, name, or what they consist of. */
-    private fun compare(o: List<Element>, n: List<Element>): List<SchemaDiff.Change> {
+    private fun compare(o: List<Element>, n: List<Element>): List<Pair<Element?, Element?>> {
         fun name(e: Element) = e.properties.first { it.property == SchemaProperty.NAME }.text.ifEmpty { null }
         fun content(e: Element) = e.properties.filter { it.property in CONTENT }.joinToString("\u0000") { it.key }.ifEmpty { null }
-        return pairs(o, n, { it.id }, listOf(::name, ::content), listOf(::name, ::content)).mapNotNull { (a, b) -> change(a, b) }
+        return pairs(o, n, { it.id }, listOf(::name, ::content), listOf(::name, ::content))
     }
 
     /** One of the versions; [tableKeys] and [columnKeys] lead from its IDs to those of the new version. */
@@ -325,18 +372,18 @@ private class SchemaComparison(private val old: Diagram, private val new: Diagra
 
         /** `UNIQUE` at a column is the same constraint as one of the table over this column alone. */
         fun uniques(t: Table) = t.columns.filter { it.unique }.map { c ->
-            element(SchemaElement.UNIQUE, c.uniqueName?.ifBlank { null } ?: c.name, c.id, text(SchemaProperty.NAME, c.uniqueName), columnList(SchemaProperty.COLUMNS, t, listOf(c.id)))
+            element(SchemaElement.UNIQUE, c.uniqueName?.ifBlank { null } ?: c.name, c.id, text(SchemaProperty.NAME, c.uniqueName), columnList(SchemaProperty.COLUMNS, t, listOf(c.id))) of UniqueConstraint(c.id, c.uniqueName, listOf(c.id))
         } + t.uniqueConstraints.filter { it.columnIds.isNotEmpty() }.map { u ->
             element(
                 SchemaElement.UNIQUE, u.name?.ifBlank { null } ?: u.columnIds.joinToString(", ") { columnName(t, it) }, u.id,
                 text(SchemaProperty.NAME, u.name), columnList(SchemaProperty.COLUMNS, t, u.columnIds), flag(SchemaProperty.NULLS_NOT_DISTINCT, u.nullsNotDistinct),
                 flag(SchemaProperty.DEFERRABLE, u.deferrable), flag(SchemaProperty.INITIALLY_DEFERRED, u.deferrable && u.initiallyDeferred),
-            )
+            ) of u
         }
 
-        fun checks(t: Table) = t.checkConstraints.filter { it.expression.isNotBlank() }.map { element(SchemaElement.CHECK, it.name?.ifBlank { null } ?: it.expression.trim(), it.id, text(SchemaProperty.NAME, it.name), text(SchemaProperty.EXPRESSION, it.expression)) }
+        fun checks(t: Table) = t.checkConstraints.filter { it.expression.isNotBlank() }.map { element(SchemaElement.CHECK, it.name?.ifBlank { null } ?: it.expression.trim(), it.id, text(SchemaProperty.NAME, it.name), text(SchemaProperty.EXPRESSION, it.expression)) of it }
 
-        fun constraints(t: Table) = t.rawConstraints.map { it.trim() }.filter { it.isNotEmpty() }.map { element(SchemaElement.CONSTRAINT, it, null) }
+        fun constraints(t: Table) = t.rawConstraints.map { it.trim() }.filter { it.isNotEmpty() }.map { element(SchemaElement.CONSTRAINT, it, null) of it }
 
         /** The export leaves out an index without columns, as other drafts. */
         fun indexes(t: Table) = t.indexes.filter { it.columns.isNotEmpty() }.map { index(t, it) }
@@ -351,13 +398,13 @@ private class SchemaComparison(private val old: Diagram, private val new: Diagra
             ),
             columnList(SchemaProperty.INCLUDE, t, i.includeColumnIds), Property(SchemaProperty.METHOD, i.method.orEmpty().trim(), i.method.orEmpty().trim().lowercase().takeIf { it != config.indexMethods.default }.orEmpty()), flag(SchemaProperty.UNIQUE, i.unique), text(SchemaProperty.WHERE, i.where),
             text(SchemaProperty.OPTIONS, i.options), flag(SchemaProperty.NULLS_NOT_DISTINCT, i.unique && i.nullsNotDistinct), text(SchemaProperty.COMMENT, i.comment),
-        )
+        ) of i
 
         fun policy(p: Policy) = element(
             SchemaElement.POLICY, p.name, p.id,
             text(SchemaProperty.NAME, p.name), text(SchemaProperty.COMMAND, p.command.name), Property(SchemaProperty.ROLES, p.roles.joinToString(", "), p.roles.sorted().joinToString()),
             flag(SchemaProperty.RESTRICTIVE, p.restrictive), text(SchemaProperty.USING, p.using), text(SchemaProperty.WITH_CHECK, p.check), text(SchemaProperty.COMMENT, p.comment),
-        )
+        ) of p
 
         fun relationshipKey(r: Relationship) = table(r.childTableId) + " " + table(r.parentTableId) + " " + columnPairs(r)
 
