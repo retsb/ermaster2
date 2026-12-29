@@ -729,6 +729,7 @@ The AI's tools:
 |---|---|
 | `get_model`, `describe_table` | overview of the model, details of one table |
 | `validate_model`, `generate_ddl` | the same check and hints as in the app; DDL for the model's database, with the options of the [SQL export](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, only those the database offers). Without them, the options stored in the model hold; one given here holds for that call only |
+| `compare_model` | what changed in the schema since an older version of the model (another `.erm2` file), see [Comparing two versions](#comparing-two-versions) |
 | `export_ddl`, `export_image` | write the DDL or the diagram as PNG (scale, default 2 as in the app) or SVG to a file, like the **Export** menu. Default is `<name>.sql` or `<name>.png` next to the model's file; relative paths start in its folder. Only `.sql`/`.ddl` or `.png`/`.svg`; the AI replaces an existing file only explicitly |
 | `show_diagram` | the diagram as an image for the AI itself, e.g. to look at the layout after `auto_arrange` (large diagrams scaled down to at most 2000 pixels) |
 | `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
@@ -794,6 +795,7 @@ ermaster2-cli shop.erm2 describe-table orders
 ermaster2-cli shop.erm2 generate-ddl --drop-tables --comments=false > schema.sql
 ermaster2-cli shop.erm2 import-ddl --sql-file more.sql --dry-run
 ermaster2-cli shop.erm2 convert-model sqlite --path shop-sqlite.erm2
+ermaster2-cli shop.erm2 compare-model shop-old.erm2
 ```
 
 | System | Program |
@@ -818,9 +820,35 @@ The installation does not put the folder on the search path; give the full path 
   The command line only knows the file: save unsaved changes in the app first, otherwise the state of the file replaces
   them (undo brings them back).
 - **Exit codes:** 0 done; 1 refused, or `validate-model` found errors or a damaged file (warnings and hints do not count); 2 wrong usage;
-  3 the file is missing or cannot be read or written. Error messages go to stderr.
+  3 the file is missing or cannot be read or written; 4 `compare-model` found differences. Error messages go to stderr.
 - Output to files and pipes is UTF-8. Windows PowerShell 5.1 reads it in its own code page and drops `"` in arguments;
   for SQL files, prefer `export-ddl` to `>` there.
+
+### Comparing two versions
+
+`compare-model` shows what changed in the schema since an older version, for example the one in git:
+
+```bash
+git show HEAD:./shop.erm2 > shop-old.erm2
+ermaster2-cli shop.erm2 compare-model shop-old.erm2
+```
+
+```
+4 difference(s):
+~ table customer
+  ~ column mail: renamed from email; type varchar(50) → varchar(100)
+  + column phone: type varchar(20); not null
+  - column fax: type text
++ relationship orders → customer: columns customer_id=id; child table orders; parent table customer; on delete CASCADE
+```
+
+- `+` is new, `-` is gone, `~` has changed. With differences the command ends with exit code 4, without any with 0.
+- **What reaches the database is compared:** tables, columns, keys, constraints, indexes, relationships, views, policies, comments,
+  extensions and own SQL. Positions, colors, notes, categories, cardinalities and export options do not count.
+- **Renames** are recognized because tables and columns have a fixed ID in the file. This requires that the new version was edited on from the
+  old one. Two separate imports each count their IDs anew: where these contradict the names, the comparison goes by the names and says so.
+  What was renamed then appears as removed and added, and a single rename may also be recognized wrongly.
+- Both models must be for the same database.
 
 ## Selecting and editing
 

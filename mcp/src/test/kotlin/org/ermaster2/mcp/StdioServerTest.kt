@@ -183,7 +183,7 @@ class StdioServerTest {
         start()
         val (erm, ermError) = call("open_model", """{"path":"${json(dir.resolve("old.erm"))}"}""")
         assertTrue(ermError)
-        assertContains(erm, "Only .erm2 files can be edited here")
+        assertContains(erm, "Only .erm2 files can be used here")
         val (missing, missingError) = call("open_model", """{"path":"${json(dir.resolve("nope.erm2"))}"}""")
         assertTrue(missingError)
         assertContains(missing, "There is no file")

@@ -59,7 +59,7 @@ texts up to date while working on them (details, dated decisions, links to commi
 | Module | Content | Rule |
 |---|---|---|
 | `core/model` | immutable domain model, references by ID only; options of the SQL export (`DdlOptions`); UI language (`Texts`) and the text catalog (`src/commonMain/texts`, generated `Txt`) | free of UI and serialization |
-| `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`), saving for another database (`DatabaseConversion`: types through `types.portable`, report, choices per rule) | no UI; deleting cleans up dependents |
+| `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`), the schema differences of two versions of a model (`SchemaDiff`, #178), saving for another database (`DatabaseConversion`: types through `types.portable`, report, choices per rule) | no UI; deleting cleans up dependents |
 | `core/erm-import` | `.erm` importer; `testFixtures`: parser for reference DDL | reads direct child elements only |
 | `core/db-import` | schema import from a database (one importer per database) and from an SQL file (`DdlImporter`); details: `.claude/rules/database-tests.md` | JVM only; never writes to the database; JDBC drivers are not shipped (`JdbcDrivers` downloads them) |
 | `core/ai-ops` | operations for an AI by name instead of ID (`ModelOps`: read, validate, DDL, tables, columns, relationships …); refusals throw `AiOpException` with an English message that names what exists | pure, no UI or network; the MCP tools (`mcp`) map onto it |

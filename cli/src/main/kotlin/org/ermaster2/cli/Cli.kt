@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.ermaster2.aiops.AiOpException
+import org.ermaster2.aiops.ModelOps
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.mcp.FileHost
 import org.ermaster2.mcp.McpTools
@@ -109,6 +110,7 @@ class Cli(private val out: PrintStream, private val err: PrintStream, private va
             err.line("error: the output could not be written" + if (written) "; the command itself is done and saved." else ".")
             return if (written) OK else FILE
         }
+        if (tool.name == COMPARE) return if (answer.endsWith(ModelOps.NO_DIFFERENCES)) OK else DIFFERENT
         // for CI: a model with errors fails the command, also one whose file is damaged (repaired on loading)
         return if (tool.name == VALIDATE && (damaged || host.read { d -> ModelCheck.check(d).any { it.isError } })) REFUSED else OK
     }
@@ -243,7 +245,7 @@ class Cli(private val out: PrintStream, private val err: PrintStream, private va
         val width = commands.maxOf { it.name.length }
         commands.forEach { appendLine("  ${it.name.padEnd(width)}  ${it.summary}") }
         appendLine()
-        append("Exit codes: $OK done, $REFUSED refused or errors found by validate-model, $USAGE wrong usage, $FILE file problem")
+        append("Exit codes: $OK done, $REFUSED refused or errors found by validate-model, $USAGE wrong usage, $FILE file problem, $DIFFERENT differences found by compare-model")
     }
 
     private fun commandHelp(command: Command): String = buildString {
@@ -322,9 +324,13 @@ class Cli(private val out: PrintStream, private val err: PrintStream, private va
         const val USAGE = 2
         const val FILE = 3
 
+        /** `compare-model` found differences: neither a success nor a failure of the command. */
+        const val DIFFERENT = 4
+
         private const val PROGRAM = "ermaster2-cli"
         private const val NEW_MODEL = "new_model"
         private const val VALIDATE = "validate_model"
+        private const val COMPARE = "compare_model"
         private const val NO_PROBLEMS = "No problems found."
         private const val PATH = "path"
         private const val DRY_RUN = "dry_run"
