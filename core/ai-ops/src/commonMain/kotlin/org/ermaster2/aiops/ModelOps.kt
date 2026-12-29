@@ -194,11 +194,7 @@ object ModelOps {
     /** The script that changes a database from [old], an older version of the model, to [d]; a draft to review. */
     fun migration(old: Diagram, d: Diagram): String {
         checkSameDatabase(old, d)
-        val generator = Dialects.migration(d.database) ?: fail(
-            "Migration scripts exist only for ${Database.entries.filter { Dialects.migration(it) != null }.joinToString(", ") { DialectConfig.of(it).name }} so far, " +
-                "this model is for ${DialectConfig.of(d.database).name}. compare_model shows what changed.",
-        )
-        return english { generator.generate(old, d) }
+        return english { Dialects.migration(d.database).generate(old, d) }
     }
 
     private fun checkSameDatabase(old: Diagram, d: Diagram) {

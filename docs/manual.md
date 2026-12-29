@@ -718,7 +718,7 @@ oder einer Sicherung, und zeigt links neben der Zeichenfläche, was sich am Sche
 - Was verglichen wird und wann Umbenennungen erkannt werden, steht unter [Zwei Fassungen vergleichen](#zwei-fassungen-vergleichen);
   für die Kommandozeile gelten dieselben Regeln.
 
-**Migrationsskript…** (PostgreSQL, MySQL, MariaDB, H2, SQL Server, Oracle) zeigt das SQL, das eine Datenbank vom alten auf den neuen Stand bringt, zum Kopieren oder Speichern.
+**Migrationsskript…** zeigt das SQL, das eine Datenbank vom alten auf den neuen Stand bringt, zum Kopieren oder Speichern.
 Es ist ein Entwurf: Bitte vorher [Migrationsskript](#migrationsskript) lesen.
 
 ![Migrationsskript](images/migration.png)
@@ -779,7 +779,7 @@ Die Werkzeuge der KI:
 | `get_model`, `describe_table` | Überblick über das Modell, Einzelheiten einer Tabelle |
 | `validate_model`, `generate_ddl` | dieselbe Prüfung und dieselben Hinweise wie in der App; DDL für die Datenbank des Modells, mit den Optionen des [SQL-Exports](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, nur die, die die Datenbank anbietet). Ohne Angabe gelten die im Modell gespeicherten; eine Angabe gilt nur für diesen Aufruf |
 | `compare_model` | was sich am Schema gegenüber einer älteren Fassung des Modells (einer anderen `.erm2`-Datei) geändert hat, siehe [Zwei Fassungen vergleichen](#zwei-fassungen-vergleichen) |
-| `generate_migration` | SQL-Skript, das eine Datenbank (PostgreSQL, MySQL, MariaDB, H2, SQL Server, Oracle) von einer älteren Fassung des Modells auf diese bringt, siehe [Migrationsskript](#migrationsskript); führt nichts aus |
+| `generate_migration` | SQL-Skript, das eine Datenbank von einer älteren Fassung des Modells auf diese bringt, siehe [Migrationsskript](#migrationsskript); führt nichts aus |
 | `export_ddl`, `export_image` | DDL bzw. das Diagramm als PNG (Skalierung, Standard 2 wie in der App) oder SVG in eine Datei schreiben, wie im Menü **Export**. Standard ist `<Name>.sql` bzw. `<Name>.png` neben der Modelldatei; relative Pfade gelten ab ihrem Ordner. Nur `.sql`/`.ddl` bzw. `.png`/`.svg`, eine vorhandene Datei ersetzt die KI nur ausdrücklich |
 | `show_diagram` | das Diagramm als Bild für die KI selbst, z. B. um nach `auto_arrange` das Layout anzusehen (große Diagramme verkleinert auf höchstens 2000 Pixel) |
 | `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
@@ -904,7 +904,7 @@ ermaster2-cli shop.erm2 compare-model shop-old.erm2
 
 ### Migrationsskript
 
-`generate-migration` schreibt aus denselben zwei Fassungen ein SQL-Skript, das eine Datenbank vom alten auf den neuen Stand bringt, für PostgreSQL, MySQL, MariaDB, H2, SQL Server und Oracle:
+`generate-migration` schreibt aus denselben zwei Fassungen ein SQL-Skript, das eine Datenbank vom alten auf den neuen Stand bringt:
 
 ```bash
 ermaster2-cli shop.erm2 generate-migration shop-old.erm2 > migration.sql
@@ -951,15 +951,14 @@ COMMIT;
 - **Auskommentiert** (`-- `) ist, was Daten löscht oder ändern kann: entfernte Tabellen, Spalten, Erweiterungen und Schemas und Typen, in die nicht jeder alte Wert
   unverändert passt. Wer das will, entfernt die Kommentarzeichen. Andere Anweisungen können davon abhängen; dann schlägt das Skript ohne sie fehl.
 - **Vorhandene Daten** können eine Anweisung scheitern lassen, etwa `NOT NULL` ohne Default oder ein neuer Schlüssel; ein Kommentar weist darauf hin.
-  Bei PostgreSQL steht alles in einer Transaktion: Schlägt etwas fehl, bleibt die Datenbank, wie sie war.
+  Bei PostgreSQL und SQLite steht alles in einer Transaktion: Schlägt etwas fehl, bleibt die Datenbank, wie sie war.
   Bei **MySQL, MariaDB, H2 und Oracle** geht das nicht, siehe unten.
 - **Was von einer geänderten Spalte abhängt** (Views, Fremdschlüssel, Policies, berechnete Spalten), wird vorher gelöscht und danach neu angelegt.
   Rechte (`GRANT`) an solchen Views und materialisierte Inhalte entstehen dabei neu; Rechte also bei Bedarf wieder vergeben.
 - **Von Hand zu erledigen** ist, was unter dieser Überschrift steht: geändertes eigenes SQL an der Stelle, an die es im Export gehört (neues ist
-  im Skript enthalten), am Ende entferntes eigenes SQL, Tabellenoptionen, Constraints als freier Text und (nicht bei MySQL und MariaDB) eine andere Reihenfolge der Spalten. Views und Trigger, die eigenes SQL anlegt, kennt das Skript nicht; hängen sie an einer geänderten Spalte, meldet PostgreSQL das. MySQL, MariaDB und (bei umbenannten Spalten und Tabellen) H2, SQL Server und Oracle melden es erst, wenn der View oder Trigger das nächste Mal benutzt wird.
+  im Skript enthalten), am Ende entferntes eigenes SQL, Tabellenoptionen, Constraints als freier Text und (nicht bei MySQL, MariaDB und SQLite) eine andere Reihenfolge der Spalten. Views und Trigger, die eigenes SQL anlegt, kennt das Skript nicht; hängen sie an einer geänderten Spalte, meldet PostgreSQL das. MySQL, MariaDB und (bei umbenannten Spalten und Tabellen) H2, SQL Server und Oracle melden es erst, wenn der View oder Trigger das nächste Mal benutzt wird.
 - Es gelten die [Optionen des SQL-Exports](#sql), die im neuen Modell gespeichert sind, zum Beispiel ohne Fremdschlüssel oder
   Kommentare. Was nach den Optionen des alten Modells schon da ist, bleibt.
-- Für andere Datenbanken gibt es das Skript noch nicht.
 
 Für **MySQL und MariaDB** gilt außerdem:
 
@@ -995,6 +994,16 @@ Für **Oracle** gilt außerdem:
 - Eine vorhandene Spalte kann nicht zur Identity werden, und eine Tabelle kann das Schema nicht wechseln, weil Schemas Benutzer sind. Das Skript legt die Tabelle neu an und kopiert die Zeilen; das Löschen der alten steht auskommentiert am Ende. Rechte und Trigger gehen nicht mit über. Neue Benutzer legt es nicht an, sondern nennt sie nur.
 - Neue Spalten stehen immer am Ende der Tabelle; ein Kommentar nennt Tabellen, deren Reihenfolge vom Modell abweicht.
 - Für Check-Constraints ohne Namen gilt dasselbe wie bei MySQL und MariaDB.
+
+Für **SQLite** gilt außerdem:
+
+- `ALTER TABLE` kann in SQLite wenig: umbenennen, einfache Spalten anfügen, unbenutzte Spalten löschen. Für alles andere (Typ, `NOT NULL`, Default, Schlüssel, Checks, Fremdschlüssel, Reihenfolge) legt das Skript die Tabelle neu an, kopiert die Zeilen und löscht die alte. Bei großen Tabellen dauert das und braucht Platz.
+- **Dabei gehen keine Werte verloren:** Eine entfernte Spalte bleibt ohne ihre Constraints in der neuen Tabelle. Ändert der neue Typ vielleicht Werte (`007` wird in einer Zahlenspalte zu 7), bleiben die alten in einer zweiten Spalte `migration_old_…`. Das `DROP COLUMN` für beide steht auskommentiert im Skript.
+- Vor dem Löschen prüft das Skript, ob alle Zeilen da sind, ob die alte Tabelle nur Spalten hat, die das alte Modell kennt, und ob `foreign_keys` aus ist. Sonst nimmt es alles zurück. Steht ein auskommentiertes `DROP COLUMN` aus einem früheren Skript noch aus, es also vorher ausführen.
+- Im Programm `sqlite3` mit `sqlite3 -bail datei.db < skript.sql` ausführen: Ohne `-bail` macht es nach einem Fehler weiter und führt spätere Anweisungen trotzdem aus. Vorher keine Transaktion beginnen.
+- Verstoßen Zeilen gegen einen neuen Fremdschlüssel, nimmt das Skript alles zurück. Bei Fremdschlüsseln, die es schon gab, nennt es solche Zeilen nur.
+- **Trigger** auf einer neu angelegten Tabelle fallen weg. Das Skript nennt die Tabellen und das eigene SQL, das deshalb noch einmal laufen muss.
+- SQLite kennt Kommentare nur als Teil von `CREATE TABLE`. Ein geänderter Kommentar kommt erst mit, wenn die Tabelle aus einem anderen Grund neu angelegt wird.
 
 ## Auswählen und Bearbeiten
 

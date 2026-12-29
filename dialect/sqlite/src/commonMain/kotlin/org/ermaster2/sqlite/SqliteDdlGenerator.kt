@@ -3,6 +3,7 @@ package org.ermaster2.sqlite
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.OwnSql
+import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
@@ -30,8 +31,9 @@ object SqliteDdlGenerator {
 
     fun generate(diagram: Diagram, options: DdlOptions = diagram.exportOptions): String = Writer(diagram, options).write()
 
-    private class Writer(val diagram: Diagram, val o: DdlOptions) {
-        private val tables = diagram.tables.filter { !it.isView }.sortedBy { it.name.lowercase() }
+    /** Also the single statements, for [SqliteMigration]. */
+    internal class Writer(val diagram: Diagram, val o: DdlOptions) {
+        val tables = diagram.tables.filter { !it.isView }.sortedBy { it.name.lowercase() }
 
         /** In diagram order, since a view may use another view. */
         private val views = diagram.tables.filter { it.isView }
@@ -50,11 +52,11 @@ object SqliteDdlGenerator {
                 dropOrder().forEach { line("DROP TABLE IF EXISTS ${q(it.name)};") }
             }
             ownSql(SqlPosition.BEFORE_TABLES)
-            section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tablesSection) { tables.forEach { line(createTable(it)); line() } }
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
             if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
             ownSql(SqlPosition.BEFORE_VIEWS)
-            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
+            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach { line(createView(it)); line() } }
             ownSql(SqlPosition.AT_END)
             return out.toString()
         }
@@ -90,46 +92,51 @@ object SqliteDdlGenerator {
 
         // ------------------------------------------------------------ CREATE TABLE
 
-        private fun createTable(t: Table) {
-            /** Items of the table with their comment (written behind the item). */
-            val items = mutableListOf<Pair<String, String>>()
-            val autoincrement = t.primaryKey.singleOrNull()?.takeIf { it.identity == Identity.AUTOINCREMENT }
-            for (c in t.columns) {
-                val parts = mutableListOf(q(c.name))
-                c.type.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
-                if (c == autoincrement) parts += "PRIMARY KEY AUTOINCREMENT"
-                c.collation?.takeIf { it.isNotBlank() }?.let { parts += "COLLATE ${q(it)}" }
-                c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
-                if (c.notNull) parts += "NOT NULL"
-                if (c.unique) parts += (c.uniqueName?.let { "CONSTRAINT ${q(it)} " } ?: "") + "UNIQUE"
-                c.rawConstraint.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
-                items += parts.joinToString(" ") to c.comment
-            }
-            if (t.primaryKey.isNotEmpty() && autoincrement == null) {
-                items += constraintPrefix(t.primaryKeyName) + "PRIMARY KEY (${t.primaryKey.joinToString(", ") { q(it.name) }})" to ""
+        /** The definition of a column of [t]. */
+        fun column(t: Table, c: Column): String {
+            val parts = mutableListOf(q(c.name))
+            c.type.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
+            if (c == autoincrement(t)) parts += "PRIMARY KEY AUTOINCREMENT"
+            c.collation?.takeIf { it.isNotBlank() }?.let { parts += "COLLATE ${q(it)}" }
+            c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
+            if (c.notNull) parts += "NOT NULL"
+            if (c.unique) parts += (c.uniqueName?.let { "CONSTRAINT ${q(it)} " } ?: "") + "UNIQUE"
+            c.rawConstraint.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
+            return parts.joinToString(" ")
+        }
+
+        private fun autoincrement(t: Table) = t.primaryKey.singleOrNull()?.takeIf { it.identity == Identity.AUTOINCREMENT }
+
+        /** Keys, checks and foreign keys behind the columns. */
+        fun constraints(t: Table): List<String> = buildList {
+            if (t.primaryKey.isNotEmpty() && autoincrement(t) == null) {
+                add(constraintPrefix(t.primaryKeyName) + "PRIMARY KEY (${t.primaryKey.joinToString(", ") { q(it.name) }})")
             }
             for (u in t.uniqueConstraints) {
                 val cols = u.columnIds.mapNotNull { t.column(it)?.name }
-                if (cols.isNotEmpty()) items += constraintPrefix(u.name) + "UNIQUE (${cols.joinToString(", ") { q(it) }})" to ""
+                if (cols.isNotEmpty()) add(constraintPrefix(u.name) + "UNIQUE (${cols.joinToString(", ") { q(it) }})")
             }
             for (c in t.checkConstraints) {
-                if (c.expression.isNotBlank()) items += constraintPrefix(c.name) + "CHECK (${c.expression.trim()})" to ""
+                if (c.expression.isNotBlank()) add(constraintPrefix(c.name) + "CHECK (${c.expression.trim()})")
             }
-            items += t.rawConstraints.map { it.trim() }.filter { it.isNotEmpty() }.map { it to "" }
-            if (o.foreignKeys) {
-                foreignKeys[t.id].orEmpty().sortedBy { it.name.orEmpty() }
-                    .mapNotNull { foreignKey(it) }.forEach { items += it to "" }
-            }
+            addAll(t.rawConstraints.map { it.trim() }.filter { it.isNotEmpty() })
+            if (o.foreignKeys) addAll(foreignKeys[t.id].orEmpty().sortedBy { it.name.orEmpty() }.mapNotNull { foreignKey(it) })
+        }
 
-            line("CREATE TABLE ${q(t.name)}")
-            line("(")
-            if (o.comments && t.comment.isNotBlank()) line("\t" + comment(t.comment))
+        fun options(t: Table) = listOfNotNull("STRICT".takeIf { t.strict }, "WITHOUT ROWID".takeIf { t.withoutRowid }, t.rawOptions.trim().ifEmpty { null })
+
+        /** [more]: further columns behind those of the model. */
+        fun createTable(t: Table, more: List<String> = emptyList()): String = buildString {
+            /** Items of the table with their comment (written behind the item). */
+            val items = t.columns.map { column(t, it) to it.comment } + (more + constraints(t)).map { it to "" }
+            append("CREATE TABLE ${q(t.name)}\n(\n")
+            if (o.comments && t.comment.isNotBlank()) append("\t" + comment(t.comment) + "\n")
             items.forEachIndexed { i, (item, note) ->
-                val text = "\t" + item + (if (i < items.lastIndex) "," else "")
-                line(if (o.comments && note.isNotBlank()) "$text ${comment(note)}" else text)
+                append("\t" + item + (if (i < items.lastIndex) "," else ""))
+                append(if (o.comments && note.isNotBlank()) " ${comment(note)}\n" else "\n")
             }
-            val options = listOfNotNull("STRICT".takeIf { t.strict }, "WITHOUT ROWID".takeIf { t.withoutRowid }, t.rawOptions.trim().ifEmpty { null })
-            line(")" + (if (options.isEmpty()) "" else " " + options.joinToString(", ")) + ";")
+            val options = options(t)
+            append(")" + (if (options.isEmpty()) "" else " " + options.joinToString(", ")) + ";")
         }
 
         /** Comment on one line, behind `--` (line breaks become spaces). */
@@ -137,19 +144,13 @@ object SqliteDdlGenerator {
 
         // ------------------------------------------------------------ Views, foreign keys, indexes
 
-        private fun createView(v: Table) {
+        fun createView(v: Table): String {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
-            if (sql.isEmpty()) {
-                line(Txt.common.viewNoQuerySkipped(qualifiedName = q(v.name)))
-            } else {
-                if (o.comments && v.comment.isNotBlank()) line(comment(v.comment))
-                line("CREATE VIEW ${q(v.name)} AS")
-                line("$sql;")
-            }
-            line()
+            if (sql.isEmpty()) return Txt.common.viewNoQuerySkipped(qualifiedName = q(v.name))
+            return (if (o.comments && v.comment.isNotBlank()) comment(v.comment) + "\n" else "") + "CREATE VIEW ${q(v.name)} AS\n$sql;"
         }
 
-        private fun foreignKey(r: Relationship): String? {
+        fun foreignKey(r: Relationship): String? {
             val child = tablesById[r.childTableId] ?: return null
             val parent = tablesById[r.parentTableId] ?: return null
             val pairs = r.columns.mapNotNull { p ->
@@ -168,7 +169,7 @@ object SqliteDdlGenerator {
             }
         }
 
-        private fun createIndex(t: Table, i: Index): String? {
+        fun createIndex(t: Table, i: Index): String? {
             val elements = i.columns.mapNotNull { ic ->
                 val target = ic.expression?.trim()?.takeIf { it.isNotEmpty() }?.let { "($it)" }
                     ?: ic.columnId?.let { t.column(it) }?.let { q(it.name) }
