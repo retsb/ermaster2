@@ -3,6 +3,7 @@ package org.ermaster2.dialects
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.edit.MigrationGenerator
 import org.ermaster2.h2.H2Dialect
+import org.ermaster2.h2.H2Migration
 import org.ermaster2.model.Database
 import org.ermaster2.mysql.MariadbDialect
 import org.ermaster2.mysql.MysqlDialect
@@ -29,6 +30,7 @@ object Dialects {
     fun migration(database: Database): MigrationGenerator? = when (database) {
         Database.POSTGRESQL -> PostgresMigration
         Database.MYSQL, Database.MARIADB -> MysqlMigration
+        Database.H2 -> H2Migration
         else -> null
     }
 }

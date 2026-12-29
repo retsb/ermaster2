@@ -3,6 +3,9 @@ package org.ermaster2.h2
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.OwnSql
+import org.ermaster2.edit.SchemaStatements
+import org.ermaster2.model.CheckConstraint
+import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
@@ -12,6 +15,7 @@ import org.ermaster2.model.Relationship
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
+import org.ermaster2.model.UniqueConstraint
 
 /**
  * Generates DDL for H2 2.x in its native mode (no compatibility mode).
@@ -29,12 +33,14 @@ object H2DdlGenerator {
 
     private val config = DialectConfig.of(Database.H2)
 
-    private class Writer(val diagram: Diagram, val o: DdlOptions) {
-        private val tables = diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name }))
+    /** Also gives single statements, for a migration. */
+    internal class Writer(val diagram: Diagram, val o: DdlOptions) : SchemaStatements {
+        override val tables = diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name }))
 
         /** In diagram order, since a view may use another view. */
-        private val views = diagram.tables.filter { it.isView }
+        override val views = diagram.tables.filter { it.isView }
         private val tablesById = diagram.tables.filter { !it.isView }.associateBy { it.id }
+        override val relationships = diagram.relationships.filter { foreignKey(it) != null }.sortedWith(compareBy({ tablesById.getValue(it.childTableId).name }, { it.name.orEmpty() }))
         private val out = StringBuilder()
 
         fun write(): String {
@@ -48,17 +54,15 @@ object H2DdlGenerator {
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()} CASCADE;") }
             }
             ownSql(SqlPosition.BEFORE_TABLES)
-            section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tablesSection) { tables.forEach { line(createTable(it)); line() } }
 
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
             if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
-            val relationships = diagram.relationships.mapNotNull { r -> foreignKey(r)?.let { r to it } }
-                .sortedWith(compareBy({ tablesById.getValue(it.first.childTableId).name }, { it.first.name.orEmpty() }))
             if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
-                relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
+                relationships.forEach { line(foreignKey(it)!!); line() }
             }
             ownSql(SqlPosition.BEFORE_VIEWS)
-            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
+            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach { line(createView(it)); line() } }
             if (o.comments) {
                 val comments = tables.flatMap(::comments) + views.filter { it.view!!.sql.isNotBlank() }.flatMap(::comments)
                 if (comments.isNotEmpty()) section(Txt.common.comments) { comments.forEach(::line) }
@@ -84,55 +88,49 @@ object H2DdlGenerator {
 
         // ------------------------------------------------------------ CREATE TABLE
 
-        private fun createTable(t: Table) {
-            val items = mutableListOf<String>()
-            for (c in t.columns) {
-                val parts = mutableListOf(quoteIdentifier(c.name), c.type.trim())
-                c.identity?.let { parts += it.sql }
-                c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
-                if (c.notNull) parts += "NOT NULL"
-                if (c.unique) parts += constraintPrefix(c.uniqueName) + "UNIQUE"
-                c.rawConstraint.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
-                items += parts.joinToString(" ")
-            }
-            if (t.primaryKey.isNotEmpty()) {
-                items += constraintPrefix(t.primaryKeyName) + "PRIMARY KEY (${t.primaryKey.joinToString(", ") { quoteIdentifier(it.name) }})"
-            }
-            for (u in t.uniqueConstraints) {
-                val cols = u.columnIds.mapNotNull { t.column(it)?.name }
-                if (cols.isEmpty()) continue
-                items += constraintPrefix(u.name) + "UNIQUE " + (if (u.nullsNotDistinct) "NULLS NOT DISTINCT " else "") +
-                    "(" + cols.joinToString(", ") { quoteIdentifier(it) } + ")"
-            }
-            for (c in t.checkConstraints) {
-                if (c.expression.isNotBlank()) items += constraintPrefix(c.name) + "CHECK (${c.expression.trim()})"
-            }
+        override fun createTable(t: Table): String {
+            val items = t.columns.map { c ->
+                val unique = if (c.unique) " " + constraintPrefix(c.uniqueName) + "UNIQUE" else ""
+                definition(c) + unique + constraint(c)
+            }.toMutableList()
+            if (t.primaryKey.isNotEmpty()) items += primaryKey(t)
+            t.uniqueConstraints.filter { u -> u.columnIds.any { t.column(it) != null } }.forEach { items += unique(t, it) }
+            t.checkConstraints.filter { it.expression.isNotBlank() }.forEach { items += check(it) }
             items += t.rawConstraints.map { it.trim() }.filter { it.isNotEmpty() }
-
-            line("CREATE TABLE ${t.qualifiedName()}")
-            line("(")
-            items.forEachIndexed { i, item -> line("\t" + item + if (i < items.lastIndex) "," else "") }
-            line(")" + t.rawOptions.trim().let { if (it.isEmpty()) "" else " $it" } + ";")
+            return "CREATE TABLE ${t.qualifiedName()}\n(\n" + items.joinToString(",\n") { "\t$it" } + "\n)" + t.rawOptions.trim().let { if (it.isEmpty()) "" else " $it" } + ";"
         }
+
+        private fun definition(c: Column): String {
+            val parts = mutableListOf(quoteIdentifier(c.name), c.type.trim())
+            c.identity?.let { parts += it.sql }
+            c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
+            if (c.notNull) parts += "NOT NULL"
+            return parts.joinToString(" ")
+        }
+
+        private fun constraint(c: Column) = c.rawConstraint.trim().let { if (it.isEmpty()) "" else " $it" }
+
+        override fun column(c: Column) = definition(c) + constraint(c)
+
+        override fun primaryKey(t: Table) = constraintPrefix(t.primaryKeyName) + "PRIMARY KEY (${t.primaryKey.joinToString(", ") { quoteIdentifier(it.name) }})"
+
+        override fun unique(t: Table, u: UniqueConstraint) = constraintPrefix(u.name) + "UNIQUE " + (if (u.nullsNotDistinct) "NULLS NOT DISTINCT " else "") +
+            "(" + u.columnIds.mapNotNull { t.column(it)?.name }.joinToString(", ") { quoteIdentifier(it) } + ")"
+
+        override fun check(c: CheckConstraint) = constraintPrefix(c.name) + "CHECK (${c.expression.trim()})"
 
         // ------------------------------------------------------------ Views
 
-        private fun createView(v: Table) {
+        override fun createView(v: Table): String {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
-            if (sql.isEmpty()) {
-                line(Txt.common.viewNoQuerySkipped(qualifiedName = v.qualifiedName()))
-            } else {
-                // a materialized view becomes a normal one: H2's do not survive closing a file database (2.3 and 2.4
-                // cannot open the file again, 2.5 loses the view)
-                line("CREATE VIEW ${v.qualifiedName()} AS")
-                line("$sql;")
-            }
-            line()
+            // a materialized view becomes a normal one: H2's do not survive closing a file database (2.3 and 2.4
+            // cannot open the file again, 2.5 loses the view)
+            return if (sql.isEmpty()) Txt.common.viewNoQuerySkipped(qualifiedName = v.qualifiedName()) else "CREATE VIEW ${v.qualifiedName()} AS\n$sql;"
         }
 
         // ------------------------------------------------------------ Foreign keys, indexes, comments
 
-        private fun foreignKey(r: Relationship): String? {
+        override fun foreignKey(r: Relationship): String? {
             val child = tablesById[r.childTableId] ?: return null
             val parent = tablesById[r.parentTableId] ?: return null
             val pairs = r.columns.mapNotNull { p ->
@@ -155,7 +153,7 @@ object H2DdlGenerator {
             }
         }
 
-        private fun createIndex(t: Table, i: Index): String? {
+        override fun createIndex(t: Table, i: Index): String? {
             // H2 indexes columns only: elements with an expression are left out
             val elements = i.columns.mapNotNull { ic ->
                 if (!ic.expression.isNullOrBlank()) return@mapNotNull null
@@ -177,7 +175,7 @@ object H2DdlGenerator {
             }
         }
 
-        private fun comments(t: Table): List<String> = buildList {
+        override fun comments(t: Table): List<String> = buildList {
             // view columns take no comment (H2 refuses them since 2.5)
             val kind = if (t.isView) "VIEW" else "TABLE"
             if (t.comment.isNotBlank()) add("COMMENT ON $kind ${t.qualifiedName()} IS ${literal(t.comment)};")

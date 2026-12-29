@@ -430,7 +430,7 @@ class H2NewestDatabaseTest : H2DatabaseTest() {
     }
 }
 
-private fun oldestDriver(): Driver {
+internal fun oldestDriver(): Driver {
     val jar = Path.of(System.getProperty("ermaster2.h2.oldest") ?: error("ermaster2.h2.oldest is not set"))
     val loader = URLClassLoader(arrayOf(jar.toUri().toURL()), ClassLoader.getPlatformClassLoader())
     return loader.loadClass("org.h2.Driver").getDeclaredConstructor().newInstance() as Driver

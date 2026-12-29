@@ -87,7 +87,14 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   unnamed ones that own SQL added are lost with them. `MODIFY` repeats the whole column.
   `NO_AUTO_VALUE_ON_ZERO` keeps a key of 0 from getting a new number.
   Limits: triggers on a changed table, a new table whose free-text foreign key uses a new column of an existing one, partitions and changed table options are left to the user.
-  What both scripts share is in `core/edit` (`MigrationScript`, `SqlWords`); their order of steps differs too much to share it.
+  What both scripts share is in `core/edit` (`MigrationScript`, `SqlWords`, `MigrationVersions`); their order of steps differs too much to share it.
+- The migration script for H2 (`H2Migration`, 2026-12-29, #201) is the first on `StepMigration` (`core/edit`): the order of the steps and what depends on what, for databases that
+  change a table statement by statement and name unnamed constraints unpredictably; the database only says how it writes a step. H2 writes a table anew for a new type and
+  stops halfway, with copies left behind, if a foreign key uses the column, so those go first. Making a column an identity loses its comment, so that is set again. Unnamed constraints are
+  found by the columns of their index, as `key_column_usage` has the old names of renamed columns until the database is opened again. A table without any column in common
+  is dropped and created. A key may have taken over an index that was there: if the index goes, the key is dropped and added around it. A wider identity column also needs
+  `SET NO MAXVALUE`, or its numbers end where those of the old type do. Limits: unnamed checks that own SQL added are lost when an unnamed check of the model goes (the script says so),
+  changed table options, the order of existing columns.
 
 ## Known limitations
 
