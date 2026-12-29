@@ -9,8 +9,13 @@ import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Point
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -176,6 +181,64 @@ class ModelOpsTest {
         assertTrue(d.tables.single { it.name == "orders" }.indexes.isEmpty())
     }
 
+    /** What the descriptions of the tools promise (McpTools, #212). */
+    @Test
+    fun `SQL text stays when what it names is renamed or deleted`() {
+        var d = ModelOps.addCheckConstraint(shop(), "orders", "status <> ''").diagram
+        d = ModelOps.addView(d, "open_orders", "SELECT id FROM orders").diagram
+        d = ModelOps.updateTable(d, "orders", newName = "purchase").diagram
+        assertEquals("SELECT id FROM orders", d.tables.single { it.isView }.view!!.sql)
+        assertEquals(1, d.relationships.size)
+        d = ModelOps.dropColumns(d, "purchase", listOf("status")).diagram
+        assertEquals("status <> ''", d.tables.single { it.name == "purchase" }.checkConstraints.single().expression)
+        d = ModelOps.updateColumn(d, "customer", "id", ColumnChange(type = "integer")).diagram
+        assertEquals("bigint", d.tables.single { it.name == "purchase" }.columns.single { it.name == "customer_id" }.type)
+        d = ModelOps.dropTables(d, listOf("customer")).diagram
+        assertEquals(listOf("id"), d.tables.single { it.name == "purchase" }.columns.map { it.name })
+        d = ModelOps.dropTables(d, listOf("purchase")).diagram
+        assertEquals(listOf("open_orders"), d.tables.map { it.name })
+    }
+
+    @Test
+    fun `foreign key columns stay when the key they reference is deleted`() {
+        val d = ModelOps.dropColumns(shop(), "customer", listOf("id")).diagram
+        assertTrue(d.relationships.isEmpty())
+        assertEquals(listOf("id", "customer_id", "status"), d.tables.single { it.name == "orders" }.columns.map { it.name })
+    }
+
+    @Test
+    fun `a condition loses only parentheses around the whole of it`() {
+        for ((given, kept) in listOf("(a > 0) OR (b > 0)" to "(a > 0) OR (b > 0)", " ((a > 0) OR (b > 0)) " to "(a > 0) OR (b > 0)", "(a <> ')')" to "a <> ')'")) {
+            val d = ModelOps.addCheckConstraint(shop(), "orders", given).diagram
+            assertEquals(kept, d.tables.single { it.name == "orders" }.checkConstraints.single().expression)
+            // an import keeps the parentheses it finds
+            val imported = d.copy(tables = d.tables.map { t -> t.copy(checkConstraints = t.checkConstraints.map { it.copy(expression = "($kept)") }) })
+            for (model in listOf(d, imported)) assertTrue(ModelOps.dropConstraint(model, "orders", expression = given).diagram.tables.all { it.checkConstraints.isEmpty() })
+        }
+    }
+
+    @Test
+    fun `of a view's columns only comment and type can be changed`() {
+        val view = ModelOps.addView(shop(), "v", "SELECT id FROM orders").diagram
+        // the app derives the columns from the query
+        val d = view.copy(tables = view.tables.map { if (it.isView) it.copy(columns = listOf(Column("c", "id", "bigint"))) else it })
+        assertEquals("Key", ModelOps.updateColumn(d, "v", "id", ColumnChange(comment = "Key")).diagram.tables.single { it.isView }.columns.single().comment)
+        for (change in listOf({ ModelOps.updateColumn(d, "v", "id", ColumnChange(newName = "x")) }, { ModelOps.dropColumns(d, "v", listOf("id")) })) {
+            assertContains(assertFailsWith<AiOpException> { change() }.message!!, "v is a view")
+        }
+    }
+
+    @Test
+    fun `a taken index name gets a number, an index loses deleted columns`() {
+        var d = ModelOps.addIndex(shop(), "customer", listOf("email", "id"), name = "i").diagram
+        d = ModelOps.addIndex(d, "orders", listOf("status"), name = "i").diagram
+        assertEquals(listOf("i", "i1"), d.tables.flatMap { t -> t.indexes.map { it.name } })
+        d = ModelOps.dropColumns(d, "customer", listOf("email")).diagram
+        assertEquals(1, d.tables.single { it.name == "customer" }.indexes.single().columns.size)
+        d = ModelOps.dropColumns(d, "orders", listOf("status")).diagram
+        assertTrue(d.tables.single { it.name == "orders" }.indexes.isEmpty())
+    }
+
     @Test
     fun `elements move to positions, lines follow`() {
         var d = ModelOps.addNote(shop(), "Shop\nsecond line").diagram
@@ -263,5 +326,69 @@ class ModelOpsTest {
         }
         // an option the database does not offer has no effect and is not named
         assertTrue("SQL export options" !in ModelOps.summary(shop().copy(database = Database.SQLITE, exportOptions = DdlOptions(serialAsIdentity = true))))
+    }
+
+    @Test
+    fun `own SQL of an imported script comes along, existing blocks stay`() {
+        fun block(name: String, sql: String) = SqlBlock("s1", name, SqlPosition.AT_END, sql)
+        val d = Diagram(sqlBlocks = listOf(block("f", "old"), block("same", "x"), block("Privileges", "GRANT SELECT ON a TO b;")))
+        val result = ModelOps.addImported(d, Diagram(sqlBlocks = listOf(block("f", "new"), block("same", "x"), block("g", "y"), block("Privileges", "GRANT SELECT ON c TO b;"))), emptyList())
+        assertEquals(listOf("f" to "old", "same" to "x", "Privileges" to "GRANT SELECT ON a TO b;", "g" to "y", "Privileges 2" to "GRANT SELECT ON c TO b;"), result.diagram.sqlBlocks.map { it.name to it.sql })
+        assertEquals("Added no tables and 0 relationship(s). Own SQL: g, Privileges 2. Own SQL that exists already and was not changed (use set_own_sql): f.", result.message)
+        assertEquals(2, result.diagram.sqlBlocks.takeLast(2).map { it.id }.distinct().size)
+    }
+
+    @Test
+    fun `extensions are set as a list and come along with an imported script`() {
+        val d = ModelOps.setExtensions(shop(), listOf("postgis", " PostGIS ", "")).diagram
+        assertEquals(listOf("postgis"), d.extensions)
+        assertContains(ModelOps.ddl(d), "CREATE EXTENSION IF NOT EXISTS postgis CASCADE;")
+        assertContains(ModelOps.summary(d), "Extensions the DDL creates: postgis\n")
+        val added = ModelOps.addImported(d, Diagram(extensions = listOf("postgis", "unaccent")), emptyList())
+        assertEquals(listOf("postgis", "unaccent"), added.diagram.extensions)
+        assertContains(added.message, "Extensions: unaccent.")
+        assertEquals(emptyList(), ModelOps.setExtensions(d, emptyList()).diagram.extensions)
+        assertFailsWith<AiOpException> { ModelOps.setExtensions(Diagram(database = Database.MYSQL), listOf("postgis")) }
+    }
+
+    @Test
+    fun `row-level security and policies are set, shown and deleted`() {
+        fun refused(part: String, call: () -> Unit) = assertContains(assertFailsWith<AiOpException> { call() }.message!!, part)
+        val first = ModelOps.setPolicy(shop(), "customer", "own", "select", listOf("app", "current_user"), using = "(id > 0)")
+        assertEquals("Created policy own on customer. Row-level security of customer is enabled now.", first.message)
+        var d = first.diagram
+        d = ModelOps.setPolicy(d, "customer", "own", command = "update", check = "(id > 1) AND (id < 9)", roles = listOf("PUBLIC"), newName = "mine", comment = "Only mine").diagram
+        val policy = d.tables.single { it.name == "customer" }.rowSecurity.policies.single()
+        assertEquals(Policy(policy.id, "mine", PolicyCommand.UPDATE, emptyList(), false, "id > 0", "(id > 1) AND (id < 9)", "Only mine"), policy)
+        assertContains(ModelOps.describeTable(d, "customer"), "Row-level security: enabled\n- policy mine: permissive, for UPDATE, to everyone (PUBLIC), USING (id > 0), WITH CHECK ((id > 1) AND (id < 9))")
+        assertContains(ModelOps.summary(d), "[row-level security]")
+        refused("no WITH CHECK") { ModelOps.setPolicy(d, "customer", "mine", command = "delete") }
+        refused("has no USING") { ModelOps.setPolicy(d, "customer", "mine", command = "insert") }
+        refused("no condition") { ModelOps.setPolicy(d, "customer", "other") }
+        refused("Unknown command") { ModelOps.setPolicy(d, "customer", "other", command = "merge", using = "true") }
+        refused("there are: mine") { ModelOps.dropPolicy(d, "customer", "own") }
+        refused("Give enabled or forced") { ModelOps.setRowSecurity(d, "customer") }
+        refused("no row-level security") { ModelOps.setRowSecurity(d.copy(database = Database.MYSQL), "customer", true) }
+        // switching it off on purpose stays, also when a policy changes
+        d = ModelOps.setRowSecurity(d, "customer", enabled = false, forced = true).diagram
+        d = ModelOps.setPolicy(d, "customer", "mine", using = "true").diagram
+        assertEquals(false to true, d.tables.single { it.name == "customer" }.rowSecurity.let { it.enabled to it.forced })
+        d = ModelOps.setRowSecurity(d, "customer", enabled = true).diagram
+        val dropped = ModelOps.dropPolicy(d, "customer", "mine")
+        assertEquals("Deleted policy mine from customer. Row-level security stays enabled.", dropped.message)
+        assertEquals(RowSecurity(enabled = true, forced = true), dropped.diagram.tables.single { it.name == "customer" }.rowSecurity)
+    }
+
+    @Test
+    fun `a view can read with the rights of its caller`() {
+        var d = ModelOps.addView(shop(), "ids", "SELECT id FROM customer", securityInvoker = true).diagram
+        assertContains(ModelOps.ddl(d), "CREATE VIEW ids WITH (security_invoker = true) AS")
+        assertContains(ModelOps.describeTable(d, "ids"), "Query (security_invoker): SELECT")
+        assertFailsWith<AiOpException> { ModelOps.updateView(d, "ids", materialized = true) }
+        assertFailsWith<AiOpException> { ModelOps.setRowSecurity(d, "ids", true) }
+        d = ModelOps.updateView(d, "ids", query = "SELECT email FROM customer").diagram
+        assertEquals(true, d.tables.last().view!!.securityInvoker, "another query keeps the flag")
+        assertEquals(false, ModelOps.updateView(d, "ids", securityInvoker = false).diagram.tables.last().view!!.securityInvoker)
+        assertFailsWith<AiOpException> { ModelOps.addView(shop().copy(database = Database.SQLITE), "ids", "SELECT 1", securityInvoker = true) }
     }
 }

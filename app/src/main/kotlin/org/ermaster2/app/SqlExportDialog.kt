@@ -1,5 +1,7 @@
 package org.ermaster2.app
 
+import androidx.compose.foundation.HorizontalScrollbar
+import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -34,6 +37,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialects.Dialects
+import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Texts
@@ -87,9 +91,6 @@ internal fun SqlExportPanel(
     val options = diagram.exportOptions
     // the language is a key: the SQL headings are translated
     val sql = remember(diagram, Texts.language) { dialect.generate(diagram) }
-    // expand tabs only for display; saving and copying keep them
-    val colors = extraColors
-    val highlighted = remember(sql, colors) { SqlHighlighter.highlight(sql.replace("\t", "    "), dialect.config.keywords, colors) }
     val offered = dialect.config.export.options
     var copied by remember(sql) { mutableStateOf(false) }
 
@@ -131,13 +132,15 @@ internal fun SqlExportPanel(
                 offer("foreignKeys", Txt.common.foreignKeys, options.foreignKeys) { options.copy(foreignKeys = it) }
                 offer("indexes", Txt.common.indexes, options.indexes) { options.copy(indexes = it) }
                 offer("comments", Txt.common.comments, options.comments) { options.copy(comments = it) }
+                // only when the model has some
+                if (diagram.sqlBlocks.isNotEmpty()) offer("ownSql", Txt.common.ownSql, options.ownSql) { options.copy(ownSql = it) }
                 offer("serialAsIdentity", Txt.sqlExportDialog.serialIdentity, options.serialAsIdentity) { options.copy(serialAsIdentity = it) }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     Txt.sqlExportDialog.tablesViewsLines(tables = diagram.tables.count { !it.isView }, views = diagram.tables.count { it.isView }, linesCount = sql.lines().size),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Column(Modifier.weight(1f).padding(top = 8.dp).verticalScroll(rememberScrollState()).testTag("sql-issues")) {
+                ScrollColumn(Modifier.weight(1f).padding(top = 8.dp).testTag("sql-issues")) {
                     val errors = issues.filter { it.isError }
                     val warnings = issues.filter { !it.isError }
                     if (errors.isNotEmpty()) {
@@ -157,20 +160,27 @@ internal fun SqlExportPanel(
                 }
             }
             Spacer(Modifier.width(16.dp))
-            Box(
-                Modifier.weight(1f).fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState())
-                    .padding(12.dp)
-                    .testTag("sql-preview")
-            ) {
-                SelectionContainer {
-                    Text(highlighted, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, softWrap = false)
-                }
+            SqlPreview(sql, diagram.database, Modifier.weight(1f).fillMaxHeight(), "sql-preview")
+        }
+    }
+}
+
+/** [sql] in color, to read and select; it scrolls in both directions. */
+@Composable
+internal fun SqlPreview(sql: String, database: Database, modifier: Modifier, tag: String) {
+    // expand tabs only for display; saving and copying keep them
+    val colors = extraColors
+    val highlighted = remember(sql, colors) { SqlHighlighter.highlight(sql.replace("\t", "    "), database, colors) }
+    val vertical = rememberScrollState()
+    val horizontal = rememberScrollState()
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).border(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Box(Modifier.fillMaxSize().verticalScroll(vertical).horizontalScroll(horizontal).padding(12.dp).testTag(tag)) {
+            SelectionContainer {
+                Text(highlighted, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, softWrap = false)
             }
         }
+        if (vertical.maxValue in 1 until Int.MAX_VALUE) VerticalScrollbar(rememberScrollbarAdapter(vertical), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(bottom = 12.dp))
+        if (horizontal.maxValue in 1 until Int.MAX_VALUE) HorizontalScrollbar(rememberScrollbarAdapter(horizontal), Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(end = 12.dp))
     }
 }
 

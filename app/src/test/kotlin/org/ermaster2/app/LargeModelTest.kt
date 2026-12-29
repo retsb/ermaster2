@@ -10,6 +10,7 @@ import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.DiagramSearch
 import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.edit.ForeignKeyIndexes
+import org.ermaster2.edit.SchemaDiff
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
@@ -20,6 +21,8 @@ import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
 import org.ermaster2.render.AutoArrange
@@ -66,6 +69,18 @@ class LargeModelTest {
             Table("v$i", "view_$i", Bounds(0, 0), view = ViewDefinition(sql))
         }
         return AutoArrange.arrange(ViewColumns.refresh(Diagram(tables + views, relationships)), DiagramStyle())
+    }
+
+    /** Every third table renamed, a column of every other one changed, and every tenth table deleted. */
+    private fun changed(d: Diagram): Diagram = DiagramEdits.delete(d, d.tables.filterIndexed { i, _ -> i % 10 == 9 }.map { it.id }.toSet()).let { kept ->
+        kept.copy(tables = kept.tables.mapIndexed { i, t ->
+            when {
+                t.isView -> t
+                i % 3 == 0 -> t.copy(name = "new_${t.name}")
+                i % 3 == 1 -> t.copy(columns = t.columns.map { if (it.name == "value_1") it.copy(type = "bigint") else it })
+                else -> t
+            }
+        })
     }
 
     private val small = model(125)
@@ -124,6 +139,14 @@ class LargeModelTest {
         grows("missing foreign key indexes") { ForeignKeyIndexes.missing(it) },
         grows("create foreign key indexes") { ForeignKeyIndexes.addAll(it) },
         grows("columns of the views") { ViewColumns.refresh(it) },
+        grows("columns of the views from functions", { d ->
+            d.copy(
+                tables = d.tables.map { t -> if (t.isView) t.copy(view = ViewDefinition("SELECT f.id, f.value_1 FROM ${t.name}_rows(1) f")) else t },
+                sqlBlocks = d.tables.filter { it.isView }.mapIndexed { i, t ->
+                    SqlBlock("b$i", "${t.name}_rows", SqlPosition.BEFORE_VIEWS, "CREATE FUNCTION ${t.name}_rows(n integer) RETURNS SETOF table_$i LANGUAGE sql AS 'SELECT 1'")
+                },
+            )
+        }) { ViewColumns.refresh(it) },
         grows("write .erm2") { NativeFormat.write(it) },
         grows("read .erm2", { NativeFormat.write(it) }) { NativeFormat.read(it) },
         grows("copy and paste everything") { d -> ClipboardEdits.paste(d, ClipboardEdits.extract(d, d.tables.map { it.id }.toSet()), 20, 20) },
@@ -133,6 +156,10 @@ class LargeModelTest {
             repeat(100) { i -> editor.edit { DiagramEdits.moveNodes(it, setOf("t$i"), 5, 5) } }
             repeat(100) { editor.undo() }
         },
+        grows("compare two versions", { it to changed(it) }) { (old, new) -> SchemaDiff.of(old, new) },
+        grows("migration script", { it to changed(it) }) { (old, new) -> Dialects.migration(new.database).generate(old, new) },
+        grows("migration script for MySQL", { d -> converted(d, Database.MYSQL).let { it to changed(it) } }) { (old, new) -> Dialects.migration(new.database).generate(old, new) },
+        grows("migration script for SQLite", { d -> converted(d, Database.SQLITE).let { it to changed(it) } }) { (old, new) -> Dialects.migration(new.database).generate(old, new) },
         grows("diagram layout") { DiagramRenderer().layout(it) },
         grows("draw", { DiagramRenderer().layout(it) }) { layout ->
             Surface.makeRasterN32Premul(1600, 1000).use { surface ->

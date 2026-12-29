@@ -7,6 +7,7 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 
@@ -87,6 +88,20 @@ object ModelCheck {
         }
         val indexNames = d.tables.flatMap { t -> t.indexes.map { t.namespace() to key(it.name) } }
         val takenNames = if (features.indexNamesApartFromTables) indexNames else indexNames + relations.keys
+        val ownTypes = OwnSql.createdTypes(d)
+        d.sqlBlocks.filter { it.sql.isBlank() }.forEach { warning(it.id, Txt.modelCheck.ownSqlEmptySkipped(name = it.name)) }
+        OwnSqlSyntax.check(d).forEach { (b, message) -> warning(b.id, message) }
+        OwnSqlReferences.check(d).forEach { (b, finding) ->
+            val table = finding.table
+            warning(
+                b.id,
+                when {
+                    table == null -> Txt.modelCheck.ownSqlTableMissing(name = b.name, table = finding.name)
+                    table.isView -> Txt.modelCheck.ownSqlViewLater(name = b.name, view = finding.name)
+                    else -> Txt.modelCheck.ownSqlTableLater(name = b.name, table = finding.name)
+                },
+            )
+        }
         val takenCount = takenNames.groupingBy { it }.eachCount()
 
         for (t in d.tables) {
@@ -108,6 +123,8 @@ object ModelCheck {
                     TypeCheck.Missing -> error(t.id, Txt.modelCheck.typeMissing(what = what), c.id, Field.TYPE)
                     TypeCheck.Invalid -> error(t.id, Txt.modelCheck.invalidType(what = what, type = c.type), c.id, Field.TYPE)
                     TypeCheck.Unknown -> when {
+                        OwnSql.simpleName(c.type) in ownTypes -> Unit
+                        config.types.onlyBuiltIn && config.types.createTypes -> error(t.id, Txt.modelCheck.unknownTypeCreateOwn(what = what, type = c.type.trim()), c.id, Field.TYPE)
                         config.types.onlyBuiltIn -> error(t.id, Txt.modelCheck.unknownTypeHasNoOwn(what = what, type = c.type.trim(), database = config.name), c.id, Field.TYPE)
                         !config.types.freeNames -> warning(t.id, Txt.modelCheck.unknownTypeOwnTypeExtension(what = what, type = c.type.trim()), c.id, Field.TYPE)
                     }
@@ -153,6 +170,10 @@ object ModelCheck {
             }
             if (t.isView && t.view!!.materialized && !features.materializedViews) {
                 warning(t.id, Txt.modelCheck.hasNoMaterializedViewsExported(label = t.label(), database = config.name))
+            }
+            if (t.view?.securityInvoker == true) {
+                if (!features.securityInvokerViews) unsupported(t.id, t.label(), "security_invoker")
+                else if (t.view!!.materialized) warning(t.id, Txt.modelCheck.securityInvokerMaterialized(label = t.label()))
             }
             if (!t.isView) {
                 if (!t.primaryKeyName.isNullOrBlank() && !features.namedPrimaryKey) {
@@ -225,6 +246,23 @@ object ModelCheck {
             }
             t.checkConstraints.filter { it.expression.isBlank() }.forEach {
                 warning(t.id, Txt.modelCheck.checkConstraintWithoutConditionSkipped(table = t.name))
+            }
+            val security = t.rowSecurity
+            if (security != RowSecurity() && !features.rowSecurity) unsupported(t.id, t.label(), Txt.common.rowSecurity)
+            else {
+                val policyNames = security.policies.groupingBy { key(it.name) }.eachCount()
+                security.policies.forEach { p ->
+                    val what = Txt.common.policyOfTable(name = p.name.ifBlank { "?" }, table = t.name)
+                    name(t.id, p.name, what)
+                    if (p.name.isNotBlank() && policyNames.getValue(key(p.name)) > 1) error(t.id, Txt.modelCheck.nameOccursTimes(label = what, sameCount = policyNames.getValue(key(p.name))))
+                    if (p.using.isNotBlank() && !p.command.using) error(t.id, Txt.modelCheck.policyConditionRefused(what = what, condition = "USING", command = p.command.name))
+                    if (p.check.isNotBlank() && !p.command.check) error(t.id, Txt.modelCheck.policyConditionRefused(what = what, condition = "WITH CHECK", command = p.command.name))
+                    if (p.using.isBlank() && p.check.isBlank()) warning(t.id, Txt.modelCheck.policyWithoutCondition(what = what))
+                }
+                if (!security.enabled && security != RowSecurity()) warning(t.id, Txt.modelCheck.rowSecurityNotEnabled(table = t.name))
+                if (security.enabled && security.policies.none { !it.restrictive && (it.using.isNotBlank() || it.check.isNotBlank()) }) {
+                    warning(t.id, Txt.modelCheck.rowSecurityWithoutPolicy(table = t.name))
+                }
             }
         }
 

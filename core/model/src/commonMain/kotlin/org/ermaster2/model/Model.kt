@@ -22,6 +22,13 @@ data class Diagram(
     val defaultSchema: String? = null,
     /** Options of the SQL export; the defaults if the model was never exported with others. */
     val exportOptions: DdlOptions = DdlOptions(),
+    /**
+     * Names of the extensions the model needs (PostgreSQL `CREATE EXTENSION`), besides those the export finds itself by the
+     * types and indexes that use them (`DialectConfig.extensionsUsed`).
+     */
+    val extensions: List<String> = emptyList(),
+    /** SQL of the user's own that the export writes along (functions, types, grants …); within a [SqlPosition] in this order. */
+    val sqlBlocks: List<SqlBlock> = emptyList(),
 ) {
     // looked up for every relationship in many places: a search through the list each time is slow in large models
     private val tablesById: Map<String, Table> by lazy(LazyThreadSafetyMode.PUBLICATION) { tables.asReversed().associateBy { it.id } }
@@ -53,6 +60,26 @@ data class Diagram(
 
     /** The schemas of the tables and [defaultSchema], sorted. */
     val schemasInUse: List<String> get() = (tables.map { it.schema } + defaultSchema).filterNotNull().filter { it.isNotBlank() }.distinct().sorted()
+}
+
+/** SQL the model does not represent in structured form, e.g. a function, a type or grants; [sql] is written as it is. */
+data class SqlBlock(
+    val id: String,
+    val name: String,
+    val position: SqlPosition = SqlPosition.BEFORE_TABLES,
+    val sql: String = "",
+)
+
+/** Where the export writes a [SqlBlock]. */
+enum class SqlPosition {
+    /** After the drop section, extensions and schemas: what tables need (types, sequences, functions in defaults and checks). */
+    BEFORE_TABLES,
+
+    /** After tables, indexes and foreign keys: functions that need tables and may be used by views. */
+    BEFORE_VIEWS,
+
+    /** Behind everything else: triggers, grants. */
+    AT_END,
 }
 
 /** Databases a model can be built for; [id] is the name in `.erm2` and of the dialect configuration file. */
@@ -90,6 +117,8 @@ data class Table(
     val strict: Boolean = false,
     /** SQLite `WITHOUT ROWID`: the table is stored by its primary key, which is required then. */
     val withoutRowid: Boolean = false,
+    /** Which rows a role sees and changes (PostgreSQL). */
+    val rowSecurity: RowSecurity = RowSecurity(),
     val color: Rgb? = null,
     /**
      * Non-null: this node is a view, not a table. Tables and views share the schema's namespace in PostgreSQL (the database's in SQLite),
@@ -109,7 +138,44 @@ data class ViewDefinition(
     val sql: String = "",
     /** `CREATE MATERIALIZED VIEW`: the result is stored and refreshed with `REFRESH MATERIALIZED VIEW`. */
     val materialized: Boolean = false,
+    /** PostgreSQL `security_invoker`: the view reads with the rights of who uses it, so that row-level security of its tables applies; otherwise with those of its owner. */
+    val securityInvoker: Boolean = false,
 )
+
+/** Row-level security of a table. The [policies] have no effect unless it is [enabled]. */
+data class RowSecurity(
+    /** `ENABLE ROW LEVEL SECURITY`: rows are only accessible as far as a policy allows. */
+    val enabled: Boolean = false,
+    /** `FORCE ROW LEVEL SECURITY`: also for the owner of the table. */
+    val forced: Boolean = false,
+    val policies: List<Policy> = emptyList(),
+)
+
+/** Policy of row-level security: which rows [roles] may access with [command]. */
+data class Policy(
+    val id: String,
+    /** Unique per table. */
+    val name: String,
+    val command: PolicyCommand = PolicyCommand.ALL,
+    /** Names of roles, also `current_user`, `session_user` and `current_role`; empty = everyone (`PUBLIC`). */
+    val roles: List<String> = emptyList(),
+    /** `AS RESTRICTIVE`: has to be fulfilled besides the others, instead of one permissive policy being enough. */
+    val restrictive: Boolean = false,
+    /** `USING`: condition for existing rows, as SQL. */
+    val using: String = "",
+    /** `WITH CHECK`: condition for new and changed rows, as SQL; empty = that of [using]. */
+    val check: String = "",
+    val comment: String = "",
+)
+
+/** What a [Policy] applies to; only some statements have existing rows ([using]) or new ones ([check]). */
+enum class PolicyCommand(val using: Boolean, val check: Boolean) {
+    ALL(true, true),
+    SELECT(true, false),
+    INSERT(false, true),
+    UPDATE(true, true),
+    DELETE(true, false),
+}
 
 data class Column(
     val id: String,

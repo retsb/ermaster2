@@ -6,7 +6,11 @@ import org.ermaster2.model.Database
 import org.ermaster2.model.Identity
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Language
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.RowSecurity
+import org.ermaster2.model.Table
 import org.ermaster2.model.Texts
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -90,9 +94,9 @@ class DdlImporterTest {
                 "Zeile 27: Kommentar übersprungen: „customer.missing“ nicht gefunden.",
                 "Zeile 28: Index „nowhere_idx“ übersprungen: Tabelle „nowhere“ nicht gefunden.",
                 "Zeile 29: „broken“: nicht verstanden, übersprungen: x int DEFAULT",
-                "1 Trigger nicht übernommen: orders_touch (orders)",
-                "2 Funktion(en)/Prozedur(en) nicht übernommen: touch, add",
                 "1 weitere Anweisung(en) nicht übernommen: CREATE RULE r AS ON DELETE TO orders DO INSTEAD NOTHING (Zeile 23)",
+                "2 Funktion(en)/Prozedur(en) als eigenes SQL übernommen: touch, add",
+                "1 Trigger als eigenes SQL übernommen: orders_touch (orders)",
                 "Daten nicht übernommen (2 Anweisung(en) wie INSERT oder COPY).",
             ),
             result.warnings,
@@ -176,7 +180,7 @@ class DdlImporterTest {
                 "Zeile 11: Tabelle „pet“: Die Spalten des Primärschlüssels stehen in der Reihenfolge des Schlüssels (name, owner), die von der Spaltenreihenfolge der Datenbank abweicht.",
                 "Zeile 17: View „owners“: Die Spaltenliste hinter dem Namen wird nicht übernommen; die Spalten heißen wie in der Abfrage.",
                 "1 virtuelle Tabelle(n) nicht übernommen: notes",
-                "1 Trigger nicht übernommen: pet_check (pet)",
+                "1 Trigger als eigenes SQL übernommen: pet_check (pet)",
             ),
             result.warnings,
         )
@@ -266,7 +270,7 @@ class DdlImporterTest {
         """.trimIndent()
         assertEquals(Database.MARIADB, DdlImporter.guessDatabase(sql))
         val result = DdlImporter.import(sql, Database.MARIADB)
-        assertEquals(listOf("1 eigenständige Sequenz(en) nicht übernommen: seq"), result.warnings)
+        assertEquals(listOf("1 eigenständige Sequenz(en) als eigenes SQL übernommen: seq"), result.warnings)
         val doc = result.diagram.tables.single()
         assertEquals(Database.MARIADB, result.diagram.database)
         assertEquals(
@@ -341,7 +345,7 @@ class DdlImporterTest {
         assertEquals(
             listOf(
                 "Zeile 16: „customer“: Präfixlänge bei „email“ nicht übernommen.",
-                "1 Trigger nicht übernommen: touch (purchase)",
+                "1 Trigger als eigenes SQL übernommen: touch (purchase)",
                 "Daten nicht übernommen (1 Anweisung(en) wie INSERT oder COPY).",
             ),
             result.warnings,
@@ -508,7 +512,7 @@ class DdlImporterTest {
             "CREATE OR ALTER VIEW dbo.v AS SELECT Id FROM dbo.Event;\nGO\nCREATE OR ALTER PROCEDURE p AS SELECT 1;\nGO\n"
         val result = Texts.inLanguage(Language.ENGLISH) { DdlImporter.import(sql, Database.SQLSERVER) }
         assertEquals(listOf("Event", "Log", "Ticket", "v"), result.diagram.tables.map { it.name })
-        assertEquals(listOf("1 function(s)/procedure(s) not taken over: p"), result.warnings)
+        assertEquals(listOf("1 function(s)/procedure(s) taken over as own SQL: p"), result.warnings)
         val oracle = "CREATE TABLE event (type VARCHAR2(9), id NUMBER);\nCREATE TABLE b (type NUMBER);\nCREATE TYPE x AS OBJECT (a NUMBER);\n/\nCREATE TABLE c (id NUMBER);"
         assertEquals(listOf("event", "b", "c"), DdlImporter.import(oracle, Database.ORACLE).diagram.tables.map { it.name })
     }
@@ -632,7 +636,7 @@ class DdlImporterTest {
             CREATE TABLE note (id integer DEFAULT nextval('other'::regclass));
         """.trimIndent()
         val result = DdlImporter.import(sql, Database.POSTGRESQL)
-        assertEquals(listOf("1 eigenständige Sequenz(en) nicht übernommen: other"), result.warnings)
+        assertEquals(listOf("1 eigenständige Sequenz(en) als eigenes SQL übernommen: other"), result.warnings)
         val (payment, year, note) = result.diagram.tables
         assertEquals("serial" to null, payment.columns[0].let { it.type to it.default })
         assertEquals(setOf("id", "amount", "at"), year.columns.map { it.name }.toSet())
@@ -723,5 +727,245 @@ class DdlImporterTest {
         val d = DdlImporter.import(sql, Database.POSTGRESQL)
         assertEquals(emptyList(), d.warnings)
         assertEquals("serial", d.diagram.tables.single().columns.single().type)
+    }
+
+    @Test
+    fun `row-level security is taken over, grants become own SQL`() {
+        val sql = """
+            CREATE TABLE doc (id uuid PRIMARY KEY, tenant_id uuid NOT NULL);
+            CREATE TABLE note (id uuid PRIMARY KEY);
+            CREATE TABLE plain (id uuid PRIMARY KEY);
+            GRANT SELECT, INSERT ON doc TO app;
+            REVOKE ALL ON note FROM PUBLIC;
+            ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO app;
+            ALTER TABLE doc ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+            ALTER TABLE ONLY note FORCE ROW LEVEL SECURITY;
+            ALTER TABLE plain ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE plain DISABLE ROW LEVEL SECURITY;
+            ALTER TABLE plain FORCE ROW LEVEL SECURITY;
+            ALTER TABLE plain NO FORCE ROW LEVEL SECURITY;
+            ALTER TABLE note DISABLE ROW LEVEL SECURITY;
+            ALTER TABLE plain ENABLE TRIGGER ALL;
+            CREATE POLICY doc_read ON doc FOR SELECT USING (tenant_id = current_tenant());
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                "Rechte als eigenes SQL übernommen (3 Anweisung(en) wie GRANT oder REVOKE).", "Diese Rollen oder Benutzer legt das Skript nicht an; es muss sie in der Datenbank geben: app",
+            ),
+            DdlImporter.import(sql, Database.POSTGRESQL).warnings,
+        )
+        assertEquals(
+            listOf(
+                RowSecurity(enabled = true, forced = true, policies = listOf(Policy("", "doc_read", PolicyCommand.SELECT, using = "tenant_id = current_tenant()"))),
+                RowSecurity(forced = true), RowSecurity(),
+            ),
+            DdlImporter.import(sql, Database.POSTGRESQL).diagram.tables.map { security(it) },
+        )
+        assertEquals(
+            listOf("Rechte als eigenes SQL übernommen (3 Anweisung(en) wie GRANT oder REVOKE).", "Diese Rollen oder Benutzer legt das Skript nicht an; es muss sie in der Datenbank geben: app"),
+            DdlImporter.import("CREATE TABLE t (id int)\nGO\nGRANT SELECT ON t TO app\nGO\nDENY DELETE ON t TO app\nGO\nREVOKE INSERT ON t FROM app\nGO\n", Database.SQLSERVER).warnings,
+        )
+    }
+
+    @Test
+    fun `T-SQL grants need no semicolon`() {
+        val sql = """
+            CREATE TABLE a (id int)
+            GRANT SELECT, INSERT, UPDATE, DELETE ON a TO app WITH GRANT OPTION
+            GRANT CREATE TABLE TO app
+            DENY DELETE ON a TO guest
+            REVOKE GRANT OPTION FOR SELECT ON a FROM app CASCADE
+            CREATE TABLE b (id int)
+        """.trimIndent()
+        val result = DdlImporter.import(sql, Database.SQLSERVER)
+        assertEquals(listOf("a", "b"), result.diagram.tables.map { it.name })
+        assertEquals(listOf("Rechte als eigenes SQL übernommen (4 Anweisung(en) wie GRANT oder REVOKE).", "Diese Rollen oder Benutzer legt das Skript nicht an; es muss sie in der Datenbank geben: app"), result.warnings)
+    }
+
+    @Test
+    fun `rights on the schema public that pg_dump writes by itself are not reported`() {
+        val usual = """
+            CREATE TABLE t (id int);
+            REVOKE USAGE ON SCHEMA public FROM PUBLIC;
+            REVOKE ALL ON SCHEMA public FROM postgres;
+            GRANT ALL ON SCHEMA public TO PUBLIC;
+        """.trimIndent()
+        assertEquals(emptyList(), DdlImporter.import(usual, Database.POSTGRESQL).warnings)
+        assertEquals(
+            listOf("Rechte als eigenes SQL übernommen (2 Anweisung(en) wie GRANT oder REVOKE).", "Diese Rollen oder Benutzer legt das Skript nicht an; es muss sie in der Datenbank geben: app"),
+            DdlImporter.import("$usual\nREVOKE CREATE ON SCHEMA public FROM PUBLIC;\nGRANT USAGE ON SCHEMA public TO app;", Database.POSTGRESQL).warnings,
+        )
+    }
+
+    @Test
+    fun `the right to reference a table, as the Oracle export writes it, is not reported`() {
+        val script = "CREATE TABLE a (id number(9) PRIMARY KEY);\nGRANT REFERENCES ON a TO shop;\n"
+        assertEquals(emptyList(), DdlImporter.import(script, Database.ORACLE).warnings)
+        assertEquals(
+            listOf("Rechte als eigenes SQL übernommen (1 Anweisung(en) wie GRANT oder REVOKE).", "Diese Rollen oder Benutzer legt das Skript nicht an; es muss sie in der Datenbank geben: shop"),
+            DdlImporter.import(script + "GRANT SELECT ON a TO shop;", Database.ORACLE).warnings,
+        )
+    }
+
+    @Test
+    fun `extensions of a script come into the model`() {
+        val sql = """
+            CREATE EXTENSION IF NOT EXISTS plpgsql WITH SCHEMA pg_catalog;
+            CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;
+            CREATE EXTENSION "uuid-ossp";
+            CREATE EXTENSION old;
+            DROP EXTENSION IF EXISTS old, other;
+            CREATE EXTENSION postgis VERSION '3.5' SCHEMA gis CASCADE;
+            CREATE EXTENSION btree_gist;
+            COMMENT ON EXTENSION btree_gist IS 'support for indexing common datatypes in GiST';
+            CREATE TABLE t (id int);
+        """.trimIndent()
+        val result = DdlImporter.import(sql, Database.POSTGRESQL)
+        assertEquals(listOf("btree_gist", "uuid-ossp", "postgis"), result.diagram.extensions)
+        assertEquals(listOf("Zeile 6: Erweiterung „postgis“: Schema „gis“ nicht übernommen; der Export legt sie im aktuellen Schema an."), result.warnings)
+    }
+
+    private fun security(t: Table) = t.rowSecurity.copy(policies = t.rowSecurity.policies.map { it.copy(id = "") })
+
+    @Test
+    fun `policies with every part, changed, renamed, commented and dropped`() {
+        val result = DdlImporter.import(
+            """
+            CREATE ROLE reader;
+            CREATE TABLE doc (id int, tenant int);
+            CREATE POLICY "All Of It" ON doc AS RESTRICTIVE FOR UPDATE TO reader, "Ops Team", CURRENT_USER USING ((tenant > 0) OR (id = 1)) WITH CHECK ((tenant > 0));
+            CREATE POLICY everyone ON doc TO reader, PUBLIC USING (true);
+            CREATE POLICY gone ON doc TO nobody_left USING (true);
+            CREATE POLICY old ON public.doc AS PERMISSIVE FOR INSERT WITH CHECK (id > 0);
+            ALTER POLICY old ON doc RENAME TO new_one;
+            ALTER POLICY new_one ON doc TO writer WITH CHECK (id > 5);
+            COMMENT ON POLICY new_one ON doc IS 'It''s new';
+            DROP POLICY IF EXISTS gone ON doc;
+            CREATE POLICY lost ON missing USING (true);
+            """.trimIndent(), Database.POSTGRESQL,
+        )
+        assertEquals(
+            listOf(
+                Policy("", "All Of It", PolicyCommand.UPDATE, listOf("reader", "Ops Team", "current_user"), true, "(tenant > 0) OR (id = 1)", "tenant > 0"),
+                Policy("", "everyone", using = "true"),
+                Policy("", "new_one", PolicyCommand.INSERT, listOf("writer"), check = "id > 5", comment = "It's new"),
+            ),
+            security(result.diagram.tables.single()).policies,
+        )
+        assertEquals(
+            listOf(
+                "Zeile 11: Policy „lost“ übersprungen: Tabelle „missing“ nicht gefunden.", "1 Rolle(n) als eigenes SQL übernommen: reader",
+                "Policies nennen Rollen, die es in der Datenbank geben muss: Ops Team, writer",
+            ),
+            result.warnings,
+        )
+    }
+
+    @Test
+    fun `a policy written under a search path names the schema of what it uses`() {
+        val d = DdlImporter.import(
+            """
+            CREATE SCHEMA app;
+            SET search_path TO app, public;
+            CREATE TABLE member (id int, doc_id int);
+            CREATE FUNCTION allowed(i int) RETURNS boolean LANGUAGE sql AS 'SELECT true';
+            CREATE TABLE doc (id int, member int);
+            CREATE POLICY p ON doc USING (allowed(id) AND member IS DISTINCT FROM id AND EXISTS (SELECT 1 FROM member m JOIN doc d ON d.id = m.doc_id WHERE lower('x') = 'x'));
+            """.trimIndent(), Database.POSTGRESQL,
+        ).diagram
+        assertEquals(
+            "app.allowed(id) AND member IS DISTINCT FROM id AND EXISTS (SELECT 1 FROM app.member m JOIN app.doc d ON d.id = m.doc_id WHERE lower('x') = 'x')",
+            d.tables.single { it.name == "doc" }.rowSecurity.policies.single().using,
+        )
+    }
+
+    @Test
+    fun `whatever a query in a policy reads gets its schema, and nothing else`() {
+        fun using(condition: String, before: String = "") = DdlImporter.import(
+            """
+            SET search_path = app;
+            CREATE FUNCTION my_teams() RETURNS SETOF int LANGUAGE sql AS 'SELECT 1';
+            CREATE TABLE member (id int, team int);
+            CREATE TABLE team (id int);
+            CREATE TABLE created (id int);
+            CREATE TYPE role AS ENUM ('a');
+            CREATE TABLE doc (team int, created date);
+            $before
+            CREATE POLICY p ON app.doc USING ($condition);
+            """.trimIndent(), Database.POSTGRESQL,
+        ).diagram.tables.single { it.name == "doc" }.rowSecurity.policies.single().using
+        assertEquals("team IN (SELECT * FROM app.my_teams())", using("team IN (SELECT * FROM my_teams())"))
+        assertEquals("EXISTS (SELECT 1 FROM app.member m, app.team t WHERE m.id IN (1, team))", using("EXISTS (SELECT 1 FROM member m, team t WHERE m.id IN (1, team))"))
+        assertEquals(
+            "EXISTS (SELECT team, id FROM ONLY app.member JOIN (app.team t CROSS JOIN app.created c) ON true, LATERAL app.my_teams() ORDER BY id, team)",
+            using("EXISTS (SELECT team, id FROM ONLY member JOIN (team t CROSS JOIN created c) ON true, LATERAL my_teams() ORDER BY id, team)"),
+        )
+        assertEquals("extract(year FROM created) > 2000 AND team IS DISTINCT FROM created", using("extract(year FROM created) > 2000 AND team IS DISTINCT FROM created"))
+        listOf(
+            "EXISTS (WITH team AS (SELECT 1 FROM app.member) SELECT 1 FROM team)",
+            "EXISTS (WITH RECURSIVE team(id, member) AS (SELECT 1, 2 UNION ALL SELECT id, 3 FROM team JOIN app.member ON true) SELECT 1 FROM team)",
+            "EXISTS (WITH m AS NOT MATERIALIZED (SELECT 1), team (id) AS (SELECT id FROM app.team) SELECT 1 FROM team, m) AND EXISTS (SELECT 1 FROM app.team)",
+            "EXISTS (SELECT 1 FROM json_to_record('{}') AS (team int, member int))",
+            "EXISTS (SELECT role.id AS role FROM app.member AS role WHERE CAST('a' AS app.role) = 'a'::app.role)",
+            "EXISTS (SELECT 1 FROM (VALUES (team), (team)) v(x), app.team)",
+        ).forEach { assertEquals(it, using(it.replace("app.", ""))) }
+        // a policy written without the search path keeps its text
+        assertEquals("EXISTS (SELECT 1 FROM team)", using("EXISTS (SELECT 1 FROM team)", "RESET search_path;"))
+    }
+
+    @Test
+    fun `row-level security of a partition is reported, however the partition was created`() {
+        val result = DdlImporter.import(
+            """
+            CREATE TABLE ev (id int) PARTITION BY RANGE (id);
+            CREATE TABLE ev_1 PARTITION OF ev FOR VALUES FROM (1) TO (2);
+            CREATE POLICY p ON ev_1 USING (true);
+            COMMENT ON POLICY p ON ev_1 IS 'x';
+            ALTER TABLE ev_1 ENABLE ROW LEVEL SECURITY;
+            CREATE TABLE ev_3 PARTITION OF ev FOR VALUES FROM (3) TO (4);
+            CREATE POLICY p ON ev_3 USING (true);
+            DROP POLICY p ON ev_3;
+            ALTER TABLE ev_3 ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE ev_3 DISABLE ROW LEVEL SECURITY;
+            CREATE TABLE ev_2 (id int);
+            ALTER TABLE ev ATTACH PARTITION ev_2 FOR VALUES FROM (2) TO (3);
+            CREATE POLICY q ON ev_2 USING (true);
+            ALTER TABLE ev_2 ENABLE ROW LEVEL SECURITY;
+            """.trimIndent(), Database.POSTGRESQL,
+        )
+        assertEquals(
+            listOf("Row-Level Security von 2 Tabelle(n) nicht übernommen: ev_1, ev_2", "2 Policy/Policies der Row-Level Security nicht übernommen: p (ev_1), q (ev_2)"),
+            result.warnings.filter { "Row-Level" in it || "Polic" in it || "ALTER" in it },
+        )
+    }
+
+    @Test
+    fun `security_invoker of a view is taken over, other options are named`() {
+        val result = DdlImporter.import(
+            """
+            CREATE TABLE t (id int);
+            CREATE VIEW a WITH (security_invoker) AS SELECT id FROM t;
+            CREATE VIEW b WITH (security_invoker = on, security_barrier = true) AS SELECT id FROM t;
+            CREATE VIEW c WITH (security_invoker = false) AS SELECT id FROM t;
+            CREATE VIEW d AS SELECT id FROM t;
+            ALTER VIEW d SET (security_invoker = true);
+            ALTER VIEW a RESET (security_invoker);
+            CREATE VIEW e WITH (security_invoker = T) AS SELECT id FROM t;
+            CREATE VIEW f AS SELECT id FROM t;
+            ALTER TABLE f OWNER TO x, SET (security_invoker = true);
+            CREATE MATERIALIZED VIEW g AS SELECT id FROM t;
+            ALTER TABLE g SET TABLESPACE fast;
+            """.trimIndent(), Database.POSTGRESQL,
+        )
+        assertEquals(listOf(false, true, false, true, true, true, false), result.diagram.tables.filter { it.isView }.map { it.view!!.securityInvoker })
+        assertEquals(listOf("View „b“: Optionen nicht übernommen: security_barrier = true"), result.warnings)
+    }
+
+    @Test
+    fun `row-level security of a table the model has already is not changed`() {
+        val existing = DdlImporter.import("CREATE TABLE doc (id int);", Database.POSTGRESQL).diagram.tables
+        val result = DdlImporter.import("CREATE POLICY p ON doc TO app USING (true); ALTER TABLE doc ENABLE ROW LEVEL SECURITY;", Database.POSTGRESQL, existing = existing)
+        assertEquals(emptyList(), result.diagram.tables)
+        assertEquals(1, result.warnings.size, result.warnings.toString())
     }
 }

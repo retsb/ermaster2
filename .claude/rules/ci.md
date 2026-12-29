@@ -19,6 +19,13 @@ paths:
   `build.gradle.kts` leaves it out.
 - Documentation-only changes and pushes to `main` are skipped (the tag tests the release).
 - The Gradle build cache comes from the `develop` builds; pull requests only read it.
+- The database jobs save no Gradle cache; they read the one of the job `build` on Linux (`GRADLE_BUILD_ACTION_CACHE_KEY_JOB`, a variable of
+  the Gradle action that is not documented; #174). It holds their libraries too, because `jvmTest` has the same classpath as
+  `databaseTest`. The log of a job names the cache it found (`Cache hit for restore-key: gradle-home-v2|Linux-X64|build[…`;
+  the line `Restored cache entry with key` names only the one it asked for). Therefore no other Linux job called `build` may save a cache:
+  the one in `pages.yml` only reads.
+  A pull request that changes a library still downloads it in every job; when Maven Central refuses ("429: Too Many Requests"),
+  run it again with `gh run rerun <id> --failed`.
 - Packages and the web viewer are built on `develop`, weekly and by hand, not in pull requests: Linux (`.deb`, `.rpm`),
   Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts. `.github/check-packages.sh` then checks
   that they open `.erm2` files (#5); a change to packaging is tried on all systems with a run by hand on the branch.

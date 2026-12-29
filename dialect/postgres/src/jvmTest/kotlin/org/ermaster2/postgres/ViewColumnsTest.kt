@@ -7,6 +7,8 @@ import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.Test
@@ -151,5 +153,143 @@ class ViewColumnsTest {
         assertEquals("text", type(null, "public.customer", own, table("t1", "public", "text")))
         // the only one of that name is found in any schema
         assertEquals("text", type("sales", "customer", archived))
+    }
+
+    private fun analyzed(sql: String, own: String, database: Database = Database.POSTGRESQL): ViewAnalysis {
+        val v = view(sql)
+        return ViewColumns.analyze(Diagram(listOf(project, task, v), database = database, sqlBlocks = listOf(SqlBlock("b", "own", SqlPosition.BEFORE_VIEWS, own))), v)
+    }
+
+    private fun derived(sql: String, own: String) = assertIs<ViewAnalysis.Columns>(analyzed(sql, own)).also { assertEquals(emptyList(), it.hints) }.columns.map { "${it.name} ${it.type}" }
+
+    @Test
+    fun `types from functions of the own SQL`() {
+        val own = "CREATE FUNCTION projects_in(state text) RETURNS SETOF project LANGUAGE sql AS 'SELECT 1';"
+        assertEquals(listOf("id bigint", "name varchar(64)", "title text"), derived("SELECT p.id, p.name, t.\"Title\" AS title FROM projects_in('x') p JOIN work.task t ON true", own))
+        assertEquals(listOf("id bigint", "name varchar(64)", "created timestamptz"), derived("SELECT projects_in.* FROM projects_in('x')", own))
+        assertEquals(listOf("id bigint"), derived("SELECT id FROM work.f()", "CREATE FUNCTION f() RETURNS work.task AS ''"))
+        val table = "create function Totals(n int) returns table(Mail varchar(30), \"To, tal\" numeric(10,2)) language sql as ''"
+        assertEquals(listOf("mail varchar", "To, tal numeric"), derived("SELECT * FROM TOTALS(1)", table))
+        assertEquals(listOf("a varchar", "To, tal numeric", "ordinality bigint"), derived("SELECT * FROM totals(1) WITH ORDINALITY AS t(a)", table))
+        assertEquals(listOf("n timestamp with time zone"), derived("SELECT * FROM f() n", "CREATE FUNCTION f() RETURNS SETOF timestamp(3) with time zone AS ''"))
+        assertEquals(listOf("f text[]", "n text[]"), derived("SELECT f(), n FROM f() n", "CREATE FUNCTION f() RETURNS text[] IMMUTABLE AS ''"))
+    }
+
+    @Test
+    fun `a function that returns rows of a view, also of the view that reads it`() {
+        val base = view("SELECT id, name FROM project", id = "v0", name = "base")
+        val v = view("SELECT * FROM f()", columns = listOf(Column("c", "old", "date")))
+        fun of(result: String) = ViewColumns.analyze(Diagram(listOf(project, base, v), sqlBlocks = listOf(SqlBlock("b", "own", SqlPosition.AT_END, "CREATE FUNCTION f() RETURNS SETOF $result AS ''"))), v)
+        assertEquals(listOf(DerivedColumn("id", "bigint"), DerivedColumn("name", "varchar(64)")), assertIs<ViewAnalysis.Columns>(of("base")).columns)
+        assertEquals(listOf(DerivedColumn("old", "date")), assertIs<ViewAnalysis.Columns>(of("v")).columns)
+    }
+
+    @Test
+    fun `the views of the database test have types for all columns`() {
+        functionColumnsDiagram.tables.filter { it.id.startsWith("f") && it.isView }.also { assertEquals(10, it.size) }.forEach { v ->
+            val result = assertIs<ViewAnalysis.Columns>(ViewColumns.analyze(functionColumnsDiagram, v), v.name)
+            assertEquals(emptyList(), result.columns.filter { it.type == null }, v.name)
+        }
+    }
+
+    @Test
+    fun `a hint names a function whose result is not known`() {
+        for (own in listOf(
+            "", "CREATE FUNCTION f() RETURNS SETOF record AS ''", "CREATE FUNCTION f(OUT a int) RETURNS int AS ''", "CREATE FUNCTION f(a OUT int) RETURNS int AS ''", "CREATE FUNCTION f(IN OUT a int) RETURNS int AS ''",
+            "CREATE FUNCTION f() RETURNS TABLE (a int, b) AS ''", "CREATE FUNCTION f(OUT a int, OUT b text) AS ''", "CREATE FUNCTION f() RETURNS project.id%TYPE AS ''",
+            "CREATE FUNCTION f() RETURNS ghost AS ''", "CREATE FUNCTION f(a int) RETURNS int AS ''; CREATE FUNCTION f(a text) RETURNS text AS ''", "CREATE FUNCTION f(", "-- CREATE FUNCTION f() RETURNS int AS ''",
+        )) {
+            val result = assertIs<ViewAnalysis.Columns>(analyzed("SELECT x.a FROM f(1) x", own), own)
+            assertEquals(listOf(DerivedColumn("a", null)), result.columns, own)
+            assertEquals(listOf("Was die Funktion f zurückgibt, ist im Modell nicht bekannt; Typen unbekannt."), result.hints, own)
+            assertEquals("*: Was die Funktion f zurückgibt, ist im Modell nicht bekannt, Spalten unbekannt.", assertIs<ViewAnalysis.Failed>(analyzed("SELECT * FROM f(1) x", own), own).message)
+        }
+        assertIs<ViewAnalysis.Columns>(analyzed("SELECT x.a FROM dbo.f(1) x", "CREATE FUNCTION dbo.f(@a int) RETURNS TABLE AS RETURN (SELECT 1 AS a)", Database.SQLSERVER)).also { assertTrue("dbo.f" in it.hints.single()) }
+    }
+
+    @Test
+    fun `a changed function changes the view, a type entered by hand stays where none follows`() {
+        val v = view("SELECT x.a FROM f() x", columns = listOf(Column("c", "a", "money", comment = "mine")))
+        fun with(own: String, from: Diagram) = ViewColumns.refresh(from.copy(sqlBlocks = listOf(SqlBlock("b", "own", SqlPosition.BEFORE_VIEWS, own))))
+        val start = with("", Diagram(listOf(v)))
+        assertEquals("money", start.tables.single().columns.single().type)
+        val known = with("CREATE FUNCTION f() RETURNS TABLE (a date) AS ''", start)
+        assertEquals(Column("c", "a", "date", comment = "mine"), known.tables.single().columns.single())
+        assertEquals("text", with("CREATE FUNCTION f() RETURNS TABLE (a text) AS ''", known).tables.single().columns.single().type)
+    }
+
+    @Test
+    fun `a quote that is not closed yet, before a long script`() {
+        val own = "CREATE FUNCTION \"" + "CREATE TABLE a (b int); ".repeat(20_000)
+        assertIs<ViewAnalysis.Columns>(analyzed("SELECT x.a, g(1) FROM f() x", own))
+    }
+
+    @Test
+    fun `a hint of SQL Server is no column alias`() {
+        val v = view("SELECT * FROM project p (NOLOCK)")
+        val result = ViewColumns.analyze(Diagram(listOf(project, v), database = Database.SQLSERVER), v)
+        assertEquals(listOf("id", "name", "created"), assertIs<ViewAnalysis.Columns>(result).columns.map { it.name })
+        assertEquals(listOf("a", "name", "created"), derived("SELECT * FROM project p(a)", "").map { it.substringBefore(' ') })
+    }
+
+    @Test
+    fun `overloads of built-in functions, unused functions without a hint`() {
+        val round = "CREATE FUNCTION round(x project) RETURNS text AS ''"
+        assertEquals(listOf("r null"), derived("SELECT round(id) AS r FROM project", round))
+        assertEquals(listOf("id bigint"), derived("SELECT p.id FROM project p CROSS JOIN generate_series(1, 3) g", ""))
+        assertEquals(listOf("b \"Mood\""), derived("SELECT * FROM f() AS t(b \"Mood\")", ""))
+    }
+
+    @Test
+    fun `a type and a table of the same name`() {
+        val status = Table("t9", "status", Bounds(0, 0), schema = "sales", columns = listOf(Column("s1", "code", "integer")))
+        fun of(result: String): List<String> {
+            val v = view("SELECT * FROM f()")
+            val own = SqlBlock("b", "own", SqlPosition.BEFORE_VIEWS, "CREATE TYPE status AS ENUM ('a'); CREATE FUNCTION f() RETURNS SETOF $result AS ''")
+            return assertIs<ViewAnalysis.Columns>(ViewColumns.analyze(Diagram(listOf(status, v), sqlBlocks = listOf(own)), v)).columns.map { "${it.name} ${it.type}" }
+        }
+        assertEquals(listOf("code integer"), of("sales.status"))
+        assertEquals(listOf("f status"), of("status"))
+    }
+
+    @Test
+    fun `results in unusual spellings`() {
+        fun returns(result: String, before: String = "") = derived("SELECT * FROM f() x", "$before; CREATE FUNCTION f() RETURNS $result")
+        assertEquals(listOf("x double precision"), returns("SETOF double  precision LANGUAGE sql"))
+        assertEquals(listOf("x character varying[]"), returns("character varying (20) [] AS ''"))
+        assertEquals(listOf("x time without time zone"), returns("time (3) without time zone\nAS ''"))
+        assertEquals(listOf("a\" bigint", "b  c text"), returns("TABLE (\"a\"\"\"bigint, \"b  c\"\n text  COLLATE \"C\") AS ''"))
+        // the type of the schema that is named; words of the statement as names
+        val types = "CREATE TYPE a.addr AS (x int); CREATE TYPE b.addr AS (y text); CREATE TYPE shop.cost AS (z int); CREATE TYPE any_order AS (o int); CREATE TYPE \"order set\" AS (s int)"
+        assertEquals(listOf("x int"), returns("a.addr AS ''", types))
+        assertEquals(listOf("y text"), returns("SETOF b . addr AS ''", types))
+        assertEquals(listOf("z int"), returns("SETOF shop.cost AS ''", types))
+        assertEquals(listOf("o int"), returns("any_order AS ''", types))
+        assertEquals(listOf("s int"), returns("\"order set\" AS ''", types))
+        // a table without a schema before a type of another schema
+        assertEquals(listOf("id bigint", "name varchar(64)", "created timestamptz"), returns("project AS ''", "CREATE TYPE x.project AS ENUM ('a')"))
+        assertEquals(listOf("m \"Mood\""), derived("SELECT 'a'::\"Mood\" AS m", ""))
+        assertIs<ViewAnalysis.Failed>(analyzed("SELECT * FROM generate_series(1, 3) g", "CREATE FUNCTION generate_series(a date) RETURNS SETOF date AS ''"))
+    }
+
+    @Test
+    fun `half-typed functions with long bodies stay quick`() {
+        val body = "SELECT 1; ".repeat(20_000)
+        val millis = kotlin.time.measureTime {
+            for (own in listOf("RETURNS int \$\$$body\$\$ foo", "RETURNS int A \$\$$body\$\$ LANGUAG sql", "RETURNS TABLE (a int /*$body*/ COLLAT)", "RETURNS /*$body*/ foo", "RETURNS TABLE (a int, b")) {
+                analyzed("SELECT x.a FROM f(1) x", "CREATE FUNCTION f(a int) $own")
+            }
+        }.inWholeMilliseconds
+        assertTrue(millis < 3_000, "$millis ms")
+    }
+
+    @Test
+    fun `names in other letters are found where the database ignores case`() {
+        for ((name, written) in listOf("İl" to "il", "ılçe" to "ILÇE", "ΟΔΟΣ" to "οδοσ", "Straße" to "STRAßE")) {
+            val table = Table("t9", name, Bounds(0, 0), columns = listOf(Column("c1", "id", "bigint")))
+            val v = view("SELECT * FROM `$written`")
+            val result = ViewColumns.analyze(Diagram(listOf(table, v), database = Database.MYSQL), v)
+            assertEquals(listOf(DerivedColumn("id", "bigint")), assertIs<ViewAnalysis.Columns>(result, name).columns)
+        }
     }
 }

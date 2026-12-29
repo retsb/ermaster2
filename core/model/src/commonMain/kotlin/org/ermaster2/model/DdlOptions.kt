@@ -19,4 +19,6 @@ data class DdlOptions(
      * (recommended since PostgreSQL 10). Off: types stay as in the model.
      */
     val serialAsIdentity: Boolean = false,
+    /** The model's own SQL ([Diagram.sqlBlocks]). */
+    val ownSql: Boolean = true,
 )

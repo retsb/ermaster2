@@ -24,7 +24,29 @@
     ]
   },
   "sql": { "castOperator": true, "anyArray": true, "arrayLiterals": true, "charLength": ["char_length", "length", "character_length"], "regexOperator": "~", "regexMatch": "{0} ~ {1}", "droppedDefaults": ["^nextval\\s*\\("] },
+  "statements": {
+    "first": [
+      "ABORT", "ALTER", "ANALYZE", "ANALYSE", "BEGIN", "CALL", "CHECKPOINT", "CLOSE", "CLUSTER", "COMMENT", "COMMIT",
+      "COPY", "CREATE", "DEALLOCATE", "DECLARE", "DELETE", "DISCARD", "DO", "DROP", "END", "EXECUTE", "EXPLAIN",
+      "FETCH", "GRANT", "IMPORT", "INSERT", "LISTEN", "LOAD", "LOCK", "MERGE", "MOVE", "NOTIFY", "PREPARE",
+      "REASSIGN", "REFRESH", "REINDEX", "RELEASE", "REPACK", "RESET", "REVOKE", "ROLLBACK", "SAVEPOINT", "SECURITY",
+      "SELECT", "SET", "SHOW", "START", "TABLE", "TRUNCATE", "UNLISTEN", "UPDATE", "VACUUM", "VALUES", "WAIT", "WITH"
+    ],
+    "modifiers": [
+      "OR", "REPLACE", "GLOBAL", "LOCAL", "TEMP", "TEMPORARY", "UNLOGGED", "RECURSIVE", "MATERIALIZED", "UNIQUE",
+      "CONSTRAINT", "TRUSTED", "PROCEDURAL", "FOREIGN", "DEFAULT"
+    ],
+    "objects": [
+      "ACCESS", "AGGREGATE", "CAST", "COLLATION", "CONVERSION", "DATA", "DATABASE", "DOMAIN", "EVENT", "EXTENSION",
+      "FUNCTION", "GROUP", "INDEX", "LANGUAGE", "LARGE", "OPERATOR", "OWNED", "POLICY", "PRIVILEGES", "PROCEDURE",
+      "PROPERTY", "PUBLICATION", "ROLE", "ROUTINE", "RULE", "SCHEMA", "SEQUENCE", "SERVER", "STATISTICS",
+      "SUBSCRIPTION", "SYSTEM", "TABLE", "TABLESPACE", "TEXT", "TRANSFORM", "TRIGGER", "TYPE", "USER", "VIEW",
+      "WRAPPER"
+    ],
+    "typeAs": ["ENUM", "RANGE", "("]
+  },
   "types": {
+    "createTypes": true,
     "builtIn": [
       "bigint", "integer", "smallint", "text", "varchar", "boolean", "numeric", "date", "timestamp", "timestamptz",
       "uuid", "jsonb", "json", "bytea", "double precision", "real", "char", "time", "timetz", "interval",
@@ -46,13 +68,14 @@
       "interval": "interval( (year|month|day|hour|minute|second)( to (month|hour|minute|second))?)?"
     },
     "argumentRanges": { "vector": [1, 16000], "halfvec": [1, 16000], "sparsevec": [1, 1000000000] },
+    "noArguments": ["citext", "hstore", "ltree"],
     "arrays": true,
     "freeNames": false,
     "autoIncrement": { "smallserial": "smallint", "serial": "integer", "bigserial": "bigint" },
     "identityTypes": ["smallint", "integer", "bigint"],
     "compatible": [
       ["smallint", "integer", "bigint", "numeric"],
-      ["text", "varchar", "char"]
+      ["text", "varchar", "char", "citext"]
     ],
     "portable": {
       "from": {"money": {"kind": "decimal", "arguments": ["19", "2"]}, "inet": "inet", "cidr": {"kind": "varchar", "arguments": ["43"], "loss": "text"}, "macaddr": {"kind": "varchar", "arguments": ["17"], "loss": "text"}, "macaddr8": {"kind": "varchar", "arguments": ["23"], "loss": "text"}, "tsvector": {"kind": "text", "loss": "text"}, "tsquery": {"kind": "text", "loss": "text"}, "bit": {"kind": "varchar", "arguments": ["1"], "loss": "text"}, "varbit": {"kind": "varchar", "loss": "text"}, "point": {"kind": "text", "loss": "text"}, "line": {"kind": "text", "loss": "text"}, "lseg": {"kind": "text", "loss": "text"}, "box": {"kind": "text", "loss": "text"}, "path": {"kind": "text", "loss": "text"}, "polygon": {"kind": "text", "loss": "text"}, "circle": {"kind": "text", "loss": "text"}, "int4range": {"kind": "text", "loss": "text"}, "int8range": {"kind": "text", "loss": "text"}, "numrange": {"kind": "text", "loss": "text"}, "daterange": {"kind": "text", "loss": "text"}, "tsrange": {"kind": "text", "loss": "text"}, "tstzrange": {"kind": "text", "loss": "text"}, "int4multirange": {"kind": "text", "loss": "text"}, "int8multirange": {"kind": "text", "loss": "text"}, "nummultirange": {"kind": "text", "loss": "text"}, "datemultirange": {"kind": "text", "loss": "text"}, "tsmultirange": {"kind": "text", "loss": "text"}, "tstzmultirange": {"kind": "text", "loss": "text"}, "vector": "vector", "smallint": "int16", "integer": "int32", "bigint": "int64", "smallserial": "int16", "serial": "int32", "bigserial": "int64", "numeric": "decimal", "real": "float32", "double precision": "float64", "boolean": "boolean", "char": "char", "varchar": "varchar", "text": "text", "bytea": "blob", "date": "date", "time": "time", "timetz": {"kind": "time", "loss": "timeZone"}, "timestamp": "timestamp", "timestamptz": "timestamptz", "interval": "interval", "uuid": "uuid", "json": "json", "jsonb": "json", "xml": "xml"},
@@ -96,7 +119,30 @@
     }
   },
   "extensions": [
-    { "name": "vector", "label": "pgvector", "types": ["vector", "halfvec", "sparsevec"], "indexMethods": ["hnsw", "ivfflat"] }
+    { "name": "vector", "label": "pgvector", "types": ["vector", "halfvec", "sparsevec"], "indexMethods": ["hnsw", "ivfflat"] },
+    { "name": "pg_trgm", "operatorClasses": ["gin_trgm_ops", "gist_trgm_ops"] },
+    {
+      "name": "btree_gist",
+      "operatorClasses": ["gist_inet_ops", "gist_cidr_ops"],
+      "defaultClasses": {
+        "method": "gist",
+        "types": ["smallint", "integer", "bigint", "smallserial", "serial", "bigserial", "real", "double precision", "numeric", "money", "oid", "boolean", "text", "varchar", "char", "bytea", "bit", "varbit", "date", "time", "timetz", "timestamp", "timestamptz", "interval", "uuid", "inet", "cidr", "macaddr", "macaddr8"]
+      }
+    },
+    {
+      "name": "btree_gin",
+      "defaultClasses": {
+        "method": "gin",
+        "types": ["smallint", "integer", "bigint", "smallserial", "serial", "bigserial", "real", "double precision", "numeric", "money", "oid", "boolean", "text", "varchar", "char", "bytea", "bit", "varbit", "date", "time", "timetz", "timestamp", "timestamptz", "interval", "uuid", "inet", "cidr", "macaddr", "macaddr8"]
+      }
+    },
+    { "name": "citext", "types": ["citext"] },
+    { "name": "hstore", "types": ["hstore"] },
+    { "name": "ltree", "types": ["ltree"] }
+  ],
+  "suggestedExtensions": [
+    "bloom", "cube", "earthdistance", "fuzzystrmatch", "intarray", "isn", "lo", "moddatetime", "pgcrypto", "postgres_fdw", "seg", "tablefunc",
+    "unaccent", "uuid-ossp", "pgrouting", "postgis", "postgis_raster", "postgis_topology"
   ],
   "keyGeneration": ["ALWAYS", "BY_DEFAULT"],
   "features": {
@@ -110,6 +156,8 @@
     "nullsNotDistinct": true,
     "deferrableUnique": true,
     "indexOptions": true,
+    "rowSecurity": true,
+    "securityInvokerViews": true,
     "referentialActions": ["NO_ACTION", "RESTRICT", "CASCADE", "SET_NULL", "SET_DEFAULT"]
   },
   "indexMethods": {
@@ -173,7 +221,7 @@
     "primaryKey": { "name": "id", "type": "bigint", "keyGeneration": "BY_DEFAULT" }
   },
   "export": {
-    "options": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"],
+    "options": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity", "ownSql"],
     "hints": {
       "extensions": "CREATE EXTENSION IF NOT EXISTS",
       "dropTables": "DROP TABLE IF EXISTS … CASCADE",

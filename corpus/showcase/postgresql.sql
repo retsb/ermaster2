@@ -3,6 +3,7 @@
 -- diagram has (notes, categories, colors, cardinalities). Written for ERMaster2's test corpus; free to use.
 
 CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 CREATE SCHEMA IF NOT EXISTS lending;
 
@@ -133,6 +134,7 @@ CREATE TABLE 蔵書
 /* Indexes */
 
 CREATE UNIQUE INDEX member_email_idx ON member (lower(email));
+CREATE INDEX member_name_trgm_idx ON member USING gin (display_name gin_trgm_ops);
 CREATE INDEX member_tags_idx ON member USING gin (tags);
 CREATE INDEX member_branch_idx ON member (home_branch_id DESC, created_at) INCLUDE (display_name) WHERE status <> 'left';
 CREATE UNIQUE INDEX member_sponsor_idx ON member (sponsor_id) NULLS NOT DISTINCT;
@@ -212,7 +214,7 @@ ALTER TABLE lending.reservation
 
 /* Views */
 
-CREATE VIEW lending.open_loans AS
+CREATE VIEW lending.open_loans WITH (security_invoker = true) AS
 SELECT l.id, m.display_name, b.title, upper(l.loan_period) AS due_at
 FROM lending.loan l
 JOIN member m ON m.id = l.member_id
@@ -245,3 +247,44 @@ COMMENT ON INDEX book_summary_embedding_idx IS 'similarity search';
 COMMENT ON VIEW lending.open_loans IS 'Loans not yet returned';
 COMMENT ON MATERIALIZED VIEW popular_books IS 'Refreshed nightly';
 COMMENT ON TABLE 蔵書 IS 'Japanese names';
+
+
+-- Own SQL: what the model keeps as text
+
+CREATE SEQUENCE member_no START WITH 10000;
+
+CREATE TYPE fee AS (amount numeric(8,2), reason text);
+COMMENT ON TYPE fee IS 'What a member owes';
+
+CREATE FUNCTION lending.overdue_fee(days integer) RETURNS public.fee
+	LANGUAGE sql IMMUTABLE
+	AS $$ SELECT ROW(days * 0.20, 'overdue')::public.fee; $$;
+
+CREATE FUNCTION keep_code() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+	NEW.code := OLD.code;
+	RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER branch_code_stays BEFORE UPDATE ON branch
+	FOR EACH ROW EXECUTE FUNCTION keep_code();
+
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO PUBLIC;
+REVOKE SELECT ON member FROM PUBLIC;
+
+
+-- Row-level security
+
+CREATE POLICY own_loans ON lending.loan
+	USING (returned IS NOT NULL OR EXISTS (SELECT 1 FROM member m WHERE m.id = member_id AND m.email = CURRENT_USER))
+	WITH CHECK (member_id IS NOT NULL);
+CREATE POLICY no_blocked_members ON lending.loan AS RESTRICTIVE FOR INSERT TO pg_monitor
+	WITH CHECK (member_id > 0);
+COMMENT ON POLICY no_blocked_members ON lending.loan IS 'Checked besides the other one';
+CREATE POLICY everyone_reads ON lending.reservation FOR SELECT USING (true);
+CREATE POLICY own_reservation ON lending.reservation FOR DELETE USING (member_email = CURRENT_USER);
+CREATE POLICY next_in_line ON lending.reservation FOR UPDATE USING (queue_position > 0) WITH CHECK (queue_position >= 0);
+ALTER TABLE lending.loan ENABLE ROW LEVEL SECURITY;
+ALTER TABLE lending.loan FORCE ROW LEVEL SECURITY;
+ALTER TABLE lending.reservation ENABLE ROW LEVEL SECURITY;

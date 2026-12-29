@@ -60,3 +60,10 @@ SELECT d.hostname, d.address4, r.port
 FROM rule r
 JOIN device d ON d.id = r.device_id
 WHERE r.action = 'block';
+
+
+-- Own SQL: what the model keeps as text
+
+CREATE SEQUENCE ticket_no START WITH 100 INCREMENT BY 1;
+
+CREATE TRIGGER device_mac_lower BEFORE INSERT ON device FOR EACH ROW SET NEW.mac = LOWER(NEW.mac);

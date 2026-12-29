@@ -18,6 +18,9 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   newer), SQL Server (#101, 2019 and newer); more on demand (#102, #103). Current versions only, with modern features. Each model is bound to one database (#23).
 - V1 scope: open and edit a model, export SQL and images.
 - Usability modeled on ERMaster (palette on the left, canvas), but a properties panel on the right instead of modal dialogs.
+  Since 2026-12-28 (#184) dialogs with tabs are a choice per user (menu "Einstellungen → Eigenschaften bearbeiten"); the panel stays the default. While such a
+  dialog is open, changes of an AI through MCP are refused (Cancel would take them back without a word); a change of the file closes the dialog and keeps its changes.
+  The content of the dialogs uses no Java or window APIs, so that the web editor (#10) can show it in a layer of the page.
 - The user interface is German, English and Japanese (menu "Einstellungen → Sprache", default: system language, stored
   in Java Preferences); everything on GitHub (code comments, docs, commits) is English. Japanese came with 2026-12-20
   (#79), since the original ERMaster came from Japan: user interface only, no Japanese manual (the manuals note that
@@ -63,6 +66,52 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   considered.
 - An additional FK column to the same parent numbers the role, not the column: `parent2_id`, `project2_id`, one number
   for all columns of a relationship (decision 2026-12-18, #31).
+- Two versions of a model are compared by ID, then by name (`SchemaDiff`, 2026-12-29, #178). IDs the app gives are random and always
+  count. Imports count theirs (`t1`, `c2` …), so two imports use the same ones for different things: counted IDs hold for tables and
+  columns only, and not at all when they contradict the names. A renamed element then appears as removed and added, which is
+  better than a rename that is made up.
+- The app compares with an older `.erm2` file or with a state it remembers in memory ("Track changes from now on", 2026-12-29, #178). No steps are recorded:
+  list and script always follow from the two states. The remembered state is not saved with the model; who works longer keeps a copy of the file.
+- A migration script (`PostgresMigration`, 2026-12-29, #178) is a draft for the user to review; ERMaster2 never runs it. Statements that delete data or may
+  change it are comments, at the place where they work once activated; when in doubt whether a type holds every old value, it counts as narrower.
+  What depends on a changed column is dropped under its old name and created again under the new one. The names PostgreSQL gave to constraints
+  and sequences are derived by its own rules (`ConstraintNames`) and renamed along with their table and columns, so that the next migration finds
+  them; only those of NOT NULL constraints (PostgreSQL 18 and later) keep the old name, as no statement addresses them by name. Unchanged SQL that
+  names something whose name went over to another element is created again too, since PostgreSQL follows the element, not the name.
+  The test (`PostgresMigrationDatabaseTest`) compares the catalog with that of a schema created from scratch, also for random changes of the
+  corpus (more of them: `ERMASTER2_MIGRATION_SEEDS`). Which databases have one says `Dialects.migration`.
+- The migration script for MySQL and MariaDB (`MysqlMigration`, 2026-12-29, #200) has no transaction to rely on, as DDL commits: each table changes in as few
+  statements as possible, in strict mode. What the script writes differently for the old version under its new names has changed, so everything the
+  export knows counts. Names the server gave (they differ between versions) are looked up in `information_schema` when the script runs. Which unnamed check is
+  which the server does not say: if one goes, all unnamed ones of the table go and those that stay are added again;
+  unnamed ones that own SQL added are lost with them. `MODIFY` repeats the whole column.
+  `NO_AUTO_VALUE_ON_ZERO` keeps a key of 0 from getting a new number.
+  Limits: triggers on a changed table, a new table whose free-text foreign key uses a new column of an existing one, partitions and changed table options are left to the user.
+  What both scripts share is in `core/edit` (`MigrationScript`, `SqlWords`, `MigrationVersions`); their order of steps differs too much to share it.
+- The migration script for H2 (`H2Migration`, 2026-12-29, #201) is the first on `StepMigration` (`core/edit`): the order of the steps and what depends on what, for databases that
+  change a table statement by statement and name unnamed constraints unpredictably; the database only says how it writes a step. H2 writes a table anew for a new type and
+  stops halfway, with copies left behind, if a foreign key uses the column, so those go first. Making a column an identity loses its comment, so that is set again. Unnamed constraints are
+  found by the columns of their index, as `key_column_usage` has the old names of renamed columns until the database is opened again. A table without any column in common
+  is dropped and created. A key may have taken over an index that was there: if the index goes, the key is dropped and added around it. A wider identity column also needs
+  `SET NO MAXVALUE`, or its numbers end where those of the old type do. Limits: unnamed checks that own SQL added are lost when an unnamed check of the model goes (the script says so),
+  changed table options, the order of existing columns.
+- The migration script for SQL Server (`SqlServerMigration`, 2026-12-29, #202) runs in one transaction across its batches. After a failed batch the next ones would run outside of
+  it, so a guard behind each batch, also behind those of own SQL, rolls back and switches the execution off (`SET NOEXEC ON`). A column must not have a key, index, check or
+  default while its type or nullability changes (`sp_rename` only returns that it has failed, so the script checks that each time); they are dropped and added again. Which types `ALTER COLUMN` converts is in `SqlServerTypes.converts`, checked against the server for all
+  pairs; for the others the column is replaced, as a comment. `IDENTITY` cannot come or go, so the table gets a new one with a copy of the rows. Unnamed constraints are found with
+  `is_system_named`. A table moves to another schema with `ALTER SCHEMA … TRANSFER`. Limits: those of H2; computed columns, which the model does not have for SQL Server.
+- The migration script for Oracle (`OracleMigration`, 2026-12-29, #203) finds unnamed constraints in PL/SQL blocks. The names in them are variables, so that all blocks share one query:
+  Oracle takes longer to parse a query over its dictionary than to run it. Only a larger one of the same type counts as safe with rows (`OracleTypes.widens`, tried
+  with values), and large objects not at all (`converts`, checked for all pairs). `NOT NULL` is changed after a look at the column where a key may have set it, as Oracle refuses what is there
+  already. Oracle leaves the index of a deferrable key behind and the one of a renamed key under its old name, so the script takes them along. A virtual column becomes an ordinary one
+  through a new column with its values. Keys and indexes over a column with a new type are created again, also where Oracle would not need it. The right to refer to a parent
+  of another user is given only where the old model had no foreign key to it, as only its owner can do so. Limits: those of H2; naming the unnamed primary key of an index-organized table
+  and copying a table with a `long` column fail.
+- The migration script for SQLite (`SqliteMigration`, 2026-12-29, #204) is not a `StepMigration`: most changes need the table anew. Unlike elsewhere the `DROP TABLE` is active, because
+  a table left behind would keep its foreign keys and block deletes; instead nothing is lost in the copy (removed columns stay, columns whose affinity may change values are kept twice). The old
+  table is renamed first, so that its `DROP` can only work inside the transaction, and an `INSERT OR ROLLBACK` into a table with a check guards it: `sqlite3` without `-bail` and other tools go on
+  after an error. `legacy_alter_table` is on only while tables give way, so that foreign keys, views and triggers of others go on meaning the name. The order of columns and names of constraints
+  are reason enough for a new table. Only new foreign keys fail on rows that violate them: many databases have older violations.
 
 ## Known limitations
 
@@ -159,12 +208,35 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   `EditorState.edit` refreshes them after every change; IDs, comments and hand-entered types stay by name, and the state
   before the current editing step is a fallback so that a comment survives typing. The database test compares derived
   names and types with the PostgreSQL catalog. If the query cannot be analyzed, the columns stay manual.
+  Functions in the query give types when the model's own SQL creates them, in PostgreSQL only (2026-12-29, #186): elsewhere the columns stand in the body.
+  Not known, with a hint: results of `OUT` parameters, overloads that return different things, `record` without columns in the query.
 - The DDL writes indexes before foreign keys, because a foreign key may reference a unique index.
   With the export option "Indizes" switched off, such a foreign key fails in the database.
 - Deferrable unique constraints are not offered as FK targets (PostgreSQL rejects them).
 - pgvector: the rule that hnsw's `ef_construction` must be at least twice `m` is not checked (a relation between two
-  options, not data of one option). Only pgvector is known as an extension; other extensions' types stay "unknown"
-  (warning) and the export does not create them.
+  options, not data of one option).
+- Extensions (PostgreSQL, 2026-12-27, #175): the model lists names, and the export also finds the common ones by the types, operator classes and
+  indexes that use them (rules in `postgresql.json`). A gist or gin index over an own type is not taken as a sign of `btree_gist` or `btree_gin`: the type may be an
+  enum, but also one with a class of its own (PostGIS). Types of extensions the configuration does not know stay "unknown" (warning).
+  Schema and version of an extension are not modeled, and copying tables into another model does not take the list along. The import from a database takes over only the extensions that something it reads depends on.
+- Own SQL (2026-12-28, #177): named blocks for what the model does not represent, at three fixed positions of the script; no boxes on the canvas, since roles, grants and
+  triggers have nothing to show there and their order matters. The export does not read them, but for the types they create and what the command line client needs around a routine.
+  "Drop tables first" does not drop what they create. The check warns about missing tables only where a table must stand (`OwnSqlReferences`), not in the bodies of functions, where
+  variables, `WITH` names and temporary tables would give false warnings. Typing errors are found only where few words are possible, at the start of a statement (`OwnSqlSyntax`, word lists
+  in `statements` of the dialect configuration); a parser per database would be out of proportion. All of it is a warning, since a list may lack a word of a newer version.
+  Known limit: a column named `begin` or `end` without a table name before it and outside of parentheses, inside a MySQL routine, can make the export split the routine at the wrong place; `DELIMITER` lines in the block help.
+- Own SQL from the SQL file import (2026-12-28, #177, `ScriptObjects`): one block per object, so that each can be moved and read, but all grants in one, since `REVOKE` behind `GRANT` depends on the order.
+  The text is that of the script. What tables or views call stands before them, together with what it calls itself; everything else as late as what it reads (a function that reads a view, and whatever
+  calls that function, at the end). Names are compared without schema; comments and strings do not count, and a function only where it is called. Owners (`OWNER TO`, `DEFINER`, `AUTHORIZATION`) and passwords are left out,
+  also in the import notes. Under `SET search_path` the block keeps the setting, while tables, which the export writes without it, get the schema in front of the types, functions and sequences they use, and policies also before the tables and views in their subqueries.
+  `REVOKE … ON SCHEMA public FROM PUBLIC` is kept from a script written by hand, but not from a dump: pg_dump writes it also where the schema was only created again, and the two cannot be told apart.
+  The import from a running database keeps reporting functions, triggers and types only: reading them is work of its own per database, and a dump leads there too.
+  Not solved: names without a schema under Oracle's `CURRENT_SCHEMA` and in queries of views; an object that a table needs and that itself needs a table, a function that reads one view and is called in another (the check warns where it can).
+- Row-level security (2026-12-28, #177, PostgreSQL only): a part of the table, not own SQL, since it says who sees its rows; the diagram marks a table only where it is enabled ("RLS"), because
+  policies alone protect nothing. The policies stand at the very end of the script, behind the own SQL, so that they may use every table, view and function. Roles stay outside of the model (own SQL); the imports name those that must exist.
+  Views get `security_invoker` as a switch, since a view otherwise bypasses the policies; other view options (`security_barrier`, `check_option`) are only named by the imports. Saving for another database drops row-level security with a
+  note per table; SQL Server's security policies and Oracle's VPD work differently (functions as predicates) and are not generated. Policies of single partitions are not modeled, like the partitions.
+  PostgreSQL stores `CURRENT_USER` in the roles of a policy (`TO`) as the role that ran the script, so the import from a database shows that role's name.
 - MySQL: `SET DEFAULT` is accepted by MySQL but not applied, so it is not offered; a self-referencing `ON UPDATE CASCADE`
   is refused by MySQL at run time; MySQL 9.7 does not check a foreign key whose supporting composite unique index has
   a NULL in a later column (8.4 does). View comments cannot be stored in MySQL (dropped by the export); a primary key

@@ -29,6 +29,8 @@ internal data class Token(
                 // PostgreSQL dollar quoting: $$…$$ or $tag$…$tag$
                 text.startsWith("$") -> text.indexOf('$', 1).let { tag -> text.substring(tag + 1, text.length - tag - 1) }
                 // national string N'…'
+                text[0] == 'Q' || text[0] == 'q' -> text.substring(3, maxOf(3, text.length - 2))
+                text.startsWith("nq'", ignoreCase = true) -> text.substring(4, maxOf(4, text.length - 2))
                 text[0] == 'N' || text[0] == 'n' -> text.substring(2, text.length - 1).replace("''", "'")
                 // PostgreSQL escape string E'…'
                 text[0] == 'E' || text[0] == 'e' -> unescape(text.substring(2, text.length - 1))
@@ -79,6 +81,8 @@ internal object SqlTokens {
 
     private val DOLLAR = Regex("""\$([A-Za-z_][A-Za-z0-9_]*)?\$""")
 
+    private val Q_QUOTE = Regex("""[nN]?[qQ]'\S""")
+
     fun tokenize(sql: String, mysql: Boolean = false): List<Token> {
         val tokens = mutableListOf<Token>()
         var i = 0
@@ -104,7 +108,8 @@ internal object SqlTokens {
             when {
                 c == '\n' -> { line++; i++ }
                 c.isWhitespace() -> i++
-                sql.startsWith("--", i) -> add(Token.Kind.COMMENT, sql.indexOf('\n', i).let { if (it < 0) sql.length else it })
+                // MySQL: 5--1 is a calculation
+                sql.startsWith("--", i) && !(mysql && i + 2 < sql.length && !sql[i + 2].isWhitespace()) -> add(Token.Kind.COMMENT, sql.indexOf('\n', i).let { if (it < 0) sql.length else it })
                 sql.startsWith("/*", i) -> add(Token.Kind.COMMENT, sql.indexOf("*/", i + 2).let { if (it < 0) sql.length else it + 2 })
                 mysql && c == '#' -> add(Token.Kind.COMMENT, sql.indexOf('\n', i).let { if (it < 0) sql.length else it })
                 mysql && c == '\'' -> {
@@ -133,6 +138,12 @@ internal object SqlTokens {
                         }
                     }
                     add(Token.Kind.STRING, minOf(j, sql.length))
+                }
+                // q'[it's]' and nq'[it's]' (Oracle)
+                !mysql && Q_QUOTE.matchesAt(sql, i) -> {
+                    val open = sql.indexOf('\'', i) + 1
+                    val close = when (sql[open]) { '[' -> ']'; '(' -> ')'; '{' -> '}'; '<' -> '>'; else -> sql[open] }
+                    add(Token.Kind.STRING, sql.indexOf("$close'", open + 1).let { if (it < 0) sql.length else it + 2 })
                 }
                 c == '$' && DOLLAR.matchesAt(sql, i) -> {
                     val tag = DOLLAR.matchAt(sql, i)!!.value

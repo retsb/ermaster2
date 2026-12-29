@@ -2,11 +2,13 @@ package org.ermaster2.postgres
 
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.PostgresImporter
+import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
+import org.ermaster2.erm.OwnSqlScripts
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.erm.withStoredSchemas
@@ -20,14 +22,21 @@ import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.RowSecurity
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
+import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
 import org.testcontainers.DockerClientFactory
+import org.testcontainers.images.builder.Transferable
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import java.nio.file.Files
@@ -38,6 +47,7 @@ import kotlin.io.path.extension
 import kotlin.io.path.name
 import kotlin.io.path.nameWithoutExtension
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -193,7 +203,7 @@ class PostgresDatabaseTest {
             val derived = DynamicTest.dynamicTest("view columns derived from the query match the catalog") {
                 db.createConnection("").use { conn ->
                     reset(conn)
-                    val diagram = derivedColumnsDiagram
+                    val diagram = functionColumnsDiagram
                     conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(diagram)) }
                     for (v in diagram.tables.filter { it.isView && it.view!!.sql.isNotBlank() }) {
                         val analysis = ViewColumns.analyze(diagram, v)
@@ -244,6 +254,191 @@ class PostgresDatabaseTest {
                         }
                     }.sorted()
                     assertEquals(actual, configured)
+                }
+            }
+            val extensions = DynamicTest.dynamicTest("extensions") {
+                // an operator class, default classes for scalar types and an enum, column types: the DDL runs in an empty database
+                val sql = """
+                    CREATE TYPE mood AS ENUM ('ok', 'bad');
+                    CREATE TABLE room_booking (
+                      id uuid PRIMARY KEY, room_id uuid NOT NULL, title text NOT NULL, period tstzrange NOT NULL, state mood,
+                      EXCLUDE USING gist (room_id WITH =, period WITH &&), EXCLUDE USING gist (state WITH =, period WITH &&)
+                    );
+                    CREATE INDEX room_booking_title_idx ON room_booking USING gin (title gin_trgm_ops);
+                    CREATE INDEX room_booking_room_idx ON room_booking USING gin (room_id);
+                    CREATE TABLE word (id int PRIMARY KEY, name citext, forms citext[], path ltree, more hstore);
+                """.trimIndent()
+                val diagram = DdlImporter.import(sql, Database.POSTGRESQL).diagram
+                val names = listOf("pg_trgm", "btree_gist", "btree_gin", "citext", "hstore", "ltree")
+                assertEquals(names, PostgresDialect.config.extensionsUsed(diagram).map { it.name })
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(diagram)) }
+                    val back = PostgresImporter.import(conn)
+                    storedModel.assertKeeps(diagram, back.diagram)
+                    assertEquals(names.sorted(), back.diagram.extensions)
+                    assertEquals(names.sorted(), DdlImporter.import(dump(db), Database.POSTGRESQL).diagram.extensions.sorted())
+                    // one nothing depends on is only named, one in a schema of its own is reported
+                    conn.createStatement().use {
+                        it.execute("CREATE EXTENSION unaccent; CREATE SCHEMA ext; CREATE EXTENSION isn SCHEMA ext; CREATE TABLE book (id ext.isbn);" +
+                            "CREATE TABLE words (w text); ALTER EXTENSION unaccent ADD TABLE words; CREATE INDEX ON words (w)")
+                    }
+                    val more = PostgresImporter.import(conn)
+                    assertEquals((names + "isn").sorted(), more.diagram.extensions)
+                    assertEquals(
+                        listOf(
+                            "Erweiterung „isn“: Schema „ext“ nicht übernommen; der Export legt sie im aktuellen Schema an.",
+                            "1 Erweiterung(en) nicht übernommen, weil keine Tabelle oder View sie braucht: unaccent",
+                        ),
+                        more.warnings.filter { "Erweiterung" in it },
+                    )
+                    // the suggested ones exist under this name, apart from those of other projects
+                    val available = conn.createStatement().use { st ->
+                        st.executeQuery("SELECT name FROM pg_available_extensions").use { rs -> buildSet { while (rs.next()) add(rs.getString(1)) } }
+                    }
+                    val others = listOf("pgrouting", "postgis", "postgis_raster", "postgis_topology")
+                    val suggested = PostgresDialect.config.suggestedExtensions
+                    assertEquals(others, suggested - available)
+                    reset(conn)
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(Diagram(extensions = suggested - others))) }
+                    // an extension that needs another one
+                    reset(conn)
+                    conn.createStatement().use { it.execute("CREATE SCHEMA ext; CREATE EXTENSION cube SCHEMA ext; CREATE EXTENSION earthdistance; CREATE TABLE place (at earth)") }
+                    val place = PostgresImporter.import(conn)
+                    assertEquals(listOf("earthdistance") to listOf("Erweiterung „cube“: Schema „ext“ nicht übernommen; der Export legt sie im aktuellen Schema an."), place.diagram.extensions to place.warnings.filter { "Erweiterung" in it })
+                    reset(conn)
+                    conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(place.diagram)) }
+                    storedModel.assertKeeps(place.diagram, PostgresImporter.import(conn).diagram)
+                }
+            }
+            val ownSql = DynamicTest.dynamicTest("own SQL") {
+                val d = Diagram(
+                    tables = listOf(
+                        Table(
+                            "t", "ticket", Bounds(0, 0),
+                            columns = listOf(
+                                Column("c1", "id", "bigint", primaryKey = true, default = ColumnDefault.Expression("nextval('ticket_no')")),
+                                Column("c2", "state", "mood", default = ColumnDefault.Expression("first_mood()")),
+                            ),
+                        ),
+                        Table("v", "open_ticket", Bounds(0, 0), view = ViewDefinition("SELECT id FROM tickets_in('ok')")),
+                    ),
+                    sqlBlocks = listOf(
+                        SqlBlock("s1", "mood", SqlPosition.BEFORE_TABLES, "CREATE TYPE mood AS ENUM ('ok', 'bad')"),
+                        SqlBlock("s2", "ticket_no", SqlPosition.BEFORE_TABLES, "CREATE SEQUENCE ticket_no START 5"),
+                        // reads a table that comes later: PostgreSQL would refuse it without check_function_bodies = false
+                        SqlBlock("s3", "ticket_count", SqlPosition.BEFORE_TABLES, "CREATE FUNCTION ticket_count() RETURNS bigint LANGUAGE sql AS 'SELECT count(*) FROM ticket'"),
+                        SqlBlock("s4", "first_mood", SqlPosition.BEFORE_TABLES, "CREATE FUNCTION first_mood() RETURNS mood LANGUAGE sql AS $$ SELECT 'ok'::mood; $$;"),
+                        SqlBlock("s5", "tickets_in", SqlPosition.BEFORE_VIEWS, "CREATE FUNCTION tickets_in(m mood) RETURNS SETOF ticket LANGUAGE sql AS $$ SELECT * FROM ticket WHERE state = m $$"),
+                        SqlBlock("s6", "rights", SqlPosition.AT_END, "GRANT SELECT ON ALL TABLES IN SCHEMA public TO PUBLIC;\nREVOKE SELECT ON ticket FROM PUBLIC;"),
+                    ),
+                )
+                assertEquals(emptyList(), ModelCheck.check(d).map { it.message })
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use { st ->
+                        st.execute(PostgresDdlGenerator.generate(d))
+                        st.execute("INSERT INTO ticket DEFAULT VALUES")
+                        st.executeQuery("SELECT id, ticket_count(), has_table_privilege('pg_monitor', 'ticket', 'SELECT'), has_table_privilege('pg_monitor', 'open_ticket', 'SELECT'), current_setting('check_function_bodies') FROM open_ticket").use { rs ->
+                            rs.next()
+                            assertEquals(listOf("5", "1", "f", "t", "on"), (1..5).map { rs.getString(it) })
+                        }
+                    }
+                }
+            }
+            val rowSecurity = DynamicTest.dynamicTest("row-level security") {
+                fun column(id: String, name: String) = Column(id, name, "integer", notNull = true)
+                val policies = listOf(
+                    Policy("p1", "own", using = "visible(tenant)", comment = "Rows of the tenant"),
+                    Policy("p2", "not zero", PolicyCommand.SELECT, listOf("rls_reader", "current_user"), restrictive = true, using = "id <> 0"),
+                    Policy("p3", "insert_one", PolicyCommand.INSERT, listOf("rls_reader"), check = "(tenant = 1) OR (tenant = 2)"),
+                    Policy("p4", "change", PolicyCommand.UPDATE, using = "tenant = 1", check = "EXISTS (SELECT 1 FROM tenants t WHERE t.tenant = doc.tenant)"),
+                    Policy("p5", "remove", PolicyCommand.DELETE, using = "false"),
+                )
+                val d = Diagram(
+                    tables = listOf(
+                        Table("t1", "doc", Bounds(0, 0), columns = listOf(column("c1", "id"), column("c2", "tenant")), rowSecurity = RowSecurity(enabled = true, forced = true, policies = policies)),
+                        Table("t2", "closed", Bounds(0, 0), columns = listOf(column("c3", "id")), rowSecurity = RowSecurity(enabled = true)),
+                        Table("v1", "tenants", Bounds(0, 0), view = ViewDefinition("SELECT DISTINCT tenant FROM doc")),
+                        Table("v2", "as_caller", Bounds(0, 0), view = ViewDefinition("SELECT id FROM doc", securityInvoker = true)),
+                        Table("v3", "as_owner", Bounds(0, 0), view = ViewDefinition("SELECT id FROM doc")),
+                    ),
+                    sqlBlocks = listOf(
+                        SqlBlock("s1", "role", SqlPosition.BEFORE_TABLES, "DROP ROLE IF EXISTS rls_reader; CREATE ROLE rls_reader;"),
+                        SqlBlock("s2", "visible", SqlPosition.AT_END, "CREATE FUNCTION visible(t integer) RETURNS boolean LANGUAGE sql AS 'SELECT t = 1';"),
+                        SqlBlock("s3", "grants", SqlPosition.AT_END, "GRANT USAGE ON SCHEMA public TO rls_reader; GRANT ALL ON ALL TABLES IN SCHEMA public TO rls_reader;"),
+                    ),
+                )
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    fun count(sql: String) = conn.createStatement().use { st -> st.executeQuery(sql).use { it.next(); it.getInt(1) } }
+                    conn.createStatement().use { st ->
+                        st.execute(PostgresDdlGenerator.generate(d))
+                        st.execute("INSERT INTO doc VALUES (0, 1), (1, 1), (2, 1), (3, 2)")
+                        st.execute("INSERT INTO closed VALUES (1)")
+                        st.execute("SET ROLE rls_reader")
+                    }
+                    assertEquals(listOf(2, 0, 2, 4), listOf("doc", "closed", "as_caller", "as_owner").map { count("SELECT count(*) FROM $it") })
+                    conn.createStatement().use { st -> assertFails { st.execute("INSERT INTO doc VALUES (9, 3)") } }
+                    conn.createStatement().use { it.execute("RESET ROLE") }
+
+                    val imported = PostgresImporter.import(conn)
+                    assertEquals(listOf("Policies nennen Rollen, die es in der Datenbank geben muss: rls_reader, ${db.username}"), imported.warnings.filter { "Polic" in it || "Row-Level" in it })
+                    // PostgreSQL stores current_user of a policy as the role that created it
+                    fun Diagram.withoutCurrentUser() = copy(
+                        tables = tables.map { t -> t.copy(rowSecurity = t.rowSecurity.copy(policies = t.rowSecurity.policies.map { it.copy(roles = it.roles.filter { r -> r == "rls_reader" }) })) },
+                    )
+                    storedModel.assertKeeps(d.withoutCurrentUser(), imported.diagram.withoutCurrentUser())
+                    val back = imported.diagram.tables.single { it.name == "doc" }.rowSecurity.policies.associateBy { it.name }
+                    assertEquals("visible(tenant)" to "Rows of the tenant", back.getValue("own").let { it.using to it.comment })
+                    assertEquals("tenant = 1 OR tenant = 2", back.getValue("insert_one").check)
+                    // what the import read and what pg_dump writes create the same again
+                    val dumped = DdlImporter.import(dump(db), Database.POSTGRESQL).diagram
+                    storedModel.assertKeeps(imported.diagram, dumped)
+                    listOf(imported.diagram.copy(sqlBlocks = d.sqlBlocks.drop(1)), dumped).forEach { again ->
+                        reset(conn)
+                        conn.createStatement().use { st -> st.execute(PostgresDdlGenerator.generate(again)) }
+                        storedModel.assertKeeps(imported.diagram, PostgresImporter.import(conn).diagram)
+                    }
+                    reset(conn)
+                    conn.createStatement().use { it.execute("DROP OWNED BY rls_reader; DROP ROLE rls_reader") }
+                }
+            }
+            val importedOwnSql = DynamicTest.dynamicTest("own SQL of imported scripts") {
+                OwnSqlScripts.models(Database.POSTGRESQL).forEach { (file, d) ->
+                    fun run(d: Diagram, name: String) = db.createConnection("").use { conn ->
+                        reset(conn)
+                        val sql = PostgresDdlGenerator.generate(d)
+                        Files.createDirectories(outDir)
+                        Files.writeString(outDir.resolve("own-sql-$name"), sql)
+                        db.copyFileToContainer(Transferable.of(sql), "/tmp/$name")
+                        val result = db.execInContainer("psql", "-v", "ON_ERROR_STOP=1", "-U", db.username, "-d", db.databaseName, "-f", "/tmp/$name")
+                        assertEquals(0, result.exitCode, "$name: ${result.stderr}")
+                        sql
+                    }
+                    OwnSqlScripts.assertKeeps(d, run(d, file))
+                    // pg_dump writes the same objects in its own words and order; its script runs again, too
+                    val fromDump = DdlImporter.import(dump(db), Database.POSTGRESQL).diagram
+                    fun names(d: Diagram) = d.sqlBlocks.map { "${it.position} ${it.name}" }.sorted()
+                    assertEquals(names(d), names(fromDump), file)
+                    run(fromDump, "dump-$file")
+                }
+            }
+            val defaultClasses = DynamicTest.dynamicTest("types an extension makes indexable") {
+                // every type of the configuration: an index over it runs with the extension and fails without
+                db.createConnection("").use { conn ->
+                    for (e in PostgresDialect.config.extensions) {
+                        val (method, types) = e.defaultClasses ?: continue
+                        reset(conn)
+                        types.forEachIndexed { i, type -> conn.createStatement().use { it.execute("CREATE TABLE probe_$i (x $type)") } }
+                        types.forEachIndexed { i, type ->
+                            // PostgreSQL 19 has a class of its own for them
+                            if (method == "gist" && type in setOf("inet", "cidr")) return@forEachIndexed
+                            assertFailsWith<SQLException>("$method $type") { conn.createStatement().use { it.execute("CREATE INDEX ON probe_$i USING $method (x)") } }
+                        }
+                        conn.createStatement().use { it.execute("CREATE EXTENSION ${e.name}") }
+                        types.forEachIndexed { i, _ -> conn.createStatement().use { it.execute("CREATE INDEX ON probe_$i USING $method (x)") } }
+                    }
                 }
             }
             val methodRules = DynamicTest.dynamicTest("index method rules and option ranges") {
@@ -327,10 +522,13 @@ class PostgresDatabaseTest {
                         listOf(
                             "Index „room_label“ (shop.room): COLLATE und NULLS FIRST/LAST werden nicht übernommen: label COLLATE \"POSIX\" DESC NULLS LAST, lower(label) COLLATE \"default\"",
                             "2 Partition(en) (nur die partitionierte Tabelle) nicht übernommen: shop.event_2025, shop.event_2026",
-                            "1 Trigger nicht übernommen: shop.item_touch (item)",
-                            "1 Funktion(en)/Prozedur(en) nicht übernommen: shop.touch",
-                            "1 eigene(r) Typ(en) (Spalten behalten den Typnamen) nicht übernommen: shop.mood",
-                            "1 eigenständige Sequenz(en) nicht übernommen: shop.ticket_numbers",
+                            "Row-Level Security von 1 Tabelle(n) nicht übernommen: shop.event_2025",
+                            "1 Policy/Policies der Row-Level Security nicht übernommen: shop.event_all (event_2025)",
+                            "1 eigene(r) Typ(en) als eigenes SQL übernommen: shop.mood",
+                            "1 eigenständige Sequenz(en) als eigenes SQL übernommen: shop.ticket_numbers",
+                            "1 Funktion(en)/Prozedur(en) als eigenes SQL übernommen: shop.touch",
+                            "1 Trigger als eigenes SQL übernommen: shop.item_touch (item)",
+                            "Rechte als eigenes SQL übernommen (1 Anweisung(en) wie GRANT oder REVOKE).",
                         ),
                         fromDump.warnings.map { it.replace(Regex("^Zeile \\d+: "), "") },
                     )
@@ -344,6 +542,8 @@ class PostgresDatabaseTest {
                             "1 Funktion(en)/Prozedur(en) nicht übernommen: shop.touch",
                             "1 eigene(r) Typ(en) (Spalten behalten den Typnamen) nicht übernommen: shop.mood",
                             "1 eigenständige Sequenz(en) nicht übernommen: shop.ticket_numbers",
+                            "Row-Level Security von 1 Tabelle(n) nicht übernommen: shop.event_2025",
+                            "1 Policy/Policies der Row-Level Security nicht übernommen: shop.event_all (event_2025)",
                         ),
                         result.warnings,
                     )
@@ -370,7 +570,7 @@ class PostgresDatabaseTest {
                     assertEquals(listOf(IndexColumn(item.columns[4].id, operatorClass = "array_ops")).map { it.copy(operatorClass = null) }, index.columns.map { it.copy(operatorClass = null) })
                     assertEquals("tags of items", index.comment)
                     val room = d.tables.single { it.name == "room" }
-                    assertEquals(listOf("CONSTRAINT no_overlap EXCLUDE USING gist (during WITH &&)"), room.rawConstraints)
+                    assertEquals(listOf("CONSTRAINT no_overlap EXCLUDE USING gist (id WITH =, during WITH &&)"), room.rawConstraints)
                     assertEquals("WITH (fillfactor=70)", room.rawOptions)
                     assertEquals("PARTITION BY RANGE (at)", d.tables.single { it.name == "event" }.rawOptions)
                     val view = d.tables.single { it.name == "cheap_items" }.view!!
@@ -383,7 +583,7 @@ class PostgresDatabaseTest {
                     assertTrue(!itemRooms.view!!.materialized && "LEFT JOIN shop.room r ON r.id = i.id" in itemRooms.view!!.sql, itemRooms.view!!.sql)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, methodRules, checkedTypes, handWritten) + files.map { file ->
+            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, extensions, ownSql, rowSecurity, importedOwnSql, defaultClasses, methodRules, checkedTypes, handWritten) + files.map { file ->
                 DynamicTest.dynamicTest(TestCorpus.label(file)) {
                     val diagram = TestCorpus.loadFor(file, Database.POSTGRESQL)
                     Files.createDirectories(outDir)
@@ -515,7 +715,7 @@ class PostgresDatabaseTest {
         COMMENT ON COLUMN shop.item.status IS 'how it feels';
         CREATE INDEX item_tags ON shop.item USING gin (tags);
         COMMENT ON INDEX shop.item_tags IS 'tags of items';
-        CREATE TABLE shop.room (id int PRIMARY KEY, label text COLLATE "C", during tstzrange, CONSTRAINT no_overlap EXCLUDE USING gist (during WITH &&)) WITH (fillfactor = 70);
+        CREATE TABLE shop.room (id int PRIMARY KEY, label text COLLATE "C", during tstzrange, CONSTRAINT no_overlap EXCLUDE USING gist (id WITH =, during WITH &&)) WITH (fillfactor = 70);
         CREATE INDEX room_label ON shop.room (label COLLATE "POSIX" DESC NULLS LAST, id DESC NULLS FIRST, lower(label) COLLATE "default");
         CREATE TABLE shop.event (at date NOT NULL, what text) PARTITION BY RANGE (at);
         CREATE TABLE shop.event_2025 PARTITION OF shop.event FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
@@ -527,6 +727,12 @@ class PostgresDatabaseTest {
         COMMENT ON MATERIALIZED VIEW shop.cheap_items IS 'Below 10';
         CREATE FUNCTION shop.touch() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN NEW.created := now(); RETURN NEW; END';
         CREATE TRIGGER item_touch BEFORE UPDATE ON shop.item FOR EACH ROW EXECUTE FUNCTION shop.touch();
+        ALTER TABLE shop.item ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE shop.event_2025 ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE shop.room FORCE ROW LEVEL SECURITY;
+        CREATE POLICY item_read ON shop.item FOR SELECT USING (price > 0);
+        CREATE POLICY event_all ON shop.event_2025 USING (true);
+        GRANT SELECT ON shop.item TO PUBLIC;
     """.trimIndent()
 
     /** `pg_dump --schema-only` of the test database, run inside the container. */

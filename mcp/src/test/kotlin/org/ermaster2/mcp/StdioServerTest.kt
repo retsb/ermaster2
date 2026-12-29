@@ -150,7 +150,7 @@ class StdioServerTest {
         shop("sqlite")
         val (message, error) = call("generate_ddl", """{"create_schemas":true}""")
         assertTrue(error)
-        assertEquals("SQLite offers no \"create_schemas\"; its options: drop_tables, foreign_keys, indexes, comments.", message)
+        assertEquals("SQLite offers no \"create_schemas\"; its options: drop_tables, foreign_keys, indexes, comments, own_sql.", message)
     }
 
     @Test
@@ -183,7 +183,7 @@ class StdioServerTest {
         start()
         val (erm, ermError) = call("open_model", """{"path":"${json(dir.resolve("old.erm"))}"}""")
         assertTrue(ermError)
-        assertContains(erm, "Only .erm2 files can be edited here")
+        assertContains(erm, "Only .erm2 files can be used here")
         val (missing, missingError) = call("open_model", """{"path":"${json(dir.resolve("nope.erm2"))}"}""")
         assertTrue(missingError)
         assertContains(missing, "There is no file")

@@ -8,8 +8,10 @@ import org.ermaster2.dialect.TypeCheck
 import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
+import org.ermaster2.erm.OwnSqlScripts
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
+import org.ermaster2.model.Bounds
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -17,6 +19,10 @@ import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
+import org.ermaster2.model.Table
+import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicNode
@@ -166,6 +172,8 @@ class SqlServerDatabaseTest {
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
                         DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
                         DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
+                        DynamicTest.dynamicTest("own SQL") { ownSql(server) },
+                        DynamicTest.dynamicTest("own SQL of imported scripts") { importedOwnSql(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server) },
                         DynamicTest.dynamicTest("names and indexes") { names(server) },
@@ -264,6 +272,44 @@ class SqlServerDatabaseTest {
             val fromFile = DdlImporter.import(dump, Database.SQLSERVER)
             assertEquals(emptyList(), fromFile.warnings)
             storedModel.assertKeeps(SqlServerImporter.import(c).diagram, fromFile.diagram)
+        }
+    }
+
+    /** Functions, triggers and types stand in batches of their own. */
+    private fun ownSql(server: Server) {
+        val d = Diagram(
+            database = Database.SQLSERVER,
+            tables = listOf(
+                Table("t", "ticket", Bounds(0, 0), columns = listOf(Column("c1", "id", "int", notNull = true, primaryKey = true), Column("c2", "state", "ticket_state"))),
+                Table("v", "answer", Bounds(0, 0), view = ViewDefinition("SELECT dbo.twice(id) AS n, state FROM ticket")),
+            ),
+            sqlBlocks = listOf(
+                SqlBlock("s1", "ticket_state", SqlPosition.BEFORE_TABLES, "CREATE TYPE ticket_state FROM varchar(10)"),
+                SqlBlock("s2", "twice", SqlPosition.BEFORE_VIEWS, "CREATE FUNCTION dbo.twice(@n int) RETURNS int AS\nBEGIN\n  DECLARE @r int = 2 * @n;\n  RETURN @r;\nEND"),
+                SqlBlock("s3", "new", SqlPosition.AT_END, "CREATE TRIGGER ticket_new ON ticket AFTER INSERT AS\nUPDATE ticket SET state = 'new' WHERE id IN (SELECT id FROM inserted);"),
+                SqlBlock("s4", "first ticket", SqlPosition.AT_END, "INSERT INTO ticket (id) VALUES (21)"),
+            ),
+        )
+        assertEquals(emptyList(), ModelCheck.check(d).map { it.message })
+        server.asDev { c ->
+            c.script(SqlServerDdlGenerator.generate(d), server.outDir.resolve("own-sql.sql"))
+            assertEquals(listOf("42 new"), c.lines("SELECT n, state FROM answer"))
+        }
+    }
+
+    private fun importedOwnSql(server: Server) = OwnSqlScripts.models(Database.SQLSERVER).forEach { (file, model) ->
+        // types that pubs makes with sp_addtype, which the import does not take over
+        val types = if (file != "pubs.sql") emptyList() else listOf("id" to "varchar(11)", "tid" to "varchar(6)", "empid" to "char(9)")
+            .map { (name, type) -> SqlBlock("type_$name", name, SqlPosition.BEFORE_TABLES, "CREATE TYPE $name FROM $type NOT NULL") }
+        val d = model.copy(sqlBlocks = types + model.sqlBlocks)
+        val sql = SqlServerDdlGenerator.generate(d)
+        OwnSqlScripts.assertKeeps(d, sql)
+        // its tables need XML schemas and computed columns, which the model does not have
+        if (file == "adventureworks.sql") return@forEach
+        server.asDev { c ->
+            c.script(sql, server.outDir.resolve("own-sql-$file"))
+            val created = c.lines("SELECT name FROM sys.objects WHERE type IN ('SO', 'FN', 'IF', 'TF', 'P', 'TR') AND is_ms_shipped = 0 UNION ALL SELECT name FROM sys.types WHERE is_user_defined = 1")
+            assertEquals(d.sqlBlocks.map { it.name.substringBefore(" (").substringAfter('.') }.filter { it != "Rechte" }.sorted(), created.sorted(), file)
         }
     }
 
@@ -547,7 +593,7 @@ class SqlServerDatabaseTest {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val PASSWORD = "Test1234!x"
 
         /** Connections that try the reserved words at the same time. */
@@ -556,7 +602,7 @@ class SqlServerDatabaseTest {
         /** Corpus models at the same time on one server. */
         const val CORPUS_PARALLEL = 4
 
-        private val GO = Regex("""^\s*GO\s*$""", RegexOption.IGNORE_CASE)
+        private val GO = Regex("""^\s*GO\s*(?:--.*)?$""", RegexOption.IGNORE_CASE)
 
         /** Batches of a script: split at lines that hold only `GO`. */
         fun batches(sql: String): List<String> {

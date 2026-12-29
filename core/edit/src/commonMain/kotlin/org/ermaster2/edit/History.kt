@@ -30,5 +30,8 @@ class History<T> private constructor(
 
     fun undo(): History<T> = if (past.isEmpty()) this else History(past.dropLast(1), past.last(), listOf(present) + future, null, limit)
 
+    /** The present stays, and redo leads to [next]: a change taken back as if it had not begun, so the step before can still be extended. */
+    fun withRedo(next: T): History<T> = if (next == present) this else History(past, present, listOf(next), lastKey, limit)
+
     fun redo(): History<T> = if (future.isEmpty()) this else History(past + present, future.first(), future.drop(1), null, limit)
 }

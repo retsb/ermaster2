@@ -597,6 +597,26 @@
         "note": "n_char",
         "target": "t1"
       }
+    ],
+    "sqlBlocks": [
+      {
+        "id": "s_1",
+        "name": "invoice_no",
+        "position": "BEFORE_TABLES",
+        "sql": "CREATE SEQUENCE invoice_no START WITH 1000;"
+      },
+      {
+        "id": "s_2",
+        "name": "fares",
+        "position": "BEFORE_VIEWS",
+        "sql": "CREATE OR REPLACE PACKAGE fares AS\n  FUNCTION per_km(km number) RETURN number;\nEND fares;\n/\nCREATE OR REPLACE PACKAGE BODY fares AS\n  FUNCTION per_km(km number) RETURN number IS\n  BEGIN\n    RETURN ROUND(km * 0.35, 2);\n  END;\nEND fares;"
+      },
+      {
+        "id": "s_3",
+        "name": "rental_fare (rental)",
+        "position": "AT_END",
+        "sql": "CREATE OR REPLACE TRIGGER rental_fare BEFORE UPDATE OF ended ON rental FOR EACH ROW\nBEGIN\n  :NEW.fare := fares.per_km(:NEW.distance_km);\nEND;"
+      }
     ]
   }
 }

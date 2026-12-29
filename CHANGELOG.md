@@ -5,6 +5,67 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 
 ## [Unreleased]
 
+## [1.3.0] – 2026-12-30
+
+### Added
+- PostgreSQL extensions are part of the model: a choice in the overview, which also takes names it does not know, taken over by the imports from an SQL file (`CREATE EXTENSION`) and from a
+  database (those something depends on), and set by an AI with `set_extensions`. `citext`, `hstore` and `ltree` are known types (#175) (#180).
+- Own SQL in the model: named blocks (functions, types, triggers, grants …) that the SQL export writes before the tables, before the views or at the end, for every
+  database; in the overview, and for an AI with `get_own_sql`, `set_own_sql` and `delete_own_sql`. Types they create are known to the check, which warns about tables
+  they name that are missing or created later, and about typing errors at the start of a statement (#177) (#181).
+- The import from an SQL file takes over functions, procedures, packages, types, standalone sequences, roles, triggers and privileges as own SQL, at the position where the export
+  needs them, instead of only naming them. Passwords are left out, and the import notes name roles that must exist. The same goes for `import_ddl` (#177) (#182).
+- Row-level security of PostgreSQL in the model: policies and the switches ENABLE and FORCE in the panel of a table, the mark "RLS" in the title of tables that have it enabled, and
+  `security_invoker` for views, which otherwise bypass the policies. The SQL export writes them, the imports from a database and from an SQL file take them over, the check
+  reports policies without effect, and an AI has `set_row_security`, `set_policy` and `delete_policy` (#177) (#183).
+- Properties in dialogs instead of the side panel, as a choice under Settings → Edit properties: a double click opens the element, on the empty canvas the model; a table has
+  tabs for columns, indexes, constraints, policies and general properties. OK makes one undo step of all changes, Cancel takes them back (#184) (#185).
+- In dialogs, a view and the model have tabs too, and the search bar opens the properties of the hit (#184) (#188).
+- SQL is colored in the fields where it is written: the query of a view, own SQL, conditions, expressions and free text. The preview of the SQL export also knows the quotes and comments of each database (`[name]`, `` `name` ``, `E'…'`, `q'[…]'`, `#`) (#187) (#189).
+- The columns of a view get their types also from the functions its query reads from, when the model's own SQL creates them (PostgreSQL); a hint names functions whose result is not
+  known. Column aliases in the query (`FROM t AS x(a, b)`) rename the columns (#186) (#190).
+- `compare-model` on the command line, `compare_model` for an AI: what changed in the schema since an older version of the model, such as the one in git: tables, columns,
+  keys, indexes, constraints, relationships, views, policies, extensions and own SQL. Renamed tables and columns are recognized, and an exit code of its own says that there are
+  differences (#178) (#196).
+- `generate-migration` on the command line, `generate_migration` for an AI: a script that takes a PostgreSQL database from an older version of the model to the current one. A draft
+  to review: what deletes data or may change it is commented out, and what the script cannot do is named in it (#178) (#197).
+- File → Compare with an older version: the differences from another `.erm2` file of the model beside the canvas, each leading to its element, and for PostgreSQL the
+  migration script to read, copy and save. File → Track changes from now on does the same from the current state, without an older file (#178) (#198).
+- The migration script also for MySQL and MariaDB, in the app, on the command line and for an AI. It keeps the order of the columns, looks up the names the server gave to constraints,
+  and says that these databases cannot roll schema changes back (#200) (#205).
+- The migration script also for H2. A table that changes to another schema gets a new one with a copy of its rows (#201) (#206).
+- The migration script also for SQL Server, in one transaction across all batches (#202) (#208).
+- The migration script also for Oracle (#203) (#209).
+- The migration script also for SQLite, and so for every database. Where `ALTER TABLE` is not enough, it creates the table anew without losing a value (#204) (#210).
+- SQL also shows numbers and function names in color, and the side panel, the dialogs and the preview of the SQL export have a scroll bar when not everything fits (#186) (#190).
+- The website has a page on [opening `.erm` files without Eclipse](https://retsb.github.io/ermaster2/open-erm-files/), in English and German: step by step, what is taken over, and
+  what can be done with the model then (#153) (#194).
+
+### Changed
+- The descriptions of the AI tools, which are also the help of `ermaster2-cli`, say when to use which one, what happens to dependent elements and when a call is refused (#212) (#213).
+
+### Fixed
+- A check constraint such as `(a > 0) OR (b > 0)` added by an AI or on the command line no longer loses its first and last parenthesis, which made the DDL fail. Renaming or deleting a column
+  of a view is refused instead of reporting a success without effect (#212) (#213).
+- The help of `ermaster2-cli` no longer shows only "PostgreSQL" for `set-row-security` and `set-policy` (#212) (#213).
+- The Linux packages can be installed and removed without a desktop (server, container, CI), then without a menu entry. Before, `apt` left the `.deb` half installed and
+  could not remove it, and `dnf` could not remove the `.rpm`. The `.rpm` now also brings the system libraries that drawing needs (#207) (#211).
+- Without the graphics libraries of the system, `show_diagram`, `export_image` and `auto_arrange` say what is missing, for an AI and on the command line, instead of
+  "Internal error" or a stack trace (#207) (#211).
+- The PostgreSQL export creates the extensions `pg_trgm`, `btree_gist` and `btree_gin` when an index or an exclusion constraint needs
+  them; before, the script failed in an empty database (#175) (#180).
+- The import from an SQL file no longer drops row-level security without a word: the import notes name the tables with
+  row-level security and their policies. The import from a PostgreSQL database names the tables
+  with row-level security and their policies (#176) (#179).
+- The import of a SQL Server script no longer loses a table that follows a `GRANT`, `DENY` or `REVOKE` without `;` or `GO`
+  (#176) (#179).
+- The import from an SQL file reads routines with another `DELIMITER` (MySQL, MariaDB) to their end, also without `BEGIN` and with a comment behind the delimiter, packages
+  of MariaDB, strings `q'[…]'` (Oracle), and takes an event trigger of PostgreSQL for a trigger. A parameter or column named `begin` no longer swallows the rest of the script,
+  and its notes no longer show passwords (#177) (#182).
+- The export for MySQL and MariaDB writes the comment of a generated column behind its expression; before, the database refused the script (#200) (#205).
+- Changes in large models with many views are faster: 100 changes with 1000 tables and 250 views took 0.4 seconds, now about 0.1 (#191) (#192).
+- Saving for another database no longer fails when a default value is a text of several thousand characters (#216) (#217).
+
 ## [1.2.1] – 2026-12-24
 
 ### Security

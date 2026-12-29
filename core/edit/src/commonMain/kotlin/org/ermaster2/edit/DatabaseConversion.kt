@@ -16,6 +16,7 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
@@ -103,13 +104,15 @@ object DatabaseConversion {
 
         fun run(): Result {
             defaultSchemaNote()
+            if (!to.hasExtensions && source.extensions.isNotEmpty()) note(NoteKind.REMOVED, null, Txt.databaseConversion.extensionsRemoved(names = source.extensions.joinToString(", ")))
+            if (foreignSql) source.sqlBlocks.filter { it.sql.isNotBlank() }.forEach { note(NoteKind.CHECK, it.id, Txt.databaseConversion.checkOwnSql(name = it.name)) }
             var tables = source.tables.map { structure(it) }
             tables = names(tables)
             tables = tables.map { columnNamesInSql(sourceTables.getValue(it.id), it) }
             val structured = constraintNames(
                 source.copy(
                     database = target, tables = tables, relationships = relationships(), defaultSchema = defaultSchema,
-                    exportOptions = to.export.offered(source.exportOptions),
+                    exportOptions = to.export.offered(source.exportOptions), extensions = source.extensions.takeIf { to.hasExtensions }.orEmpty(),
                 ),
             )
             val typed = structured.copy(tables = structured.tables.map { dateLiterals(booleanValues(valueChecks(sqlSpelling(types(structured, it))))) })
@@ -173,6 +176,10 @@ object DatabaseConversion {
                     note(NoteKind.CHANGED, t.id, Txt.databaseConversion.becomesNormalViewHasNo(label = label, database = to.name))
                     r = r.copy(view = view.copy(materialized = false))
                 }
+                if (view.securityInvoker && !features.securityInvokerViews) {
+                    note(NoteKind.REMOVED, t.id, Txt.databaseConversion.securityInvokerRemoved(label = label))
+                    r = r.copy(view = r.view!!.copy(securityInvoker = false))
+                }
                 if (foreignSql && view.sql.isNotBlank()) note(NoteKind.CHECK, t.id, Txt.databaseConversion.checkQuery(label = label))
                 return r
             }
@@ -187,6 +194,11 @@ object DatabaseConversion {
             if (t.withoutRowid && !features.withoutRowid) {
                 note(NoteKind.REMOVED, t.id, Txt.databaseConversion.withoutRowidRemoved(label = label))
                 r = r.copy(withoutRowid = false)
+            }
+            if (t.rowSecurity != RowSecurity() && !features.rowSecurity) {
+                val policies = t.rowSecurity.policies.joinToString(", ") { it.name }
+                note(NoteKind.REMOVED, t.id, if (policies.isEmpty()) Txt.databaseConversion.rowSecurityRemoved(label = label) else Txt.databaseConversion.policiesRemoved(label = label, names = policies))
+                r = r.copy(rowSecurity = RowSecurity())
             }
             if (foreignSql && t.rawOptions.isNotBlank()) {
                 note(NoteKind.REMOVED, t.id, Txt.databaseConversion.tableOptionsRemoved(label = label, text = t.rawOptions.trim()))
@@ -718,7 +730,7 @@ object DatabaseConversion {
             }
             val names = columns.flatMap { listOf(it.name, to.naming.quote(it.name)) }.distinct().joinToString("|") { Regex.escape(it) }
             val compared = Regex("""(?i)(?<![\w$."`\]])($names)(\s*(?:=|<>|!=)\s*)(0|1|true|false)(?![\w$.])""")
-            val listed = Regex("""(?i)(?<![\w$."`\]])($names)(\s+(?:NOT\s+)?IN\s*\()(\s*(?:0|1|true|false)\s*(?:,\s*(?:0|1|true|false)\s*)*)\)""")
+            val listed = Regex("""(?i)(?<![\w$."`\]])($names)(\s+(?:NOT\s+)?IN\s*\()(\s*(?:0|1|true|false)\s*(?:,\s*(?:0|1|true|false)\s*)*+)\)""")
             fun rewrite(text: String, what: String): String {
                 val r = listed.replace(compared.replace(text) { m -> m.groupValues[1] + m.groupValues[2] + value(m.groupValues[3]) }) { m ->
                     m.groupValues[1] + m.groupValues[2] + m.groupValues[3].split(",").joinToString(", ") { value(it.trim()) } + ")"
@@ -1012,7 +1024,7 @@ object DatabaseConversion {
     }
 
     /** A string literal; group 1 is its text with doubled quotes. */
-    private val STRING = Regex("""'((?:[^']|'')*)'""")
+    private val STRING = Regex("""'((?:[^']|'')*+)'""")
 
     /** An interval type of years and months only: `interval year`, `interval year to month`, `interval month`. */
     private val YEAR_MONTH = Regex("""(?i)^interval\s+(year|month)(\s*\(\s*\d+\s*\))?(\s+to\s+month)?\s*$""")
@@ -1027,12 +1039,12 @@ object DatabaseConversion {
     private val INTEGERS = setOf(PortableKind.INT16, PortableKind.INT32, PortableKind.INT64)
 
     /** Defaults every database reads the same way: numbers, strings, TRUE, FALSE, NULL. */
-    private val PLAIN_DEFAULT = Regex("""(?i)[+-]?\d+(\.\d+)?|'([^']|'')*'|true|false|null""")
+    private val PLAIN_DEFAULT = Regex("""(?i)[+-]?\d+(\.\d+)?|'([^']|'')*+'|true|false|null""")
 
     private val RAW_UNIQUE = Regex(
         """(?is)(?:CONSTRAINT\s+("[^"]+"|`[^`]+`|[\w$]+)\s+)?UNIQUE\s*(NULLS\s+NOT\s+DISTINCT)?\s*\(([^()]+)\)\s*(DEFERRABLE(?:\s+INITIALLY\s+(DEFERRED|IMMEDIATE))?)?""",
     )
 
     /** A PostgreSQL cast of a string, e.g. `'{}'::jsonb`: the string alone. */
-    private val CAST_LITERAL = Regex("""(?i)('(?:[^']|'')*')::[a-z_][a-z0-9_ ]*(\[])?""")
+    private val CAST_LITERAL = Regex("""(?i)('(?:[^']|'')*+')::[a-z_][a-z0-9_ ]*(\[])?""")
 }

@@ -136,7 +136,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
     }
     val focus = remember { FocusRequester() }
     // the keys of the canvas work right away, without a click into it, and again after a name was entered
-    LaunchedEffect(editor, editor.canvasFocusRequests) { focus.requestFocus() }
+    // behind a dialog the focus stays in the dialog; closing it asks again
+    LaunchedEffect(editor, editor.canvasFocusRequests) { if (editor.dialog == null) focus.requestFocus() }
     LaunchedEffect(editor, viewport) { snapshotFlow { viewport.zoom }.collect { editor.zoom = it } }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     // a category tab whose content is not entirely visible opens at the start of its content
@@ -225,8 +226,11 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                         ctrl && e.key == Key.D -> { editor.duplicateSelection(); true }
                         e.key == Key.Escape -> {
                             if (pendingSource != null) editor.message = null
+                            // own SQL is opened from the overview
+                            if (editor.diagram.sqlBlocks.any { it.id in editor.selection }) editor.showOverview()
                             editor.tool = Tool.SELECT; editor.selection = emptySet(); pendingSource = null; connector = null; true
                         }
+                        editor.propertiesInDialogs && !ctrl && (e.key == Key.Enter || e.key == Key.NumPadEnter) -> { editor.openDialog(editor.selection); true }
                         e.key == Key.F2 -> { editor.selection.singleOrNull()?.let { editor.editName(it) }; true }
                         e.key == Key.DirectionLeft -> nudge(-step, 0)
                         e.key == Key.DirectionRight -> nudge(step, 0)
@@ -401,14 +405,17 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                             }
 
                             Tool.SELECT -> {
-                                val renamed = if (doubleClick && !additive && l.handleAt(start.x, start.y, editor.selection, tolerance = 6f / viewport.zoom) == null) {
-                                    l.elementAt(start.x, start.y, tolerance = 5f / viewport.zoom)
-                                } else null
+                                val opens = doubleClick && !additive && l.handleAt(start.x, start.y, editor.selection, tolerance = 6f / viewport.zoom) == null
+                                val hit = if (opens) l.elementAt(start.x, start.y, tolerance = 5f / viewport.zoom) else null
+                                val column = if (hit != null && hit in l.tables) l.columnAt(hit, start.x, start.y)?.id else null
+                                var framed = false
                                 val before = editor.diagram
-                                select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it }, setGuides = { guides = it })
+                                select(down, editor, l, start, additive, doubleClick, viewport, setPreview = { preview = it }, setMarquee = { marquee = it; if (it != null && maxOf(it.width, it.height) * viewport.zoom >= 3f) framed = true }, setGuides = { guides = it })
                                 if (editor.diagram !== before) clicks.reset() // dragged
-                                // a double click edits the name, unless the second click dragged the element
-                                if (renamed != null && editor.diagram === before) editor.editName(renamed, if (renamed in l.tables) l.columnAt(renamed, start.x, start.y)?.id else null)
+                                // a double click edits the name or opens the dialog, unless the second click dragged something
+                                if (opens && editor.diagram === before && !framed) {
+                                    if (editor.propertiesInDialogs) { clicks.reset(); editor.openDialog(setOfNotNull(hit), column) } else if (hit != null) editor.editName(hit, column)
+                                }
                             }
                         }
                     }

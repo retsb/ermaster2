@@ -91,6 +91,7 @@ object ClipboardEdits {
                     u.copy(id = DiagramEdits.newId("u"), name = uniqueOrNull(u.name), columnIds = u.columnIds.mapNotNull { cols[it] })
                 },
                 checkConstraints = t.checkConstraints.map { it.copy(id = DiagramEdits.newId("k")) },
+                rowSecurity = t.rowSecurity.copy(policies = t.rowSecurity.policies.map { it.copy(id = DiagramEdits.newId("p")) }),
             )
         }
         val noteIds = fragment.notes.associate { it.id to DiagramEdits.newId("n") }

@@ -7,6 +7,9 @@ import org.ermaster2.edit.CategoryEdits
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.edit.ExistingColumnsRelationship
 import org.ermaster2.edit.ForeignKeyIndexes
+import org.ermaster2.edit.SchemaDiff
+import org.ermaster2.edit.SchemaElement
+import org.ermaster2.edit.SchemaProperty
 import org.ermaster2.model.AutoPlacement
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Category
@@ -14,14 +17,20 @@ import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Language
 import org.ermaster2.model.Point
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.Texts
 import org.ermaster2.model.UniqueConstraint
@@ -78,7 +87,7 @@ object ModelOps {
         return listOf<Pair<String, (DdlOptions) -> Boolean>>(
             "drop_tables" to { it.dropTables }, "create_schemas" to { it.createSchemas }, "extensions" to { it.extensions },
             "foreign_keys" to { it.foreignKeys }, "indexes" to { it.indexes }, "comments" to { it.comments },
-            "serial_as_identity" to { it.serialAsIdentity },
+            "serial_as_identity" to { it.serialAsIdentity }, "own_sql" to { it.ownSql },
         ).filter { (_, value) -> value(o) != value(default) }.map { (name, value) -> "$name ${if (value(o)) "on" else "off"}" }
     }
 
@@ -89,11 +98,14 @@ object ModelOps {
         if (config.features.schemas) {
             appendLine("Default schema: " + (d.defaultSchema?.ifBlank { null }?.let { "$it (of tables and views without a schema)" } ?: "none (tables without a schema go into the connection's current schema)"))
         }
+        config.extensionsUsed(d).ifEmpty { null }?.let { used ->
+            appendLine("Extensions the DDL creates: " + used.joinToString(", ") { if (it.name in d.extensions) it.name else "${it.name} (found by its use)" })
+        }
         exportOptions(d).ifEmpty { null }?.let { appendLine("SQL export options stored in the model: " + it.joinToString(", ")) }
         val tables = d.tables.filter { !it.isView }
         val views = d.tables.filter { it.isView }
         appendLine("Tables (${tables.size}):")
-        tables.forEach { t -> appendLine("- ${qualified(t)}: " + t.columns.joinToString(", ") { columnLine(it) } + comment(t.comment)) }
+        tables.forEach { t -> appendLine("- ${qualified(t)}: " + t.columns.joinToString(", ") { columnLine(it) } + (if (t.rowSecurity.enabled) " [row-level security]" else "") + comment(t.comment)) }
         if (views.isNotEmpty()) {
             appendLine("Views (${views.size}):")
             views.forEach { v -> appendLine("- ${qualified(v)}${if (v.view?.materialized == true) " (materialized)" else ""}: " + v.columns.joinToString(", ") { "${it.name} ${it.type}" }) }
@@ -103,6 +115,10 @@ object ModelOps {
         if (d.categories.isNotEmpty()) {
             appendLine("Categories (${d.categories.size}):")
             d.categories.forEach { c -> appendLine("- ${c.name}: " + c.nodeIds.mapNotNull { id -> d.table(id)?.name ?: d.notes.firstOrNull { it.id == id }?.let { "note" } }.joinToString(", ")) }
+        }
+        if (d.sqlBlocks.isNotEmpty()) {
+            appendLine("Own SQL, in the order of the DDL (get_own_sql shows the text):")
+            SqlPosition.entries.forEach { p -> d.sqlBlocks.filter { it.position == p }.forEach { appendLine("- ${it.name} (${p.name.lowercase()})") } }
         }
         if (d.notes.isEmpty()) append("Notes: none")
         else {
@@ -116,7 +132,7 @@ object ModelOps {
         val t = d.findTable(name)
         return buildString {
             appendLine((if (t.isView) "View " else "Table ") + qualified(t) + comment(t.comment))
-            t.view?.let { appendLine("Query${if (it.materialized) " (materialized)" else ""}: ${it.sql}") }
+            t.view?.let { appendLine("Query${if (it.materialized) " (materialized)" else ""}${if (it.securityInvoker) " (security_invoker)" else ""}: ${it.sql}") }
             appendLine("Columns:")
             t.columns.forEach { c -> appendLine("- " + columnLine(c) + comment(c.comment)) }
             if (t.indexes.isNotEmpty()) {
@@ -130,6 +146,16 @@ object ModelOps {
             t.checkConstraints.forEach { appendLine("Check${it.name?.let { n -> " $n" } ?: ""}: ${it.expression}") }
             t.rawConstraints.forEach { appendLine("Constraint (SQL): $it") }
             if (t.rawOptions.isNotBlank()) appendLine("Table options (SQL): ${t.rawOptions}")
+            val security = t.rowSecurity
+            if (security != RowSecurity()) {
+                appendLine("Row-level security: " + (if (security.enabled) "enabled" else "not enabled, so its policies have no effect") + if (security.forced) ", forced for the owner" else "")
+                security.policies.forEach { p ->
+                    appendLine(
+                        "- policy ${p.name}: ${if (p.restrictive) "restrictive" else "permissive"}, for ${p.command.name}, to ${p.roles.joinToString(", ").ifEmpty { "everyone (PUBLIC)" }}" +
+                            (if (p.using.isBlank()) "" else ", USING (${p.using})") + (if (p.check.isBlank()) "" else ", WITH CHECK (${p.check})") + comment(p.comment),
+                    )
+                }
+            }
             val related = d.relationships.filter { it.parentTableId == t.id || it.childTableId == t.id }
             if (related.isNotEmpty()) {
                 appendLine("Relationships:")
@@ -152,6 +178,64 @@ object ModelOps {
 
     /** DDL of the whole model for its database. */
     fun ddl(d: Diagram, options: DdlOptions = d.exportOptions): String = english { Dialects.of(d.database).generate(d, options) }
+
+    /** Answer of [compare] when nothing differs. */
+    const val NO_DIFFERENCES = "No differences in the schema."
+
+    /** What changed in the schema from [old], an older version of the model, to [d]: one line per element, `+` added, `-` removed, `~` changed. */
+    fun compare(old: Diagram, d: Diagram): String {
+        checkSameDatabase(old, d)
+        val diff = SchemaDiff.of(old, d)
+        val note = if (diff.byNameOnly) "Imported tables and columns have other IDs in the two files (e.g. imported anew), so these were matched by name: a renamed one counts as removed and added.\n" else ""
+        if (diff.isEmpty) return note + NO_DIFFERENCES
+        return note + "${diff.count} difference(s):\n" + diff.changes.joinToString("\n") { change(it, "") }
+    }
+
+    /** The script that changes a database from [old], an older version of the model, to [d]; a draft to review. */
+    fun migration(old: Diagram, d: Diagram): String {
+        checkSameDatabase(old, d)
+        return english { Dialects.migration(d.database).generate(old, d) }
+    }
+
+    private fun checkSameDatabase(old: Diagram, d: Diagram) {
+        if (old.database != d.database) {
+            fail("The other model is for ${DialectConfig.of(old.database).name}, this one for ${DialectConfig.of(d.database).name}; only models for the same database can be compared.")
+        }
+    }
+
+    private fun change(c: SchemaDiff.Change, indent: String): String {
+        val sign = when (c.kind) {
+            SchemaDiff.Kind.ADDED -> "+"
+            SchemaDiff.Kind.REMOVED -> "-"
+            SchemaDiff.Kind.CHANGED -> "~"
+        }
+        fun words(name: String) = name.lowercase().replace('_', ' ')
+        val details = c.details.mapNotNull { x ->
+            val what = words(x.property.name)
+            when {
+                // long texts, and the own order of statements, are for looking up
+                x.property in LONG_TEXTS -> if (c.kind == SchemaDiff.Kind.CHANGED) "$what changed" else null
+                c.kind == SchemaDiff.Kind.CHANGED -> when {
+                    x.property == SchemaProperty.NAME && x.before.isNotEmpty() && x.after.isNotEmpty() -> "renamed from ${x.before}"
+                    x.property.flag -> "$what ${x.before.ifEmpty { "no" }} → ${x.after.ifEmpty { "no" }}"
+                    else -> "$what ${oneLine(x.before)} → ${oneLine(x.after)}"
+                }
+                // the line names it already; what has no name is called after its content
+                x.property == SchemaProperty.NAME || x.property == SchemaProperty.SCHEMA -> null
+                (x.property == SchemaProperty.COLUMNS || x.property == SchemaProperty.EXPRESSION) && (x.before + x.after) == c.name && c.details.none { it.property == SchemaProperty.NAME } -> null
+                x.property.flag -> what
+                else -> "$what ${oneLine(x.before + x.after)}"
+            }
+        }
+        val name = if (c.name.isEmpty()) "" else " " + oneLine(c.name)
+        val line = indent + sign + " " + words(c.element.name) + name + if (details.isEmpty()) "" else ": " + details.joinToString("; ")
+        return (listOf(line) + c.children.map { change(it, "$indent  ") }).joinToString("\n")
+    }
+
+    /** A value within a line of [compare]; `none` if there is none. */
+    private fun oneLine(text: String): String = text.ifEmpty { "none" }.replace(Regex("""\s*\n\s*"""), " ").let { if (it.length > 120) it.take(117) + "…" else it }
+
+    private val LONG_TEXTS = setOf(SchemaProperty.QUERY, SchemaProperty.SQL)
 
     // ------------------------------------------------------------ Tables
 
@@ -199,6 +283,62 @@ object ModelOps {
         return OpResult(result, (if (name == null) "The model has no default schema now" else "The default schema is $name") + "; it holds for $moved table(s) and view(s) without a schema of their own.")
     }
 
+    /** Sets the extensions the model lists itself (all of them, empty = none); those its tables use are found without it. */
+    fun setExtensions(d: Diagram, names: List<String>): OpResult {
+        val config = DialectConfig.of(d.database)
+        if (!config.hasExtensions) fail("${config.name} has no extensions a script creates.")
+        val result = d.copy(extensions = names.map(config::extensionName).filter { it.isNotEmpty() }.distinct())
+        val created = config.extensionsUsed(result)
+        return OpResult(result, if (created.isEmpty()) "The DDL creates no extensions." else "The DDL creates these extensions: " + created.joinToString(", ") { it.name } + ".")
+    }
+
+    /** The text of the model's own SQL: the block [name], or all of them. */
+    fun ownSql(d: Diagram, name: String? = null): String {
+        val blocks = if (name == null) SqlPosition.entries.flatMap { p -> d.sqlBlocks.filter { it.position == p } } else listOf(d.findSqlBlock(name))
+        if (blocks.isEmpty()) return "The model has no SQL of its own."
+        return blocks.joinToString("\n\n") { "-- ${it.name} (${it.position.name.lowercase()})\n${it.sql.trim()}" }
+    }
+
+    /**
+     * Creates the block [name] of the model's own SQL or changes it; what is `null` stays. [before]: the block of the same
+     * position it stands in front of (a new one otherwise stands behind the others).
+     */
+    fun setOwnSql(d: Diagram, name: String, sql: String? = null, position: String? = null, newName: String? = null, before: String? = null): OpResult {
+        val clean = name.trim()
+        require(clean.isNotEmpty()) { "The name is empty." }
+        val place = position?.let { p ->
+            SqlPosition.entries.firstOrNull { it.name.equals(p.trim(), ignoreCase = true) } ?: fail("Unknown position \"$p\"; there are: " + SqlPosition.entries.joinToString(", ") { it.name.lowercase() } + ".")
+        }
+        val exists = d.sqlBlocks.any { it.name.equals(clean, ignoreCase = true) }
+        if (!exists && sql.isNullOrBlank()) fail("There is no own SQL named \"$clean\"; a new one needs its text (sql).")
+        val old = if (exists) d.findSqlBlock(clean) else SqlBlock(DiagramEdits.newId("s"), clean)
+        val target = newName?.trim() ?: old.name
+        require(target.isNotEmpty()) { "The new name is empty." }
+        if (d.sqlBlocks.any { it.id != old.id && it.name.equals(target, ignoreCase = true) }) fail("Own SQL named \"$target\" exists already.")
+        val block = old.copy(name = target, position = place ?: old.position, sql = sql ?: old.sql)
+        val follower = before?.let { d.findSqlBlock(it) }
+        if (follower != null && follower.id == old.id) fail("A block cannot stand before itself.")
+        if (follower != null && follower.position != block.position) fail("\"${follower.name}\" is at another position (${follower.position.name.lowercase()}).")
+        val blocks = when {
+            follower != null -> d.sqlBlocks.filter { it.id != old.id }.flatMap { if (it.id == follower.id) listOf(block, it) else listOf(it) }
+            exists -> d.sqlBlocks.map { if (it.id == old.id) block else it }
+            else -> d.sqlBlocks + block
+        }
+        return OpResult(d.copy(sqlBlocks = blocks), (if (exists) "Changed" else "Added") + " own SQL ${block.name} (${block.position.name.lowercase()}).")
+    }
+
+    /** Deletes blocks of the model's own SQL. */
+    fun deleteOwnSql(d: Diagram, names: List<String>): OpResult {
+        val blocks = names.map { d.findSqlBlock(it) }
+        return OpResult(DiagramEdits.delete(d, blocks.map { it.id }.toSet()), "Deleted own SQL " + blocks.joinToString(", ") { it.name } + ".")
+    }
+
+    private fun Diagram.findSqlBlock(name: String): SqlBlock {
+        val found = sqlBlocks.filter { it.name.equals(name.trim(), ignoreCase = true) }
+        if (found.size > 1) fail("Several blocks of own SQL are named \"${name.trim()}\"; rename them in the app first.")
+        return found.singleOrNull() ?: fail("There is no own SQL named \"${name.trim()}\"; " + (if (sqlBlocks.isEmpty()) "the model has none." else "there are: " + sqlBlocks.joinToString(", ") { it.name } + "."))
+    }
+
     /** Deletes tables and views with their relationships (FK columns the relationships created go along). */
     fun dropTables(d: Diagram, names: List<String>): OpResult {
         val tables = names.map { d.findTable(it) }
@@ -208,23 +348,32 @@ object ModelOps {
     // ------------------------------------------------------------ Views
 
     /** View with its query; the app derives its columns from the query. */
-    fun addView(d: Diagram, name: String, query: String, materialized: Boolean = false, comment: String = "", schema: String? = null): OpResult {
+    fun addView(d: Diagram, name: String, query: String, materialized: Boolean = false, comment: String = "", schema: String? = null, securityInvoker: Boolean = false): OpResult {
+        checkSecurityInvoker(d, securityInvoker, materialized)
         val clean = name.trim()
         require(clean.isNotEmpty()) { "The view name is empty." }
         if (query.isBlank()) fail("The query of view $clean is empty.")
         val schemaName = d.ownSchema(schema)
         if (d.tables.any { it.name.equals(clean, ignoreCase = true) && d.schemaOf(it) == (schemaName ?: d.defaultSchema) }) fail("A table or view named \"$clean\" exists already.")
-        val view = Table(DiagramEdits.newId("t"), clean, Bounds(0, 0), schema = schemaName, comment = comment, view = ViewDefinition(query.trim(), materialized))
+        val view = Table(DiagramEdits.newId("t"), clean, Bounds(0, 0), schema = schemaName, comment = comment, view = ViewDefinition(query.trim(), materialized, securityInvoker))
         val result = AutoPlacement.place(d.copy(tables = d.tables + view), setOf(view.id))
         return OpResult(result, "Created ${if (materialized) "materialized " else ""}view ${qualified(view)}; its columns follow from the query (describe_table shows them).")
     }
 
-    /** Changes the query or the materialized flag of a view (name, comment and schema: [updateTable]). */
-    fun updateView(d: Diagram, name: String, query: String? = null, materialized: Boolean? = null): OpResult {
+    private fun checkSecurityInvoker(d: Diagram, securityInvoker: Boolean, materialized: Boolean) {
+        val config = DialectConfig.of(d.database)
+        if (securityInvoker && !config.features.securityInvokerViews) fail("${config.name} has no security_invoker views.")
+        if (securityInvoker && materialized) fail("A materialized view has no security_invoker.")
+    }
+
+    /** Changes the query, the materialized or the security_invoker flag of a view (name, comment and schema: [updateTable]). */
+    fun updateView(d: Diagram, name: String, query: String? = null, materialized: Boolean? = null, securityInvoker: Boolean? = null): OpResult {
         val v = d.findTable(name)
         val old = v.view ?: fail("${v.name} is a table, not a view.")
         if (query != null && query.isBlank()) fail("The query of view ${v.name} is empty.")
-        val result = DiagramEdits.updateTable(d, v.id) { it.copy(view = ViewDefinition(query?.trim() ?: old.sql, materialized ?: old.materialized)) }
+        val new = ViewDefinition(query?.trim() ?: old.sql, materialized ?: old.materialized, securityInvoker ?: old.securityInvoker)
+        checkSecurityInvoker(d, securityInvoker == true || (new.securityInvoker && materialized == true), new.materialized)
+        val result = DiagramEdits.updateTable(d, v.id) { it.copy(view = new) }
         return OpResult(result, "Updated view ${qualified(v)}.")
     }
 
@@ -240,6 +389,9 @@ object ModelOps {
 
     fun updateColumn(d: Diagram, tableName: String, columnName: String, change: ColumnChange): OpResult {
         val t = d.findTable(tableName)
+        if (t.isView && change != ColumnChange(type = change.type, comment = change.comment)) {
+            fail("${t.name} is a view; its columns follow from its query. Only the comment can be changed, and the type where the query does not reveal it.")
+        }
         val c = t.findColumn(columnName)
         val newName = change.newName?.trim()
         if (newName != null) {
@@ -265,6 +417,7 @@ object ModelOps {
     /** Deletes columns; indexes, constraints and foreign keys that used them are cleaned up. */
     fun dropColumns(d: Diagram, tableName: String, columnNames: List<String>): OpResult {
         val t = d.findTable(tableName)
+        if (t.isView) fail("${t.name} is a view; its columns follow from its query.")
         val columns = columnNames.map { t.findColumn(it) }
         return OpResult(DiagramEdits.deleteColumns(d, t.id, columns.map { it.id }.toSet()), "Deleted from ${t.name}: " + columns.joinToString(", ") { it.name } + ".")
     }
@@ -366,7 +519,7 @@ object ModelOps {
     fun addCheckConstraint(d: Diagram, tableName: String, expression: String, name: String? = null): OpResult {
         val t = d.findTable(tableName)
         if (t.isView) fail("${t.name} is a view; views have no constraints.")
-        val condition = expression.trim().removeSurrounding("(", ")").trim().ifEmpty { fail("The condition is empty.") }
+        val condition = withoutParentheses(expression).ifEmpty { fail("The condition is empty.") }
         val constraint = CheckConstraint(DiagramEdits.newId("k"), name?.trim()?.ifEmpty { null }, condition)
         val result = DiagramEdits.updateTable(d, t.id) { it.copy(checkConstraints = it.checkConstraints + constraint) }
         return OpResult(result, "Created check constraint${constraint.name?.let { " $it" } ?: ""} on ${t.name}: $condition.")
@@ -380,12 +533,12 @@ object ModelOps {
         val t = d.findTable(tableName)
         val wanted = name?.trim()?.ifEmpty { null }
         val columnIds = columns?.takeIf { it.isNotEmpty() }?.map { t.findColumn(it).id }?.toSet()
-        val condition = expression?.trim()?.removeSurrounding("(", ")")?.trim()?.ifEmpty { null }
+        val condition = expression?.let(::withoutParentheses)?.ifEmpty { null }
         val unique = t.uniqueConstraints.filter { u ->
             (wanted != null && u.name.equals(wanted, ignoreCase = true)) || (wanted == null && columnIds != null && u.columnIds.toSet() == columnIds)
         }
         val check = t.checkConstraints.filter { k ->
-            (wanted != null && k.name.equals(wanted, ignoreCase = true)) || (wanted == null && condition != null && k.expression.trim() == condition)
+            (wanted != null && k.name.equals(wanted, ignoreCase = true)) || (wanted == null && condition != null && withoutParentheses(k.expression) == condition)
         }
         val ids = unique.map { it.id } + check.map { it.id }
         if (ids.size != 1) {
@@ -399,6 +552,83 @@ object ModelOps {
             fail("$problem Constraints: " + existing.joinToString("; ").ifEmpty { "none" } + ".")
         }
         return OpResult(DiagramEdits.deleteTableItem(d, t.id, ids.single()), "Deleted the constraint from ${t.name}.")
+    }
+
+    // ------------------------------------------------------------ Row-level security
+
+    private fun Diagram.findSecuredTable(name: String): Table {
+        val config = DialectConfig.of(database)
+        if (!config.features.rowSecurity) fail("${config.name} has no row-level security in the model.")
+        return findTable(name).also { if (it.isView) fail("${it.name} is a view; row-level security belongs to its tables (security_invoker makes the view respect it).") }
+    }
+
+    /** Turns row-level security of a table on or off; what is `null` stays. */
+    fun setRowSecurity(d: Diagram, tableName: String, enabled: Boolean? = null, forced: Boolean? = null): OpResult {
+        val t = d.findSecuredTable(tableName)
+        if (enabled == null && forced == null) fail("Give enabled or forced.")
+        val security = t.rowSecurity.copy(enabled = enabled ?: t.rowSecurity.enabled, forced = forced ?: t.rowSecurity.forced)
+        val result = DiagramEdits.updateTable(d, t.id) { it.copy(rowSecurity = security) }
+        return OpResult(result, "Row-level security of ${t.name}: ${if (security.enabled) "enabled" else "not enabled"}${if (security.forced) ", forced for the owner" else ""}; ${security.policies.size} policies.")
+    }
+
+    /**
+     * Creates the policy [name] of a table or changes it; what is `null` stays, an empty text or list removes it. The first
+     * policy of a table turns row-level security on.
+     */
+    fun setPolicy(
+        d: Diagram, tableName: String, name: String, command: String? = null, roles: List<String>? = null, restrictive: Boolean? = null,
+        using: String? = null, check: String? = null, comment: String? = null, newName: String? = null,
+    ): OpResult {
+        val t = d.findSecuredTable(tableName)
+        val clean = name.trim().ifEmpty { fail("The name of the policy is empty.") }
+        val old = t.rowSecurity.policies.firstOrNull { it.name == clean }
+        val target = newName?.trim()?.ifEmpty { fail("The new name is empty.") } ?: clean
+        if (t.rowSecurity.policies.any { it !== old && it.name == target }) fail("${t.name} has a policy \"$target\" already.")
+        val forCommand = command?.let { c ->
+            PolicyCommand.entries.firstOrNull { it.name.equals(c.trim(), ignoreCase = true) } ?: fail("Unknown command \"$c\"; there are: " + PolicyCommand.entries.joinToString(", ") { it.name.lowercase() } + ".")
+        }
+        val base = old ?: Policy(DiagramEdits.newId("p"), clean)
+        val policy = base.copy(
+            name = target, command = forCommand ?: base.command, restrictive = restrictive ?: base.restrictive, comment = comment ?: base.comment,
+            roles = roles?.map { it.trim() }?.filter { it.isNotEmpty() }?.let { r -> if (r.any { it.equals("public", ignoreCase = true) }) emptyList() else r.distinct() } ?: base.roles,
+            using = using?.let(::withoutParentheses) ?: base.using, check = check?.let(::withoutParentheses) ?: base.check,
+        )
+        if (policy.using.isNotEmpty() && !policy.command.using) fail("A policy for ${policy.command.name} has no USING, only WITH CHECK (check).")
+        if (policy.check.isNotEmpty() && !policy.command.check) fail("A policy for ${policy.command.name} has no WITH CHECK, only USING (using).")
+        if (policy.using.isEmpty() && policy.check.isEmpty()) fail("The policy has no condition; give using or check, e.g. using \"true\".")
+        val turnsOn = !t.rowSecurity.enabled && t.rowSecurity.policies.isEmpty()
+        val result = DiagramEdits.updateTable(d, t.id) {
+            val policies = if (old == null) it.rowSecurity.policies + policy else it.rowSecurity.policies.map { p -> if (p.id == old.id) policy else p }
+            it.copy(rowSecurity = it.rowSecurity.copy(enabled = it.rowSecurity.enabled || turnsOn, policies = policies))
+        }
+        return OpResult(result, (if (old == null) "Created" else "Changed") + " policy ${policy.name} on ${t.name}." + if (turnsOn) " Row-level security of ${t.name} is enabled now." else "")
+    }
+
+    /** [sql] without parentheses around the whole of it; those of `(a) OR (b)` stay. */
+    private fun withoutParentheses(sql: String): String = sql.trim().let { if (it.startsWith("(") && closes(it)) withoutParentheses(it.substring(1, it.length - 1)) else it }
+
+    /** Whether the parenthesis [sql] starts with is closed by its last character. */
+    private fun closes(sql: String): Boolean {
+        var depth = 0
+        var quote: Char? = null
+        sql.forEachIndexed { i, c ->
+            when {
+                quote != null -> if (c == quote) quote = null
+                c == '\'' || c == '"' -> quote = c
+                c == '(' -> depth++
+                c == ')' -> if (--depth == 0) return i == sql.lastIndex
+            }
+        }
+        return false
+    }
+
+    /** Deletes a policy; row-level security stays on, so that no access opens unnoticed. */
+    fun dropPolicy(d: Diagram, tableName: String, name: String): OpResult {
+        val t = d.findSecuredTable(tableName)
+        val policies = t.rowSecurity.policies
+        val policy = policies.firstOrNull { it.name == name.trim() }
+            ?: fail("${t.name} has no policy \"${name.trim()}\"; " + if (policies.isEmpty()) "it has none." else "there are: " + policies.joinToString(", ") { it.name } + ".")
+        return OpResult(DiagramEdits.deleteTableItem(d, t.id, policy.id), "Deleted policy ${policy.name} from ${t.name}." + if (t.rowSecurity.enabled) " Row-level security stays enabled." else "")
     }
 
     // ------------------------------------------------------------ Positions
@@ -443,7 +673,7 @@ object ModelOps {
         val existing = d.tables.map { it.id }.toSet()
         val added = imported.tables.filter { it.id !in existing }
         val notes = if (warnings.isEmpty()) "" else "\nWarnings:\n" + warnings.joinToString("\n") { "- $it" }
-        if (added.isEmpty() && imported.relationships.isEmpty()) fail("The script creates no tables or views.$notes")
+        if (added.isEmpty() && imported.relationships.isEmpty() && (imported.extensions - d.extensions.toSet()).isEmpty() && imported.sqlBlocks.isEmpty()) fail("The script creates no tables or views.$notes")
         val tableIds = added.associate { it.id to DiagramEdits.newId("t") }
         val columnIds = added.associate { t -> t.id to t.columns.associate { it.id to DiagramEdits.newId("c") } }
         fun column(tableId: String, columnId: String) = columnIds[tableId]?.get(columnId) ?: columnId
@@ -461,6 +691,7 @@ object ModelOps {
                 },
                 uniqueConstraints = t.uniqueConstraints.map { u -> u.copy(id = DiagramEdits.newId("u"), columnIds = u.columnIds.map(ids::getValue)) },
                 checkConstraints = t.checkConstraints.map { it.copy(id = DiagramEdits.newId("k")) },
+                rowSecurity = t.rowSecurity.copy(policies = t.rowSecurity.policies.map { it.copy(id = DiagramEdits.newId("p")) }),
             )
         }
         val relationships = imported.relationships.map { r ->
@@ -473,10 +704,27 @@ object ModelOps {
         }
         // the first tables of a model bring its default schema along
         val defaultSchema = d.defaultSchema ?: imported.defaultSchema.takeIf { d.tables.isEmpty() }
-        val result = AutoPlacement.place(d.copy(tables = d.tables + tables, relationships = d.relationships + relationships, defaultSchema = defaultSchema), tables.map { it.id }.toSet())
+        val (sqlBlocks, kept) = addedBlocks(d, imported.sqlBlocks)
+        val result = AutoPlacement.place(d.copy(tables = d.tables + tables, relationships = d.relationships + relationships, defaultSchema = defaultSchema, extensions = (d.extensions + imported.extensions).distinct(), sqlBlocks = d.sqlBlocks + sqlBlocks), tables.map { it.id }.toSet())
         val names = tables.joinToString(", ") { qualified(it) }.ifEmpty { "no tables" }
-        return OpResult(result, "Added $names and ${relationships.size} relationship(s).$notes")
+        val extensions = (imported.extensions - d.extensions.toSet()).ifEmpty { null }?.let { " Extensions: " + it.joinToString(", ") + "." }.orEmpty()
+        val ownSql = if (sqlBlocks.isEmpty()) "" else " Own SQL: " + sqlBlocks.joinToString(", ") { it.name } + "."
+        val existingSql = if (kept.isEmpty()) "" else " Own SQL that exists already and was not changed (use set_own_sql): " + kept.joinToString(", ") + "."
+        return OpResult(result, "Added $names and ${relationships.size} relationship(s).$extensions$ownSql$existingSql$notes")
     }
+
+    /** The blocks of a script that are new, and the names of those that exist already, as tables do; grants always come along, in a block of their own. */
+    private fun addedBlocks(d: Diagram, imported: List<SqlBlock>): Pair<List<SqlBlock>, List<String>> {
+        val taken = d.sqlBlocks.map { it.name }.toMutableSet()
+        val (existing, new) = imported.filter { b -> d.sqlBlocks.none { it.name == b.name && it.sql == b.sql } }.partition { it.name in taken && !RIGHTS.containsMatchIn(it.sql) }
+        val added = new.map { b ->
+            val name = generateSequence(1) { it + 1 }.map { if (it == 1) b.name else "${b.name} $it" }.first { taken.add(it) }
+            b.copy(id = DiagramEdits.newId("s"), name = name)
+        }
+        return added to existing.map { it.name }
+    }
+
+    private val RIGHTS = Regex("""^\s*(?:SET\s+[^;]*;\s*)?(?:GRANT|REVOKE|DENY|ALTER\s+DEFAULT\s+PRIVILEGES)\b""", RegexOption.IGNORE_CASE)
 
     /** Indexes on the FK columns of every relationship that has none (databases that do not create them themselves). */
     fun addForeignKeyIndexes(d: Diagram): OpResult {

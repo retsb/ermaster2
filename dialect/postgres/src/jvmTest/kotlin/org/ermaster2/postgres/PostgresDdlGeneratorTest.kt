@@ -10,8 +10,13 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
@@ -221,6 +226,47 @@ class PostgresDdlGeneratorTest {
         assertTrue("\tADD FOREIGN KEY (tenant, account_number)\n\tREFERENCES account (tenant, number)\n;" in sql, sql)
         assertTrue("\tADD FOREIGN KEY (account_code)\n\tREFERENCES account (code)\n;" in sql, sql)
     }
+
+    @Test
+    fun `policies stand behind everything else, also the own SQL`() {
+        val security = RowSecurity(
+            enabled = true, forced = true,
+            policies = listOf(
+                Policy("p1", "read", PolicyCommand.SELECT, listOf("app", "Ops Team", "current_user", "PUBLIC"), using = "allowed(id)", comment = "Who reads"),
+                Policy("p2", "All", restrictive = true, using = "id > 0", check = "id > 1"),
+            ),
+        )
+        val doc = Table("t", "doc", Bounds(0, 0), schema = "app", columns = listOf(Column("c", "id", "integer")), rowSecurity = security)
+        val d = Diagram(
+            listOf(
+                doc, Table("f", "forced", Bounds(0, 0), rowSecurity = RowSecurity(forced = true)),
+                Table("v", "docs", Bounds(0, 0), view = ViewDefinition("SELECT id FROM app.doc", securityInvoker = true)),
+                Table("m", "stored", Bounds(0, 0), view = ViewDefinition("SELECT id FROM app.doc", materialized = true, securityInvoker = true)),
+            ),
+            sqlBlocks = listOf(SqlBlock("s", "allowed", SqlPosition.AT_END, "CREATE FUNCTION allowed(i int) RETURNS boolean LANGUAGE sql AS 'SELECT true';")),
+        )
+        val sql = PostgresDdlGenerator.generate(d)
+        assertTrue("CREATE VIEW docs WITH (security_invoker = true) AS\n" in sql && "CREATE MATERIALIZED VIEW stored AS\n" in sql, sql)
+        assertEquals(
+            """
+            /* Row-Level Security */
+
+            ALTER TABLE forced FORCE ROW LEVEL SECURITY;
+
+            CREATE POLICY read ON app.doc FOR SELECT TO app, "Ops Team", CURRENT_USER, PUBLIC
+            	USING (allowed(id));
+            COMMENT ON POLICY read ON app.doc IS 'Who reads';
+            CREATE POLICY "All" ON app.doc AS RESTRICTIVE
+            	USING (id > 0)
+            	WITH CHECK (id > 1);
+            ALTER TABLE app.doc ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE app.doc FORCE ROW LEVEL SECURITY;
+            """.trimIndent(),
+            sql.substring(sql.indexOf("/* Row-Level Security */")).trim(),
+        )
+        assertTrue(sql.indexOf("CREATE FUNCTION allowed") < sql.indexOf("CREATE POLICY"))
+        assertFalse("COMMENT ON POLICY" in PostgresDdlGenerator.generate(d, DdlOptions(comments = false)))
+    }
 }
 
 /** Table with all structured index and constraint features; also used by the database test. */
@@ -320,6 +366,41 @@ internal val derivedColumnsDiagram = viewDiagram.copy(
             "SELECT s.mail FROM (SELECT email AS mail FROM account UNION SELECT account_email FROM invoice) s",
         )),
         Table("v6", "busy_star", Bounds(600, 600), view = ViewDefinition("SELECT * FROM busy_accounts b")),
+    ),
+)
+
+/** Views that read from functions of the model's own SQL. */
+internal val functionColumnsDiagram = derivedColumnsDiagram.copy(
+    tables = derivedColumnsDiagram.tables + listOf(
+        Table("f0", "from_table", Bounds(0, 900), view = ViewDefinition("""SELECT * FROM invoices_of('x')""")),
+        Table("f1", "from_table_alias", Bounds(0, 1000), view = ViewDefinition("""SELECT i.id, i.account_email AS mail FROM invoices_of('x') i JOIN account a ON a.email = i.account_email""")),
+        Table("f2", "from_columns", Bounds(0, 1100), view = ViewDefinition("""SELECT * FROM totals(1) WITH ORDINALITY AS t(first)""")),
+        Table("f3", "from_value", Bounds(0, 1200), view = ViewDefinition("""SELECT * FROM numbers() n, numbers(), LATERAL invoice_mood(n.n) AS m(feeling)""")),
+        Table("f4", "from_rows", Bounds(0, 1300), view = ViewDefinition("""SELECT * FROM ROWS FROM (numbers(), totals(2)) AS r""")),
+        Table("f5", "from_composite", Bounds(0, 1400), view = ViewDefinition("""SELECT p.* FROM pair_of() p""")),
+        Table("f7", "from_written", Bounds(0, 1600), view = ViewDefinition("""SELECT * FROM anything() AS (a integer, "B b" varchar(7), c numeric(5, 2))""")),
+        Table("f8", "from_single_out", Bounds(0, 1700), view = ViewDefinition("""SELECT o.* FROM one_total() o""")),
+        Table("f9", "in_select", Bounds(0, 1800), view = ViewDefinition("""SELECT invoice_mood(1), numbers() AS n, app_fn.scaled(2) FROM invoice""")),
+        Table("f10", "renamed", Bounds(0, 1900), view = ViewDefinition("""SELECT * FROM invoice AS i(number_), (SELECT 1 AS x) AS s(one)""")),
+    ),
+    sqlBlocks = viewDiagram.sqlBlocks + listOf(
+        SqlBlock("fb1", "types", SqlPosition.BEFORE_TABLES, "CREATE TYPE feeling AS ENUM ('ok, (fine)', 'bad'); CREATE TYPE pair AS (left_ numeric(8, 2), \"Right (b)\" varchar(5) COLLATE \"C\")"),
+        SqlBlock(
+            "fb2", "functions", SqlPosition.BEFORE_VIEWS,
+            """
+            CREATE SCHEMA app_fn;
+            -- CREATE FUNCTION numbers() RETURNS text
+            CREATE OR REPLACE FUNCTION invoices_of(mail varchar(20) DEFAULT 'a, (b') RETURNS SETOF invoice LANGUAGE sql STABLE AS ${'$'}${'$'} SELECT * FROM invoice WHERE account_email = mail ${'$'}${'$'};
+            CREATE FUNCTION totals(n integer) RETURNS TABLE (Mail varchar(30), "To, tal" numeric(10, 2), at timestamp(3) with time zone)
+                LANGUAGE sql AS ${'$'}f${'$'} SELECT 'x'::varchar, 1.5::numeric, now() ${'$'}f${'$'};
+            CREATE FUNCTION public.numbers() RETURNS SETOF bigint AS 'SELECT 1::bigint' LANGUAGE sql;
+            CREATE FUNCTION invoice_mood(n bigint) RETURNS feeling LANGUAGE sql AS 'SELECT ''bad''::feeling';
+            CREATE FUNCTION pair_of() RETURNS pair LANGUAGE sql AS 'SELECT ROW(1, ''b'')::pair';
+            CREATE FUNCTION anything() RETURNS SETOF record LANGUAGE sql AS 'SELECT 1, ''b''::varchar(7), 1::numeric(5, 2)';
+            CREATE FUNCTION one_total() RETURNS TABLE (total double precision) LANGUAGE sql AS 'SELECT 1::double precision';
+            CREATE FUNCTION app_fn.scaled(n integer) RETURNS numeric(6, 1) RETURN n * 1.5;
+            """.trimIndent(),
+        ),
     ),
 )
 

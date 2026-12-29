@@ -183,3 +183,12 @@ COMMENT ON COLUMN venue.show.doors_open IS 'before the start';
 COMMENT ON COLUMN sales.ticket.barcode IS 'printed on the ticket';
 COMMENT ON INDEX venue.show_starts IS 'for the calendar';
 COMMENT ON VIEW venue.upcoming IS 'Shows that still sell tickets';
+
+
+-- Own SQL: what the model keeps as text
+
+CREATE SEQUENCE sales.receipt_no START WITH 1000;
+
+CREATE ALIAS sales.net AS $$ double net(double gross) { return gross / 1.19; } $$;
+
+GRANT SELECT ON venue.show TO PUBLIC;

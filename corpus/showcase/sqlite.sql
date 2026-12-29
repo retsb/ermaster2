@@ -115,3 +115,11 @@ SELECT i.cook_id, i.list_no, count(*) AS items
 FROM shopping_item i
 WHERE i.bought_at IS NULL
 GROUP BY i.cook_id, i.list_no;
+
+
+-- Own SQL: what the model keeps as text
+
+CREATE TRIGGER recipe_title AFTER INSERT ON recipe
+BEGIN
+	UPDATE recipe SET title = trim(title) WHERE id = NEW.id;
+END;

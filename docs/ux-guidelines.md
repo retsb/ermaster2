@@ -24,6 +24,12 @@ selection and database, and putting rarely used settings behind a fold, not by l
 - **Edit in place, not in modal dialogs.** Model elements (tables, columns, indexes, relationships, notes, categories)
   are edited in the non-modal properties panel or directly in the column grid. A dialog is for a separate step that
   has a start and an end: import, export, converting for another database, the driver download, settings.
+  This is the default. Who prefers ERMaster's way can choose dialogs instead of the panel (2026-12-28, #184): a double click opens
+  the properties, tabs take the place of the folded sections (list at the left, the selected element at the right), changes work at
+  once, OK makes one undo step of them and Cancel takes them back. **A new property has to appear in both**: they share the
+  composables of the fields (`PropertiesPanel.kt`, `TableItems.kt`), only the arrangement differs (`PropertiesDialog.kt`).
+- **A list whose entries lead to elements stands beside the canvas** (comparison with an older version, 2026-12-29, #178), not in a dialog: a dialog
+  would cover what the click shows, or have to be opened anew for every entry.
 - **Direct manipulation everywhere it makes sense.** Whatever is drawn on the canvas and has a shape can be selected,
   moved and, where sensible, resized: relationship lines and self relationships too, not only tables.
 - **Context menu on right click** with the frequent steps for what is under the pointer (as in ERMaster). It repeats
@@ -71,6 +77,11 @@ selection and database, and putting rarely used settings behind a fold, not by l
   so the first key replaces them (`selectAllOnFocus` with `DiagramEdits.isGeneratedName`).
 - Defaults are the sensible standard of the database (`newTable` in its configuration), not ERMaster's.
 - Free text with completion is preferred over long drop-down lists (types, operator classes).
+- **Several values out of a known set** (PostgreSQL extensions, 2026-12-27, #175) are listed with an icon that removes each, and a
+  drop-down list below adds one. Its field on top filters the list and also takes a name that is not in it.
+- **What has no place on the canvas** (own SQL, 2026-12-28, #177) is listed in the overview, and a click opens it in the panel as if it were selected
+  on the canvas. Esc leads back to the overview at once.
+- **A mark in the title of a table** ("view", "RLS", 2026-12-28, #177) is short, stands at the right and says something that changes how the whole table is to be read. Everything else belongs in the panel.
 - **The properties panel shows the frequent things, details on demand** (decision 2026-12-19): columns, indexes and
   constraints are compact rows; a click opens the details of one element, and only one is open at a time. Rarely
   used settings that belong to no element (table options such as STRICT, storage parameters) go into a folded
@@ -83,7 +94,8 @@ selection and database, and putting rarely used settings behind a fold, not by l
 ## 5. Orientation on the canvas
 
 - **The user always sees that there is more than the visible part.** Scroll bars are present, but calm: thin,
-  low contrast, the platform's standard behavior.
+  low contrast, the platform's standard behavior. The same holds in the side panel and in dialogs: what scrolls is a `ScrollColumn`, which shows its bar
+  as soon as something does not fit (2026-12-29, #186).
 - A step that changes the visible content must not leave an empty screen: switching to a category tab, opening a
   file or importing shows the content ("show everything" if it lies outside).
 - The widths of the side panes can be dragged; they and the size of the window are remembered per user.
@@ -103,6 +115,8 @@ selection and database, and putting rarely used settings behind a fold, not by l
   in `DiagramStyle.Colors`; the panel and the web viewer take them from there.
 - **Text is readable:** at least 4.5:1 against its background, placeholders and hints included (`ThemeUiTest`,
   `DiagramColorsTest`).
+- **SQL is colored wherever it is written or shown** (2026-12-29, #187): a field for SQL gets `outputTransformation = sqlColors(editor)`. Words that are usual
+  names too (`type`, `state`) are colored only in capitals, unless the database reserves them.
 - **Symbols are drawn icons, not characters:** the system's emoji font shows ✖ and ⚠ in colors of its own
   (`HintIcon`).
 - Icons are own vector drawings in the spirit of ERMaster's (`ToolIcons.kt`).

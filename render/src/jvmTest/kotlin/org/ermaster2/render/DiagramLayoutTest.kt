@@ -8,7 +8,9 @@ import org.ermaster2.model.ColumnPair
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
+import org.ermaster2.model.Policy
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import org.jetbrains.skia.Point
 import org.jetbrains.skia.Rect
@@ -290,5 +292,17 @@ class DiagramLayoutTest {
         val long = box("sales", "a_schema_with_a_rather_long_name")
         assertEquals("a_schema_with_a_rather_long_name.customer", long.title)
         assertTrue(long.rect.width >= style.headerFont.textWidth(long.title) + 2 * style.padding)
+    }
+
+    @Test
+    fun `only a table with row-level security switched on is marked, and makes room for it`() {
+        fun table(security: RowSecurity) = Table("t", "a_table_with_a_rather_long_name", Bounds(0, 0), rowSecurity = security)
+        val policy = Policy("p", "p", using = "true")
+        assertEquals(null, DiagramLayout.marker(table(RowSecurity())))
+        assertEquals(null, DiagramLayout.marker(table(RowSecurity(forced = true, policies = listOf(policy)))), "policies alone protect nothing")
+        assertEquals("RLS", DiagramLayout.marker(table(RowSecurity(enabled = true))))
+        fun width(security: RowSecurity) = DiagramLayout.compute(Diagram(listOf(table(security))), style).tables.getValue("t").rect.width
+        assertTrue(width(RowSecurity(enabled = true)) >= width(RowSecurity()) + style.font.textWidth("RLS"))
+        assertTrue(">RLS<" in ImageExport.svg(Diagram(listOf(table(RowSecurity(enabled = true))))).decodeToString().replace(Regex("\\s"), ""))
     }
 }

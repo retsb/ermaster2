@@ -14,6 +14,7 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Point
+import org.ermaster2.model.Policy
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
@@ -39,7 +40,7 @@ object DiagramEdits {
     /** Names given automatically to new elements (`table1`, `column2`, `view1`, `Kategorie 1` …), meant to be replaced. */
     fun isGeneratedName(name: String): Boolean = GENERATED_NAME.matches(name)
 
-    private val GENERATED_NAME = Regex("""(table|view|column|Kategorie |Category )\d+""")
+    private val GENERATED_NAME = Regex("""(table|view|column|Kategorie |Category |SQL )\d+""")
 
     /** New table with the primary key column of the database's template (`id bigint` identity in PostgreSQL) at the position; returns diagram and ID. */
     fun addTable(d: Diagram, x: Int, y: Int): Pair<Diagram, String> {
@@ -139,7 +140,7 @@ object DiagramEdits {
     }
 
     /**
-     * Deletes tables, notes, relationships, note connections and categories (a category's members stay). Relationships of deleted tables are removed as well;
+     * Deletes tables, notes, relationships, note connections, own SQL blocks and categories (a category's members stay). Relationships of deleted tables are removed as well;
      * their FK columns in remaining tables are removed as in [deleteRelationship]. Note connections go along with their ends.
      */
     fun delete(d: Diagram, ids: Set<String>): Diagram {
@@ -155,6 +156,7 @@ object DiagramEdits {
         } while (result.relationships.sumOf { it.columns.size } < remaining.sumOf { it.columns.size })
         result = result.copy(
             notes = result.notes.filter { it.id !in ids },
+            sqlBlocks = result.sqlBlocks.filter { it.id !in ids },
             categories = result.categories.filter { it.id !in ids }.map { c -> c.copy(nodeIds = c.nodeIds.filter { it !in ids }) },
             noteConnections = result.noteConnections.filter { it.id !in ids && it.noteId !in ids && it.targetId !in ids },
         )
@@ -243,12 +245,26 @@ object DiagramEdits {
     fun updateCheckConstraint(d: Diagram, tableId: String, id: String, change: (CheckConstraint) -> CheckConstraint): Diagram =
         updateTable(d, tableId) { t -> t.copy(checkConstraints = t.checkConstraints.map { if (it.id == id) change(it) else it }) }
 
-    /** Removes an index, unique or check constraint of the table. */
+    /** Adds a policy; the first one of a table turns row-level security on, since it has no effect without. */
+    fun addPolicy(d: Diagram, tableId: String): Pair<Diagram, String> {
+        val id = newId("p")
+        return updateTable(d, tableId) { t ->
+            val names = t.rowSecurity.policies.map { it.name }.toSet()
+            val name = generateSequence(1) { it + 1 }.map { "${t.name}_policy" + if (it == 1) "" else "_$it" }.first { it !in names }
+            t.copy(rowSecurity = t.rowSecurity.copy(enabled = t.rowSecurity.enabled || names.isEmpty(), policies = t.rowSecurity.policies + Policy(id, name)))
+        } to id
+    }
+
+    fun updatePolicy(d: Diagram, tableId: String, id: String, change: (Policy) -> Policy): Diagram =
+        updateTable(d, tableId) { t -> t.copy(rowSecurity = t.rowSecurity.copy(policies = t.rowSecurity.policies.map { if (it.id == id) change(it) else it })) }
+
+    /** Removes an index, unique or check constraint or policy of the table. */
     fun deleteTableItem(d: Diagram, tableId: String, itemId: String): Diagram = updateTable(d, tableId) { t ->
         t.copy(
             indexes = t.indexes.filter { it.id != itemId },
             uniqueConstraints = t.uniqueConstraints.filter { it.id != itemId },
             checkConstraints = t.checkConstraints.filter { it.id != itemId },
+            rowSecurity = t.rowSecurity.copy(policies = t.rowSecurity.policies.filter { it.id != itemId }),
         )
     }
 

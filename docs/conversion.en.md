@@ -31,6 +31,8 @@ Principles:
 |---|---|---|---|---|---|---|---|
 | Schemas | kept; `dbo` becomes `public` | removed | removed | removed | kept; `dbo` becomes `public` | kept (users in Oracle); `public` and `dbo` are dropped if the model has no default schema there | kept; `public` becomes `dbo` |
 | Default schema of the diagram | kept; `dbo` becomes `public` | removed | removed | removed | kept; `dbo` becomes `public` | kept; `public` and `dbo` become empty (the user's own schema) | kept; `public` becomes `dbo` |
+| Extensions (list of the model) | kept | removed | removed | removed | removed | removed | removed |
+| Own SQL | kept; check it | kept; check it | kept; check it (no note from MariaDB) | kept; check it (no note from MySQL) | kept; check it | kept; check it | kept; check it |
 | Column types | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) | see [Types](#types) |
 | Key generation (serial, identity, autoincrement) | identity | AUTOINCREMENT only on the single `INTEGER` primary key | AUTO_INCREMENT: one column per table, the first of a key, without default | like MySQL | identity | identity: one column per table (the primary key first), without a default | IDENTITY: one column per table (the primary key first), without a default |
 | Views | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query | kept; check the query |
@@ -45,6 +47,7 @@ Principles:
 | Name of the primary key | kept | kept | dropped (always `PRIMARY`) | like MySQL | kept | kept | kept |
 | Collations (COLLATE) | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ |
 | Table options (free text) | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ | removed¹ |
+| Row-level security, `security_invoker` of views | kept | removed | removed | removed | removed | removed | removed |
 | STRICT, WITHOUT ROWID | removed | kept | removed | removed | removed | removed | removed |
 | Comments | kept | kept (as `--` in the SQL) | kept | kept | kept | kept (on indexes as `--` in the SQL) | kept (as the extended property `MS_Description`) |
 | Notes, categories, layout, colors | kept | kept | kept | kept | kept | kept | kept |

@@ -2,6 +2,15 @@ import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
+buildscript {
+    dependencies {
+        constraints {
+            // Kover brings 2.3.32, which has CVE-2026-84939; only the build uses it. Remove when Kover brings 2.3.35 or newer.
+            classpath("org.freemarker:freemarker:2.3.35")
+        }
+    }
+}
+
 plugins {
     // the root project's build task (Kotlin/Wasm applies it to the root project as well)
     base

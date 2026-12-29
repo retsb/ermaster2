@@ -213,6 +213,17 @@
             ]
           },
           {
+            "id": "i_name_trgm",
+            "name": "member_name_trgm_idx",
+            "method": "gin",
+            "columns": [
+              {
+                "column": "c16",
+                "operatorClass": "gin_trgm_ops"
+              }
+            ]
+          },
+          {
             "id": "i81",
             "name": "member_tags_idx",
             "method": "gin",
@@ -633,7 +644,30 @@
         ],
         "rawConstraints": [
           "EXCLUDE USING gist (loan_period WITH &&) WHERE (\"order\" IS NOT NULL)"
-        ]
+        ],
+        "rowSecurity": {
+          "enabled": true,
+          "forced": true,
+          "policies": [
+            {
+              "id": "p1",
+              "name": "own_loans",
+              "using": "returned IS NOT NULL OR EXISTS (SELECT 1 FROM member m WHERE m.id = member_id AND m.email = CURRENT_USER)",
+              "check": "member_id IS NOT NULL"
+            },
+            {
+              "id": "p2",
+              "name": "no_blocked_members",
+              "command": "INSERT",
+              "roles": [
+                "pg_monitor"
+              ],
+              "restrictive": true,
+              "check": "member_id > 0",
+              "comment": "Checked besides the other one"
+            }
+          ]
+        }
       },
       {
         "id": "t69",
@@ -668,7 +702,31 @@
             "type": "integer",
             "notNull": true
           }
-        ]
+        ],
+        "rowSecurity": {
+          "enabled": true,
+          "policies": [
+            {
+              "id": "p3",
+              "name": "everyone_reads",
+              "command": "SELECT",
+              "using": "true"
+            },
+            {
+              "id": "p4",
+              "name": "own_reservation",
+              "command": "DELETE",
+              "using": "member_email = CURRENT_USER"
+            },
+            {
+              "id": "p5",
+              "name": "next_in_line",
+              "command": "UPDATE",
+              "using": "queue_position > 0",
+              "check": "queue_position >= 0"
+            }
+          ]
+        }
       },
       {
         "id": "t74",
@@ -747,7 +805,8 @@
           }
         ],
         "view": {
-          "sql": "SELECT l.id, m.display_name, b.title, upper(l.loan_period) AS due_at\nFROM lending.loan l\nJOIN member m ON m.id = l.member_id\nJOIN lending.copy c ON c.branch_id = l.branch_id AND c.copy_number = l.copy_number\nJOIN book b ON b.isbn = c.isbn\nWHERE l.returned IS NULL"
+          "sql": "SELECT l.id, m.display_name, b.title, upper(l.loan_period) AS due_at\nFROM lending.loan l\nJOIN member m ON m.id = l.member_id\nJOIN lending.copy c ON c.branch_id = l.branch_id AND c.copy_number = l.copy_number\nJOIN book b ON b.isbn = c.isbn\nWHERE l.returned IS NULL",
+          "securityInvoker": true
         }
       },
       {
@@ -1027,6 +1086,48 @@
         "id": "nc_more",
         "note": "n_more",
         "target": "n_about"
+      }
+    ],
+    "extensions": [
+      "vector",
+      "pg_trgm"
+    ],
+    "sqlBlocks": [
+      {
+        "id": "s_1",
+        "name": "member_no",
+        "position": "BEFORE_TABLES",
+        "sql": "CREATE SEQUENCE member_no START WITH 10000;"
+      },
+      {
+        "id": "s_2",
+        "name": "fee",
+        "position": "BEFORE_TABLES",
+        "sql": "CREATE TYPE fee AS (amount numeric(8,2), reason text);\nCOMMENT ON TYPE fee IS 'What a member owes';"
+      },
+      {
+        "id": "s_3",
+        "name": "lending.overdue_fee",
+        "position": "BEFORE_VIEWS",
+        "sql": "CREATE FUNCTION lending.overdue_fee(days integer) RETURNS public.fee\n\tLANGUAGE sql IMMUTABLE\n\tAS $$ SELECT ROW(days * 0.20, 'overdue')::public.fee; $$;"
+      },
+      {
+        "id": "s_4",
+        "name": "keep_code",
+        "position": "BEFORE_VIEWS",
+        "sql": "CREATE FUNCTION keep_code() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n\tNEW.code := OLD.code;\n\tRETURN NEW;\nEND;\n$$;"
+      },
+      {
+        "id": "s_5",
+        "name": "branch_code_stays (branch)",
+        "position": "AT_END",
+        "sql": "CREATE TRIGGER branch_code_stays BEFORE UPDATE ON branch\n\tFOR EACH ROW EXECUTE FUNCTION keep_code();"
+      },
+      {
+        "id": "s_6",
+        "name": "Rechte",
+        "position": "AT_END",
+        "sql": "GRANT SELECT ON ALL TABLES IN SCHEMA public TO PUBLIC;\nREVOKE SELECT ON member FROM PUBLIC;"
       }
     ]
   }

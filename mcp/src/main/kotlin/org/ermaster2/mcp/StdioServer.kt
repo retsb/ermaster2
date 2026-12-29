@@ -37,12 +37,12 @@ object StdioServer {
     /** Tools that pick the file, followed by the model tools. */
     fun tools(host: FileHost): List<McpTools.Tool> = listOf(
         McpTools.Tool(
-            "open_model", "Opens an existing .erm2 file; the other tools then work on it.",
+            "open_model", "Opens an existing .erm2 file; the other tools then work on it, until another one is opened. Every change is saved to it at once. For a new file use new_model.",
             buildJsonObject { putJsonObject("path") { put("type", "string"); put("description", "Path of the .erm2 file") } },
             listOf("path"),
         ) { _, a -> host.open(Path.of(a.string("path"))) },
         McpTools.Tool(
-            "new_model", "Creates an empty model in a new .erm2 file for a database and opens it.",
+            "new_model", "Creates an empty model in a new .erm2 file for a database and opens it. Refused if the file exists (open_model opens it). The database decides which types and features the model offers; convert_model makes a copy for another one.",
             buildJsonObject {
                 putJsonObject("path") { put("type", "string"); put("description", "Path of the new .erm2 file") }
                 putJsonObject("database") {

@@ -772,6 +772,26 @@
         "target": "t1"
       }
     ],
-    "defaultSchema": "sales"
+    "defaultSchema": "sales",
+    "sqlBlocks": [
+      {
+        "id": "s_1",
+        "name": "sales.receipt_no",
+        "position": "BEFORE_TABLES",
+        "sql": "CREATE SEQUENCE sales.receipt_no START WITH 1000;"
+      },
+      {
+        "id": "s_2",
+        "name": "sales.net",
+        "position": "BEFORE_VIEWS",
+        "sql": "SET SCHEMA sales;\nCREATE ALIAS sales.net AS $$ double net(double gross) { return gross / 1.19; } $$;\nSET SCHEMA PUBLIC;"
+      },
+      {
+        "id": "s_3",
+        "name": "Rechte",
+        "position": "AT_END",
+        "sql": "SET SCHEMA sales;\nGRANT SELECT ON venue.show TO PUBLIC;\nSET SCHEMA PUBLIC;"
+      }
+    ]
   }
 }

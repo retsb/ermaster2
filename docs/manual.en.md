@@ -68,6 +68,10 @@ Contents:
   bar and the system dialogs (file chooser, color chooser, questions) stay light.
 
   ![Dark appearance](images/editor-dark-en.png)
+- **SQL in color:** fields that hold SQL (the query of a view, own SQL, conditions, expressions, free text) highlight keywords, strings, numbers, functions, comments and names in quotes. Words
+  that the model's database also allows as names, e.g. `TYPE`, are mostly colored only in capitals. The colors help with reading, they are no check.
+- **Side panel or dialogs:** **Settings → Edit properties** chooses where the properties are: "In the side panel" (default) or
+  "In dialogs", see [Properties in dialogs](#properties-in-dialogs).
 - **Help:** **Help → Manual (in the browser)** opens this manual on GitHub, in the language set. **Help → About
   ERMaster2…** shows the version, the license (Apache License 2.0), the project page and the Java runtime in use. The
   buttons **License** and **Third-party components** show the license text and the list of bundled libraries with their
@@ -92,6 +96,8 @@ Contents:
 | **Save** (Ctrl+S) | saves as `.erm2` |
 | **Save As…** (Ctrl+Shift+S) | new file name |
 | **Save for another database…** | copy of the model for another database as a new `.erm2`, see [Save for another database](#save-for-another-database) |
+| **Compare with an older version…** | shows what has changed since an older `.erm2`, see [Compare with an older version](#compare-with-an-older-version) |
+| **Track changes from now on** | remembers the current state and shows what changes from there, see [Compare with an older version](#compare-with-an-older-version) |
 
 - **Save** first writes the whole file next to the old one, then replaces it in one step; an interruption leaves no
   half-written file. The file keeps its permissions, and a new file gets the usual ones.
@@ -157,10 +163,12 @@ matching JDBC driver:
 - **Constraint names** that PostgreSQL generated itself (`orders_pkey`, `orders_customer_id_fkey` …) stay empty in the
   model; on export PostgreSQL generates them the same way again. Names chosen by hand are taken over.
 - **Not taken over** (listed in the import notes): triggers, functions, own types (columns keep the type name, e.g.
-  `shop.mood`), standalone sequences, partitions (only the partitioned table), inheritance (INHERITS), UNLOGGED, foreign
+  `shop.mood`), standalone sequences, partitions (only the partitioned table), inheritance (INHERITS), UNLOGGED, row-level security of single partitions, foreign
   keys to tables in schemas that were not chosen, and on index columns a collation of their own (`COLLATE`) and a place
   of the NULLs that differs from the default (`NULLS FIRST`/`NULLS LAST`). Objects of extensions (e.g. PostGIS) are skipped silently; columns
-  keep their types. The export creates the extension itself again only for pgvector.
+  keep their types. Privileges (`GRANT`) are not taken over either, without a note.
+- **Extensions:** those a table, an index or a view depends on are taken over. The import notes name the others, see
+  [Extensions](#extensions-postgresql).
 - PostgreSQL writes expressions back in its own form, e.g. `CHECK (price >= 0::numeric)` or view queries with fully
   written-out joins. This means the same as the original text.
 
@@ -349,10 +357,22 @@ or a hand-written script. The file is only read.
   columns in the table as they stand in the key; the other columns keep their places. This way the diagram shows the key
   as it is, and the export writes it the same way. The import notes name the table. This holds for every import, also
   those from a database.
-- **Not taken over** (listed in the import notes, with line number): triggers, functions, comments on constraints, own types, standalone
-  sequences, partitions, data (`INSERT`, `COPY`), `COLLATE` and `NULLS FIRST`/`NULLS LAST` on index columns where they
+- **Taken over as [own SQL](#own-sql):** functions, procedures, packages, own types and domains, standalone sequences, roles and triggers as one block
+  each, all privileges (`GRANT`, `REVOKE`, `DENY`) together in one block “Privileges”. The import notes list them. Only the usual lines of `pg_dump` for the schema `public` (also `REVOKE … FROM PUBLIC`; if you mean it, add it to the block) and
+  `GRANT REFERENCES ON …` for Oracle, which the export writes itself, are passed over without a note.
+  - The import chooses the **position** so that the export runs again: a function that a default or check needs comes before the tables, otherwise
+    before the views, and at the end if it reads views itself or calls such a function. Triggers and privileges stand at the end.
+  - Later changes (`ALTER TYPE … ADD VALUE`, `DISABLE TRIGGER`) and comments (`COMMENT ON FUNCTION`) are part of the block, and so are comments on the lines right before
+    the statement. Owners (`OWNER TO`, `DEFINER`, `AUTHORIZATION`) are left out: the owner is whoever runs the script.
+  - The import does not take over **passwords** of roles.
+  - If the script lacks roles that get privileges (`pg_dump` writes none), the import notes name them. They must exist before the exported script runs.
+  - If the script has `SET search_path` (PostgreSQL) or `SET SCHEMA` (H2) with a schema other than the usual one, the block has it too, so that
+    names without a schema mean the same. Tables that use own types, functions and sequences without a schema get it added, and so do policies, also for the tables and views in their subqueries. Queries of views stay as they are. This is not possible for Oracle (`CURRENT_SCHEMA`); check names without a schema there.
+  - For MySQL and MariaDB an `sql_mode` under which a routine reads differently (e.g. `ANSI_QUOTES`) stays in the block.
+- **Not taken over** (listed in the import notes, with line number): comments on constraints, partitions with their triggers, privileges and policies,
+  synonyms, data (`INSERT`, `COPY`), `COLLATE` and `NULLS FIRST`/`NULLS LAST` on index columns where they
   differ from the usual (for SQLite, `name COLLATE NOCASE` stays as an expression), unknown statements and parts that ERMaster2 does not understand. The
-  other statements are read anyway. Statements without effect on the diagram (`SET`, `GRANT`, `DROP`, `OWNER TO` …) and
+  other statements are read anyway. Statements without effect on the diagram (`SET`, `DROP`, `OWNER TO` …) and
   commands of the command-line tools (psql: `\connect`, SQL*Plus: `prompt`, `rem`, sqlcmd: `:setvar`) are skipped silently.
 - The file may be UTF-8 or Windows-1252.
 
@@ -566,6 +586,70 @@ without a schema of their own. It is in the overview (nothing selected).
 - **SQL text stays as it is:** names without a schema in the queries of views, check constraints and defaults do not get
   one. For a view that works whatever the connection, name the schema in the query (`FROM sales.customer`).
 
+### Extensions (PostgreSQL)
+
+Some types and indexes exist in PostgreSQL only with an extension. The SQL export creates them at the beginning of the script
+(`CREATE EXTENSION IF NOT EXISTS …`), so that it also runs in an empty database. They must be installed on the server.
+
+![Extensions in the overview](images/extensions-en.png)
+
+- **Found automatically** are the common ones, as soon as a table needs them:
+
+  | Extension | Found by |
+  |---|---|
+  | `vector` | types and index methods of [pgvector](#vectors-pgvector) |
+  | `pg_trgm` | operator class `gin_trgm_ops` or `gist_trgm_ops` |
+  | `btree_gist`, `btree_gin` | gist or gin index without an operator class over a simple type (`uuid`, `integer`, `text`, `date` …), also in `EXCLUDE USING gist (room_id WITH =, …)` |
+  | `citext`, `hstore`, `ltree` | columns of this type |
+
+- **Others** are chosen in the overview (nothing selected) with **Add extension**. Typing filters the list, and a name that is not in it
+  can be added just as well. The icon beside an extension removes it again. This is needed e.g. for `postgis` or one that
+  only an expression, a view or a gist or gin index over an enum needs. Only PostgreSQL has this choice. If such an
+  extension needs others, the export creates them too (`CASCADE`).
+- **Import from an SQL file:** every `CREATE EXTENSION` goes into the list, except `plpgsql`, which every database has.
+- **Import from a database:** the extensions that the tables, indexes or views read depend on go into the list. The import notes name
+  the others (e.g. `pg_stat_statements`).
+- The import does not take over a schema of an extension's own and its version.
+- **Copying into another model** does not take the list along; add extensions that are not found automatically there by hand.
+
+### Own SQL
+
+The model does not know functions, own types, triggers, roles and grants. So that the exported script is complete all the same, it holds
+named SQL blocks and writes them into the SQL export. This works with every database.
+
+![Own SQL in the overview](images/own-sql-en.png)
+
+- **+ Own SQL** in the overview (nothing selected) creates a block. A click on a block opens it in the panel; **Esc** or
+  **Back to the overview** leads back. The search (Ctrl+F) finds blocks by name and text.
+- **Position in the export:**
+
+  | Position | Meant for |
+  |---|---|
+  | Before the tables | types, sequences, roles and functions that tables need, e.g. in defaults |
+  | Before the views | functions that read tables and are used in views; tables, indexes and foreign keys exist by then |
+  | At the end | triggers and grants |
+
+  Several blocks of the same position come in the order of the list; the arrows move them.
+- The text stays as it is. Only what the database's command line program needs to run it is added where it is missing: a `;` at the end,
+  `/` after PL/SQL for Oracle, `DELIMITER` around routines with `;` in their body for MySQL and MariaDB, `GO` for SQL Server. If a block for Oracle holds several
+  routines, `/` belongs between them; one block per routine is simpler.
+- PostgreSQL checks functions when they are created. Before the tables and before the views the export switches that off (`check_function_bodies`),
+  because a function may use something the script creates only later.
+- Types that a block before the tables creates (`CREATE TYPE`, `CREATE DOMAIN`) count as known in the check.
+- **Check:** a warning names tables and views that the model does not have (e.g. after renaming) or that are created only after the block. It looks where only a
+  table can stand: `CREATE TRIGGER … ON`, `CREATE POLICY … ON`, `ALTER TABLE`, `GRANT`/`REVOKE … ON`, `REFERENCES`, `RETURNS SETOF`, `%ROWTYPE`. It also finds
+  typing errors at the start of a statement (`GRNAT SELECT …`, `CREATE TRIGER …`, `CREATE TYPE … AS ENMU`) and parentheses, quotes and comments that are not closed. ERMaster2 does not
+  check the bodies of functions, schemas the model does not use and the rest of the SQL; only the database can tell whether it is valid.
+
+  ![Warning about a missing table](images/own-sql-check-en.png)
+- **Drop tables first** does not drop own types and functions. If the script is to run several times, put that into the block, e.g.
+  `DROP TYPE IF EXISTS mood CASCADE;` or `CREATE OR REPLACE FUNCTION …`.
+- **Enter no passwords:** the text is readable in the `.erm2` file.
+- The [import from an SQL file](#import-from-an-sql-file) creates such blocks itself. The import from a running database only names functions, types and triggers
+  in the import notes; a dump of the database brings them into the model (e.g. `pg_dump --schema-only`, `mysqldump --no-data --routines`).
+
+![An SQL block in the panel](images/own-sql-block-en.png)
+
 ### Save for another database
 
 **File → Save for another database…** creates a copy of the model for another database as a new `.erm2` file, e.g. a
@@ -585,7 +669,7 @@ PostgreSQL model for MySQL. The open model stays unchanged.
 - **Report:**
   - **Errors in the result**: what the check reports as errors in the new model.
   - **Please check**: SQL text written for the old database (view queries, check constraints, defaults with functions,
-    index conditions), taken over unchanged. Common defaults such as `now()` are translated (`CURRENT_TIMESTAMP`).
+    index conditions, [own SQL](#own-sql)), taken over unchanged. Common defaults such as `now()` are translated (`CURRENT_TIMESTAMP`).
   - **Removed**: what the target does not have, e.g. schemas, index methods such as `gin`, operator classes, INCLUDE,
     DEFERRABLE, NULLS NOT DISTINCT, collations, table options, key generation where it is not possible there.
   - **Changed**: types with a loss (e.g. the time zone), renamed tables and indexes, plain instead of materialized
@@ -598,6 +682,31 @@ PostgreSQL model for MySQL. The open model stays unchanged.
 
 What happens to views, constraints, indexes, foreign keys, names, types and defaults per target database is summed up
 in [Save for another database – what changes](conversion.en.md).
+
+### Compare with an older version
+
+**File → Compare with an older version…** asks for an older `.erm2` file of the model, e.g. one from git or a backup, and shows
+to the left of the canvas what has changed in the schema since then.
+
+![List of the differences beside the canvas](images/compare-en.png)
+
+- `+` is new, `−` is gone, `~` has changed; the old and the new value stand below.
+- **A click leads to the element** and opens the column, index, constraint or policy in the properties panel. What was removed from a table leads to
+  the table; a removed table, view or relationship cannot be clicked. With properties in dialogs the click only selects the element; a double click on the canvas opens it. Own SQL
+  and settings of the model open their dialog at once.
+- The list stays while you go on working and follows every change, also an unsaved one. The ✕ closes it.
+- What is compared and when renames are recognized is described in [Comparing two versions](#comparing-two-versions);
+  the same rules hold for the command line.
+
+**Migration script…** shows the SQL that takes a database from the old state to the new one, to copy or save.
+It is a draft: please read [Migration script](#migration-script) first.
+
+![Migration script](images/migration-en.png)
+
+**File → Track changes from now on** needs no older file: ERMaster2 remembers the current state, also an unsaved one, and the list and the script
+grow with every change. Saving does not affect this. The script holds the result, not every step: a column that was created and deleted
+again does not appear in it. The starting state is remembered only until the model or the list is closed; before that, ERMaster2 asks if the script
+has not been saved or copied yet (for databases without a script whenever something has changed). For work over a longer time keep a copy of the file and compare with it later.
 
 ### Changes from outside, e.g. by an AI
 
@@ -647,16 +756,21 @@ The AI's tools:
 |---|---|
 | `get_model`, `describe_table` | overview of the model, details of one table |
 | `validate_model`, `generate_ddl` | the same check and hints as in the app; DDL for the model's database, with the options of the [SQL export](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, only those the database offers). Without them, the options stored in the model hold; one given here holds for that call only |
-| `export_ddl`, `export_image` | write the DDL or the diagram as PNG (scale, default 2 as in the app) or SVG to a file, like **File → Export**. Default is `<name>.sql` or `<name>.png` next to the model's file; relative paths start in its folder. Only `.sql`/`.ddl` or `.png`/`.svg`; the AI replaces an existing file only explicitly |
+| `compare_model` | what changed in the schema since an older version of the model (another `.erm2` file), see [Comparing two versions](#comparing-two-versions) |
+| `generate_migration` | SQL script that takes a database from an older version of the model to this one, see [Migration script](#migration-script); runs nothing |
+| `export_ddl`, `export_image` | write the DDL or the diagram as PNG (scale, default 2 as in the app) or SVG to a file, like the **Export** menu. Default is `<name>.sql` or `<name>.png` next to the model's file; relative paths start in its folder. Only `.sql`/`.ddl` or `.png`/`.svg`; the AI replaces an existing file only explicitly |
 | `show_diagram` | the diagram as an image for the AI itself, e.g. to look at the layout after `auto_arrange` (large diagrams scaled down to at most 2000 pixels) |
 | `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
 | `set_default_schema` | set or empty the [default schema](#default-schema) of the model |
+| `set_extensions` | set the [extensions](#extensions-postgresql) the export creates besides those found automatically (PostgreSQL) |
+| `get_own_sql`, `set_own_sql`, `delete_own_sql` | read [own SQL](#own-sql), create or change it (text, position, order), delete it |
 | `add_columns`, `update_column`, `drop_columns` | add, change and delete columns |
 | `add_relationship`, `drop_relationship` | create foreign keys (with new or existing columns) and delete them |
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | create and delete indexes, add missing indexes on foreign key columns |
 | `add_unique_constraint`, `add_check_constraint`, `drop_constraint` | create and delete unique and check constraints |
 | `add_view`, `update_view` | create and change views with their query; the app derives the columns from the query |
-| `import_ddl` | take over tables, views, indexes and foreign keys from SQL (`CREATE TABLE …`) for the model's database; foreign keys may reference existing tables, existing tables stay unchanged, and whatever is not understood comes back to the AI as a warning |
+| `set_row_security`, `set_policy`, `delete_policy` | switch [row-level security](#row-level-security-postgresql) of a table on, create, change and delete policies (PostgreSQL) |
+| `import_ddl` | take over tables, views, indexes, foreign keys and [own SQL](#own-sql) (functions, triggers, privileges …) from SQL (`CREATE TABLE …`) for the model's database; foreign keys may reference existing tables, existing tables and blocks stay unchanged, and whatever is not understood comes back to the AI as a warning |
 | `get_layout`, `move_elements`, `auto_arrange` | read positions and sizes, move tables, views and notes, arrange everything automatically (like **Edit → Arrange all automatically**) |
 | `add_note`, `set_category` | create notes, put tables into categories |
 | `convert_model` | save a copy of the model for another database as a new `.erm2`, like [Save for another database](#save-for-another-database); the open model stays unchanged. The default is `<name>-<database>.erm2` next to the model's file; the AI replaces an existing file only when it says so. With `dry_run` the AI only gets the report and the choices, with `choices` it picks other types; what changes is in [conversion.en.md](conversion.en.md) |
@@ -691,6 +805,9 @@ claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio
 - If the same file is open in the app, the changes appear there like
   [changes from outside](#changes-from-outside-eg-by-an-ai): highlighted, with **Keep** and **Discard**.
 - Only `.erm2` files; `.erm` files are imported in the app.
+- On **Linux without a desktop** (server, container, CI) the packages install too, without a menu entry; the
+  [command line](#command-line) works there as well. Showing, exporting and arranging the diagram needs the system
+  libraries libGL, libX11 and libfontconfig. On Debian, Ubuntu and Fedora the installation brings them along; if they are missing, the answer says so.
 
 ### Command line
 
@@ -709,6 +826,8 @@ ermaster2-cli shop.erm2 describe-table orders
 ermaster2-cli shop.erm2 generate-ddl --drop-tables --comments=false > schema.sql
 ermaster2-cli shop.erm2 import-ddl --sql-file more.sql --dry-run
 ermaster2-cli shop.erm2 convert-model sqlite --path shop-sqlite.erm2
+ermaster2-cli shop.erm2 compare-model shop-old.erm2
+ermaster2-cli shop.erm2 generate-migration shop-old.erm2 > migration.sql
 ```
 
 | System | Program |
@@ -733,9 +852,139 @@ The installation does not put the folder on the search path; give the full path 
   The command line only knows the file: save unsaved changes in the app first, otherwise the state of the file replaces
   them (undo brings them back).
 - **Exit codes:** 0 done; 1 refused, or `validate-model` found errors or a damaged file (warnings and hints do not count); 2 wrong usage;
-  3 the file is missing or cannot be read or written. Error messages go to stderr.
+  3 the file is missing or cannot be read or written; 4 `compare-model` found differences. Error messages go to stderr.
 - Output to files and pipes is UTF-8. Windows PowerShell 5.1 reads it in its own code page and drops `"` in arguments;
   for SQL files, prefer `export-ddl` to `>` there.
+
+### Comparing two versions
+
+`compare-model` shows what changed in the schema since an older version, for example the one in git
+(in the app: [Compare with an older version](#compare-with-an-older-version)):
+
+```bash
+git show HEAD:./shop.erm2 > shop-old.erm2
+ermaster2-cli shop.erm2 compare-model shop-old.erm2
+```
+
+```
+4 difference(s):
+~ table customer
+  ~ column mail: renamed from email; type varchar(50) → varchar(100)
+  + column phone: type varchar(20); not null
+  - column fax: type text
++ relationship orders → customer: columns customer_id=id; child table orders; parent table customer; on delete CASCADE
+```
+
+- `+` is new, `-` is gone, `~` has changed. With differences the command ends with exit code 4, without any with 0.
+- **What reaches the database is compared:** tables, columns, keys, constraints, indexes, relationships, views, policies, comments,
+  extensions and own SQL. Positions, colors, notes, categories, cardinalities and export options do not count.
+- **Renames** are recognized because tables and columns have a fixed ID in the file. This requires that the new version was edited on from the
+  old one. Two separate imports each count their IDs anew: where these contradict the names, the comparison goes by the names and says so.
+  What was renamed then appears as removed and added, and a single rename may also be recognized wrongly.
+- Both models must be for the same database.
+
+### Migration script
+
+`generate-migration` writes an SQL script from the same two versions that takes a database from the old state to the new one:
+
+```bash
+ermaster2-cli shop.erm2 generate-migration shop-old.erm2 > migration.sql
+```
+
+For the example above (PostgreSQL):
+
+```sql
+/* Draft of a migration, please review: it assumes that the database matches the old model.
+   What deletes data or may change it is commented out. */
+
+BEGIN;
+
+/* Removed (deletes data, so commented out) */
+
+-- ALTER TABLE customer DROP COLUMN fax;
+
+/* Schemas and renames */
+
+ALTER TABLE customer RENAME COLUMN email TO mail;
+
+/* Columns */
+
+ALTER TABLE customer ALTER COLUMN mail TYPE varchar(100);
+-- phone is NOT NULL without a default: fails if the table has rows.
+ALTER TABLE customer ADD COLUMN phone varchar(20) NOT NULL;
+
+/* Foreign keys */
+
+-- Fails if existing data violates it.
+ALTER TABLE orders
+    ADD FOREIGN KEY (customer_id)
+    REFERENCES customer (id)
+    ON DELETE CASCADE
+;
+
+COMMIT;
+```
+
+**The script is a draft: please read it before running it**, and try it on a copy of the database first. ERMaster2 does not run it.
+
+- **Precondition:** the database has the state of the old model. ERMaster2 does not check that. The script addresses constraints without a name by the
+  name PostgreSQL gives them; for the others it looks the name up itself when it runs.
+- **Commented out** (`-- `) is what deletes data or may change it: removed tables, columns, extensions and schemas, and types that do not hold every old value
+  unchanged. Remove the comment signs if that is what you want. Other statements may depend on it; without it the script then fails.
+- **Existing data** can make a statement fail, such as `NOT NULL` without a default or a new key; a comment points it out.
+  For PostgreSQL and SQLite everything is in one transaction: if something fails, the database stays as it was.
+  **MySQL, MariaDB, H2 and Oracle** cannot do that, see below.
+- **What depends on a changed column** (views, foreign keys, policies, generated columns) is dropped before and created again after.
+  Such views lose their privileges (`GRANT`), so grant them again if needed; materialized ones are filled anew.
+- **To be done by hand** is what stands under this heading: changed own SQL at the place where the export has it (new own SQL is part of the
+  script), and at the end removed own SQL, table options, constraints as free text and (not for MySQL, MariaDB and SQLite) another order of the columns. The script does not know views and triggers that own SQL creates; if they depend on a changed column, PostgreSQL reports it. MySQL, MariaDB and (for renamed columns and tables) H2, SQL Server and Oracle report it only the next time the view or trigger is used.
+- The [options of the SQL export](#sql) stored in the new model apply, for example without foreign keys or comments.
+  What exists already by the options of the old model stays.
+
+For **MySQL and MariaDB** there is more to know:
+
+- Neither can roll back changes of the schema. If a statement fails, everything before it stays changed. So make a **backup** first, and decide
+  first which of the commented statements are to run. The script changes each table in as few statements as possible.
+- It turns on strict mode for its connection (`STRICT_ALL_TABLES`), so that a value that does not fit is an error instead of being changed silently. If the script stops, the mode stays until the connection ends.
+- A new column that is `NOT NULL` without a default does not fail: existing rows get 0, empty text and so on. A comment points it out.
+- If a check constraint without a name goes, the script creates all unnamed ones of the table again, as the server does not say which is which. Unnamed ones that own SQL
+  added are lost by that, so give them names there.
+- New and moved columns get the place they have in the model.
+- Views that merely use a renamed column or table have to be in the model with an adapted query; the database does not adapt them.
+
+For **H2** there is more to know:
+
+- H2 cannot roll back changes of the schema either: make a **backup** first, and decide first which of the commented statements are to run.
+- H2 cannot move a table to another schema. The script creates it anew and copies the rows; dropping the old one stands at the end as a comment. A comment names what is not copied; privileges and triggers do not go over either.
+- New columns get the place they have in the model. H2 cannot move existing ones; a comment names the table.
+- For check constraints without a name the same holds as for MySQL and MariaDB.
+
+For **SQL Server** there is more to know:
+
+- The script runs in one transaction across all `GO` batches. If anything goes wrong, everything stays as it was and the rest is not run. So always run the whole script, with `sqlcmd` or SQL Server Management Studio. Own SQL has two limits: a `RAISERROR` in it does not stop the script, and statements SQL Server refuses in a transaction (such as `CREATE FULLTEXT CATALOG`) make it fail.
+- Privileges, triggers and indexes that exist only in the database or in own SQL do not go over to a table created anew, and privileges are lost when a table changes its schema. A comment names the table.
+- `IDENTITY` can neither be added to an existing column nor removed from it. The script creates the table anew and copies the rows; dropping the old one stands at the end as a comment.
+- SQL Server cannot convert some types into each other, for example `int` into `date`. The column then has to be created anew and loses its values; the script has that as a comment.
+- New columns always stand at the end of the table; a comment names the tables whose order differs from the model.
+- For check constraints without a name the same holds as for MySQL and MariaDB.
+
+For **Oracle** there is more to know:
+
+- The script is for `SQL*Plus` or SQLcl. Oracle cannot roll back changes of the schema either: make a **backup** first, decide first which of the commented statements are to run, and use `WHENEVER SQLERROR EXIT` so that it stops at the first error.
+- The script changes a type directly only if the new one holds the same kind of values and is larger. Everything else stands in the script as a comment and often works only in an empty column. Types such as `clob`, `blob` and `json` cannot be converted at all; the column then has to be created anew and loses its values.
+- An existing column cannot become an identity, and a table cannot change its schema, as schemas are users. The script creates the table anew and copies the rows; dropping the old one stands at the end as a comment. Privileges and triggers do not go over. The script does not create new users, it only names them.
+- New columns always stand at the end of the table; a comment names the tables whose order differs from the model.
+- For check constraints without a name the same holds as for MySQL and MariaDB.
+
+For **SQLite** there is more to know:
+
+- `ALTER TABLE` can do little in SQLite: rename, append simple columns, drop unused ones. For everything else (type, `NOT NULL`, default, keys, checks, foreign keys, order) the script creates the table anew, copies the rows and drops the old one. For large tables this takes time and space.
+- **No values are lost:** a removed column stays in the new table without its constraints. If the new type may change values (`007` becomes 7 in a column for numbers), the old ones stay in a second column `migration_old_…`. The `DROP COLUMN` for both stands in the script as a comment.
+- Before dropping, the script checks that all rows are there, that the old table has only columns the old model knows, and that `foreign_keys` is off. Otherwise it takes everything back. So first run any `DROP COLUMN` an earlier script left as a comment.
+- In the program `sqlite3`, run it with `sqlite3 -bail file.db < script.sql`: without `-bail` it goes on after an error and still runs later statements. Do not begin a transaction before.
+- If rows violate a new foreign key, the script takes everything back. For foreign keys that were there before it only lists such rows.
+- **Triggers** on a table created anew are gone. The script names the tables and the own SQL that has to run again because of that.
+- SQLite knows comments only as part of `CREATE TABLE`. A changed comment comes along only when the table is created anew for another reason.
 
 ## Selecting and editing
 
@@ -772,6 +1021,41 @@ The installation does not put the folder on the search path; give the full path 
 - **Size:** selected tables have a handle on the right for the width, notes one at the bottom right for width and
   height. Tables cannot be dragged narrower than their content.
 
+### Properties in dialogs
+
+If you prefer to work with dialogs, as in the old ERMaster, choose **Settings → Edit properties → In dialogs**. The side panel
+disappears and the diagram gets its room. The choice is remembered.
+
+- A **double click** on an element opens its properties, on a column the table with that column. A double click on the
+  **empty canvas** opens those of the model: database, default schema, extensions, own SQL and hints.
+- **Enter** does the same for the selected element, and so do **Properties…** in the context menu and **Edit → Properties…**. With
+  several elements selected the dialog shows what they have in common, e.g. color and schema.
+- Names in the diagram are changed with **F2** or **Rename** in the context menu when this setting is on.
+
+![Dialog of a table, tab "Columns"](images/properties-dialog-en.png)
+
+A table has the tabs **Columns**, **Indexes**, **Constraints**, **Policies** (PostgreSQL only) and **General** (comment, color,
+categories, table options). The list is on the left, the selected element on the right:
+
+![Dialog of a table, tab "Indexes"](images/properties-dialog-indexes-en.png)
+
+A view has the tabs **Query**, **Columns** and **General**:
+
+![Dialog of a view, tab "Query"](images/properties-dialog-view-en.png)
+
+The model has the tabs **General** (database, default schema, extensions), **Own SQL** and **Hints**. A click on the hints in the status bar
+opens this tab at once:
+
+![Dialog of the model, tab "Own SQL"](images/properties-dialog-model-en.png)
+
+Relationships, notes and categories have a plain dialog without tabs. In the search bar (Ctrl+F) **Properties…** opens the dialog of the current hit, for own SQL the one of the model.
+
+- Changes show in the diagram at once and are checked at once. **OK** makes **one undo step** of all of them.
+- **Cancel** or Esc restores the state before the dialog was opened. If that was a mistake, **Redo** (Ctrl+Y) brings the changes back.
+- When a hint or **Select** (schemas) leads from the dialog of the model to another element, the changes made so far are kept as an undo step.
+- While a dialog is open, an AI cannot change the model through the AI interface; it is told so. If another program changes the
+  file, the dialog closes: your own changes stay as one undo step, those of the file are added as another.
+
 ### Aligning
 
 ![Align in the panel of a multiple selection](images/align-en.png)
@@ -805,7 +1089,9 @@ in
 - names, schemas and comments of tables and views, and the queries of views,
 - names and comments of columns,
 - names of indexes, unique and check constraints (for check constraints also in the condition),
-- texts of notes and names of relationships.
+- names, conditions, roles and comments of policies,
+- texts of notes and names of relationships,
+- names and text of [own SQL](#own-sql).
 
 All matches are highlighted in yellow. The current match is selected and, if needed, brought to the center of the
 canvas; for a column match the panel expands the column. The bar shows which match it is, e.g. "3 of 4: Column
@@ -863,12 +1149,13 @@ probable mistake.
 
 | Warning | Example |
 |---|---|
-| unknown type (own type or extension?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
+| unknown type (own type or extension?) | `isbn`, `geometry(Point, 4326)`, `public.mood` |
 | name needs quotes in SQL (upper case, special characters, reserved word); Japanese names and lower-case umlauts need none (`顧客`, `größe`), in H2 and Oracle only `ß` and upper-case umlauts do | `Mail Address`, `order`, `ステータス・区分` |
 | name longer than 63 bytes (PostgreSQL truncates it), constraints too | |
 | MySQL and MariaDB: a foreign key has the name of an index of its table; without a fitting index the database creates one with the foreign key's name, which is then a duplicate | foreign key and index `by_customer` |
 | a table without a schema has the name of one in the usual schema, and the diagram has no [default schema](#default-schema): in the current schema of the connection they may be the same | `customer` next to `public.customer` |
 | H2: a foreign key from a table with a schema to one without, and the diagram has no [default schema](#default-schema): H2 looks for the table in `public` | `sales.invoice` → `customer` |
+| PostgreSQL: policy without a condition; policies without row-level security enabled; row-level security without a permissive policy | |
 | element is skipped on export | index without columns, view without query, empty check constraint |
 | foreign key column does not match the type of the referenced column | `text` → `bigint` |
 | the database lacks something, the export leaves it out | schema, index method `gin`, index options or DEFERRABLE in a SQLite model, index on `lower(email)` with MariaDB or H2, ON UPDATE with Oracle |
@@ -878,7 +1165,7 @@ probable mistake.
 
 Known types (PostgreSQL) include the common spellings: `int`, `int8`, `character varying(20)`,
 `timestamp(3) with time zone`, `double precision`, `interval day to second`, arrays such as `text[]` or `bigint ARRAY`,
-plus the types of pgvector (`vector(n)`, `halfvec(n)`, `sparsevec(n)`).
+plus the types of pgvector (`vector(n)`, `halfvec(n)`, `sparsevec(n)`) and `citext`, `hstore` and `ltree`.
 ERMaster2 checks views only for their names; their columns are derived from the query.
 
 Where the findings appear:
@@ -939,8 +1226,32 @@ In the panel of a table:
 - **Unique constraints (+ Unique):** over several columns, optionally named; for PostgreSQL also NULLS NOT DISTINCT and
   DEFERRABLE.
 - **Check constraints (+ Check):** condition as SQL, e.g. `price >= 0`.
+- **Policies (+ Policy)** and row-level security (PostgreSQL): see [Row-level security](#row-level-security-postgresql).
 - **Free-text constraints (+ Free text):** any constraint text, e.g. `EXCLUDE USING gist (…)`.
 - **Table options** (PostgreSQL): text after the closing bracket of `CREATE TABLE`, e.g. `WITH (fillfactor = 90)`.
+
+### Row-level security (PostgreSQL)
+
+![A policy in the panel, beside it the table marked RLS](images/row-security-en.png)
+
+With row-level security a role sees and changes only the rows a policy allows it.
+
+- **+ Policy** creates a policy; the first one switches row-level security of the table on. Such a table carries the mark **RLS** at the right of its
+  title.
+- **Row-level security enabled** (`ENABLE`): policies have no effect without this switch. Enabled but without a policy, the table is closed for
+  everyone row-level security applies to. **Also for the owner** (`FORCE`): otherwise the owner of the table sees everything. Superusers and roles
+  with `BYPASSRLS` always see everything.
+- A policy has a **name**, a **command** (`ALL`, `SELECT`, `INSERT`, `UPDATE`, `DELETE`), **roles** (separated by commas; empty = everyone),
+  **USING** (which existing rows) and **WITH CHECK** (which new or changed rows; empty = as USING) and a comment. The panel shows only the conditions
+  the command knows.
+- A row is allowed if **one** of the normal policies holds. Of the **restrictive** ones (`RESTRICTIVE`) **all** have to hold besides; alone they allow
+  nothing.
+- The export does not create the roles. If the script should have them, write them as [own SQL](#own-sql), and so for functions a condition
+  calls. The policies stand at the very end of the script, so they may use everything created before.
+- **Views** read with the rights of their owner and so bypass the policies of the tables where these do not apply to the owner. The switch
+  **Read with the rights of the caller** (`security_invoker`, from PostgreSQL 15) in the panel of the view prevents that.
+- The [check](#input-checks) reports duplicate names, conditions the command does not know, policies without a condition, policies without
+  row-level security enabled, and tables for which no policy allows anything. Only the database checks the conditions themselves.
 
 ### Vectors (pgvector)
 
@@ -1031,16 +1342,18 @@ In the panel of a view:
 - **Name, Schema, Comment, Color, Categories** as for tables.
 - **Materialized:** generates `CREATE MATERIALIZED VIEW`. The result is stored and updated with
   `REFRESH MATERIALIZED VIEW`.
+- **Read with the rights of the caller** (PostgreSQL from 15): generates `WITH (security_invoker = true)`, see [Row-level security](#row-level-security-postgresql).
 - **Query (SQL after AS):** the view's query, e.g. `SELECT … FROM … WHERE …`. A final semicolon is allowed.
 - **Columns:** are **derived from the query automatically** and updated while you type, and also when a table read by
   the query changes:
   - **Names** as in PostgreSQL: the alias (`AS …`), otherwise the column name, for functions their name (`count`),
     otherwise `?column?`.
   - **Types** from the tables and views of the diagram that the query reads (`FROM`, `JOIN`, subqueries, `WITH`); `*`
-    and `t.*` are resolved. Casts (`::date`), `count`, texts and numbers give a type too. Where no type follows (e.g.
+    and `t.*` are resolved. With PostgreSQL also from functions that the model's [own SQL](#own-sql) creates and that return a table, `TABLE (…)` or a plain
+    type (`FROM open_tickets('new') t`). Column aliases (`FROM t AS x(a, b)`) rename the columns. Casts (`::date`), `count`, texts and numbers give a type too. Where no type follows (e.g.
     `sum(…)`, `CASE`), the type field stays free for entering one.
   - **Comments** are entered per column; they are kept by column name, even when the query changes.
-  - Hints appear as warnings below, e.g. about tables that are not in the diagram, or duplicate column names.
+  - Hints appear as warnings below, e.g. about tables that are not in the diagram, functions with an unknown result, or duplicate column names.
   - If the query cannot be analyzed (syntax error, `*` on an unknown table), the columns stay unchanged and can be
     maintained by hand (**+ Column**).
   - In the SQL export, only the column comments produce statements of their own (`COMMENT ON COLUMN`).
@@ -1182,14 +1495,16 @@ model.
 | Option (PostgreSQL) | Effect |
 |---|---|
 | Drop tables first | `DROP VIEW` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` before creating |
-| Create extensions | `CREATE EXTENSION IF NOT EXISTS vector` at the beginning; only offered if the model uses [pgvector](#vectors-pgvector) |
+| Create extensions | `CREATE EXTENSION IF NOT EXISTS …` at the beginning; only offered if the model needs [extensions](#extensions-postgresql) |
 | Create schemas | `CREATE SCHEMA IF NOT EXISTS` for all schemas used except `public` |
 | Foreign keys | `ALTER TABLE … ADD FOREIGN KEY` |
 | Indexes | `CREATE INDEX` |
 | Comments | `COMMENT ON` for tables, views, columns and indexes |
+| Own SQL | the blocks of [own SQL](#own-sql); only offered if the model has some |
 | serial as IDENTITY | `bigserial` becomes `bigint GENERATED BY DEFAULT AS IDENTITY` |
 
-- The order in the script is: extensions, schemas, tables, indexes, foreign keys, views, comments. Views are in the
+- The order in the script is: extensions, schemas, tables, indexes, foreign keys, views, comments, row-level security. [Own SQL](#own-sql) stands
+  before the tables, before the views and at the end. Views are in the
   order of the diagram, so that a view can use a view created before it. Views without a query are skipped with a
   comment in the script. Indexes come before the foreign keys, because a foreign key may reference a unique index.
   Whoever switches off the option **Indexes** has to create such indexes beforehand.
@@ -1343,6 +1658,7 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
 | Ctrl+0, Ctrl+1 | show everything, actual size (100 %) |
 | Ctrl++, Ctrl+- | zoom in, zoom out |
 | Double click, F2 | change the name of the element (double click also: of the column) in the diagram (Enter or Esc: done) |
+| Double click, Enter | with properties in dialogs: open the properties (F2 still changes the name) |
 
 Tools, while the canvas has the keyboard focus: after opening a file, a click into it, or choosing a tool, a category tab
 or a command with the mouse. From the panel (fields, check boxes, lists), **Esc** leads back:

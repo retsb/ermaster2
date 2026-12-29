@@ -3,6 +3,7 @@ package org.ermaster2.edit
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.edit.DatabaseConversion.NoteKind
 import org.ermaster2.model.Bounds
+import org.ermaster2.model.Category
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -13,8 +14,10 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
+import org.ermaster2.model.Policy
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
@@ -887,5 +890,50 @@ class DatabaseConversionTest {
         val source = Diagram(exportOptions = DdlOptions(dropTables = true, indexes = false, createSchemas = false, extensions = false, serialAsIdentity = true))
         assertEquals(DdlOptions(dropTables = true, indexes = false), DatabaseConversion.convert(source, Database.MYSQL).diagram.exportOptions)
         assertEquals(DdlOptions(dropTables = true, indexes = false, createSchemas = false), DatabaseConversion.convert(source, Database.H2).diagram.exportOptions)
+    }
+
+    @Test
+    fun `extensions stay behind when the target has none`() {
+        val source = Diagram(extensions = listOf("postgis", "pg_trgm"))
+        val result = DatabaseConversion.convert(source, Database.MYSQL)
+        assertEquals(emptyList(), result.diagram.extensions)
+        assertEquals(listOf("Erweiterungen entfernt: postgis, pg_trgm"), result.messages(NoteKind.REMOVED))
+        // a category's view keeps them, and a change of them is named
+        val category = source.copy(categories = listOf(Category("k", "k", emptyList())))
+        assertEquals(source.extensions, CategoryEdits.view(category, "k").extensions)
+        assertEquals(listOf("Erweiterungen geändert"), listOf(DiagramDiff.of(Diagram(), source).summary))
+    }
+
+    @Test
+    fun `row-level security goes with a note for every table that loses it`() {
+        val id = listOf(Column("c", "id", "bigint"))
+        val d = Diagram(
+            listOf(
+                Table("t1", "doc", at, columns = id, rowSecurity = RowSecurity(true, true, listOf(Policy("p1", "a", using = "true"), Policy("p2", "b", using = "true")))),
+                Table("t2", "log", at, columns = id, rowSecurity = RowSecurity(true)),
+                Table("t3", "docs", at, columns = id, view = ViewDefinition("SELECT id FROM doc", securityInvoker = true)),
+            ),
+        )
+        Database.entries.filter { it != Database.POSTGRESQL }.forEach { database ->
+            val result = DatabaseConversion.convert(d, database)
+            val removed = result.messages(NoteKind.REMOVED)
+            assertTrue(removed.any { it.endsWith("doc: Row-Level Security mit den Policies a, b entfernt; die Tabelle ist nicht mehr geschützt") }, "$database: $removed")
+            assertTrue(removed.any { it.endsWith("log: Row-Level Security entfernt; die Tabelle ist nicht mehr geschützt") }, "$database: $removed")
+            assertTrue(removed.any { it.endsWith("docs: security_invoker entfernt") }, "$database: $removed")
+            assertTrue(result.diagram.tables.all { it.rowSecurity == RowSecurity() && it.view?.securityInvoker != true }, "$database")
+        }
+    }
+
+    /** One step of a regular expression per character ended in a StackOverflowError (#216). */
+    @Test
+    fun `long texts are taken over`() {
+        val text = "'" + "a''b".repeat(2_000) + "'"
+        val d = Diagram(database = Database.POSTGRESQL, tables = listOf(Table("t", "t", at, columns = listOf(
+            Column("a", "a", "text", default = ColumnDefault.Expression(text)), Column("b", "b", "text", default = ColumnDefault.Expression("$text::text")),
+        ), checkConstraints = listOf(CheckConstraint("c", "c", "a <> $text")))))
+        for (target in Database.entries - Database.POSTGRESQL) {
+            val t = DatabaseConversion.convert(d, target).diagram.t("t")
+            assertTrue("a''b" in t.checkConstraints.single().expression && t.c("a").default != null, "$target")
+        }
     }
 }

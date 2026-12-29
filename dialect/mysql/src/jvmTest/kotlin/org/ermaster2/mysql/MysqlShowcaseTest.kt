@@ -17,7 +17,7 @@ class MysqlShowcaseTest {
         val dir = TestCorpus.dir.resolve("showcase")
         for (database in listOf(Database.MYSQL, Database.MARIADB)) {
             val imported = DdlImporter.import(dir.resolve("${database.id}.sql").readText(), database)
-            assertEquals(emptyList(), imported.warnings, database.id)
+            assertEquals(emptyList(), imported.warnings.filter { "eigenes SQL" !in it }, database.id)
             val model = TestCorpus.load(dir.resolve("${database.id}.erm2"))
             assertEquals(database, model.database)
             for (o in listOf(DdlOptions(), DdlOptions(dropTables = true), DdlOptions(comments = false))) {

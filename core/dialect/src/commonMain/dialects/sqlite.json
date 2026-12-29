@@ -17,6 +17,15 @@
     ]
   },
   "sql": { "charLength": ["length"] },
+  "statements": {
+    "first": [
+      "ALTER", "ANALYZE", "ATTACH", "BEGIN", "COMMIT", "CREATE", "DELETE", "DETACH", "DROP", "END", "EXPLAIN",
+      "INSERT", "PRAGMA", "REINDEX", "RELEASE", "REPLACE", "ROLLBACK", "SAVEPOINT", "SELECT", "UPDATE", "VACUUM",
+      "VALUES", "WITH"
+    ],
+    "modifiers": ["TEMP", "TEMPORARY", "UNIQUE", "VIRTUAL"],
+    "objects": ["INDEX", "TABLE", "TRIGGER", "VIEW"]
+  },
   "types": {
     "builtIn": ["INTEGER", "TEXT", "REAL", "BLOB", "NUMERIC", "ANY", "INT", "BOOLEAN", "DATE", "DATETIME", "VARCHAR", "DECIMAL"],
     "arrays": false,
@@ -90,7 +99,7 @@
     "primaryKey": { "name": "id", "type": "INTEGER" }
   },
   "export": {
-    "options": ["dropTables", "foreignKeys", "indexes", "comments"],
+    "options": ["dropTables", "foreignKeys", "indexes", "comments", "ownSql"],
     "hints": {
       "dropTables": "DROP TABLE IF EXISTS",
       "foreignKeys": "FOREIGN KEY in CREATE TABLE",

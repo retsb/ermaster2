@@ -68,6 +68,11 @@ Inhalt:
   sind immer hell. Die Menüleiste und die Dialoge des Systems (Dateiauswahl, Farbauswahl, Rückfragen) bleiben hell.
 
   ![Dunkle Darstellung](images/editor-dark.png)
+- **SQL in Farbe:** Felder, in denen SQL steht (Abfrage einer View, eigenes SQL, Bedingungen, Ausdrücke, Freitext), heben Schlüsselwörter, Texte, Zahlen, Funktionen, Kommentare und Namen in
+  Anführungszeichen hervor. Wörter, die in der Datenbank des Modells auch ein Name sein dürfen, z. B. `TYPE`, werden meist nur in Großbuchstaben gefärbt. Die Farben sind eine
+  Lesehilfe, keine Prüfung.
+- **Seitenleiste oder Dialoge:** Unter **Einstellungen → Eigenschaften bearbeiten** lässt sich wählen, wo die Eigenschaften
+  stehen: „In der Seitenleiste“ (Standard) oder „In Dialogen“, siehe [Eigenschaften in Dialogen](#eigenschaften-in-dialogen).
 - **Hilfe:** **Hilfe → Handbuch (im Browser)** öffnet dieses Handbuch auf GitHub, in der eingestellten Sprache.
   **Hilfe → Über ERMaster2…** zeigt Version, Lizenz (Apache License 2.0), die Projektseite und die verwendete
   Java-Laufzeit. Die Knöpfe **Lizenz** und **Komponenten von Dritten** zeigen den Lizenztext und die Liste der
@@ -92,6 +97,8 @@ Inhalt:
 | **Speichern** (Strg+S) | speichert als `.erm2` |
 | **Speichern unter…** (Strg+Umschalt+S) | neuer Dateiname |
 | **Für andere Datenbank speichern…** | Kopie des Modells für eine andere Datenbank als neue `.erm2`, siehe [Für andere Datenbank speichern](#für-andere-datenbank-speichern) |
+| **Mit älterer Fassung vergleichen…** | zeigt, was sich gegenüber einer älteren `.erm2` geändert hat, siehe [Mit älterer Fassung vergleichen](#mit-älterer-fassung-vergleichen) |
+| **Änderungen ab jetzt verfolgen** | merkt sich den jetzigen Stand und zeigt, was sich seitdem ändert, siehe [Mit älterer Fassung vergleichen](#mit-älterer-fassung-vergleichen) |
 
 - **Speichern** schreibt die Datei erst vollständig neben die alte und ersetzt sie dann in einem Schritt; ein Abbruch
   hinterlässt keine halbe Datei. Zugriffsrechte der Datei bleiben erhalten, eine neue Datei bekommt die üblichen Rechte.
@@ -157,10 +164,11 @@ es nach dem passenden JDBC-Treiber:
   Modell leer; beim Export vergibt PostgreSQL sie dann wieder genauso. Selbst gewählte Namen werden übernommen.
 - **Nicht übernommen** (steht in den Import-Hinweisen): Trigger, Funktionen, eigene Typen (Spalten behalten den
   Typnamen, z. B. `shop.mood`), eigenständige Sequenzen, Partitionen (nur die partitionierte Tabelle), Vererbung
-  (INHERITS), UNLOGGED, Fremdschlüssel auf Tabellen in nicht gewählten Schemas, bei Indexspalten eine eigene Collation
+  (INHERITS), UNLOGGED, Row-Level Security einzelner Partitionen, Fremdschlüssel auf Tabellen in nicht gewählten Schemas, bei Indexspalten eine eigene Collation
   (`COLLATE`) und eine vom Standard abweichende Stelle der NULL-Werte (`NULLS FIRST`/`NULLS LAST`). Objekte von Erweiterungen (z. B.
-  PostGIS) werden still übergangen; Spalten behalten deren Typen. Die Erweiterung selbst legt der Export nur für
-  pgvector wieder an.
+  PostGIS) werden still übergangen; Spalten behalten deren Typen. Auch Rechte (`GRANT`) übernimmt der Import ohne Hinweis nicht.
+- **Erweiterungen:** Übernommen werden die, von denen eine Tabelle, ein Index oder eine View abhängt. Die übrigen nennen die
+  Import-Hinweise, siehe [Erweiterungen](#erweiterungen-postgresql).
 - PostgreSQL schreibt Ausdrücke in seiner eigenen Form zurück, z. B. `CHECK (price >= 0::numeric)` oder View-Abfragen
   mit voll ausgeschriebenen Joins. Das ist gleichbedeutend mit dem ursprünglichen Text.
 
@@ -354,11 +362,23 @@ Management Studio („Skripts generieren“) oder ein von Hand geschriebenes Skr
   Schlüsselspalten in der Tabelle so um, wie sie im Schlüssel stehen; die übrigen Spalten bleiben an ihrem Platz. So
   zeigt das Diagramm den Schlüssel, wie er ist, und der Export schreibt ihn genauso. Die Import-Hinweise nennen die Tabelle. Das gilt für
   alle Importe, auch die aus einer Datenbank.
-- **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Trigger, Funktionen, Kommentare an Constraints, eigene Typen,
-  eigenständige Sequenzen, Partitionen, Daten (`INSERT`, `COPY`), `COLLATE` und `NULLS FIRST`/`NULLS LAST` an
+- **Als [eigenes SQL](#eigenes-sql) übernommen:** Funktionen, Prozeduren, Pakete, eigene Typen und Domains, eigenständige Sequenzen, Rollen und Trigger als je ein
+  Block, alle Rechte (`GRANT`, `REVOKE`, `DENY`) zusammen in einem Block „Rechte“. Die Import-Hinweise zählen sie auf. Ohne Hinweis übergangen werden nur die üblichen Zeilen von
+  `pg_dump` zum Schema `public` (auch `REVOKE … FROM PUBLIC`; ist das so gewollt, ergänze es im Block) und `GRANT REFERENCES ON …` bei Oracle, das der Export selbst schreibt.
+  - Die **Position** wählt der Import so, dass der Export wieder läuft: Eine Funktion, die ein Default oder Check braucht, kommt vor die Tabellen, sonst
+    vor die Views, und ans Ende, wenn sie selbst Views liest oder eine solche Funktion aufruft. Trigger und Rechte stehen am Ende.
+  - Spätere Änderungen (`ALTER TYPE … ADD VALUE`, `DISABLE TRIGGER`) und Kommentare (`COMMENT ON FUNCTION`) stehen mit im Block, ebenso Kommentare in den Zeilen direkt vor
+    der Anweisung. Besitzer (`OWNER TO`, `DEFINER`, `AUTHORIZATION`) fallen weg: Es ist, wer das Skript ausführt.
+  - **Passwörter** von Rollen übernimmt der Import nicht.
+  - Fehlen im Skript Rollen, die Rechte bekommen (`pg_dump` schreibt keine), nennen die Import-Hinweise sie. Es muss sie geben, bevor das exportierte Skript läuft.
+  - Steht im Skript `SET search_path` (PostgreSQL) oder `SET SCHEMA` (H2) mit einem anderen als dem üblichen Schema, steht es auch im Block, damit
+    Namen ohne Schema dasselbe bedeuten. Tabellen, die eigene Typen, Funktionen und Sequenzen ohne Schema verwenden, bekommen es dazugeschrieben, ebenso Policies, auch für Tabellen und Views in ihren Unterabfragen. Abfragen von Views bleiben, wie sie sind. Bei Oracle geht das nicht (`CURRENT_SCHEMA`); prüfe dort Namen ohne Schema.
+  - Bei MySQL und MariaDB bleibt ein `sql_mode`, unter dem eine Routine anders gelesen wird (z. B. `ANSI_QUOTES`), im Block stehen.
+- **Nicht übernommen** (steht in den Import-Hinweisen, mit Zeilennummer): Kommentare an Constraints, Partitionen samt ihren Triggern, Rechten und Policies,
+  Synonyme, Daten (`INSERT`, `COPY`), `COLLATE` und `NULLS FIRST`/`NULLS LAST` an
   Indexspalten, wenn sie vom Üblichen abweichen (bei SQLite bleibt `name COLLATE NOCASE` als Ausdruck erhalten), unbekannte Anweisungen und Bestandteile, die
   ERMaster2 nicht versteht. Die übrigen Anweisungen werden trotzdem gelesen. Anweisungen ohne Einfluss auf das Diagramm
-  (`SET`, `GRANT`, `DROP`, `OWNER TO` …) und Befehle der Kommandozeilenprogramme (psql: `\connect`, SQL*Plus: `prompt`, `rem`, sqlcmd: `:setvar`) werden still übergangen.
+  (`SET`, `DROP`, `OWNER TO` …) und Befehle der Kommandozeilenprogramme (psql: `\connect`, SQL*Plus: `prompt`, `rem`, sqlcmd: `:setvar`) werden still übergangen.
 - Die Datei darf UTF-8 oder Windows-1252 sein.
 
 #### Automatisch anordnen
@@ -581,6 +601,71 @@ Views, die kein eigenes Schema haben. Es steht in der Übersicht (nichts ausgew�
   keines. Damit eine View unabhängig von der Verbindung funktioniert, das Schema in der Abfrage angeben
   (`FROM sales.kunde`).
 
+### Erweiterungen (PostgreSQL)
+
+Manche Typen und Indizes gibt es in PostgreSQL erst mit einer Erweiterung. Der SQL-Export legt sie am Anfang des Skripts an
+(`CREATE EXTENSION IF NOT EXISTS …`), damit es auch in einer leeren Datenbank läuft. Installiert sein müssen sie auf dem Server.
+
+![Erweiterungen in der Übersicht](images/extensions.png)
+
+- **Automatisch erkannt** werden die gängigen, sobald eine Tabelle sie braucht:
+
+  | Erweiterung | Erkannt an |
+  |---|---|
+  | `vector` | Typen und Index-Methoden von [pgvector](#vektoren-pgvector) |
+  | `pg_trgm` | Operator-Klasse `gin_trgm_ops` oder `gist_trgm_ops` |
+  | `btree_gist`, `btree_gin` | gist- bzw. gin-Index ohne Operator-Klasse über einem einfachen Typ (`uuid`, `integer`, `text`, `date` …), auch in `EXCLUDE USING gist (raum_id WITH =, …)` |
+  | `citext`, `hstore`, `ltree` | Spalten dieses Typs |
+
+- **Weitere** wählst du in der Übersicht (nichts ausgewählt) unter **Erweiterung hinzufügen** aus. Tippen filtert die Liste, und ein Name,
+  der nicht darin steht, lässt sich ebenso hinzufügen. Das Symbol neben einer Erweiterung entfernt sie wieder. Nötig ist das z. B. für `postgis` oder
+  eine, die nur ein Ausdruck, eine View oder ein gist- oder gin-Index über einem Enum braucht. Die Auswahl gibt es nur bei PostgreSQL. Braucht eine
+  solche Erweiterung weitere, legt der Export sie mit an (`CASCADE`).
+- **Import aus einer SQL-Datei:** Jedes `CREATE EXTENSION` kommt in die Liste, außer `plpgsql`, das jede Datenbank hat.
+- **Import aus einer Datenbank:** In die Liste kommen die Erweiterungen, von denen gelesene Tabellen, Indizes oder Views abhängen. Die
+  übrigen (z. B. `pg_stat_statements`) nennen die Import-Hinweise.
+- Ein eigenes Schema einer Erweiterung und ihre Version übernimmt der Import nicht.
+- **Kopieren in ein anderes Modell** nimmt die Liste nicht mit; dort nicht automatisch erkannte Erweiterungen von Hand ergänzen.
+
+### Eigenes SQL
+
+Funktionen, eigene Typen, Trigger, Rollen und Rechte kennt das Modell nicht. Damit das exportierte Skript trotzdem vollständig ist, nimmt
+es benannte SQL-Blöcke auf und schreibt sie mit in den SQL-Export. Das geht bei jeder Datenbank.
+
+![Eigenes SQL in der Übersicht](images/own-sql.png)
+
+- **+ Eigenes SQL** in der Übersicht (nichts ausgewählt) legt einen Block an. Ein Klick auf einen Block öffnet ihn im Panel; **Esc** oder
+  **Zur Übersicht** führt zurück. Die Suche (Strg+F) findet Blöcke über Namen und Text.
+- **Position im Export:**
+
+  | Position | Gedacht für |
+  |---|---|
+  | Vor den Tabellen | Typen, Sequenzen, Rollen und Funktionen, die Tabellen brauchen, z. B. in Defaults |
+  | Vor den Views | Funktionen, die Tabellen lesen und in Views vorkommen; Tabellen, Indizes und Fremdschlüssel gibt es dann schon |
+  | Am Ende | Trigger und Rechte |
+
+  Mehrere Blöcke derselben Position kommen in der Reihenfolge der Liste; die Pfeile verschieben sie.
+- Der Text bleibt, wie er ist. Ergänzt wird nur, was das Kommandozeilenprogramm der Datenbank zum Ausführen braucht, falls es fehlt: ein `;` am Ende,
+  bei Oracle `/` nach PL/SQL, bei MySQL und MariaDB `DELIMITER` um Routinen mit `;` im Rumpf, bei SQL Server `GO`. Stehen bei Oracle mehrere Routinen in
+  einem Block, gehört `/` zwischen sie; einfacher ist ein Block je Routine.
+- PostgreSQL prüft Funktionen schon beim Anlegen. Vor den Tabellen und vor den Views schaltet der Export das ab (`check_function_bodies`), weil eine
+  Funktion etwas verwenden darf, das erst später im Skript entsteht.
+- Typen, die ein Block vor den Tabellen anlegt (`CREATE TYPE`, `CREATE DOMAIN`), gelten in der Prüfung als bekannt.
+- **Prüfung:** Eine Warnung nennt Tabellen und Views, die es im Modell nicht gibt (z. B. nach dem Umbenennen) oder die erst nach dem Block angelegt
+  werden. Geprüft wird, wo sicher eine Tabelle steht: `CREATE TRIGGER … ON`, `CREATE POLICY … ON`, `ALTER TABLE`, `GRANT`/`REVOKE … ON`, `REFERENCES`,
+  `RETURNS SETOF`, `%ROWTYPE`. Außerdem findet die Prüfung Tippfehler am Anfang einer Anweisung (`GRNAT SELECT …`, `CREATE TRIGER …`, `CREATE TYPE … AS ENMU`) sowie Klammern,
+  Anführungszeichen und Kommentare, die nicht geschlossen sind. Rümpfe von Funktionen, Schemas, die das Modell nicht verwendet, und das übrige SQL prüft ERMaster2 nicht;
+  ob es gültig ist, sagt erst die Datenbank.
+
+  ![Warnung zu einer fehlenden Tabelle](images/own-sql-check.png)
+- **Tabellen vorher löschen** löscht eigene Typen und Funktionen nicht. Soll das Skript mehrmals laufen, gehört das in den Block, z. B.
+  `DROP TYPE IF EXISTS stimmung CASCADE;` oder `CREATE OR REPLACE FUNCTION …`.
+- **Keine Passwörter** eintragen: Der Text steht lesbar in der `.erm2`-Datei.
+- Der [Import aus einer SQL-Datei](#import-aus-einer-sql-datei) legt solche Blöcke selbst an. Der Import aus einer laufenden Datenbank nennt Funktionen, Typen und Trigger nur
+  in den Import-Hinweisen; mit ihnen kommt das Modell über einen Dump der Datenbank (z. B. `pg_dump --schema-only`, `mysqldump --no-data --routines`).
+
+![Ein SQL-Block im Panel](images/own-sql-block.png)
+
 ### Für andere Datenbank speichern
 
 **Datei → Für andere Datenbank speichern…** legt eine Kopie des Modells für eine andere Datenbank als neue `.erm2`-Datei
@@ -600,7 +685,7 @@ an, z. B. ein PostgreSQL-Modell für MySQL. Das geöffnete Modell bleibt unverä
 - **Bericht:**
   - **Fehler im Ergebnis**: was die Prüfung im neuen Modell als Fehler meldet.
   - **Bitte prüfen**: SQL-Text, der für die alte Datenbank geschrieben ist (Abfragen von Views, Check-Constraints,
-    Defaults mit Funktionen, Bedingungen von Indizes) und unverändert übernommen wird. Übliche Defaults wie `now()`
+    Defaults mit Funktionen, Bedingungen von Indizes, [eigenes SQL](#eigenes-sql)) und unverändert übernommen wird. Übliche Defaults wie `now()`
     werden übersetzt (`CURRENT_TIMESTAMP`).
   - **Entfernt**: was die Zieldatenbank nicht kennt, z. B. Schemas, Index-Methoden wie `gin`, Operator-Klassen,
     INCLUDE, DEFERRABLE, NULLS NOT DISTINCT, Sortierfolgen, Tabellenoptionen, Schlüsselerzeugung an Stellen, an denen
@@ -617,6 +702,31 @@ an, z. B. ein PostgreSQL-Modell für MySQL. Das geöffnete Modell bleibt unverä
 
 Was mit Views, Constraints, Indizes, Fremdschlüsseln, Namen, Typen und Defaults je Zieldatenbank geschieht, fasst
 [Für andere Datenbank speichern – was sich ändert](conversion.md) zusammen.
+
+### Mit älterer Fassung vergleichen
+
+**Datei → Mit älterer Fassung vergleichen…** fragt nach einer älteren `.erm2`-Datei des Modells, zum Beispiel einer aus git
+oder einer Sicherung, und zeigt links neben der Zeichenfläche, was sich am Schema seitdem geändert hat.
+
+![Liste der Unterschiede neben der Zeichenfläche](images/compare.png)
+
+- `+` ist neu, `−` ist weggefallen, `~` ist geändert; darunter stehen der alte und der neue Wert.
+- **Ein Klick führt zum Element** und öffnet im Eigenschaftenbereich die Spalte, den Index, den Constraint oder die Policy. Was in einer Tabelle weggefallen ist, führt zur
+  Tabelle; eine weggefallene Tabelle, View oder Beziehung lässt sich nicht anklicken. Sind die Eigenschaften in Dialogen eingestellt, wählt der Klick das Element nur aus; ein Doppelklick auf
+  der Zeichenfläche öffnet es. Eigenes SQL und Einstellungen des Modells öffnen ihren Dialog sofort.
+- Die Liste bleibt beim Weiterarbeiten stehen und folgt jeder Änderung, auch einer ungespeicherten. Das ✕ schließt sie.
+- Was verglichen wird und wann Umbenennungen erkannt werden, steht unter [Zwei Fassungen vergleichen](#zwei-fassungen-vergleichen);
+  für die Kommandozeile gelten dieselben Regeln.
+
+**Migrationsskript…** zeigt das SQL, das eine Datenbank vom alten auf den neuen Stand bringt, zum Kopieren oder Speichern.
+Es ist ein Entwurf: Bitte vorher [Migrationsskript](#migrationsskript) lesen.
+
+![Migrationsskript](images/migration.png)
+
+**Datei → Änderungen ab jetzt verfolgen** braucht keine ältere Datei: ERMaster2 merkt sich den jetzigen Stand, auch einen ungespeicherten, und Liste und Skript
+wachsen mit jeder Änderung mit. Speichern ändert daran nichts. Im Skript steht das Ergebnis, nicht jeder Schritt: Eine Spalte, die angelegt und wieder
+gelöscht wurde, kommt nicht vor. Der Anfangsstand ist nur gemerkt, bis das Modell oder die Liste geschlossen wird; vorher fragt ERMaster2 nach, wenn das Skript
+noch nicht gespeichert oder kopiert ist (bei Datenbanken ohne Skript immer, wenn sich etwas geändert hat). Für längere Arbeiten eine Kopie der Datei aufheben und später damit vergleichen.
 
 ### Änderungen von außen, z. B. durch eine KI
 
@@ -668,16 +778,21 @@ Die Werkzeuge der KI:
 |---|---|
 | `get_model`, `describe_table` | Überblick über das Modell, Einzelheiten einer Tabelle |
 | `validate_model`, `generate_ddl` | dieselbe Prüfung und dieselben Hinweise wie in der App; DDL für die Datenbank des Modells, mit den Optionen des [SQL-Exports](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, nur die, die die Datenbank anbietet). Ohne Angabe gelten die im Modell gespeicherten; eine Angabe gilt nur für diesen Aufruf |
-| `export_ddl`, `export_image` | DDL bzw. das Diagramm als PNG (Skalierung, Standard 2 wie in der App) oder SVG in eine Datei schreiben, wie **Datei → Exportieren**. Standard ist `<Name>.sql` bzw. `<Name>.png` neben der Modelldatei; relative Pfade gelten ab ihrem Ordner. Nur `.sql`/`.ddl` bzw. `.png`/`.svg`, eine vorhandene Datei ersetzt die KI nur ausdrücklich |
+| `compare_model` | was sich am Schema gegenüber einer älteren Fassung des Modells (einer anderen `.erm2`-Datei) geändert hat, siehe [Zwei Fassungen vergleichen](#zwei-fassungen-vergleichen) |
+| `generate_migration` | SQL-Skript, das eine Datenbank von einer älteren Fassung des Modells auf diese bringt, siehe [Migrationsskript](#migrationsskript); führt nichts aus |
+| `export_ddl`, `export_image` | DDL bzw. das Diagramm als PNG (Skalierung, Standard 2 wie in der App) oder SVG in eine Datei schreiben, wie im Menü **Export**. Standard ist `<Name>.sql` bzw. `<Name>.png` neben der Modelldatei; relative Pfade gelten ab ihrem Ordner. Nur `.sql`/`.ddl` bzw. `.png`/`.svg`, eine vorhandene Datei ersetzt die KI nur ausdrücklich |
 | `show_diagram` | das Diagramm als Bild für die KI selbst, z. B. um nach `auto_arrange` das Layout anzusehen (große Diagramme verkleinert auf höchstens 2000 Pixel) |
 | `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
 | `set_default_schema` | das [Standardschema](#standardschema) des Modells setzen oder leeren |
+| `set_extensions` | die [Erweiterungen](#erweiterungen-postgresql) festlegen, die der Export zusätzlich zu den automatisch erkannten anlegt (PostgreSQL) |
+| `get_own_sql`, `set_own_sql`, `delete_own_sql` | [eigenes SQL](#eigenes-sql) lesen, anlegen oder ändern (Text, Position, Reihenfolge), löschen |
 | `add_columns`, `update_column`, `drop_columns` | Spalten anlegen, ändern, löschen |
 | `add_relationship`, `drop_relationship` | Fremdschlüssel anlegen (mit neuen oder vorhandenen Spalten) und löschen |
 | `add_index`, `drop_index`, `add_foreign_key_indexes` | Indizes anlegen und löschen, fehlende Indizes auf Fremdschlüsselspalten ergänzen |
 | `add_unique_constraint`, `add_check_constraint`, `drop_constraint` | Unique- und Check-Constraints anlegen und löschen |
 | `add_view`, `update_view` | Views mit ihrer Abfrage anlegen und ändern; die Spalten leitet die App aus der Abfrage ab |
-| `import_ddl` | Tabellen, Views, Indizes und Fremdschlüssel aus SQL (`CREATE TABLE …`) für die Datenbank des Modells übernehmen; Fremdschlüssel dürfen auf vorhandene Tabellen zeigen, vorhandene Tabellen bleiben unverändert, nicht Verstandenes meldet die App der KI als Warnung |
+| `set_row_security`, `set_policy`, `delete_policy` | [Row-Level Security](#row-level-security-postgresql) einer Tabelle einschalten, Policies anlegen, ändern und löschen (PostgreSQL) |
+| `import_ddl` | Tabellen, Views, Indizes, Fremdschlüssel und [eigenes SQL](#eigenes-sql) (Funktionen, Trigger, Rechte …) aus SQL (`CREATE TABLE …`) für die Datenbank des Modells übernehmen; Fremdschlüssel dürfen auf vorhandene Tabellen zeigen, vorhandene Tabellen und Blöcke bleiben unverändert, nicht Verstandenes meldet die App der KI als Warnung |
 | `get_layout`, `move_elements`, `auto_arrange` | Positionen und Größen lesen, Tabellen, Views und Notizen verschieben, alles automatisch anordnen (wie **Bearbeiten → Alles automatisch anordnen**) |
 | `add_note`, `set_category` | Notizen anlegen, Tabellen Kategorien zuordnen |
 | `convert_model` | eine Kopie des Modells für eine andere Datenbank als neue `.erm2` speichern, wie [Für andere Datenbank speichern](#für-andere-datenbank-speichern); das offene Modell bleibt unverändert. Standard ist `<Name>-<Datenbank>.erm2` neben der Modelldatei; eine vorhandene Datei ersetzt die KI nur ausdrücklich. Mit `dry_run` bekommt die KI nur den Bericht und die Auswahl, mit `choices` wählt sie andere Typen; was sich ändert, steht in [conversion.md](conversion.md) |
@@ -712,6 +827,9 @@ claude mcp add ermaster2-files -- /opt/ermaster2/bin/ermaster2 --mcp-stdio
 - Ist dieselbe Datei in der App offen, erscheinen die Änderungen dort wie
   [Änderungen von außen](#änderungen-von-außen-z-b-durch-eine-ki): hervorgehoben, mit **Behalten** und **Verwerfen**.
 - Nur `.erm2`-Dateien; `.erm`-Dateien werden in der App importiert.
+- Unter **Linux ohne Desktop** (Server, Container, CI) lassen sich die Pakete auch installieren, dann ohne Menüeintrag; auch die
+  [Kommandozeile](#kommandozeile) funktioniert dort. Zum Anzeigen, Exportieren und Anordnen des Diagramms
+  sind die Systembibliotheken libGL, libX11 und libfontconfig nötig. Unter Debian, Ubuntu und Fedora bringt die Installation sie mit; fehlen sie, sagt das die Antwort.
 
 ### Kommandozeile
 
@@ -730,6 +848,8 @@ ermaster2-cli shop.erm2 describe-table orders
 ermaster2-cli shop.erm2 generate-ddl --drop-tables --comments=false > schema.sql
 ermaster2-cli shop.erm2 import-ddl --sql-file more.sql --dry-run
 ermaster2-cli shop.erm2 convert-model sqlite --path shop-sqlite.erm2
+ermaster2-cli shop.erm2 compare-model shop-old.erm2
+ermaster2-cli shop.erm2 generate-migration shop-old.erm2 > migration.sql
 ```
 
 | System | Programm |
@@ -754,9 +874,139 @@ Der Ordner steht nach der Installation nicht im Suchpfad; entweder den ganzen Pf
   Die Kommandozeile kennt nur die Datei: Ungespeicherte Änderungen in der App vorher speichern, sonst ersetzt der Stand
   der Datei sie (Rückgängig holt sie zurück).
 - **Exit-Codes:** 0 erledigt; 1 abgelehnt, oder `validate-model` hat Fehler oder eine beschädigte Datei gefunden (Warnungen und Hinweise zählen nicht);
-  2 falscher Aufruf; 3 Datei fehlt oder ist nicht lesbar oder schreibbar. Fehlermeldungen gehen nach stderr.
+  2 falscher Aufruf; 3 Datei fehlt oder ist nicht lesbar oder schreibbar; 4 `compare-model` hat Unterschiede gefunden. Fehlermeldungen gehen nach stderr.
 - Ausgaben in Dateien und Pipes sind UTF-8. Die Windows PowerShell 5.1 liest sie in ihrer eigenen Codepage und lässt `"`
   in Argumenten weg; für SQL-Dateien dort besser `export-ddl` statt `>` nehmen.
+
+### Zwei Fassungen vergleichen
+
+`compare-model` zeigt, was sich am Schema gegenüber einer älteren Fassung geändert hat, zum Beispiel gegenüber der in git
+(in der App: [Mit älterer Fassung vergleichen](#mit-älterer-fassung-vergleichen)):
+
+```bash
+git show HEAD:./shop.erm2 > shop-old.erm2
+ermaster2-cli shop.erm2 compare-model shop-old.erm2
+```
+
+```
+4 difference(s):
+~ table customer
+  ~ column mail: renamed from email; type varchar(50) → varchar(100)
+  + column phone: type varchar(20); not null
+  - column fax: type text
++ relationship orders → customer: columns customer_id=id; child table orders; parent table customer; on delete CASCADE
+```
+
+- `+` ist neu, `-` ist weggefallen, `~` ist geändert. Bei Unterschieden endet der Befehl mit dem Exit-Code 4, ohne mit 0.
+- **Verglichen wird, was in die Datenbank kommt:** Tabellen, Spalten, Schlüssel, Constraints, Indizes, Beziehungen, Views, Policies, Kommentare,
+  Erweiterungen und eigenes SQL. Positionen, Farben, Notizen, Kategorien, Kardinalitäten und Exportoptionen zählen nicht.
+- **Umbenennungen** erkennt der Befehl, weil Tabellen und Spalten in der Datei eine feste ID haben. Das setzt voraus, dass die neue Fassung aus der
+  alten weiterbearbeitet wurde. Zwei getrennte Importe zählen ihre IDs jeweils neu: Widersprechen sie den Namen, geht der Vergleich nach den Namen
+  und sagt das. Umbenanntes erscheint dann als weggefallen und neu, und einzelne Umbenennungen können auch falsch erkannt sein.
+- Beide Modelle müssen für dieselbe Datenbank sein.
+
+### Migrationsskript
+
+`generate-migration` schreibt aus denselben zwei Fassungen ein SQL-Skript, das eine Datenbank vom alten auf den neuen Stand bringt:
+
+```bash
+ermaster2-cli shop.erm2 generate-migration shop-old.erm2 > migration.sql
+```
+
+Für das Beispiel oben (PostgreSQL):
+
+```sql
+/* Draft of a migration, please review: it assumes that the database matches the old model.
+   What deletes data or may change it is commented out. */
+
+BEGIN;
+
+/* Removed (deletes data, so commented out) */
+
+-- ALTER TABLE customer DROP COLUMN fax;
+
+/* Schemas and renames */
+
+ALTER TABLE customer RENAME COLUMN email TO mail;
+
+/* Columns */
+
+ALTER TABLE customer ALTER COLUMN mail TYPE varchar(100);
+-- phone is NOT NULL without a default: fails if the table has rows.
+ALTER TABLE customer ADD COLUMN phone varchar(20) NOT NULL;
+
+/* Foreign keys */
+
+-- Fails if existing data violates it.
+ALTER TABLE orders
+    ADD FOREIGN KEY (customer_id)
+    REFERENCES customer (id)
+    ON DELETE CASCADE
+;
+
+COMMIT;
+```
+
+**Das Skript ist ein Entwurf: bitte lesen, bevor es läuft**, und zuerst an einer Kopie der Datenbank ausprobieren. ERMaster2 führt es nicht aus.
+
+- **Voraussetzung:** Die Datenbank hat den Stand des alten Modells. Das prüft ERMaster2 nicht. Constraints ohne Namen spricht das Skript mit dem Namen an,
+  den PostgreSQL ihnen gibt; bei den anderen sucht es den Namen beim Ausführen selbst.
+- **Auskommentiert** (`-- `) ist, was Daten löscht oder ändern kann: entfernte Tabellen, Spalten, Erweiterungen und Schemas und Typen, in die nicht jeder alte Wert
+  unverändert passt. Wer das will, entfernt die Kommentarzeichen. Andere Anweisungen können davon abhängen; dann schlägt das Skript ohne sie fehl.
+- **Vorhandene Daten** können eine Anweisung scheitern lassen, etwa `NOT NULL` ohne Default oder ein neuer Schlüssel; ein Kommentar weist darauf hin.
+  Bei PostgreSQL und SQLite steht alles in einer Transaktion: Schlägt etwas fehl, bleibt die Datenbank, wie sie war.
+  Bei **MySQL, MariaDB, H2 und Oracle** geht das nicht, siehe unten.
+- **Was von einer geänderten Spalte abhängt** (Views, Fremdschlüssel, Policies, berechnete Spalten), wird vorher gelöscht und danach neu angelegt.
+  Rechte (`GRANT`) an solchen Views und materialisierte Inhalte entstehen dabei neu; Rechte also bei Bedarf wieder vergeben.
+- **Von Hand zu erledigen** ist, was unter dieser Überschrift steht: geändertes eigenes SQL an der Stelle, an die es im Export gehört (neues ist
+  im Skript enthalten), am Ende entferntes eigenes SQL, Tabellenoptionen, Constraints als freier Text und (nicht bei MySQL, MariaDB und SQLite) eine andere Reihenfolge der Spalten. Views und Trigger, die eigenes SQL anlegt, kennt das Skript nicht; hängen sie an einer geänderten Spalte, meldet PostgreSQL das. MySQL, MariaDB und (bei umbenannten Spalten und Tabellen) H2, SQL Server und Oracle melden es erst, wenn der View oder Trigger das nächste Mal benutzt wird.
+- Es gelten die [Optionen des SQL-Exports](#sql), die im neuen Modell gespeichert sind, zum Beispiel ohne Fremdschlüssel oder
+  Kommentare. Was nach den Optionen des alten Modells schon da ist, bleibt.
+
+Für **MySQL und MariaDB** gilt außerdem:
+
+- Beide können Änderungen am Schema nicht zurückrollen. Schlägt eine Anweisung fehl, bleibt alles davor geändert. Deshalb vorher **sichern** und vorher
+  entscheiden, welche auskommentierten Anweisungen gelten sollen. Das Skript ändert jede Tabelle in möglichst wenigen Anweisungen.
+- Es schaltet für seine Verbindung den strengen Modus ein (`STRICT_ALL_TABLES`), damit ein Wert, der nicht passt, einen Fehler ergibt und nicht still geändert wird. Bricht das Skript ab, gilt der Modus bis zum Ende der Verbindung.
+- Eine neue Spalte mit `NOT NULL` ohne Default schlägt nicht fehl: Vorhandene Zeilen bekommen 0, leeren Text usw. Ein Kommentar weist darauf hin.
+- Fällt ein Check-Constraint ohne Namen weg, legt das Skript alle unbenannten der Tabelle neu an, denn der Server sagt nicht, welcher welcher ist. Unbenannte, die eigenes SQL
+  angelegt hat, gehen dabei verloren; dort also Namen vergeben.
+- Neue und verschobene Spalten kommen an die Stelle, an der sie im Modell stehen.
+- Views, die nur eine umbenannte Spalte oder Tabelle benutzen, muss das Modell mit angepasster Abfrage enthalten; die Datenbank passt sie nicht an.
+
+Für **H2** gilt außerdem:
+
+- Auch H2 kann Änderungen am Schema nicht zurückrollen: vorher **sichern** und vorher entscheiden, welche auskommentierten Anweisungen gelten sollen.
+- Eine Tabelle, die das Schema wechselt, kann H2 nicht verschieben. Das Skript legt sie neu an und kopiert die Zeilen; das Löschen der alten steht auskommentiert am Ende. Was nicht kopiert wird, nennt ein Kommentar; auch Rechte und Trigger gehen nicht mit über.
+- Neue Spalten kommen an die Stelle, an der sie im Modell stehen. Vorhandene kann H2 nicht verschieben; ein Kommentar nennt die Tabelle.
+- Für Check-Constraints ohne Namen gilt dasselbe wie bei MySQL und MariaDB.
+
+Für **SQL Server** gilt außerdem:
+
+- Das Skript läuft in einer Transaktion über alle `GO`-Abschnitte. Geht etwas schief, bleibt alles, wie es war, und der Rest wird nicht mehr ausgeführt. Führe es deshalb immer ganz aus, mit `sqlcmd` oder dem SQL Server Management Studio. Zwei Grenzen gibt es bei eigenem SQL: Ein `RAISERROR` darin hält das Skript nicht an, und Anweisungen, die SQL Server in einer Transaktion ablehnt (etwa `CREATE FULLTEXT CATALOG`), lassen es scheitern.
+- Rechte, Trigger und Indizes, die nur in der Datenbank oder in eigenem SQL stehen, gehen nicht auf eine neu angelegte Tabelle über, und Rechte gehen verloren, wenn eine Tabelle das Schema wechselt. Ein Kommentar nennt die Tabelle.
+- `IDENTITY` kann bei einer vorhandenen Spalte weder dazukommen noch wegfallen. Das Skript legt die Tabelle neu an und kopiert die Zeilen; das Löschen der alten steht auskommentiert am Ende.
+- Manche Typen kann SQL Server nicht ineinander umwandeln, zum Beispiel `int` in `date`. Dann muss die Spalte neu angelegt werden und verliert ihre Werte; das steht auskommentiert im Skript.
+- Neue Spalten stehen immer am Ende der Tabelle; ein Kommentar nennt Tabellen, deren Reihenfolge vom Modell abweicht.
+- Für Check-Constraints ohne Namen gilt dasselbe wie bei MySQL und MariaDB.
+
+Für **Oracle** gilt außerdem:
+
+- Das Skript ist für `SQL*Plus` oder SQLcl. Auch Oracle kann Änderungen am Schema nicht zurückrollen: vorher **sichern**, vorher entscheiden, welche auskommentierten Anweisungen gelten sollen, und mit `WHENEVER SQLERROR EXIT` dafür sorgen, dass es beim ersten Fehler anhält.
+- Einen anderen Typ schreibt das Skript nur dann offen, wenn er dieselbe Art Werte aufnimmt und größer ist. Alles andere steht auskommentiert im Skript und klappt oft nur in einer leeren Spalte. Typen wie `clob`, `blob` und `json` lassen sich gar nicht umwandeln; dann muss die Spalte neu angelegt werden und verliert ihre Werte.
+- Eine vorhandene Spalte kann nicht zur Identity werden, und eine Tabelle kann das Schema nicht wechseln, weil Schemas Benutzer sind. Das Skript legt die Tabelle neu an und kopiert die Zeilen; das Löschen der alten steht auskommentiert am Ende. Rechte und Trigger gehen nicht mit über. Neue Benutzer legt es nicht an, sondern nennt sie nur.
+- Neue Spalten stehen immer am Ende der Tabelle; ein Kommentar nennt Tabellen, deren Reihenfolge vom Modell abweicht.
+- Für Check-Constraints ohne Namen gilt dasselbe wie bei MySQL und MariaDB.
+
+Für **SQLite** gilt außerdem:
+
+- `ALTER TABLE` kann in SQLite wenig: umbenennen, einfache Spalten anfügen, unbenutzte Spalten löschen. Für alles andere (Typ, `NOT NULL`, Default, Schlüssel, Checks, Fremdschlüssel, Reihenfolge) legt das Skript die Tabelle neu an, kopiert die Zeilen und löscht die alte. Bei großen Tabellen dauert das und braucht Platz.
+- **Dabei gehen keine Werte verloren:** Eine entfernte Spalte bleibt ohne ihre Constraints in der neuen Tabelle. Ändert der neue Typ vielleicht Werte (`007` wird in einer Zahlenspalte zu 7), bleiben die alten in einer zweiten Spalte `migration_old_…`. Das `DROP COLUMN` für beide steht auskommentiert im Skript.
+- Vor dem Löschen prüft das Skript, ob alle Zeilen da sind, ob die alte Tabelle nur Spalten hat, die das alte Modell kennt, und ob `foreign_keys` aus ist. Sonst nimmt es alles zurück. Steht ein auskommentiertes `DROP COLUMN` aus einem früheren Skript noch aus, es also vorher ausführen.
+- Im Programm `sqlite3` mit `sqlite3 -bail datei.db < skript.sql` ausführen: Ohne `-bail` macht es nach einem Fehler weiter und führt spätere Anweisungen trotzdem aus. Vorher keine Transaktion beginnen.
+- Verstoßen Zeilen gegen einen neuen Fremdschlüssel, nimmt das Skript alles zurück. Bei Fremdschlüsseln, die es schon gab, nennt es solche Zeilen nur.
+- **Trigger** auf einer neu angelegten Tabelle fallen weg. Das Skript nennt die Tabellen und das eigene SQL, das deshalb noch einmal laufen muss.
+- SQLite kennt Kommentare nur als Teil von `CREATE TABLE`. Ein geänderter Kommentar kommt erst mit, wenn die Tabelle aus einem anderen Grund neu angelegt wird.
 
 ## Auswählen und Bearbeiten
 
@@ -795,6 +1045,42 @@ Der Ordner steht nach der Installation nicht im Suchpfad; entweder den ganzen Pf
 - **Größe:** Ausgewählte Tabellen haben rechts einen Anfasser für die Breite, Notizen unten rechts einen für Breite und Höhe.
   Tabellen lassen sich nicht schmaler ziehen als ihr Inhalt.
 
+### Eigenschaften in Dialogen
+
+Wer lieber mit Dialogen arbeitet, wie im alten ERMaster, wählt **Einstellungen → Eigenschaften bearbeiten → In Dialogen**.
+Die Seitenleiste verschwindet, und das Diagramm bekommt ihren Platz. Die Wahl bleibt gespeichert.
+
+- Ein **Doppelklick** auf ein Element öffnet seine Eigenschaften, auf eine Spalte die Tabelle mit dieser Spalte. Ein
+  Doppelklick auf die **freie Fläche** öffnet die des Modells: Datenbank, Standardschema, Erweiterungen, eigenes SQL und Hinweise.
+- Dasselbe tun **Enter** für das ausgewählte Element, **Eigenschaften…** im Kontextmenü und **Bearbeiten → Eigenschaften…**. Sind
+  mehrere Elemente ausgewählt, zeigt der Dialog, was sie gemeinsam haben, z. B. Farbe und Schema.
+- Namen im Diagramm ändert man in dieser Einstellung mit **F2** oder **Umbenennen** im Kontextmenü.
+
+![Dialog einer Tabelle, Reiter „Spalten“](images/properties-dialog.png)
+
+Eine Tabelle hat die Reiter **Spalten**, **Indizes**, **Constraints**, **Policies** (nur PostgreSQL) und **Allgemein** (Kommentar,
+Farbe, Kategorien, Tabellenoptionen). Links steht jeweils die Liste, rechts das ausgewählte Element:
+
+![Dialog einer Tabelle, Reiter „Indizes“](images/properties-dialog-indexes.png)
+
+Eine View hat die Reiter **Abfrage**, **Spalten** und **Allgemein**:
+
+![Dialog einer View, Reiter „Abfrage“](images/properties-dialog-view.png)
+
+Das Modell hat die Reiter **Allgemein** (Datenbank, Standardschema, Erweiterungen), **Eigenes SQL** und **Hinweise**. Ein Klick auf die Hinweise in der Statusleiste
+öffnet gleich diesen Reiter:
+
+![Dialog des Modells, Reiter „Eigenes SQL“](images/properties-dialog-model.png)
+
+Beziehungen, Notizen und Kategorien haben einen einfachen Dialog ohne Reiter. In der Suchleiste (Strg+F) öffnet **Eigenschaften…** den Dialog des aktuellen Treffers, bei eigenem SQL den des Modells.
+
+- Änderungen sind sofort im Diagramm zu sehen und werden sofort geprüft. **OK** macht aus allen zusammen **einen
+  Rückgängig-Schritt**.
+- **Abbrechen** oder Esc stellt den Stand vor dem Öffnen wieder her. War das ein Versehen, holt **Wiederholen** (Strg+Y) die Änderungen zurück.
+- Führt ein Hinweis oder **Auswählen** (Schemas) aus dem Dialog des Modells zu einem anderen Element, bleiben die Änderungen bis dahin als Rückgängig-Schritt erhalten.
+- Solange ein Dialog offen ist, kann eine KI über die KI-Schnittstelle das Modell nicht ändern; sie bekommt das gemeldet.
+  Ändert ein anderes Programm die Datei, schließt sich der Dialog: Die eigenen Änderungen bleiben als ein Rückgängig-Schritt, die der Datei kommen als weiterer dazu.
+
 ### Ausrichten
 
 ![Ausrichten im Panel einer Mehrfachauswahl](images/align.png)
@@ -828,7 +1114,9 @@ Rücksicht auf Groß- und Kleinschreibung, in
 - Namen, Schemas und Kommentaren von Tabellen und Views sowie in den Abfragen der Views,
 - Namen und Kommentaren von Spalten,
 - Namen von Indizes, Unique- und Check-Constraints (bei Check-Constraints auch in der Bedingung),
-- Texten von Notizen und Namen von Beziehungen.
+- Namen, Bedingungen, Rollen und Kommentaren von Policies,
+- Texten von Notizen und Namen von Beziehungen,
+- Namen und Text von [eigenem SQL](#eigenes-sql).
 
 Alle Treffer sind gelb hinterlegt. Der aktuelle Treffer wird ausgewählt und, falls nötig, in die Mitte der Zeichenfläche
 geholt; bei einem Spaltentreffer klappt das Panel die Spalte auf. Die Leiste zeigt, welcher Treffer es ist, z. B.
@@ -886,12 +1174,13 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 
 | Warnung | Beispiel |
 |---|---|
-| unbekannter Typ (eigener Typ oder Erweiterung?) | `citext`, `geometry(Point, 4326)`, `public.mood` |
+| unbekannter Typ (eigener Typ oder Erweiterung?) | `isbn`, `geometry(Point, 4326)`, `public.mood` |
 | Name braucht in SQL Anführungszeichen (Großbuchstaben, Sonderzeichen, reserviertes Wort); japanische Namen und Umlaute in Kleinbuchstaben brauchen keine (`顧客`, `größe`), bei H2 und Oracle nur `ß` und große Umlaute | `Mail Address`, `order`, `ステータス・区分` |
 | Name länger als 63 Byte (PostgreSQL kürzt ihn), auch bei Constraints | |
 | MySQL und MariaDB: Fremdschlüssel heißt wie ein Index seiner Tabelle; ohne passenden Index legt die Datenbank einen mit seinem Namen an, der dann doppelt ist | Fremdschlüssel und Index `by_customer` |
 | Tabelle ohne Schema heißt wie eine im üblichen Schema, und das Diagramm hat kein [Standardschema](#standardschema): im aktuellen Schema der Verbindung kann es dieselbe sein | `kunde` neben `public.kunde` |
 | H2: Fremdschlüssel aus einer Tabelle mit Schema auf eine ohne, und das Diagramm hat kein [Standardschema](#standardschema): H2 sucht die Tabelle in `public` | `sales.rechnung` → `kunde` |
+| PostgreSQL: Policy ohne Bedingung; Policies ohne eingeschaltete Row-Level Security; Row-Level Security ohne erlaubende Policy | |
 | Element wird beim Export übersprungen | Index ohne Spalten, View ohne Abfrage, leerer Check-Constraint |
 | Fremdschlüsselspalte passt im Typ nicht zur referenzierten Spalte | `text` → `bigint` |
 | Die Datenbank kennt etwas nicht, der Export lässt es weg | Schema, Index-Methode `gin`, Index-Optionen oder DEFERRABLE in einem SQLite-Modell, Index über `lower(email)` bei MariaDB oder H2, ON UPDATE bei Oracle |
@@ -901,7 +1190,7 @@ keine Nachfrage aus, deuten aber auf ein Versehen hin.
 
 Bekannte Typen (PostgreSQL) schließen die gängigen Schreibweisen ein: `int`, `int8`, `character varying(20)`,
 `timestamp(3) with time zone`, `double precision`, `interval day to second`, Arrays wie `text[]` oder `bigint ARRAY`,
-dazu die Typen von pgvector (`vector(n)`, `halfvec(n)`, `sparsevec(n)`).
+dazu die Typen von pgvector (`vector(n)`, `halfvec(n)`, `sparsevec(n)`) und `citext`, `hstore` und `ltree`.
 Views prüft ERMaster2 nur auf Namen; ihre Spalten werden aus der Abfrage ermittelt.
 
 Wo die Funde erscheinen:
@@ -962,8 +1251,32 @@ Im Panel einer Tabelle:
 - **Unique-Constraints (+ Unique):** über mehrere Spalten, optional benannt; bei PostgreSQL auch NULLS NOT DISTINCT
   und DEFERRABLE.
 - **Check-Constraints (+ Check):** Bedingung als SQL, z. B. `price >= 0`.
+- **Policies (+ Policy)** und Row-Level Security (PostgreSQL): siehe [Row-Level Security](#row-level-security-postgresql).
 - **Freitext-Constraints (+ Freitext):** beliebiger Constraint-Text, z. B. `EXCLUDE USING gist (…)`.
 - **Tabellenoptionen** (PostgreSQL): Text nach der schließenden Klammer von `CREATE TABLE`, z. B. `WITH (fillfactor = 90)`.
+
+### Row-Level Security (PostgreSQL)
+
+![Eine Policy im Panel, daneben die Tabelle mit dem Kennzeichen RLS](images/row-security.png)
+
+Mit Row-Level Security sieht und ändert eine Rolle nur die Zeilen, die eine Policy ihr erlaubt.
+
+- **+ Policy** legt eine Policy an; die erste schaltet die Row-Level Security der Tabelle ein. Eine solche Tabelle trägt rechts im Titel das
+  Kennzeichen **RLS**.
+- **Row-Level Security eingeschaltet** (`ENABLE`): Ohne diesen Schalter wirken Policies nicht. Eingeschaltet, aber ohne Policy ist die Tabelle für alle
+  gesperrt, für die Row-Level Security gilt. **Auch für den Eigentümer** (`FORCE`): sonst sieht der Eigentümer der Tabelle alles. Superuser und
+  Rollen mit `BYPASSRLS` sehen immer alles.
+- Eine Policy hat einen **Namen**, einen **Befehl** (`ALL`, `SELECT`, `INSERT`, `UPDATE`, `DELETE`), **Rollen** (mit Komma getrennt; leer = alle),
+  **USING** (welche vorhandenen Zeilen) und **WITH CHECK** (welche neuen oder geänderten Zeilen; leer = wie USING) und einen Kommentar. Das Panel
+  zeigt nur die Bedingungen, die der Befehl kennt.
+- Eine Zeile ist erlaubt, wenn **eine** der normalen Policies zutrifft. **Einschränkende** (`RESTRICTIVE`) müssen zusätzlich **alle** zutreffen; allein
+  erlauben sie nichts.
+- Die Rollen legt der Export nicht an. Wer sie im Skript haben will, schreibt sie als [eigenes SQL](#eigenes-sql), ebenso Funktionen, die eine
+  Bedingung aufruft. Die Policies stehen ganz am Ende des Skripts und dürfen deshalb alles verwenden, was vorher entsteht.
+- **Views** lesen mit den Rechten ihres Eigentümers und umgehen so die Policies der Tabellen, wenn diese für ihn nicht gelten. Der Schalter
+  **Mit den Rechten des Aufrufers lesen** (`security_invoker`, ab PostgreSQL 15) im Panel der View verhindert das.
+- Die [Prüfung](#prüfung-der-eingaben) meldet doppelte Namen, Bedingungen, die der Befehl nicht kennt, Policies ohne Bedingung, Policies ohne eingeschaltete
+  Row-Level Security und Tabellen, bei denen keine Policy etwas erlaubt. Die Bedingungen selbst prüft erst die Datenbank.
 
 ### Vektoren (pgvector)
 
@@ -1056,15 +1369,17 @@ Im Panel einer View:
 - **Name, Schema, Kommentar, Farbe, Kategorien** wie bei Tabellen.
 - **Materialisiert:** erzeugt `CREATE MATERIALIZED VIEW`. Das Ergebnis wird gespeichert und mit
   `REFRESH MATERIALIZED VIEW` aktualisiert.
+- **Mit den Rechten des Aufrufers lesen** (PostgreSQL ab 15): erzeugt `WITH (security_invoker = true)`, siehe [Row-Level Security](#row-level-security-postgresql).
 - **Abfrage (SQL nach AS):** die Abfrage der View, z. B. `SELECT … FROM … WHERE …`. Ein abschließendes Semikolon ist erlaubt.
 - **Spalten:** werden **automatisch aus der Abfrage ermittelt** und beim Tippen laufend aktualisiert, ebenso wenn
   sich eine gelesene Tabelle ändert:
   - **Namen** wie in PostgreSQL: Alias (`AS …`), sonst Spaltenname, bei Funktionen deren Name (`count`), sonst `?column?`.
   - **Typen** aus den Tabellen und Views des Diagramms, die die Abfrage liest (`FROM`, `JOIN`, Unterabfragen, `WITH`);
-    `*` und `t.*` werden aufgelöst. Bei Casts (`::date`), `count`, Texten und Zahlen ergibt sich der Typ ebenfalls.
+    `*` und `t.*` werden aufgelöst. Bei PostgreSQL auch aus Funktionen, die das [eigene SQL](#eigenes-sql) des Modells anlegt und die eine Tabelle, `TABLE (…)` oder
+    einen einfachen Typ zurückgeben (`FROM offene_tickets('neu') t`). Spaltenaliasse (`FROM t AS x(a, b)`) benennen die Spalten um. Bei Casts (`::date`), `count`, Texten und Zahlen ergibt sich der Typ ebenfalls.
     Wo er sich nicht ergibt (z. B. `sum(…)`, `CASE`), bleibt das Typ-Feld frei zum Eintragen.
   - **Kommentare** trägst du je Spalte ein; sie bleiben über den Spaltennamen erhalten, auch wenn du die Abfrage änderst.
-  - Darunter stehen Hinweise als Warnung, z. B. auf Tabellen, die nicht im Diagramm sind, oder doppelte Spaltennamen.
+  - Darunter stehen Hinweise als Warnung, z. B. auf Tabellen, die nicht im Diagramm sind, Funktionen mit unbekanntem Ergebnis oder doppelte Spaltennamen.
   - Lässt sich die Abfrage nicht auswerten (Syntaxfehler, `*` auf eine unbekannte Tabelle), bleiben die Spalten
     unverändert und lassen sich von Hand pflegen (**+ Spalte**).
   - Im SQL-Export erzeugen nur die Spaltenkommentare eigene Anweisungen (`COMMENT ON COLUMN`).
@@ -1208,14 +1523,16 @@ einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und gehör
 | Option (PostgreSQL) | Wirkung |
 |---|---|
 | Tabellen vorher löschen | `DROP VIEW` / `DROP MATERIALIZED VIEW` / `DROP TABLE IF EXISTS … CASCADE` vor dem Anlegen |
-| Erweiterungen anlegen | `CREATE EXTENSION IF NOT EXISTS vector` am Anfang; nur angeboten, wenn das Modell [pgvector](#vektoren-pgvector) verwendet |
+| Erweiterungen anlegen | `CREATE EXTENSION IF NOT EXISTS …` am Anfang; nur angeboten, wenn das Modell [Erweiterungen](#erweiterungen-postgresql) braucht |
 | Schemas anlegen | `CREATE SCHEMA IF NOT EXISTS` für alle verwendeten Schemas außer `public` |
 | Fremdschlüssel | `ALTER TABLE … ADD FOREIGN KEY` |
 | Indizes | `CREATE INDEX` |
 | Kommentare | `COMMENT ON` für Tabellen, Views, Spalten und Indizes |
+| Eigenes SQL | die Blöcke mit [eigenem SQL](#eigenes-sql); nur angeboten, wenn das Modell welche hat |
 | serial als IDENTITY | `bigserial` wird zu `bigint GENERATED BY DEFAULT AS IDENTITY` |
 
-- Die Reihenfolge im Skript ist: Erweiterungen, Schemas, Tabellen, Indizes, Fremdschlüssel, Views, Kommentare. Views stehen in der Reihenfolge
+- Die Reihenfolge im Skript ist: Erweiterungen, Schemas, Tabellen, Indizes, Fremdschlüssel, Views, Kommentare, Row-Level Security. [Eigenes SQL](#eigenes-sql) steht
+  vor den Tabellen, vor den Views und am Ende. Views stehen in der Reihenfolge
   des Diagramms, damit eine View auf eine vorher angelegte View zugreifen kann. Views ohne Abfrage werden mit einem
   Kommentar im Skript übersprungen. Indizes stehen vor den Fremdschlüsseln,
   weil ein Fremdschlüssel auf einen Unique-Index verweisen kann. Wer die Option **Indizes** abschaltet, muss solche Indizes
@@ -1371,6 +1688,7 @@ speichern.
 | Strg+0, Strg+1 | alles anzeigen, Originalgröße (100 %) |
 | Strg++, Strg+- | vergrößern, verkleinern |
 | Doppelklick, F2 | Namen des Elements (Doppelklick auch: der Spalte) im Diagramm ändern (Enter oder Esc: fertig) |
+| Doppelklick, Enter | bei Eigenschaften in Dialogen: Eigenschaften öffnen (F2 ändert weiter den Namen) |
 
 Werkzeuge, solange die Zeichenfläche den Tastaturfokus hat: nach dem Öffnen, einem Klick hinein oder der Wahl eines
 Werkzeugs, Kategorie-Reiters oder Befehls mit der Maus. Aus dem Panel (Felder, Häkchen, Listen) führt **Esc** zurück:

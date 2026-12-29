@@ -53,7 +53,7 @@ Undo/Redo, Copy/Paste/Delete, Select All, Edit all attributes, alignment, Displa
 | Logical + physical name everywhere (grids, dialogs, export) | only **name** + **comment** |
 | "Word" field and dictionary in the column dialog | dropped in V1 |
 | Columns can only be edited in modal dialogs | **Inline editing** in the column grid (name, type, NN, PK directly in the row); details only for rarely used settings |
-| Many modal dialogs (table, column, index, relation) | **Properties panel on the right** (non-modal) that adapts to the selection |
+| Many modal dialogs (table, column, index, relation) | **Properties panel on the right** (non-modal) that adapts to the selection; since #184 dialogs with tabs as a choice |
 | Type selection: generic ERMaster types + length/decimal fields | type as free text, planned with completion from the PostgreSQL catalog, e.g. `varchar(255)`, `numeric(10,2)`, `jsonb`, `uuid`, `text[]` |
 | AUTO_INCREMENT + sequence settings | **Identity** (`GENERATED ALWAYS/BY DEFAULT AS IDENTITY`); `serial` only on import or optionally converted on export |
 | Index type as an empty free-text field, "FULL TEXT" (MySQL) | method btree/hash/gin/gist/brin/spgist, operator class per element, expression elements, `INCLUDE`, `WHERE` (partial), `NULLS NOT DISTINCT` |

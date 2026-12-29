@@ -283,6 +283,20 @@
         "note": "n_versioning",
         "target": "t10"
       }
+    ],
+    "sqlBlocks": [
+      {
+        "id": "s_1",
+        "name": "ticket_no",
+        "position": "BEFORE_TABLES",
+        "sql": "CREATE SEQUENCE ticket_no START WITH 100 INCREMENT BY 1;"
+      },
+      {
+        "id": "s_2",
+        "name": "device_mac_lower (device)",
+        "position": "AT_END",
+        "sql": "CREATE TRIGGER device_mac_lower BEFORE INSERT ON device FOR EACH ROW SET NEW.mac = LOWER(NEW.mac);"
+      }
     ]
   }
 }

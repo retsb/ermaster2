@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -117,8 +118,11 @@ private fun app(args: Array<String>) = application {
     var driverRequest by remember { mutableStateOf<Pair<JdbcDriver, (java.sql.Driver) -> Unit>?>(null) }
 
     var showSqlExport by remember { mutableStateOf(false) }
+    var showMigration by remember { mutableStateOf(false) }
     var snapping by remember { mutableStateOf(AppSettings.loadSnapping()) }
     editor.snapping = snapping
+    var propertiesInDialogs by remember { mutableStateOf(AppSettings.loadPropertiesInDialogs()) }
+    editor.propertiesInDialogs = propertiesInDialogs
 
     // The window is only known inside the content, but the close confirmation needs it here already
     val windowRef = remember { arrayOfNulls<FrameWindowScope>(1) }
@@ -225,6 +229,10 @@ private fun app(args: Array<String>) = application {
                     Item(Txt.appMain.save, shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
                     Item(Txt.common.saveAs, shortcut = KeyShortcut(Key.S, ctrl = true, shift = true)) { window.save(editor, choose = true) }
                     Item(Txt.appMain.saveAnotherDatabase, enabled = editor.diagram.tables.isNotEmpty()) { showConvert = true }
+                    Item(Txt.appMain.compareOlder) {
+                        if (window.window.confirmEndTracking(editor)) window.window.chooseOlder(editor)?.let { editor.comparison = it }
+                    }
+                    Item(Txt.appMain.trackChanges) { if (window.window.confirmEndTracking(editor)) editor.comparison = OlderVersion.now(editor.diagram) }
                     Separator()
                     Item(Txt.appMain.exit) { if (window.confirmDiscard(editor)) { mcp.stop(); exitApplication() } }
                 }
@@ -254,6 +262,7 @@ private fun app(args: Array<String>) = application {
                         Item(Txt.common.distributeVertically, enabled = editor.alignableCount >= 3) { editor.distribute(horizontal = false) }
                     }
                     Separator()
+                    if (editor.propertiesInDialogs) Item(Txt.common.properties) { editor.openDialog(editor.selection) }
                     Item(Txt.appMain.insertTablesSpreadsheet) { showTsv = true }
                     Item(Txt.appMain.arrangeAllAutomatically, enabled = editor.diagram.tables.isNotEmpty()) {
                         editor.edit { AutoArrange.arrange(it, sharedRenderer.style) }
@@ -279,6 +288,14 @@ private fun app(args: Array<String>) = application {
                     CheckboxItem(Txt.appMain.snapWhileDragging, checked = snapping) {
                         snapping = it
                         AppSettings.saveSnapping(it)
+                    }
+                    Menu(Txt.appMain.editPropertiesIn) {
+                        fun choose(dialogs: Boolean) {
+                            propertiesInDialogs = dialogs
+                            AppSettings.savePropertiesInDialogs(dialogs)
+                        }
+                        RadioButtonItem(Txt.appMain.sidePanel, selected = !propertiesInDialogs) { choose(false) }
+                        RadioButtonItem(Txt.appMain.dialogs, selected = propertiesInDialogs) { choose(true) }
                     }
                     Menu(Txt.appMain.language) {
                         fun choose(setting: LanguageSetting) {
@@ -321,6 +338,7 @@ private fun app(args: Array<String>) = application {
                     Item(Txt.appMain.about) { showAbout = true }
                 }
             }
+            editor.dialog?.let { key(it) { PropertiesDialogWindow(editor) } }
             if (showAbout) AboutDialog(onClose = { showAbout = false })
             if (showMcp) McpDialog(mcp, onClose = { showMcp = false })
             if (showConvert) {
@@ -343,6 +361,19 @@ private fun app(args: Array<String>) = application {
                     onSaveModel = { window.save(editor) },
                     onSave = { sql, owner -> owner.exportTo(editor, "sql") { sql.encodeToByteArray() } },
                     onClose = { showSqlExport = false },
+                )
+            }
+            if (showMigration) {
+                // another model may have been opened meanwhile
+                val older = editor.comparison
+                if (older == null) showMigration = false
+                else MigrationDialog(
+                    editor, older,
+                    onSave = { sql, owner ->
+                        val diagram = editor.diagram
+                        if (owner.exportTo(editor, "sql", suffix = "-migration") { sql.encodeToByteArray() }) older.scriptTaken = diagram
+                    },
+                    onClose = { showMigration = false },
                 )
             }
             driverRequest?.let { (driver, then) ->
@@ -396,7 +427,9 @@ private fun app(args: Array<String>) = application {
             }
             AppTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    MainLayout(editor, remember { AppSettings.loadPanelWidths() }, AppSettings::savePanelWidths) { window.showWarnings(editor) }
+                    MainLayout(editor, remember { AppSettings.loadPanelWidths() }, AppSettings::savePanelWidths, onShowScript = {
+                        if (window.window.confirmDespiteErrors(editor, Txt.appMain.exportAnywayQuestion, Txt.appMain.exportAnywayButton)) showMigration = true
+                    }, onEndComparison = { if (window.window.confirmEndTracking(editor)) editor.comparison = null }) { window.showWarnings(editor) }
                 }
             }
         }
@@ -444,20 +477,33 @@ internal fun importedEditor(result: DbImportResult, name: String, source: String
     }
 }
 
+/** Width of the comparison with an older version, with its line. */
+private const val COMPARE_WIDTH = 330f
+private const val MIN_COMPARE_WIDTH = 200f
+
 @Composable
-internal fun MainLayout(editor: EditorState, initialWidths: PanelWidths = PanelWidths(), onWidths: (PanelWidths) -> Unit = {}, onShowWarnings: () -> Unit) {
+internal fun MainLayout(editor: EditorState, initialWidths: PanelWidths = PanelWidths(), onWidths: (PanelWidths) -> Unit = {}, onShowScript: () -> Unit = {}, onEndComparison: () -> Unit = { editor.comparison = null }, onShowWarnings: () -> Unit) {
     var widths by remember { mutableStateOf(initialWidths) }
     Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.weight(1f)) {
-            val total = maxWidth.value
+            val comparison = editor.comparison
+            // in a narrow window the canvas keeps some room
+            val compareWidth = if (comparison == null) 0f else (maxWidth.value - PanelWidths.NARROWEST).coerceIn(MIN_COMPARE_WIDTH, COMPARE_WIDTH)
+            val total = maxWidth.value - compareWidth
             val fitted = widths.fitted(total)
             fun resize(palette: Dp = 0.dp, properties: Dp = 0.dp) {
                 val now = widths.fitted(total)
-                widths = PanelWidths(now.palette + palette.value, now.properties + properties.value).fitted(total)
+                val next = PanelWidths(now.palette + palette.value, now.properties + properties.value).fitted(total)
+                // the other one keeps the width it has with more room
+                widths = PanelWidths(if (palette == 0.dp) widths.palette else next.palette, if (properties == 0.dp) widths.properties else next.properties)
             }
             Row(Modifier.fillMaxSize()) {
                 Palette(editor, Modifier.width(fitted.palette.dp).fillMaxHeight())
                 Splitter("splitter-palette", { resize(palette = it) }, { widths = widths.copy(palette = PanelWidths.PALETTE); onWidths(widths) }) { onWidths(widths) }
+                if (comparison != null) {
+                    ComparePanel(editor, comparison, Modifier.width((compareWidth - 1).dp).fillMaxHeight(), onShowScript, onEndComparison)
+                    VerticalDivider()
+                }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     ExternalChangeBar(editor)
                     SearchBar(editor)
@@ -465,8 +511,8 @@ internal fun MainLayout(editor: EditorState, initialWidths: PanelWidths = PanelW
                     HorizontalDivider()
                     CategoryTabs(editor)
                 }
-                Splitter("splitter-properties", { resize(properties = -it) }, { widths = widths.copy(properties = PanelWidths.PROPERTIES); onWidths(widths) }) { onWidths(widths) }
-                PropertiesPanel(editor, Modifier.width(fitted.properties.dp).fillMaxHeight())
+                if (!editor.propertiesInDialogs) Splitter("splitter-properties", { resize(properties = -it) }, { widths = widths.copy(properties = PanelWidths.PROPERTIES); onWidths(widths) }) { onWidths(widths) }
+                if (!editor.propertiesInDialogs) PropertiesPanel(editor, Modifier.width(fitted.properties.dp).fillMaxHeight())
             }
         }
         HorizontalDivider()
@@ -477,8 +523,19 @@ internal fun MainLayout(editor: EditorState, initialWidths: PanelWidths = PanelW
 
 // ------------------------------------------------------------ Files
 
-/** Asks about unsaved changes; `true` = continue. */
+/** Asks before the start of tracked changes is lost, unless their script was saved or copied; `true` = continue. */
+private fun Window.confirmEndTracking(editor: EditorState): Boolean {
+    if (editor.comparison?.wouldLose(editor.diagram) != true) return true
+    val options = arrayOf(Txt.appMain.endTracking, Txt.common.cancel)
+    return JOptionPane.showOptionDialog(
+        this, Txt.appMain.endTrackingQuestion, Txt.appMain.trackedChanges,
+        JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1],
+    ) == 0
+}
+
+/** Asks about tracked and unsaved changes; `true` = continue. */
 private fun FrameWindowScope.confirmDiscard(editor: EditorState): Boolean {
+    if (!window.confirmEndTracking(editor)) return false
     if (!editor.dirty || editor.diagram == Diagram(database = editor.diagram.database)) return true
     val options = arrayOf(Txt.appMain.save, Txt.appMain.discard, Txt.common.cancel)
     val choice = JOptionPane.showOptionDialog(
@@ -609,6 +666,17 @@ internal fun insertTsv(editor: EditorState, plan: TsvTables.Plan) {
 internal fun importSql(file: SqlFile, database: org.ermaster2.model.Database): EditorState =
     importedEditor(DdlImporter.import(file.text, database), file.path.fileName.toString(), file.path.fileName.toString(), file.path, fromSqlFile = true)
 
+/** Asks for the file of an older version of the open model and reads it; errors are shown. */
+private fun Window.chooseOlder(editor: EditorState): OlderVersion? {
+    val file = FileChooser.open(this, Txt.appMain.chooseOlder, editor.directory, listOf(NativeFormat.EXTENSION)) ?: return null
+    return try {
+        OlderVersion.read(file, editor.diagram.database)
+    } catch (e: Exception) {
+        showError(Txt.appMain.fileCouldNotOpened(message = e.message))
+        null
+    }
+}
+
 private fun Window.chooseOpen(editor: EditorState): Path? = FileChooser.open(
     this, Txt.appMain.openErmasterErm(extension = NativeFormat.EXTENSION), editor.directory,
     listOf(NativeFormat.EXTENSION, "erm"),
@@ -616,18 +684,19 @@ private fun Window.chooseOpen(editor: EditorState): Path? = FileChooser.open(
 
 /**
  * Exports the diagram to a file chosen by the user; the dialog is owned by the calling window
- * (main window or e.g. the SQL export window).
+ * (main window or e.g. the SQL export window). `true` if the file was written.
  */
-private fun Window.exportTo(editor: EditorState, extension: String, export: (Diagram) -> ByteArray) {
-    val suggested = editor.name.substringBeforeLast('.') + "." + extension
-    FileChooser.save(this, Txt.appMain.export(extension = extension), editor.directory, suggested, listOf(extension))?.let { target ->
-        try {
-            // exports what the canvas shows: the whole diagram or the open category
-            Files.write(target, export(editor.visibleDiagram))
-            editor.say { Txt.appMain.exported(target = target) }
-        } catch (e: Exception) {
-            showError(Txt.appMain.exportFailed(message = e.message))
-        }
+private fun Window.exportTo(editor: EditorState, extension: String, suffix: String = "", export: (Diagram) -> ByteArray): Boolean {
+    val suggested = editor.name.substringBeforeLast('.') + suffix + "." + extension
+    val target = FileChooser.save(this, Txt.appMain.export(extension = extension), editor.directory, suggested, listOf(extension)) ?: return false
+    return try {
+        // exports what the canvas shows: the whole diagram or the open category
+        Files.write(target, export(editor.visibleDiagram))
+        editor.say { Txt.appMain.exported(target = target) }
+        true
+    } catch (e: Exception) {
+        showError(Txt.appMain.exportFailed(message = e.message))
+        false
     }
 }
 

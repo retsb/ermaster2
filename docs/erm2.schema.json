@@ -52,6 +52,22 @@
         "categories": { "type": "array", "items": { "$ref": "#/$defs/category" } },
         "noteConnections": { "type": "array", "items": { "$ref": "#/$defs/noteConnection" } },
         "defaultSchema": { "type": "string", "minLength": 1, "description": "Schema of tables and views without one of their own (PostgreSQL, H2, Oracle, SQL Server). Omitted = the current schema of the connection." },
+        "sqlBlocks": {
+          "type": "array",
+          "description": "The model's own SQL (functions, types, triggers, grants …), written unchanged into the SQL export; within a position in this order.",
+          "items": {
+            "type": "object",
+            "required": ["id", "name"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "name": { "type": "string" },
+              "position": { "enum": ["BEFORE_TABLES", "BEFORE_VIEWS", "AT_END"], "default": "BEFORE_TABLES", "description": "BEFORE_TABLES: types, sequences, functions tables need; BEFORE_VIEWS: after tables, indexes and foreign keys; AT_END: triggers, grants." },
+              "sql": { "type": "string", "default": "" }
+            }
+          }
+        },
+        "extensions": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "PostgreSQL: names of extensions the SQL export creates (CREATE EXTENSION) besides those it finds by the column types and indexes that use them." },
         "exportOptions": {
           "type": "object",
           "description": "Options of the SQL export; an omitted one has its default. The app offers those the database knows.",
@@ -63,7 +79,8 @@
             "foreignKeys": { "type": "boolean", "default": true },
             "indexes": { "type": "boolean", "default": true },
             "comments": { "type": "boolean", "default": true },
-            "serialAsIdentity": { "type": "boolean", "default": false, "description": "Write serial types as identity columns (PostgreSQL)." }
+            "serialAsIdentity": { "type": "boolean", "default": false, "description": "Write serial types as identity columns (PostgreSQL)." },
+            "ownSql": { "type": "boolean", "default": true, "description": "Write the model's own SQL (sqlBlocks)." }
           }
         }
       }
@@ -89,15 +106,41 @@
         "rawOptions": { "type": "string", "description": "Table options as SQL text, e.g. WITH (fillfactor = 90)." },
         "strict": { "type": "boolean", "description": "SQLite: STRICT table (types enforced: INT, INTEGER, REAL, TEXT, BLOB, ANY)." },
         "withoutRowid": { "type": "boolean", "description": "SQLite: WITHOUT ROWID table (primary key required)." },
+        "rowSecurity": {
+          "type": "object",
+          "description": "PostgreSQL: row-level security. Policies have no effect unless it is enabled.",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "description": "ENABLE ROW LEVEL SECURITY." },
+            "forced": { "type": "boolean", "description": "FORCE ROW LEVEL SECURITY: also for the owner of the table." },
+            "policies": { "type": "array", "items": { "$ref": "#/$defs/policy" } }
+          }
+        },
         "view": {
           "type": "object",
           "description": "Makes the table a view. Its columns are derived from the query by the app; keys and constraints are not allowed.",
           "additionalProperties": false,
           "properties": {
             "sql": { "type": "string", "description": "The query after AS, e.g. SELECT ... FROM ..." },
-            "materialized": { "type": "boolean" }
+            "materialized": { "type": "boolean" },
+            "securityInvoker": { "type": "boolean", "description": "PostgreSQL security_invoker: the view reads with the rights of who uses it, so that row-level security of its tables applies." }
           }
         }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "description": "Unique per table." },
+        "command": { "enum": ["ALL", "SELECT", "INSERT", "UPDATE", "DELETE"] },
+        "roles": { "type": "array", "items": { "type": "string" }, "description": "Names of roles, also current_user; none = everyone (PUBLIC)." },
+        "restrictive": { "type": "boolean", "description": "AS RESTRICTIVE: has to be fulfilled besides the other policies." },
+        "using": { "type": "string", "description": "Condition for existing rows as SQL, e.g. tenant_id = current_tenant(); not for INSERT." },
+        "check": { "type": "string", "description": "WITH CHECK: condition for new rows as SQL; not for SELECT and DELETE." },
+        "comment": { "type": "string" }
       }
     },
     "column": {

@@ -309,8 +309,8 @@ class DiagramLayout(
                 }
                 role to columnText(c)
             }
-            // a view's header also carries the marker "view" on the right
-            val marker = if (table.isView) style.font.textWidth(VIEW_MARKER) + style.padding else 0f
+            // the header also carries a marker on the right
+            val marker = marker(table)?.let { style.font.textWidth(it) + style.padding } ?: 0f
             val contentWidth = max(
                 style.headerFont.textWidth(title) + 2 * style.padding + marker,
                 (rows.maxOfOrNull { style.font.textWidth(it.second) } ?: 0f) + style.rowIndent + style.padding,
@@ -330,6 +330,11 @@ class DiagramLayout(
 
         /** Marker in the header of a view. */
         const val VIEW_MARKER = "view"
+
+        /** Marker in the header of a table with row-level security, only where it is on: policies alone protect nothing. */
+        const val ROW_SECURITY_MARKER = "RLS"
+
+        fun marker(table: Table): String? = if (table.isView) VIEW_MARKER else ROW_SECURITY_MARKER.takeIf { table.rowSecurity.enabled }
 
         /** Row text as in ERMaster: `name type (NN)`, unique + NOT NULL as `(UNN)`, unique only as `(U)`. */
         fun columnText(c: Column): String {

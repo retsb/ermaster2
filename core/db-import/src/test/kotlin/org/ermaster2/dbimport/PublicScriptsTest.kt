@@ -1,8 +1,12 @@
 package org.ermaster2.dbimport
 
+import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Database
+import org.ermaster2.model.Diagram
 import org.ermaster2.model.Language
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Texts
 import java.nio.file.Files
 import java.nio.file.Path
@@ -18,6 +22,39 @@ import kotlin.test.assertTrue
  * numbers and notes of `corpus/public/expected.txt`. The database tests of the dialects run the exports.
  */
 class PublicScriptsTest {
+
+    /** Real scripts of every database: whatever the check of own SQL says about them is wrong. */
+    @Test
+    fun `the check of own SQL finds no typing errors in scripts that work`() {
+        val wrong = Database.entries.flatMap { database ->
+            val files = TestCorpus.scripts(database) + listOf(TestCorpus.dir.resolve("showcase/${database.id}.sql"))
+            files.flatMap { file ->
+                val block = SqlBlock("own", file.name, SqlPosition.AT_END, file.readText())
+                Texts.inLanguage(Language.ENGLISH) { ModelCheck.check(Diagram(database = database, sqlBlocks = listOf(block))) }.map { "${database.id}: ${it.message}" }.filterNot { "has no table" in it }
+            }
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
+    private fun ownSql(d: Diagram): String? =
+        SqlPosition.entries.map { p -> p to d.sqlBlocks.count { it.position == p } }.filter { it.second > 0 }
+            .joinToString { (position, n) -> "$n $position" }.ifEmpty { null }?.let { "  own SQL: $it" }
+
+    /** Nothing in the blocks is missing in the model or comes too late, and each reads as whole statements. */
+    @Test
+    fun `the check finds nothing in the own SQL of these scripts`() {
+        val found = Database.entries.flatMap { database ->
+            TestCorpus.scripts(database).flatMap { file ->
+                val d = Texts.inLanguage(Language.ENGLISH) { DdlImporter.import(file.readText(), database) }.diagram
+                val out = Path.of("build/test-output/own-sql/${database.id}-${file.name}")
+                Files.createDirectories(out.parent)
+                out.writeText(d.sqlBlocks.joinToString("\n") { "=== ${it.position} ${it.name}\n${it.sql}\n" })
+                val ids = d.sqlBlocks.map { it.id }.toSet()
+                Texts.inLanguage(Language.ENGLISH) { ModelCheck.check(d) }.filter { it.elementId in ids }.map { "${database.id}/${file.name}: ${it.message}" }
+            }
+        }
+        assertEquals("", found.joinToString("\n"))
+    }
 
     @Test
     fun `scripts of other projects give the expected tables and notes`() {
@@ -38,7 +75,7 @@ class PublicScriptsTest {
                 )
                 (
                     listOf("${database.id}/${file.name}: " + numbers.joinToString { (what, n) -> "$n $what" }) +
-                        "  taken for ${DdlImporter.guessDatabase(sql)?.id}" + listOfNotNull(result.diagram.defaultSchema?.let { "  default schema $it" }) + result.warnings.map { "  $it" }
+                        "  taken for ${DdlImporter.guessDatabase(sql)?.id}" + listOfNotNull(result.diagram.defaultSchema?.let { "  default schema $it" }) + result.warnings.map { "  $it" } + listOfNotNull(ownSql(result.diagram))
                     ).joinToString("\n")
             }
         }.joinToString("\n\n", postfix = "\n")

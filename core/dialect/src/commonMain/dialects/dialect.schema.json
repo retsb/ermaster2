@@ -5,7 +5,7 @@
   "description": "What ERMaster2 knows about one database: types, names, features, templates. One file per database; the file name is the database id. DDL syntax that cannot be described as data lives in the dialect module's code.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "name", "identifiers", "types", "keyGeneration", "features", "indexMethods", "newTable", "export", "examples", "keywords"],
+  "required": ["id", "name", "identifiers", "types", "statements", "keyGeneration", "features", "indexMethods", "newTable", "export", "examples", "keywords"],
   "properties": {
     "$schema": { "type": "string" },
     "id": { "description": "Id as written in .erm2 files (\"database\"); equals the file name.", "type": "string", "pattern": "^[a-z0-9]+$" },
@@ -60,6 +60,18 @@
         "typedDateLiterals": { "description": "A date or timestamp compared with a string needs a typed literal, DATE '1900-01-01' (Oracle reads the string by the session's date format otherwise).", "type": "boolean" }
       }
     },
+    "statements": {
+      "description": "How statements begin (words in upper case); the check of the model's own SQL finds typing errors with it. Rather name too much: a word that is missing gives a wrong warning.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first", "objects"],
+      "properties": {
+        "first": { "description": "First words of statements, also those of the command line client.", "$ref": "#/$defs/words" },
+        "modifiers": { "description": "Words that may stand between CREATE, ALTER or DROP and the kind of object (OR REPLACE, UNIQUE …).", "$ref": "#/$defs/words" },
+        "objects": { "description": "Kinds of objects behind CREATE, ALTER and DROP, the first word of each.", "$ref": "#/$defs/words" },
+        "typeAs": { "description": "What may follow CREATE TYPE … AS; missing = not checked.", "$ref": "#/$defs/words" }
+      }
+    },
     "types": {
       "type": "object",
       "additionalProperties": false,
@@ -71,6 +83,7 @@
         "arrays": { "description": "Array types (type[], type ARRAY) are allowed.", "type": "boolean" },
         "arraySuffix": { "description": "How an array type is written after its element type, e.g. when saving for this database: [] (default, PostgreSQL) or \" array\" (H2).", "type": "string" },
         "freeNames": { "description": "Any type name is accepted without a warning (e.g. SQLite).", "type": "boolean" },
+        "createTypes": { "description": "The database has CREATE TYPE or CREATE DOMAIN: types the model's own SQL creates count as known.", "type": "boolean" },
         "onlyBuiltIn": { "description": "The database has no own types: an unknown type name is an error, not a warning (MySQL).", "type": "boolean" },
         "suffixes": {
           "description": "Words a type may carry after its name and modifier (MySQL UNSIGNED, CHARACTER SET …), only for the listed types.",
@@ -171,6 +184,7 @@
         }
       }
     },
+    "suggestedExtensions": { "description": "Names of further extensions a model may need, offered for its list; the export creates them with CASCADE.", "$ref": "#/$defs/words" },
     "extensions": {
       "description": "Extensions the configuration knows (PostgreSQL CREATE EXTENSION): their types count as known, and the export creates an extension the model uses.",
       "type": "array",
@@ -180,7 +194,16 @@
           "name": { "description": "Name in CREATE EXTENSION.", "type": "string" },
           "label": { "description": "Display name, e.g. pgvector.", "type": "string" },
           "types": { "description": "Column types the extension brings; a column of such a type (also as an array) uses the extension.", "$ref": "#/$defs/words" },
-          "indexMethods": { "description": "Index methods the extension brings (also listed in indexMethods.all); an index with such a method uses the extension.", "$ref": "#/$defs/words" }
+          "indexMethods": { "description": "Index methods the extension brings (also listed in indexMethods.all); an index with such a method uses the extension.", "$ref": "#/$defs/words" },
+          "operatorClasses": { "description": "Operator classes the extension brings that an index has to name; an index or EXCLUDE constraint with one uses the extension.", "$ref": "#/$defs/words" },
+          "defaultClasses": {
+            "description": "The extension gives these types a default operator class for an index method that has none for them: an index or EXCLUDE constraint over such a column without an operator class uses the extension.",
+            "type": "object", "additionalProperties": false, "required": ["method", "types"],
+            "properties": {
+              "method": { "type": "string" },
+              "types": { "$ref": "#/$defs/words" }
+            }
+          }
         }
       }
     },
@@ -207,6 +230,8 @@
         "indexOptions": { "description": "Storage parameters of an index, WITH (…).", "type": "boolean" },
         "strictTables": { "description": "STRICT tables (SQLite).", "type": "boolean" },
         "withoutRowid": { "description": "WITHOUT ROWID tables (SQLite).", "type": "boolean" },
+        "rowSecurity": { "description": "Row-level security of tables with policies (PostgreSQL).", "type": "boolean" },
+        "securityInvokerViews": { "description": "Views that read with the rights of who uses them, security_invoker (PostgreSQL).", "type": "boolean" },
         "keyGenerationOnPrimaryKeyOnly": { "description": "Key generation only on the single primary key column (SQLite AUTOINCREMENT).", "type": "boolean" },
         "keyGenerationStartsKey": { "description": "Key generation on at most one column per table, which has to be the first column of a key or index (MySQL AUTO_INCREMENT).", "type": "boolean" },
         "foreignKeyIndexes": { "description": "The database creates an index for a foreign key that has none (MySQL InnoDB); no hints on missing indexes.", "type": "boolean" },
@@ -310,12 +335,12 @@
         "options": {
           "description": "Options shown in the SQL export dialog.",
           "type": "array", "uniqueItems": true,
-          "items": { "enum": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"] }
+          "items": { "enum": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity", "ownSql"] }
         },
         "hints": {
           "description": "Short SQL hint shown under each option (option → text).",
           "type": "object",
-          "propertyNames": { "enum": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity"] },
+          "propertyNames": { "enum": ["dropTables", "extensions", "createSchemas", "foreignKeys", "indexes", "comments", "serialAsIdentity", "ownSql"] },
           "additionalProperties": { "type": "string" }
         }
       }

@@ -32,6 +32,8 @@ Grundsätze:
 |---|---|---|---|---|---|---|---|
 | Schemas | bleiben; `dbo` wird `public` | entfernt | entfernt | entfernt | bleiben; `dbo` wird `public` | bleiben (in Oracle Benutzer); `public` und `dbo` entfallen, wenn das Modell dort kein Standardschema hat | bleiben; `public` wird `dbo` |
 | Standardschema des Diagramms | bleibt; `dbo` wird `public` | entfernt | entfernt | entfernt | bleibt; `dbo` wird `public` | bleibt; `public` und `dbo` werden leer (eigenes Schema des Benutzers) | bleibt; `public` wird `dbo` |
+| Erweiterungen (Liste des Modells) | bleiben | entfernt | entfernt | entfernt | entfernt | entfernt | entfernt |
+| Eigenes SQL | bleibt; prüfen | bleibt; prüfen | bleibt; prüfen (von MariaDB ohne Hinweis) | bleibt; prüfen (von MySQL ohne Hinweis) | bleibt; prüfen | bleibt; prüfen | bleibt; prüfen |
 | Spaltentypen | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) | siehe [Typen](#typen) |
 | Schlüsselerzeugung (serial, Identity, Autoincrement) | Identity | AUTOINCREMENT nur beim einzigen `INTEGER`-Primärschlüssel | AUTO_INCREMENT: eine Spalte je Tabelle, die erste eines Schlüssels, ohne Default | wie MySQL | Identity | Identity: eine Spalte je Tabelle (der Primärschlüssel zuerst), ohne Default | IDENTITY: eine Spalte je Tabelle (der Primärschlüssel zuerst), ohne Default |
 | Views | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen | bleiben; Abfrage prüfen |
@@ -46,6 +48,7 @@ Grundsätze:
 | Name des Primärschlüssels | bleibt | bleibt | entfällt (heißt immer `PRIMARY`) | wie MySQL | bleibt | bleibt | bleibt |
 | Sortierfolgen (COLLATE) | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ |
 | Tabellenoptionen (Freitext) | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ | entfernt¹ |
+| Row-Level Security, `security_invoker` von Views | bleiben | entfernt | entfernt | entfernt | entfernt | entfernt | entfernt |
 | STRICT, WITHOUT ROWID | entfernt | bleiben | entfernt | entfernt | entfernt | entfernt | entfernt |
 | Kommentare | bleiben | bleiben (im SQL als `--`) | bleiben | bleiben | bleiben | bleiben (an Indizes im SQL als `--`) | bleiben (als erweiterte Eigenschaft `MS_Description`) |
 | Notizen, Kategorien, Layout, Farben | bleiben | bleiben | bleiben | bleiben | bleiben | bleiben | bleiben |

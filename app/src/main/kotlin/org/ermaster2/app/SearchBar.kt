@@ -101,6 +101,8 @@ internal fun SearchBar(editor: EditorState) {
             status, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1,
             color = if (query.isNotBlank() && matches.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // without the panel nothing else shows the hit's properties, and own SQL has no place on the canvas
+        if (editor.propertiesInDialogs && matches.isNotEmpty()) TinyButton(Txt.common.properties, onClick = editor::openMatch)
         if (matches.size > 1) {
             // the field keeps the keyboard: Enter goes on, Esc closes
             ActionIcon(RowAction.UP, Txt.searchBar.previous) { editor.showMatch(editor.searchIndex - 1); editor.openSearch() }

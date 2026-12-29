@@ -4,7 +4,7 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Translated
 import org.ermaster2.model.Txt
 
-/** What changed between two states of a diagram, by element ID (tables and views, notes, relationships, categories, note connections). */
+/** What changed between two states of a diagram, by element ID (tables and views, notes, relationships, categories, note connections, own SQL). */
 data class DiagramDiff(
     val added: Set<String>,
     val changed: Set<String>,
@@ -43,7 +43,11 @@ data class DiagramDiff(
             compare(before.notes, after.notes, { it.id }) { Txt.diagramDiff.notes }
             compare(before.categories, after.categories, { it.id }) { Txt.diagramDiff.categories }
             compare(before.noteConnections, after.noteConnections, { it.id }) { Txt.diagramDiff.noteConnections }
+            compare(before.sqlBlocks, after.sqlBlocks, { it.id }) { Txt.diagramDiff.sqlBlocks }
+            // the order alone: moved blocks
+            if (before.sqlBlocks != after.sqlBlocks && before.sqlBlocks.toSet() == after.sqlBlocks.toSet()) parts += Translated.of { Txt.diagramDiff.sqlBlocksOrder }
             if (before.defaultSchema != after.defaultSchema) parts += Translated.of { Txt.diagramDiff.defaultSchema }
+            if (before.extensions != after.extensions) parts += Translated.of { Txt.diagramDiff.extensions }
             if (before.exportOptions != after.exportOptions) parts += Translated.of { Txt.diagramDiff.exportOptions }
             return DiagramDiff(added, changed, removed, parts)
         }

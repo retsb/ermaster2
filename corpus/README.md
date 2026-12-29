@@ -46,8 +46,8 @@ that have it.
 network and geometric types), identity and serial keys, defaults, collations, column, table and free-text
 constraints (also an exclusion constraint), deferrable and `NULLS NOT DISTINCT` unique constraints, composite and
 self-referencing foreign keys with every action, foreign keys to unique columns, every index method with expressions,
-operator classes, `INCLUDE`, `WHERE` and storage options, schemas, views and materialized views, comments, quoted and
-non-ASCII names, notes, note connections, categories, colors, cardinalities, bend points and fixed anchors.
+operator classes, `INCLUDE`, `WHERE` and storage options, extensions, schemas, views and materialized views, row-level security
+with policies and a `security_invoker` view, comments, quoted and non-ASCII names, notes, note connections, categories, colors, cardinalities, bend points and fixed anchors.
 
 `postgresql.sql` is the PostgreSQL DDL it was imported from (`PostgresDdlImportTest`).
 

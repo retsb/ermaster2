@@ -29,15 +29,16 @@ test without Docker, which runs in every build.
   PostgreSQL plus pgvector), read back with the PostgreSQL import. Scripts: `dialect/postgres/build/test-output/sql/`.
 - `dialect/sqlite`: SQLite in-process (`sqlite-jdbc`, no Docker), also the whole test corpus switched to SQLite and read
   back with the SQLite import; the reserved words of `sqlite.json` are checked against SQLite itself.
+  `SqliteMigrationTest` runs the migration scripts.
   Scripts: `dialect/sqlite/build/test-output/sql/`.
 - `dialect/h2`: H2 in-process, no Docker: the current version (`libs.h2`) and the oldest supported one
   (`libs.h2.oldest`, loaded from its own class loader), also the whole corpus translated to H2; checks the reserved
   words and type rules of `h2.json` against H2 itself; reads everything back with `H2Importer` and the DDL import (the
-  export and H2's `SCRIPT NODATA`). Scripts: `dialect/h2/build/test-output/sql/h2-<version>/`.
+  export and H2's `SCRIPT NODATA`). `H2MigrationTest` runs the migration scripts of `MigrationSamples` (`core/erm-import` test fixtures), shared by every `StepMigration`. Scripts: `dialect/h2/build/test-output/sql/h2-<version>/`.
 - `dialect/mysql`: MySQL 8.4 and 9.7 and MariaDB 10.11 and 13.1 via Testcontainers (`GenericContainer`), also the whole
   corpus translated to each; reads it back with `MysqlImporter` and compares with `mysqldump`/`mariadb-dump` →
   `DdlImporter`; checks the reserved words and type rules of `mysql.json`/`mariadb.json` against the servers.
-  `MysqlFamilyDatabaseTest` serves both. The data directory is a tmpfs, without binary log, doublewrite and flush at
+  `MysqlFamilyDatabaseTest` serves both, `MysqlMigrationDatabaseTest.kt` the migration scripts (own containers). The data directory is a tmpfs, without binary log, doublewrite and flush at
   commit (nothing has to survive the test; that took the module from 5.5 min to 16 s). Scripts:
   `dialect/mysql/build/test-output/sql/<id>/`.
 - `dialect/oracle`: Oracle Database Free 23.4 and 23.26.4 via Testcontainers (`gvenzl/oracle-free:*-slim`, driver
@@ -45,7 +46,7 @@ test without Docker, which runs in every build.
   models at a time and beside the feature tests (as SYSTEM with `ALTER SESSION SET CURRENT_SCHEMA`; models with the same schema wait for each
   other); checks the result in the data dictionary and the reserved words and type rules of
   `oracle.json` against both versions; reads everything back with `OracleImporter` and the DDL import (the export and a
-  `DBMS_METADATA.GET_DDL` dump). Scripts: `dialect/oracle/build/test-output/sql/oracle-<version>/`.
+  `DBMS_METADATA.GET_DDL` dump). `OracleMigrationDatabaseTest` runs the migration scripts (own container). Scripts: `dialect/oracle/build/test-output/sql/oracle-<version>/`.
 - `dialect/sqlserver`: SQL Server 2019 and 2025 via Testcontainers (`mcr.microsoft.com/mssql/server:<version>-latest`,
   Developer edition, driver mssql-jdbc, about 700 MB memory and 15 s start each), also the whole corpus translated to
   SQL Server on the newest version, four models at a time; every test gets a database of its own and works as the
@@ -54,7 +55,7 @@ test without Docker, which runs in every build.
   `refuses` repeats its statement (`retryDeadlock`, the output says so). Checks the catalog
   (`sys.*`), the reserved words (the reserved words and keywords of every configuration as candidates) and the type,
   name, key and cascade rules of `sqlserver.json` against both versions; reads everything back with
-  `SqlServerImporter` and the DDL import (the export and an SSMS-style script, `ssms-script.sql`).
+  `SqlServerImporter` and the DDL import (the export and an SSMS-style script, `ssms-script.sql`). `SqlServerMigrationDatabaseTest` runs the migration scripts (own container, as `sa`).
   Scripts: `dialect/sqlserver/build/test-output/sql/sqlserver-<version>/`.
 
 The DDL scripts of other projects (`corpus/public/<database>/`, #111) run in the test of their database too. A fix of the
@@ -73,6 +74,9 @@ Oracle pitfalls found while speeding the test up: DDL is fast there, the data di
 (SELECT …)` over `all_constraints` or `all_cons_columns` took 1 to 3 s per import (#144; `v$sql` ordered by `elapsed_time` shows such queries). The first `DBMS_METADATA.GET_DDL` per instance initializes XDB
 (about 50 s); two sessions that start it at the same time block each other for good, so do not warm it up in the
 background. The `-faststart` images start no faster than the `-slim` ones here, at 2.5 times the size.
+
+In a new container nearly all of the time goes into parsing dictionary queries: same text with bind variables for every connection, `sys.dba_…` and
+`OPTIMIZER_DYNAMIC_SAMPLING = 0` halved the migration test (#203).
 
 Probing a database by hand: start the same image as the test (`docker run --rm -d …`), work as a normal user, not as
 the administrator, and stop the container afterwards. Database knowledge found this way goes into the dialect's JSON

@@ -655,6 +655,14 @@
         "note": "n_any",
         "target": "t33"
       }
+    ],
+    "sqlBlocks": [
+      {
+        "id": "s_1",
+        "name": "recipe_title (recipe)",
+        "position": "AT_END",
+        "sql": "CREATE TRIGGER recipe_title AFTER INSERT ON recipe\nBEGIN\n\tUPDATE recipe SET title = trim(title) WHERE id = NEW.id;\nEND;"
+      }
     ]
   }
 }

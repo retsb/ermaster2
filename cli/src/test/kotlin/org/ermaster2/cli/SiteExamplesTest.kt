@@ -45,10 +45,44 @@ class SiteExamplesTest {
 
     @Test
     fun `the screenshots on the website exist`() {
-        for (page in PAGES) {
+        for (page in PAGES + GUIDES) {
             val images = Regex("assets/([a-z-]+\\.(?:png|gif))").findAll(text(SITE.resolve(page))).map { it.groupValues[1] }.toSet()
-            assertTrue(images.size >= 4, "$page: $images")
+            assertTrue(images.size >= if (page in PAGES) 4 else 1, "$page: $images")
             images.forEach { assertTrue(Files.exists(Path.of("../docs/images", it)), "$page: $it") }
+        }
+    }
+
+    /** The sitemap names every page (and the viewer, which is built) with its translations, and each page does the same. */
+    @Test
+    fun `every page is in the sitemap`() {
+        val base = "https://retsb.github.io/ermaster2/"
+        val pages = (PAGES + GUIDES).associateWith { base + it.removeSuffix("index.html") }
+        val listed = Regex("<loc>(.*?)</loc>").findAll(text(SITE.resolve("sitemap.xml"))).map { it.groupValues[1] }.toSet()
+        assertEquals(pages.values.toSet() + "${base}viewer/", listed)
+        val onDisk = Files.walk(SITE).use { s -> s.filter { it.fileName.toString() == "index.html" }.map { SITE.relativize(it).joinToString("/") }.toList() }
+        assertEquals(pages.keys, onDisk.toSet())
+        val alternates = Regex("rel=\"alternate\" (hreflang=\"[a-z-]+\" href=\"[^\"]+\")")
+        pages.forEach { (page, url) ->
+            val html = text(SITE.resolve(page))
+            assertTrue("<link rel=\"canonical\" href=\"$url\" />" in html, page)
+            val entry = text(SITE.resolve("sitemap.xml")).substringAfter("<loc>$url</loc>").substringBefore("</url>")
+            assertEquals(3, alternates.findAll(html).count(), page)
+            assertEquals(alternates.findAll(entry).map { it.groupValues[1] }.toList(), alternates.findAll(html).map { it.groupValues[1] }.toList(), page)
+        }
+    }
+
+    /** Without the viewer and `assets/`, which only the built website has. */
+    @Test
+    fun `the links between the pages lead somewhere`() {
+        for (page in PAGES + GUIDES) {
+            val html = text(SITE.resolve(page))
+            Regex("(?:href|src)=\"([^\":]*)\"").findAll(html).map { it.groupValues[1] }.filterNot { "viewer/" in it || "assets/" in it }.forEach { link ->
+                val path = link.substringBefore('#')
+                val target = if (path.isEmpty()) SITE.resolve(page) else SITE.resolve(page).resolveSibling(path).normalize().let { if (Files.isDirectory(it)) it.resolve("index.html") else it }
+                assertTrue(Files.exists(target), "$page: $link")
+                val anchor = link.substringAfter('#', "")
+                assertTrue(anchor.isEmpty() || "id=\"$anchor\"" in text(target), "$page: $link")
+            }
         }
     }
 
@@ -64,5 +98,6 @@ class SiteExamplesTest {
     private companion object {
         val SITE: Path = Path.of("../site")
         val PAGES = listOf("index.html", "de/index.html")
+        val GUIDES = listOf("open-erm-files/index.html", "de/erm-dateien-oeffnen/index.html")
     }
 }

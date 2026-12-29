@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.nativeKeyCode
+import org.ermaster2.aiops.AiOpException
 import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.edit.AlignEdits
@@ -106,6 +107,12 @@ class EditorState(
     /** New column whose name field should get the keyboard focus (set by "+ Spalte", cleared by the field). */
     var focusColumnName by mutableStateOf<String?>(null)
 
+    /** New block of own SQL whose name field should get the keyboard focus (cleared by the field). */
+    var focusSqlBlockName by mutableStateOf<String?>(null)
+
+    /** The default schema should get the keyboard focus (a finding about it was clicked, properties in dialogs; cleared by the field). */
+    var focusDefaultSchema by mutableStateOf(false)
+
     /** Column whose type field should get the keyboard focus (a finding about it was clicked). */
     var focusColumnType by mutableStateOf<String?>(null)
 
@@ -123,6 +130,56 @@ class EditorState(
      */
     fun focusCanvas() {
         canvasFocusRequests++
+    }
+
+    // ------------------------------------------------------------ Properties in dialogs
+
+    /** The properties open in dialogs, there is no panel beside the canvas (setting of the app). */
+    var propertiesInDialogs by mutableStateOf(false)
+
+    /** Dialog with the properties of [targets] (none: the model); its changes work at once, [start] is the state to go back to. */
+    class PropertiesDialog internal constructor(val targets: Set<String>, internal val start: History<Diagram>, internal val external: ExternalChange?)
+
+    var dialog by mutableStateOf<PropertiesDialog?>(null)
+        private set
+
+    /** Opens the properties of [targets] (none: the model) in a dialog, those of a table with the cursor in its column [columnId]. */
+    fun openDialog(targets: Set<String>, columnId: String? = focusedColumnId) {
+        acceptDialog()
+        inlineEdit = null
+        // own SQL belongs to the model: its dialog opens with the block
+        val block = targets.singleOrNull()?.takeIf(::isSqlBlock)
+        val shown = if (block == null) targets else emptySet()
+        selection = shown
+        expandedItemId = block
+        focusDefaultSchema = false
+        val table = shown.singleOrNull()?.let { diagram.table(it) }
+        val column = columnId?.takeIf { table?.column(it) != null }
+        focusedColumnId = column
+        focusColumnName = column.takeIf { table?.isView == false }
+        dialog = PropertiesDialog(shown, history, externalChange)
+    }
+
+    private fun isSqlBlock(id: String) = diagram.sqlBlocks.any { it.id == id }
+
+    /** OK: everything done in the dialog becomes one undo step. */
+    fun acceptDialog() = endDialog { it.start.push(diagram) }
+
+    /** Cancel: back to the state before; redo brings the changes back (instead of what it led to before the dialog). */
+    fun cancelDialog() = endDialog {
+        say { Txt.editorState.dialogChangesDiscarded }
+        it.start.withRedo(diagram)
+    }
+
+    private fun endDialog(result: (PropertiesDialog) -> History<Diagram>) {
+        val ended = dialog ?: return
+        dialog = null
+        focusedColumnId = null // the next dialog begins anew
+        val changed = diagram != ended.start.present
+        history = if (changed) result(ended) else ended.start
+        if (diagram == ended.start.present) externalChange = ended.external
+        cleanSelection()
+        focusCanvas()
     }
 
     /** Edits the name of a table, view, note or category on the canvas, or the one of the table's column [columnId]. */
@@ -225,6 +282,7 @@ class EditorState(
             externalChange = null
             return
         }
+        acceptDialog() // its changes stay a step of their own, below the one of the file
         val before = diagram
         history = history.push(next)
         externalChange = ExternalChange(diff, result.problems, next, before = before)
@@ -236,8 +294,10 @@ class EditorState(
      * Change by an AI client (MCP tool call): [change] works on the current model and either returns the new state or
      * throws (then nothing changes). Consecutive calls form one highlighted undo step, compared with the state before
      * the first of them, until the change is kept, discarded or the model is edited by hand. Returns the report for the AI.
+     * Refused while a dialog with properties is open: Cancel would take the change back without a word to the AI.
      */
     fun applyAiChange(change: (Diagram) -> Pair<Diagram, String>): String {
+        if (dialog != null) throw AiOpException("Nothing was changed: the user is editing properties in a dialog of the app. Try again after the dialog is closed.")
         val current = externalChange?.takeIf { it.fromAi && it.applied == diagram }
         val round = current?.round ?: Any()
         val before = current?.before ?: diagram
@@ -273,7 +333,8 @@ class EditorState(
 
     fun deleteSelection() {
         if (selection.isEmpty()) return
-        val ids = selection
+        // own SQL found by the search shows nowhere without the panel: only its dialog deletes it
+        val ids = if (propertiesInDialogs && dialog == null) selection - diagram.sqlBlocks.map { it.id }.toSet() else selection
         edit { DiagramEdits.delete(it, ids) }
         selection = emptySet()
         focusCanvas() // a button of the panel went with the selection
@@ -383,10 +444,13 @@ class EditorState(
     /** Restricts the selection to elements that still exist (after undo, delete etc.). */
     private fun cleanSelection() {
         if (diagram.categories.none { it.id == activeCategoryId }) activeCategoryId = null
-        val d = visibleDiagram
+        // a dialog keeps its element, also when that leaves the open category
+        val d = if (dialog != null) diagram else visibleDiagram
         val existing = d.tables.map { it.id } + d.notes.map { it.id } + d.relationships.map { it.id } + d.noteConnections.map { it.id } +
-            d.categories.map { it.id }
+            d.categories.map { it.id } + d.sqlBlocks.map { it.id }
         selection = selection.intersect(existing.toSet())
+        // deleted in its own dialog
+        dialog?.targets?.let { if (it.isNotEmpty() && it.none(existing::contains)) acceptDialog() }
     }
 
     /** Opens a category tab (`null` = "Alle"); the selection is kept as far as it is visible there. */
@@ -453,15 +517,33 @@ class EditorState(
         val match = matches[searchIndex]
         reveal(match.elementId)
         if (match.columnId != null) focusedColumnId = match.columnId
+        scrollTo(match.elementId, match.columnId)
+    }
+
+    /** Opens the current hit in a dialog, whatever has been selected since. */
+    fun openMatch() {
+        val match = searchMatches.let { it.getOrNull(searchIndex.coerceAtMost(it.lastIndex)) } ?: return
+        reveal(match.elementId)
+        openDialog(setOf(match.elementId), match.columnId)
     }
 
     /** Selects an element and scrolls it into view; opens "Alle" if the open category does not contain it. */
     fun reveal(elementId: String) {
-        fun Diagram.has(id: String) = tables.any { it.id == id } || notes.any { it.id == id } || relationships.any { it.id == id }
+        fun Diagram.has(id: String) = tables.any { it.id == id } || notes.any { it.id == id } || relationships.any { it.id == id } || sqlBlocks.any { it.id == id }
         if (activeCategoryId != null && !visibleDiagram.has(elementId)) activeCategoryId = null
         selection = setOf(elementId)
         revealRequest = elementId to ((revealRequest?.second ?: 0) + 1)
     }
+
+    /** An older version of the model, whose differences are listed beside the canvas; `null` = no comparison. */
+    internal var comparison: OlderVersion?
+        // the open file may be replaced by one for another database, and undo leads back
+        get() = olderVersion?.takeIf { it.diagram.database == diagram.database }
+        set(value) { olderVersion = value }
+    private var olderVersion by mutableStateOf<OlderVersion?>(null)
+
+    /** Column, index, constraint or policy the panel should scroll to; cleared by its row. */
+    var scrollToPart by mutableStateOf<String?>(null)
 
     // ------------------------------------------------------------ Model check
 
@@ -491,31 +573,73 @@ class EditorState(
     /** The overview should scroll to its hints; cleared by it. */
     var hintsRequested by mutableStateOf(false)
 
-    /** Opens the list of all hints: the overview, which shows when nothing is selected and no category is open. */
-    fun showHints() {
+    /** The overview, which shows when nothing is selected and no category is open. */
+    fun showOverview() {
         showCategory(null)
         selection = emptySet()
+        focusCanvas()
+    }
+
+    /** Opens the list of all hints: the overview, which shows when nothing is selected and no category is open. */
+    fun showHints() {
         hintsRequested = true
+        if (propertiesInDialogs) return openDialog(emptySet())
+        showCategory(null)
+        selection = emptySet()
     }
 
     /** Selects the element of a finding, scrolls it into view and expands the affected column. */
     fun showIssue(issue: ModelCheck.Issue) {
         // a finding about the diagram itself (its default schema) belongs to no element
         if (issue.elementId.isEmpty()) {
+            if (propertiesInDialogs) {
+                if (dialog == null || selection.isNotEmpty()) openDialog(emptySet())
+                focusDefaultSchema = true
+                return
+            }
             selection = emptySet()
             focusCanvas()
             return
         }
-        reveal(issue.elementId)
+        if (dialog?.targets?.isEmpty() == true && isSqlBlock(issue.elementId)) { expandedItemId = issue.elementId; return }
+        // a hint in the element's own dialog only leads into the field; from elsewhere (the hints of the model) its dialog opens
+        val here = dialog != null && selection == setOf(issue.elementId)
+        if (!here) reveal(issue.elementId)
+        if (!here && propertiesInDialogs) showElements(setOf(issue.elementId))
         if (issue.columnId != null) focusedColumnId = issue.columnId
         // straight into the field, where there is one (the columns of a view follow its query)
         val inColumn = issue.columnId != null && diagram.table(issue.elementId)?.isView == false
         when {
-            issue.columnId == null && issue.field == ModelCheck.Field.NAME -> editName(issue.elementId)
+            issue.columnId == null && issue.field == ModelCheck.Field.NAME && !propertiesInDialogs -> editName(issue.elementId)
             inColumn && issue.field == ModelCheck.Field.NAME -> focusColumnName = issue.columnId
             inColumn && issue.field == ModelCheck.Field.TYPE -> focusColumnType = issue.columnId
             else -> focusCanvas()
         }
+    }
+
+    /**
+     * Leads to the table, view, relationship or own SQL [elementId], in the panel to its column, index, constraint or policy [partId].
+     * With properties in dialogs only what has no place on the canvas opens one, as in the search: a dialog would cover the list the user comes from.
+     */
+    fun showPart(elementId: String, partId: String?) {
+        if (propertiesInDialogs && isSqlBlock(elementId)) return openDialog(setOf(elementId))
+        reveal(elementId)
+        focusedColumnId = partId?.takeIf { diagram.table(elementId)?.column(it) != null }
+        expandedItemId = partId.takeIf { focusedColumnId == null }
+        scrollTo(elementId, partId)
+        focusCanvas()
+    }
+
+    /** Only the panel has rows to scroll to, and it lists no columns of a view. */
+    private fun scrollTo(elementId: String, partId: String?) {
+        scrollToPart = partId.takeIf { !propertiesInDialogs && diagram.table(elementId)?.isView == false }
+    }
+
+    /** Selects [ids] and, with properties in dialogs, opens theirs; an open dialog (the one of the model) ends and keeps its changes. */
+    fun showElements(ids: Set<String>) {
+        acceptDialog()
+        selection = ids
+        if (propertiesInDialogs) openDialog(ids, columnId = null) else focusCanvas()
     }
 
     // ------------------------------------------------------------ Aligning

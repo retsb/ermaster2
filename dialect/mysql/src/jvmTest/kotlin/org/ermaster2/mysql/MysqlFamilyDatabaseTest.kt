@@ -10,8 +10,10 @@ import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.KeyOrder
+import org.ermaster2.erm.OwnSqlScripts
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
+import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -20,7 +22,10 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
 import org.ermaster2.model.Index
 import org.ermaster2.model.ReferentialAction
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
+import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.DynamicContainer
 import org.junit.jupiter.api.DynamicNode
@@ -31,6 +36,7 @@ import org.junit.jupiter.api.parallel.ExecutionMode
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
+import org.testcontainers.images.builder.Transferable
 import java.math.BigDecimal
 import java.nio.file.Files
 import java.nio.file.Path
@@ -168,6 +174,8 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                         DynamicTest.dynamicTest("sample model") { sample(server, image) },
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server, image) },
                         DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
+                        DynamicTest.dynamicTest("own SQL") { ownSql(server) },
+                        DynamicTest.dynamicTest("own SQL of imported scripts") { importedOwnSql(server, image) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
                         DynamicTest.dynamicTest("type rules") { typeRules(server, image) },
                         DynamicTest.dynamicTest("check constraints and foreign key actions") { checksAndActions(server) },
@@ -260,6 +268,54 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
         KeyOrder.statements.forEach { c.run(it) }
         val back = MysqlImporter.import(c)
         KeyOrder.check(back.diagram, back.warnings, MysqlDdlGenerator.generate(back.diagram))
+    }
+
+    /** Run by the server's own client: `DELIMITER` is its command, the server does not know it. */
+    private fun ownSql(server: Server) {
+        val d = Diagram(
+            database = database,
+            tables = listOf(
+                Table("t", "ticket", Bounds(0, 0), columns = listOf(Column("c1", "id", "int", notNull = true, primaryKey = true), Column("c2", "state", "varchar(10)"))),
+                Table("v", "answer", Bounds(0, 0), view = ViewDefinition("SELECT twice(id) AS n, state FROM ticket")),
+            ),
+            sqlBlocks = listOf(
+                SqlBlock("s1", "twice", SqlPosition.BEFORE_VIEWS, "CREATE FUNCTION twice(n int) RETURNS int DETERMINISTIC\nBEGIN\n  DECLARE r int;\n  SET r = 2 * n;\n  RETURN r;\nEND"),
+                SqlBlock("s2", "state", SqlPosition.AT_END, "CREATE TRIGGER ticket_state BEFORE INSERT ON ticket FOR EACH ROW\nBEGIN\n  SET NEW.state = 'new';\nEND;"),
+                SqlBlock("s4", "own delimiter", SqlPosition.AT_END, "-- mine\r\nDELIMITER ;;\r\nCREATE PROCEDURE p()\r\nBEGIN\r\n  SELECT 1;\nEND;;\n-- done"),
+                SqlBlock("s5", "without BEGIN", SqlPosition.AT_END, "CREATE TRIGGER ticket_id BEFORE UPDATE ON ticket FOR EACH ROW IF NEW.id < 0 THEN SET NEW.id = 0; END IF ;\n-- two in one block\nCREATE TRIGGER ticket_gone BEFORE DELETE ON ticket FOR EACH ROW SET @gone = OLD.id;;"),
+                SqlBlock("s3", "first ticket", SqlPosition.AT_END, "INSERT INTO ticket (id) VALUES (21) -- the answer"),
+            ),
+        )
+        server.connect(runByClient(server, d, "own-sql")).use { c -> assertEquals(listOf("42", "new"), c.rows("SELECT n, state FROM answer").single().values.map { it.toString() }) }
+    }
+
+    /** The export of [d] in a new database, whose name it returns. */
+    private fun runByClient(server: Server, d: Diagram, file: String): String {
+        val name = server.database()
+        val sql = MysqlDdlGenerator.generate(d)
+        output("${file.removeSuffix(".sql")}.sql", sql)
+        server.container.copyFileToContainer(Transferable.of(sql), "/tmp/$name.sql")
+        val client = dumpTool.removeSuffix("dump").removeSuffix("-")
+        val result = server.container.execInContainer("sh", "-c", "$client -uroot -p$PASSWORD $name < /tmp/$name.sql")
+        assertEquals(0, result.exitCode, "$file: ${result.stderr}")
+        return name
+    }
+
+    private fun importedOwnSql(server: Server, image: String) = OwnSqlScripts.models(database).forEach { (file, model) ->
+        // Sakila's view actor_info names the database
+        val d = knownTo(image, model.copy(tables = model.tables.map { t -> t.copy(view = t.view?.let { it.copy(sql = it.sql.replace("sakila.", "")) }) }))
+        val name = runByClient(server, d, "own-sql-$file")
+        OwnSqlScripts.assertKeeps(d, MysqlDdlGenerator.generate(d))
+        val created = server.connect(name).use { c ->
+            c.rows("SELECT ROUTINE_NAME AS n FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = '$name' UNION ALL SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = '$name' " +
+                "UNION ALL SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = '$name' AND TABLE_TYPE = 'SEQUENCE'").map { it.values.single().toString() }
+        }
+        assertEquals(d.sqlBlocks.map { it.name.substringBefore(" (") }.sorted(), created.sorted(), file)
+        // what the server's own tool writes holds the same objects (sequences and triggers; routines only with --routines)
+        val dump = server.container.execInContainer(dumpTool, "-uroot", "-p$PASSWORD", "--no-data", "--routines", name).stdout
+        val fromDump = DdlImporter.import(dump, database).diagram
+        assertEquals(d.sqlBlocks.map { it.name }.sorted(), fromDump.sqlBlocks.map { it.name }.sorted(), file)
+        runByClient(server, fromDump, "own-sql-dump-$file")
     }
 
     // ------------------------------------------------------------ Names and types
@@ -367,16 +423,18 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
 
     // ------------------------------------------------------------ Test corpus
 
+    /** [d] without the columns whose types only newer versions know, on the oldest one. */
+    private fun knownTo(image: String, d: Diagram): Diagram = if (image != images.first()) d else d.tables.fold(d) { left, t ->
+        DiagramEdits.deleteColumns(left, t.id, t.columns.filter { (config.typeSystem.classify(it.type) as? TypeCheck.Known)?.base in newerTypes }.mapTo(HashSet()) { it.id })
+    }
+
     /**
      * A model of the corpus saved for the database as the app does it, without what the report lists for
      * checking (`TestCorpus.loadFor`).
      */
     private fun corpusModel(server: Server, image: String, file: Path) {
         val saved = TestCorpus.loadFor(file, database)
-        // types only newer versions know stay out on the oldest one
-        val diagram = if (image != images.first()) saved else saved.tables.fold(saved) { d, t ->
-            DiagramEdits.deleteColumns(d, t.id, t.columns.filter { (config.typeSystem.classify(it.type) as? TypeCheck.Known)?.base in newerTypes }.mapTo(HashSet()) { it.id })
-        }
+        val diagram = knownTo(image, saved)
         val errors = ModelCheck.check(diagram).filter { it.isError }
         val sql = MysqlDdlGenerator.generate(diagram)
         output(TestCorpus.label(file).substringBeforeLast('.') + ".sql", sql)

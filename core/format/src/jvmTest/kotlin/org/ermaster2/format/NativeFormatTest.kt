@@ -15,8 +15,13 @@ import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
+import org.ermaster2.model.RowSecurity
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -276,6 +281,15 @@ class NativeFormatTest {
     }
 
     @Test
+    fun `own SQL is kept in its order, only written when there is some`() {
+        assertTrue("sqlBlocks" !in NativeFormat.write(sample))
+        val d = sample.copy(sqlBlocks = listOf(SqlBlock("s2", "grants", SqlPosition.AT_END, "GRANT a TO b;\n"), SqlBlock("s1", "type", SqlPosition.BEFORE_TABLES, "CREATE TYPE x")))
+        val text = NativeFormat.write(d)
+        assertEquals(emptyList(), schemaErrors(text))
+        assertEquals(d, NativeFormat.read(text))
+    }
+
+    @Test
     fun `the export options are kept, only those that differ from the default are written`() {
         assertTrue("exportOptions" !in NativeFormat.write(sample))
         val d = sample.copy(exportOptions = DdlOptions(dropTables = true, comments = false))
@@ -286,7 +300,7 @@ class NativeFormatTest {
         // every option on its own, so that none is mixed up with another
         val all = listOf(
             DdlOptions(dropTables = true), DdlOptions(extensions = false), DdlOptions(createSchemas = false), DdlOptions(foreignKeys = false),
-            DdlOptions(indexes = false), DdlOptions(comments = false), DdlOptions(serialAsIdentity = true),
+            DdlOptions(indexes = false), DdlOptions(comments = false), DdlOptions(serialAsIdentity = true), DdlOptions(ownSql = false),
         )
         all.forEach { o ->
             val written = NativeFormat.write(sample.copy(exportOptions = o))
@@ -336,5 +350,24 @@ class NativeFormatTest {
         assertEquals(listOf(target), java.nio.file.Files.list(dir).use { it.toList() }, "no temporary file is left")
         target.toFile().setWritable(true)
         dir.toFile().deleteRecursively()
+    }
+
+    @Test
+    fun `extensions are kept, a file without them has none`() {
+        val d = sample.copy(extensions = listOf("pg_trgm", "postgis"))
+        assertEquals(d, NativeFormat.read(NativeFormat.write(d)))
+        assertTrue("extensions" !in NativeFormat.write(sample))
+    }
+
+    @Test
+    fun `row-level security is kept, only written when there is some`() {
+        assertTrue("rowSecurity" !in NativeFormat.write(sample) && "securityInvoker" !in NativeFormat.write(sample))
+        val policies = listOf(Policy("p1", "p", PolicyCommand.UPDATE, listOf("app", "current_user"), true, "a > 0", "a > 1", "why"), Policy("p2", "q"))
+        val table = Table("rls", "secured", Bounds(0, 0), columns = listOf(Column("rc", "a", "int")), rowSecurity = RowSecurity(enabled = true, forced = true, policies = policies))
+        val view = Table("rlsv", "secured_view", Bounds(0, 0), view = ViewDefinition("SELECT a FROM secured", securityInvoker = true))
+        val d = Diagram(listOf(table, view))
+        val text = NativeFormat.write(d)
+        assertEquals(emptyList(), schemaErrors(text))
+        assertEquals(d, NativeFormat.read(text))
     }
 }

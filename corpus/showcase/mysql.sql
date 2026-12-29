@@ -192,3 +192,23 @@ FROM order_line l
 JOIN `order` o ON o.id = l.order_id
 WHERE o.status <> 'returned'
 GROUP BY l.isbn;
+
+
+-- Own SQL: what the model keeps as text
+
+DELIMITER $$
+CREATE FUNCTION full_title(title varchar(255), subtitle varchar(255)) RETURNS varchar(520) DETERMINISTIC
+BEGIN
+	IF subtitle IS NULL THEN
+		RETURN title;
+	END IF;
+	RETURN CONCAT(title, ': ', subtitle);
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE TRIGGER book_isbn BEFORE INSERT ON book FOR EACH ROW
+BEGIN
+	SET NEW.isbn = REPLACE(NEW.isbn, '-', '');
+END$$
+DELIMITER ;

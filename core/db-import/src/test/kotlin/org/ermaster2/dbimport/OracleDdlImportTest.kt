@@ -149,8 +149,8 @@ class OracleDdlImportTest {
         assertEquals(
             listOf(
                 "1 Partitionierung(en) (nur die Tabelle) nicht übernommen: part", "1 Synonym(e) nicht übernommen: t2",
-                "1 Trigger nicht übernommen: t_bi (t)", "1 Funktion(en)/Prozedur(en) nicht übernommen: p",
-                "1 eigenständige Sequenz(en) nicht übernommen: s",
+                "1 eigenständige Sequenz(en) als eigenes SQL übernommen: s",
+                "1 Funktion(en)/Prozedur(en) als eigenes SQL übernommen: p", "1 Trigger als eigenes SQL übernommen: t_bi (t)",
             ),
             result.warnings,
         )

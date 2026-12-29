@@ -22,9 +22,14 @@ import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Note
 import org.ermaster2.model.NoteConnection
 import org.ermaster2.model.Point
+import org.ermaster2.model.Policy
+import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.Rgb
+import org.ermaster2.model.RowSecurity
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
@@ -109,7 +114,12 @@ private data class DiagramDto(
     val noteConnections: List<NoteConnectionDto> = emptyList(),
     val defaultSchema: String? = null,
     val exportOptions: ExportOptionsDto? = null,
+    val extensions: List<String> = emptyList(),
+    val sqlBlocks: List<SqlBlockDto> = emptyList(),
 )
+
+@Serializable
+private data class SqlBlockDto(val id: String, val name: String, val position: SqlPosition = SqlPosition.BEFORE_TABLES, val sql: String = "")
 
 /** Options of the SQL export; only those that differ from the default are written. */
 @Serializable
@@ -121,6 +131,7 @@ private data class ExportOptionsDto(
     val indexes: Boolean = true,
     val comments: Boolean = true,
     val serialAsIdentity: Boolean = false,
+    val ownSql: Boolean = true,
 )
 
 @Serializable
@@ -146,12 +157,29 @@ private data class TableDto(
     val strict: Boolean = false,
     /** SQLite: WITHOUT ROWID. */
     val withoutRowid: Boolean = false,
+    /** PostgreSQL: row-level security. */
+    val rowSecurity: RowSecurityDto? = null,
     /** Only for views. */
     val view: ViewDto? = null,
 )
 
 @Serializable
-private data class ViewDto(val sql: String = "", val materialized: Boolean = false)
+private data class ViewDto(val sql: String = "", val materialized: Boolean = false, val securityInvoker: Boolean = false)
+
+@Serializable
+private data class RowSecurityDto(val enabled: Boolean = false, val forced: Boolean = false, val policies: List<PolicyDto> = emptyList())
+
+@Serializable
+private data class PolicyDto(
+    val id: String,
+    val name: String,
+    val command: PolicyCommand = PolicyCommand.ALL,
+    val roles: List<String> = emptyList(),
+    val restrictive: Boolean = false,
+    val using: String = "",
+    val check: String = "",
+    val comment: String = "",
+)
 
 @Serializable
 private data class ColumnDto(
@@ -254,17 +282,19 @@ private data class AnchorDto(@SerialName("x") val xPercent: Double, @SerialName(
 private fun Diagram.toDto() = DiagramDto(
     tables.map { it.toDto() }, relationships.map { it.toDto() }, notes.map { it.toDto() }, categories.map { it.toDto() },
     noteConnections.map { NoteConnectionDto(it.id, it.noteId, it.targetId) }, defaultSchema,
-    exportOptions.takeIf { it != DdlOptions() }?.toDto(),
+    exportOptions.takeIf { it != DdlOptions() }?.toDto(), extensions,
+    sqlBlocks.map { SqlBlockDto(it.id, it.name, it.position, it.sql) },
 )
 
-private fun DdlOptions.toDto() = ExportOptionsDto(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity)
+private fun DdlOptions.toDto() = ExportOptionsDto(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity, ownSql)
 
-private fun ExportOptionsDto.toModel() = DdlOptions(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity)
+private fun ExportOptionsDto.toModel() = DdlOptions(dropTables, extensions, createSchemas, foreignKeys, indexes, comments, serialAsIdentity, ownSql)
 
 private fun DiagramDto.toModel(database: Database) = Diagram(
     tables.map { it.toModel() }, relationships.map { it.toModel() }, notes.map { it.toModel() }, categories.map { it.toModel() },
     noteConnections.map { NoteConnection(it.id, it.note, it.target) }, database, defaultSchema?.ifBlank { null },
-    exportOptions?.toModel() ?: DdlOptions(),
+    exportOptions?.toModel() ?: DdlOptions(), extensions.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+    sqlBlocks.map { SqlBlock(it.id, it.name, it.position, it.sql) },
 )
 
 private fun Table.toDto() = TableDto(
@@ -277,7 +307,11 @@ private fun Table.toDto() = TableDto(
     },
     uniqueConstraints.map { UniqueDto(it.id, it.name, it.columnIds, it.nullsNotDistinct, it.deferrable, it.initiallyDeferred) },
     checkConstraints.map { CheckDto(it.id, it.name, it.expression) },
-    rawConstraints, rawOptions, strict, withoutRowid, view?.let { ViewDto(it.sql, it.materialized) },
+    rawConstraints, rawOptions, strict, withoutRowid,
+    rowSecurity.takeIf { it != RowSecurity() }?.let { r ->
+        RowSecurityDto(r.enabled, r.forced, r.policies.map { PolicyDto(it.id, it.name, it.command, it.roles, it.restrictive, it.using, it.check, it.comment) })
+    },
+    view?.let { ViewDto(it.sql, it.materialized, it.securityInvoker) },
 )
 
 private fun TableDto.toModel() = Table(
@@ -291,8 +325,12 @@ private fun TableDto.toModel() = Table(
     },
     uniqueConstraints = uniqueConstraints.map { UniqueConstraint(it.id, it.name, it.columns, it.nullsNotDistinct, it.deferrable, it.initiallyDeferred) },
     checkConstraints = checkConstraints.map { CheckConstraint(it.id, it.name, it.expression) },
-    rawConstraints = rawConstraints, rawOptions = rawOptions, strict = strict, withoutRowid = withoutRowid, color = color?.let(::parseHex),
-    view = view?.let { ViewDefinition(it.sql, it.materialized) },
+    rawConstraints = rawConstraints, rawOptions = rawOptions, strict = strict, withoutRowid = withoutRowid,
+    rowSecurity = rowSecurity?.let { r ->
+        RowSecurity(r.enabled, r.forced, r.policies.map { Policy(it.id, it.name, it.command, it.roles, it.restrictive, it.using, it.check, it.comment) })
+    } ?: RowSecurity(),
+    color = color?.let(::parseHex),
+    view = view?.let { ViewDefinition(it.sql, it.materialized, it.securityInvoker) },
 )
 
 private fun Column.toDto() = ColumnDto(

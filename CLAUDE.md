@@ -59,14 +59,14 @@ texts up to date while working on them (details, dated decisions, links to commi
 | Module | Content | Rule |
 |---|---|---|
 | `core/model` | immutable domain model, references by ID only; options of the SQL export (`DdlOptions`); UI language (`Texts`) and the text catalog (`src/commonMain/texts`, generated `Txt`) | free of UI and serialization |
-| `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`), saving for another database (`DatabaseConversion`: types through `types.portable`, report, choices per rule) | no UI; deleting cleans up dependents |
+| `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`), the schema differences of two versions of a model (`SchemaDiff`, #178), saving for another database (`DatabaseConversion`: types through `types.portable`, report, choices per rule) | no UI; deleting cleans up dependents |
 | `core/erm-import` | `.erm` importer; `testFixtures`: parser for reference DDL | reads direct child elements only |
 | `core/db-import` | schema import from a database (one importer per database) and from an SQL file (`DdlImporter`); details: `.claude/rules/database-tests.md` | JVM only; never writes to the database; JDBC drivers are not shipped (`JdbcDrivers` downloads them) |
 | `core/ai-ops` | operations for an AI by name instead of ID (`ModelOps`: read, validate, DDL, tables, columns, relationships …); refusals throw `AiOpException` with an English message that names what exists | pure, no UI or network; the MCP tools (`mcp`) map onto it |
 | `core/format` | `.erm2` (JSON with `format`/`version`/`database`), own transfer classes | reflect every model change here; incompatible → raise `FORMAT_VERSION` (migration only if the user asks; version 1 was dropped without one) |
 | `core/dialect` | one configuration file per database (`src/commonMain/dialects/<id>.json`, schema `dialect.schema.json`; embedded as `DialectSources` at build time), `TypeSystem`, `Naming`, `ModelCheck`, `Dialect` interface; JVM: `ViewColumns` (view columns from the query, JSqlParser) | database knowledge that is data goes into the JSON, not into code; never hard-code PostgreSQL elsewhere, ask `DialectConfig.of(diagram.database)` |
-| `dialect/postgres`, `sqlite`, `mysql` (MySQL and MariaDB), `h2`, `oracle`, `sqlserver` | one DDL generator per database (details: `.claude/rules/database-tests.md`) | add every new SQL feature to the database test |
-| `dialect/all` | `Dialects.of(database)` | knows every dialect module |
+| `dialect/postgres`, `sqlite`, `mysql` (MySQL and MariaDB), `h2`, `oracle`, `sqlserver` | one DDL generator per database, also `PostgresMigration`, `MysqlMigration`, `H2Migration`, `SqlServerMigration`, `OracleMigration` (script between two versions of a model, #178, #199; shared parts in `core/edit`: `MigrationScript`, `SqlWords`, `MigrationVersions` and, the base for further databases, `StepMigration`; SQLite creates tables anew instead: `SqliteMigration`) (details: `.claude/rules/database-tests.md`) | add every new SQL feature to the database test |
+| `dialect/all` | `Dialects.of(database)`, `Dialects.migration(database)` | knows every dialect module |
 | `mcp` | MCP tools (`McpTools`) shared by the app's HTTP server (in `app`) and the stdio server (`--mcp-stdio`); details: `.claude/rules/mcp-cli.md` | JVM only; stdout belongs to the protocol |
 | `cli` | command line `ermaster2-cli`, derived from `McpTools`; details: `.claude/rules/mcp-cli.md` | JVM only; stdout holds only the result |
 | `render` | layout, hit tests, handles, drawing on `org.jetbrains.skia.Canvas`; `AutoArrange` (placing imported tables) | editor and export share the same code |
@@ -125,9 +125,9 @@ Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker,
 | `render` | `:render:jvmTest`; look at `render/build/test-output/` | 5 s |
 | `app` | `:app:test` (UI tests, screenshots; `LargeModelTest`: the time of every function grows with the model, not with its square) | 80 s |
 | `dialect/sqlite`, `dialect/h2` | `:dialect:sqlite:jvmTest`, `:dialect:h2:jvmTest` (in-process) | 3–6 s |
-| `dialect/postgres` | `:dialect:postgres:jvmTest :dialect:postgres:databaseTest` | 20 s |
-| `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest :dialect:mysql:databaseTest` (MySQL and MariaDB at once, data in tmpfs; measured 2026-12-22) | 30 s |
-| `dialect/oracle` | `:dialect:oracle:jvmTest :dialect:oracle:databaseTest` (measured 2026-12-22) | 3 min |
+| `dialect/postgres` | `:dialect:postgres:jvmTest :dialect:postgres:databaseTest` (measured 2026-12-29, with the migrations) | 50 s |
+| `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest :dialect:mysql:databaseTest` (MySQL and MariaDB at once, data in tmpfs; measured 2026-12-29, with the migrations) | 80 s |
+| `dialect/oracle` | `:dialect:oracle:jvmTest :dialect:oracle:databaseTest`; only the migrations: `--tests "*Migration*"` (3 min, measured 2026-12-29) | 6 min |
 | `dialect/sqlserver` | `:dialect:sqlserver:jvmTest :dialect:sqlserver:databaseTest` | 30–50 s |
 | `web` | `:web:wasmJsBrowserDistribution` (no tests; check in the browser, `.claude/rules/web.md`) | – |
 

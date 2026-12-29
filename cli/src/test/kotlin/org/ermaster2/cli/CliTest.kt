@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -51,6 +52,7 @@ class CliTest {
         val tools = StdioServer.tools(FileHost()).map { it.name }
         assertTrue(tools.containsAll(Cli.WITHOUT_COMMAND))
         assertEquals(tools.filter { it !in Cli.WITHOUT_COMMAND }.map { it.replace('_', '-') }, Cli.commands.map { it.name })
+        val arguments = Cli.commands.flatMap { it.tool.properties.keys }.filter { '_' in it }.toSet()
         val overview = cli("--help").out
         Cli.commands.forEach { command ->
             assertContains(overview, "  ${command.name} ")
@@ -60,6 +62,10 @@ class CliTest {
             assertEquals(0, help.code)
             command.tool.properties.keys.forEach { assertContains(help.out, it.replace('_', '-')) }
             assertFalse(Regex("\\b(${tools.filter { '_' in it }.joinToString("|")})\\b").containsMatchIn(help.out), help.out)
+            Cli.WITHOUT_COMMAND.forEach { assertFalse(it.replace('_', '-') in help.out, help.out) }
+            arguments.forEach { assertFalse(Regex("\\b$it\\b").containsMatchIn(help.out), "$it: ${help.out}") }
+            // the overview shows the first sentence only
+            assertTrue(command.summary.split(" ").size > 2, command.summary)
             assertFalse("next to the model's file;" in help.out || "{\"" in help.out, help.out)
         }
     }
@@ -243,6 +249,41 @@ class CliTest {
     }
 
     @Test
+    fun `comparing with an older version has an exit code of its own`() {
+        shop()
+        Files.copy(file, dir.resolve("old.erm2"))
+        assertEquals("No differences in the schema.\n", ok("compare-model", "old.erm2"))
+        ok("add-note", "only a note")
+        assertEquals("No differences in the schema.\n", ok("compare-model", "old.erm2"))
+        ok("update-column", "customer", "email", "--new-name", "mail")
+        ok("add-columns", "customer", "phone varchar(20) not null")
+        ok("add-relationship", "customer", "orders", "--on-delete", "cascade")
+        val before = Files.readString(file)
+        val result = cli("shop.erm2", "compare-model", "old.erm2")
+        assertEquals(4, result.code, result.toString())
+        assertEquals("", result.err)
+        assertContains(result.out, "~ table customer\n  ~ column mail: renamed from email\n  + column phone: type varchar(20); not null\n")
+        assertContains(result.out, "+ relationship ")
+        assertContains(result.out, "on delete CASCADE")
+        assertEquals(before, Files.readString(file))
+        // the other way round
+        assertContains(cli("old.erm2", "compare-model", "shop.erm2").out, "  - column phone: type varchar(20); not null\n")
+
+        assertEquals(3, cli("shop.erm2", "compare-model", "none.erm2").code)
+        assertEquals(3, cli("shop.erm2", "compare-model", "schema.sql").code)
+        assertEquals(2, cli("shop.erm2", "compare-model").code)
+        assertEquals(0, cli("lite.erm2", "new-model", "sqlite").code)
+        val other = cli("shop.erm2", "compare-model", "lite.erm2")
+        assertEquals(1, other.code)
+        assertContains(other.err, "The other model is for SQLite, this one for ")
+        assertContains(cli("--help").out, "4 differences found by compare-model")
+
+        // the script is no answer to "is it different": 0 also with differences
+        assertContains(ok("generate-migration", "old.erm2"), "ALTER TABLE customer RENAME COLUMN email TO mail;\n")
+        assertContains(cli("lite.erm2", "generate-migration", "lite.erm2").out, "Nothing changes for the database.")
+    }
+
+    @Test
     fun `validation fails on a damaged file`() {
         shop()
         ok("add-relationship", "customer", "orders")
@@ -332,9 +373,30 @@ class CliTest {
             assertTrue(examples.size > 5)
             examples.forEach { line ->
                 val args = Regex("\"([^\"]*)\"|(\\S+)").findAll(line.substringBefore(" > ")).map { m -> m.groupValues[1] + m.groupValues[2] }.drop(1).toList()
+                // the older version, which the manual takes from git
+                if ("shop-old.erm2" in args) Files.copy(file, dir.resolve("shop-old.erm2"), StandardCopyOption.REPLACE_EXISTING)
                 val result = cli(*args.toTypedArray())
                 assertEquals(0, result.code, "$line\n${result.err}")
             }
+        }
+    }
+
+    @Test
+    fun `comparing answers as the manuals show`() {
+        ok("new-model", "postgresql")
+        ok("add-table", "customer", "id bigint primary key", "email varchar(50)", "fax text")
+        ok("add-table", "orders", "id bigint primary key", "customer_id bigint")
+        Files.copy(file, dir.resolve("shop-old.erm2"))
+        ok("update-column", "customer", "email", "--new-name", "mail", "--type", "varchar(100)")
+        ok("add-columns", "customer", "phone varchar(20) not null")
+        ok("drop-columns", "customer", "fax")
+        ok("add-relationship", "customer", "orders", "--columns", "customer_id=id", "--on-delete", "cascade")
+        val answer = cli("shop.erm2", "compare-model", "shop-old.erm2").out
+        for (manual in listOf("manual.md", "manual.en.md")) {
+            val shown = Files.readString(Path.of("../docs", manual)).replace("\r\n", "\n").substringAfter("\n```\n4 difference(s):").substringBefore("```")
+            assertEquals("4 difference(s):$shown", answer, manual)
+            val script = Files.readString(Path.of("../docs", manual)).replace("\r\n", "\n").substringAfter("\n```sql\n/* Draft of a migration").substringBefore("```")
+            assertEquals("/* Draft of a migration$script", ok("generate-migration", "shop-old.erm2").replace("\t", "    "), manual)
         }
     }
 }
