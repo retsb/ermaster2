@@ -8,6 +8,7 @@ import org.ermaster2.edit.MigrationScript.Companion.Rename
 import org.ermaster2.edit.MigrationScript.Companion.comment
 import org.ermaster2.edit.MigrationScript.Companion.inOrder
 import org.ermaster2.edit.MigrationScript.Companion.oneLine
+import org.ermaster2.edit.MigrationVersions
 import org.ermaster2.edit.SchemaDiff
 import org.ermaster2.edit.SchemaProperty
 import org.ermaster2.edit.SqlWords
@@ -40,9 +41,10 @@ private class Migration(givenBefore: Diagram, givenAfter: Diagram) {
     private val words = SqlWords(givenAfter.database)
     private val options = givenAfter.exportOptions
     private val oldOptions = givenBefore.exportOptions
-    private val comparison = SchemaDiff.of(givenBefore, givenAfter)
-    private val before = existing(givenBefore)
-    private val after = wanted(givenAfter)
+    private val versions = MigrationVersions(givenBefore, givenAfter)
+    private val comparison = versions.comparison
+    private val before = versions.before
+    private val after = versions.after
     private val diff = SchemaDiff.of(before, after).matches
     private val new = writer(after)
     private val script = MigrationScript()
@@ -65,37 +67,6 @@ private class Migration(givenBefore: Diagram, givenAfter: Diagram) {
     private fun section(title: String, note: String? = null, body: MutableList<String>.() -> Unit) = script.section(title, note, body)
     private fun hint(text: String) = comment(text)
     private fun String?.given() = this?.ifBlank { null }
-
-    // ------------------------------------------------------------ What the export options leave out
-
-    /** What is in the database: without what the export left out. */
-    private fun existing(d: Diagram) = d.copy(
-        tables = d.tables.map { t ->
-            fun text(comment: String) = if (oldOptions.comments) comment else ""
-            t.copy(comment = text(t.comment), columns = t.columns.map { it.copy(comment = text(it.comment)) }, indexes = if (oldOptions.indexes) t.indexes.map { it.copy(comment = text(it.comment)) } else emptyList())
-        },
-        relationships = if (oldOptions.foreignKeys) d.relationships else emptyList(),
-    )
-
-    /** What the new version leaves out stays as it is if it exists, and is not added otherwise. */
-    private fun wanted(d: Diagram): Diagram {
-        val matches = comparison.matches.tables.filter { it.new != null }.associateBy { it.new!!.id }
-        fun text(new: String, old: String?) = if (options.comments) new else old.orEmpty().takeIf { oldOptions.comments }.orEmpty()
-        return d.copy(
-            tables = d.tables.map { t ->
-                val m = matches[t.id] ?: return@map t
-                val columns = m.columns.filter { it.new != null }.associate { it.new!!.id to it.old }
-                val indexes = m.indexes.filter { it.new != null }.associate { it.new!!.id to it.old }
-                t.copy(
-                    comment = text(t.comment, m.old?.comment),
-                    columns = t.columns.map { it.copy(comment = text(it.comment, columns[it.id]?.comment)) },
-                    indexes = t.indexes.filter { options.indexes || (oldOptions.indexes && indexes[it.id] != null) }.map { it.copy(comment = text(it.comment, indexes[it.id]?.comment)) },
-                )
-            },
-            relationships = if (options.foreignKeys) d.relationships
-            else comparison.matches.relationships.filter { it.isKept && oldOptions.foreignKeys }.mapTo(HashSet()) { it.new!!.id }.let { ids -> d.relationships.filter { it.id in ids } },
-        )
-    }
 
     // ------------------------------------------------------------ What happens to the elements
 

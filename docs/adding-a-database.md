@@ -163,8 +163,8 @@ The database test becomes an abstract base class with one subclass per member (`
       and converted everywhere else: gaps of the conversion go to `corpus/known-differences-conversion.tsv` and #107.
 - [ ] Generated scripts to `dialect/<id>/build/test-output/sql/`.
 
-- [ ] Migration script between two versions of a model (`MigrationGenerator`, #199): `<Name>Migration`, registered in `Dialects.migration`; `MysqlMigration` and
-      `PostgresMigration` are the examples. Probe first: is DDL transactional, what blocks renaming or changing a column (checks, generated columns, indexes, foreign keys, views), which names does
+- [ ] Migration script between two versions of a model (`MigrationGenerator`, #199): `<Name>Migration`, registered in `Dialects.migration`; extend `StepMigration`
+      (`core/edit`; example: `H2Migration`, tested with `MigrationSamples` and `MigrationCheck`) unless the database changes tables in another way, as `MysqlMigration` and `PostgresMigration`. Probe first: is DDL transactional, what blocks renaming or changing a column (checks, generated columns, indexes, foreign keys, views), which names does
       the server give. The database test compares with a new schema, single hard cases and random changes of the corpus.
 
 ## 5. Import

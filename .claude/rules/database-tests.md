@@ -33,7 +33,7 @@ test without Docker, which runs in every build.
 - `dialect/h2`: H2 in-process, no Docker: the current version (`libs.h2`) and the oldest supported one
   (`libs.h2.oldest`, loaded from its own class loader), also the whole corpus translated to H2; checks the reserved
   words and type rules of `h2.json` against H2 itself; reads everything back with `H2Importer` and the DDL import (the
-  export and H2's `SCRIPT NODATA`). Scripts: `dialect/h2/build/test-output/sql/h2-<version>/`.
+  export and H2's `SCRIPT NODATA`). `H2MigrationTest` runs the migration scripts of `MigrationSamples` (`core/erm-import` test fixtures), shared by every `StepMigration`. Scripts: `dialect/h2/build/test-output/sql/h2-<version>/`.
 - `dialect/mysql`: MySQL 8.4 and 9.7 and MariaDB 10.11 and 13.1 via Testcontainers (`GenericContainer`), also the whole
   corpus translated to each; reads it back with `MysqlImporter` and compares with `mysqldump`/`mariadb-dump` →
   `DdlImporter`; checks the reserved words and type rules of `mysql.json`/`mariadb.json` against the servers.

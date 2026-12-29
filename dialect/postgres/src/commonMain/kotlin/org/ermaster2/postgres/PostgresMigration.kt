@@ -269,7 +269,7 @@ private class Migration(before: Diagram, private val after: Diagram) {
         section(Txt.migration.byHand) {
             kept.forEach { t ->
                 if (t.match.has(SchemaProperty.OPTIONS)) add(hint(Txt.migration.tableOptions(table = t.newName, before = oneLine(t.old.rawOptions), after = oneLine(t.new.rawOptions))))
-                if (t.isOrderDifferent) add(hint(Txt.migration.columnOrder(table = t.newName)))
+                if (t.isOrderDifferent) add(hint(Txt.migration.columnOrder(table = t.newName, database = config.name)))
                 if (t.match.change != null && (INHERITS.containsMatchIn(t.old.rawOptions) || INHERITS.containsMatchIn(t.new.rawOptions))) add(hint(Txt.migration.inherits(table = t.newName)))
             }
             addAll(byHand)
