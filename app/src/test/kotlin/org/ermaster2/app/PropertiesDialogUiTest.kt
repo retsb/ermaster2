@@ -606,7 +606,9 @@ class PropertiesDialogUiTest {
         onNodeWithTag("view-sql").performTextInput(" 'x',")
         waitForIdle()
         assertEquals("select 'x', from customer", sql())
-        onNodeWithTag("view-sql").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
+        // the text field's own undo, on macOS with Cmd
+        val command = if (System.getProperty("os.name").startsWith("Mac")) Key.MetaLeft else Key.CtrlLeft
+        onNodeWithTag("view-sql").performKeyInput { withKeyDown(command) { pressKey(Key.Z) } }
         waitForIdle()
         assertEquals("select id from customer", sql())
         // the color of the keywords is on the screen
