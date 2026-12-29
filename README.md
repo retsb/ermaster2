@@ -56,7 +56,7 @@ More in the manual: [files](docs/manual.en.md#files) and [how the database and i
 ### Quick and uncluttered
 
 - Palette, canvas and a properties panel: the panel next to the diagram edits the selection directly, with no
-  dialogs to open and close. Every change takes effect at once and can be undone.
+  dialogs to open and close. Every change takes effect at once and can be undone. Whoever prefers dialogs can switch to them.
 - Tools work by click or by drag; after creating an element the palette returns to selecting. Context menus offer
   what fits the element under the mouse, and the common steps have shortcuts.
 - Small helpers instead of extra screens: type completion, search, alignment, orthogonal lines, copy and paste (also
@@ -72,6 +72,8 @@ More in the manual: [files](docs/manual.en.md#files) and [how the database and i
   and HASH/SPATIAL indexes; in Oracle `number`/`varchar2` with byte or character lengths, `vector`, identity and
   bitmap indexes; in SQL Server `IDENTITY`, `nvarchar(max)`, clustered, filtered and INCLUDE indexes and comments as
   extended properties.
+- Row-level security with its policies and extensions for PostgreSQL; for every database own SQL such as functions, types, triggers and
+  grants as named blocks, written at the right place of the script.
 - Whatever a table definition can say beyond that (table options such as partitioning or engines, special
   constraints such as EXCLUDE) is written as SQL in its place and kept through import, saving and export.
 - Also for managed PostgreSQL and MySQL: Amazon RDS and Aurora, Azure Database for PostgreSQL and MySQL, Google Cloud
@@ -98,6 +100,15 @@ More in the manual: [files](docs/manual.en.md#files) and [how the database and i
   `ermaster2-cli shop.erm2 add-columns orders "note text"`, `… validate-model`, `… generate-ddl > schema.sql`.
   See the [tutorial](docs/tutorial-cli.en.md), which builds a model by hand and with an AI, and the
   [command line](docs/manual.en.md#command-line) in the manual.
+
+### Comparing versions and migrating databases
+
+- Compare a model with an older version of itself, such as the one in git: what was added, removed, changed or renamed in the schema,
+  each difference leading to its element. Or track the changes from now on, without an older file.
+- From the same two versions ERMaster2 writes a **migration script** for all seven databases. It is a draft to review, ERMaster2 never
+  runs it: statements that would delete data are commented out (SQLite creates changed tables anew and copies the rows instead), and what
+  has to be done by hand is named.
+- Both also on the command line, for example in CI, and for an AI. More in the [manual](docs/manual.en.md#migration-script).
 
 ### Getting models in and out
 

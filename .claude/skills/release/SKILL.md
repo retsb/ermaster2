@@ -15,7 +15,9 @@ admins. 1.2.0 was made this way; correct these steps when a release shows that s
 2. Raise `version` in `gradle.properties` (the only place; `release.yml` refuses a tag that differs from it).
    In `CHANGELOG.md` turn `## [Unreleased]` into `## [<version>] – <date>`, with a new empty `## [Unreleased]` above it:
    the release notes are the section whose heading contains `[<version>]`, and a missing one shows only in the last job,
-   after all tests and packages. Check that `README.md` still fits.
+   after all tests and packages. Go through the new section entry by entry: what a visitor should
+   know belongs into the features of `README.md` and onto the website (`site/index.html` and `site/de/index.html`, live with step 4), and what is said there must still
+   be true. Before 1.3.0 this was missed for five features (#214).
 3. Run the full build. Check for names of the test corpus (CLAUDE.local.md) before every commit, push and tag.
    Commit as `Release <version>`, push, pull request into `develop`. Start the full run on the branch
    (`gh workflow run build.yml --ref release/<version>`), so that macOS and the older database versions fail before the tag, not after it.
@@ -30,3 +32,17 @@ admins. 1.2.0 was made this way; correct these steps when a release shows that s
    (`gh api repos/retsb/ermaster2/releases`). After asking the user, delete the other one by its id before anything is published:
    `gh api -X DELETE repos/retsb/ermaster2/releases/<id>`, never `gh release delete <tag>`, since both have the same tag.
 7. Check the draft (notes, packages of all three systems, checksums) and give the user the link; publishing stays manual.
+8. After the user has published it: the entries elsewhere. Compare each text with the new section of `CHANGELOG.md`, prepare the new texts in #97
+   (they are kept there, with the state of each entry), and give the user a list of what to paste where. Only name what the published version has.
+
+   | Where | What follows a release | By |
+   |---|---|---|
+   | [PostgreSQL Software Catalogue](https://www.postgresql.org/account/) | description, when something for PostgreSQL is new; changes may wait for a moderator | user |
+   | [AlternativeTo](https://alternativeto.net/software/ermaster2/about/) | description, features, tags | user |
+   | [Glama](https://glama.ai/mcp/servers/retsb/ermaster2) | version in the build steps (Admin → Dockerfile), then "Build & Release"; afterwards read the ratings of the tools (public on the page of each tool) | user, ratings Claude |
+   | [mcpservers.org](https://mcpservers.org/) | description, when the tools can do something new | user |
+   | [PostgreSQL wiki](https://wiki.postgresql.org/wiki/Design_Tools) | the entry, once there is one | user |
+   | GitHub | description and topics of the repository (`gh repo edit`), after asking the user | Claude |
+   | Lists such as awesome-sqlite | only when a statement is no longer true | pull request |
+
+   New entries that #97 gains go into this table. Also do what issues and notes keep for "after the next release" (`gh issue list --search "next release"`).
