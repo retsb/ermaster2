@@ -70,6 +70,8 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   count. Imports count theirs (`t1`, `c2` …), so two imports use the same ones for different things: counted IDs hold for tables and
   columns only, and not at all when they contradict the names. A renamed element then appears as removed and added, which is
   better than a rename that is made up.
+- The app compares with an older `.erm2` file or with a state it remembers in memory ("Track changes from now on", 2026-12-29, #178). No steps are recorded:
+  list and script always follow from the two states. The remembered state is not saved with the model; who works longer keeps a copy of the file.
 - A migration script (`PostgresMigration`, 2026-12-29, #178) is a draft for the user to review; ERMaster2 never runs it. Statements that delete data or may
   change it are comments, at the place where they work once activated; when in doubt whether a type holds every old value, it counts as narrower.
   What depends on a changed column is dropped under its old name and created again under the new one. The names PostgreSQL gave to constraints

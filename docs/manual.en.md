@@ -96,6 +96,8 @@ Contents:
 | **Save** (Ctrl+S) | saves as `.erm2` |
 | **Save As…** (Ctrl+Shift+S) | new file name |
 | **Save for another database…** | copy of the model for another database as a new `.erm2`, see [Save for another database](#save-for-another-database) |
+| **Compare with an older version…** | shows what has changed since an older `.erm2`, see [Compare with an older version](#compare-with-an-older-version) |
+| **Track changes from now on** | remembers the current state and shows what changes from there, see [Compare with an older version](#compare-with-an-older-version) |
 
 - **Save** first writes the whole file next to the old one, then replaces it in one step; an interruption leaves no
   half-written file. The file keeps its permissions, and a new file gets the usual ones.
@@ -681,6 +683,31 @@ PostgreSQL model for MySQL. The open model stays unchanged.
 What happens to views, constraints, indexes, foreign keys, names, types and defaults per target database is summed up
 in [Save for another database – what changes](conversion.en.md).
 
+### Compare with an older version
+
+**File → Compare with an older version…** asks for an older `.erm2` file of the model, e.g. one from git or a backup, and shows
+to the left of the canvas what has changed in the schema since then.
+
+![List of the differences beside the canvas](images/compare-en.png)
+
+- `+` is new, `−` is gone, `~` has changed; the old and the new value stand below.
+- **A click leads to the element** and opens the column, index, constraint or policy in the properties panel. What was removed from a table leads to
+  the table; a removed table, view or relationship cannot be clicked. With properties in dialogs the click only selects the element; a double click on the canvas opens it. Own SQL
+  and settings of the model open their dialog at once.
+- The list stays while you go on working and follows every change, also an unsaved one. The ✕ closes it.
+- What is compared and when renames are recognized is described in [Comparing two versions](#comparing-two-versions);
+  the same rules hold for the command line.
+
+**Migration script…** (PostgreSQL only) shows the SQL that takes a database from the old state to the new one, to copy or save.
+It is a draft: please read [Migration script for PostgreSQL](#migration-script-for-postgresql) first.
+
+![Migration script](images/migration-en.png)
+
+**File → Track changes from now on** needs no older file: ERMaster2 remembers the current state, also an unsaved one, and the list and the script
+grow with every change. Saving does not affect this. The script holds the result, not every step: a column that was created and deleted
+again does not appear in it. The starting state is remembered only until the model or the list is closed; before that, ERMaster2 asks if the script
+has not been saved or copied yet (for databases without a script whenever something has changed). For work over a longer time keep a copy of the file and compare with it later.
+
 ### Changes from outside, e.g. by an AI
 
 Another program may edit an open `.erm2` file at the same time, for example an AI such as Claude Code, a text editor or
@@ -828,7 +855,8 @@ The installation does not put the folder on the search path; give the full path 
 
 ### Comparing two versions
 
-`compare-model` shows what changed in the schema since an older version, for example the one in git:
+`compare-model` shows what changed in the schema since an older version, for example the one in git
+(in the app: [Compare with an older version](#compare-with-an-older-version)):
 
 ```bash
 git show HEAD:./shop.erm2 > shop-old.erm2

@@ -9,8 +9,13 @@ import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.read
 import org.ermaster2.format.write
+import org.ermaster2.model.Bounds
+import org.ermaster2.model.Column
 import org.ermaster2.model.Diagram
+import org.ermaster2.model.Index
+import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.Language
+import org.ermaster2.model.Table
 import org.ermaster2.model.Texts
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -68,6 +73,18 @@ class CompareModelToolTest {
         Files.writeString(dir.resolve("broken.erm2"), "{")
         assertContains(assertFailsWith<ModelFileException> { compare(dir.resolve("model.erm2"), "broken.erm2") }.message!!, " cannot be read: ")
         assertContains(answer, "+ table ")
+    }
+
+    @Test
+    fun `a type or a column that has the name of the element is said`() {
+        val id = Column("c1", "id", "bigint")
+        val date = Column("c2", "date", "date")
+        val table = Table("t1", "log", Bounds(0, 0), columns = listOf(id))
+        write("old.erm2", Diagram(listOf(table)))
+        write("model.erm2", Diagram(listOf(table.copy(columns = listOf(id, date), indexes = listOf(Index("i1", "date", columns = listOf(IndexColumn("c2"))))))))
+        val answer = compare(dir.resolve("model.erm2"), "old.erm2")
+        assertContains(answer, "+ column date: type date")
+        assertContains(answer, "+ index date: columns date")
     }
 
     @Test

@@ -28,6 +28,8 @@ selection and database, and putting rarely used settings behind a fold, not by l
   the properties, tabs take the place of the folded sections (list at the left, the selected element at the right), changes work at
   once, OK makes one undo step of them and Cancel takes them back. **A new property has to appear in both**: they share the
   composables of the fields (`PropertiesPanel.kt`, `TableItems.kt`), only the arrangement differs (`PropertiesDialog.kt`).
+- **A list whose entries lead to elements stands beside the canvas** (comparison with an older version, 2026-12-29, #178), not in a dialog: a dialog
+  would cover what the click shows, or have to be opened anew for every entry.
 - **Direct manipulation everywhere it makes sense.** Whatever is drawn on the canvas and has a shape can be selected,
   moved and, where sensible, resized: relationship lines and self relationships too, not only tables.
 - **Context menu on right click** with the frequent steps for what is under the pointer (as in ERMaster). It repeats

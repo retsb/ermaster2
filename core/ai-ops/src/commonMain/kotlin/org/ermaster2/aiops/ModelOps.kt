@@ -224,8 +224,9 @@ object ModelOps {
                     x.property.flag -> "$what ${x.before.ifEmpty { "no" }} → ${x.after.ifEmpty { "no" }}"
                     else -> "$what ${oneLine(x.before)} → ${oneLine(x.after)}"
                 }
-                // the line names it already
-                x.property == SchemaProperty.NAME || x.property == SchemaProperty.SCHEMA || (x.before + x.after) == c.name -> null
+                // the line names it already; what has no name is called after its content
+                x.property == SchemaProperty.NAME || x.property == SchemaProperty.SCHEMA -> null
+                (x.property == SchemaProperty.COLUMNS || x.property == SchemaProperty.EXPRESSION) && (x.before + x.after) == c.name && c.details.none { it.property == SchemaProperty.NAME } -> null
                 x.property.flag -> what
                 else -> "$what ${oneLine(x.before + x.after)}"
             }
