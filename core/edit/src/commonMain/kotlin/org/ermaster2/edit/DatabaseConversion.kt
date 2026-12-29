@@ -730,7 +730,7 @@ object DatabaseConversion {
             }
             val names = columns.flatMap { listOf(it.name, to.naming.quote(it.name)) }.distinct().joinToString("|") { Regex.escape(it) }
             val compared = Regex("""(?i)(?<![\w$."`\]])($names)(\s*(?:=|<>|!=)\s*)(0|1|true|false)(?![\w$.])""")
-            val listed = Regex("""(?i)(?<![\w$."`\]])($names)(\s+(?:NOT\s+)?IN\s*\()(\s*(?:0|1|true|false)\s*(?:,\s*(?:0|1|true|false)\s*)*)\)""")
+            val listed = Regex("""(?i)(?<![\w$."`\]])($names)(\s+(?:NOT\s+)?IN\s*\()(\s*(?:0|1|true|false)\s*(?:,\s*(?:0|1|true|false)\s*)*+)\)""")
             fun rewrite(text: String, what: String): String {
                 val r = listed.replace(compared.replace(text) { m -> m.groupValues[1] + m.groupValues[2] + value(m.groupValues[3]) }) { m ->
                     m.groupValues[1] + m.groupValues[2] + m.groupValues[3].split(",").joinToString(", ") { value(it.trim()) } + ")"
@@ -1024,7 +1024,7 @@ object DatabaseConversion {
     }
 
     /** A string literal; group 1 is its text with doubled quotes. */
-    private val STRING = Regex("""'((?:[^']|'')*)'""")
+    private val STRING = Regex("""'((?:[^']|'')*+)'""")
 
     /** An interval type of years and months only: `interval year`, `interval year to month`, `interval month`. */
     private val YEAR_MONTH = Regex("""(?i)^interval\s+(year|month)(\s*\(\s*\d+\s*\))?(\s+to\s+month)?\s*$""")
@@ -1039,12 +1039,12 @@ object DatabaseConversion {
     private val INTEGERS = setOf(PortableKind.INT16, PortableKind.INT32, PortableKind.INT64)
 
     /** Defaults every database reads the same way: numbers, strings, TRUE, FALSE, NULL. */
-    private val PLAIN_DEFAULT = Regex("""(?i)[+-]?\d+(\.\d+)?|'([^']|'')*'|true|false|null""")
+    private val PLAIN_DEFAULT = Regex("""(?i)[+-]?\d+(\.\d+)?|'([^']|'')*+'|true|false|null""")
 
     private val RAW_UNIQUE = Regex(
         """(?is)(?:CONSTRAINT\s+("[^"]+"|`[^`]+`|[\w$]+)\s+)?UNIQUE\s*(NULLS\s+NOT\s+DISTINCT)?\s*\(([^()]+)\)\s*(DEFERRABLE(?:\s+INITIALLY\s+(DEFERRED|IMMEDIATE))?)?""",
     )
 
     /** A PostgreSQL cast of a string, e.g. `'{}'::jsonb`: the string alone. */
-    private val CAST_LITERAL = Regex("""(?i)('(?:[^']|'')*')::[a-z_][a-z0-9_ ]*(\[])?""")
+    private val CAST_LITERAL = Regex("""(?i)('(?:[^']|'')*+')::[a-z_][a-z0-9_ ]*(\[])?""")
 }

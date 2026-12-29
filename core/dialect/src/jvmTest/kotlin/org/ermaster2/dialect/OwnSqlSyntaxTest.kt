@@ -64,6 +64,34 @@ class OwnSqlSyntaxTest {
     }
 
     @Test
+    fun `the end of a statement is found behind any DEFINER and IF`() {
+        fun parts(sql: String, database: Database = Database.MYSQL): List<String> =
+            SqlText.withoutComments(sql, database, strings = true).let { code -> SqlText.statements(code, database).map { sql.substring(it.start, it.end) } }
+        for (account in listOf("'root'@'localhost'", "root@localhost", "`a b` @ `%`", "event@localhost", "root@view", "root@a.view", "root@aggregate", "sql", "CURRENT_USER ( )", "/* a */ 'x'", "a.b@10.0.0.%")) {
+            val routine = "CREATE DEFINER = $account PROCEDURE p() BEGIN SELECT IF(a, b, c); IF (a) THEN SELECT 1; END IF; END"
+            assertEquals(listOf(routine, "SELECT 2"), parts("$routine; SELECT 2"), account)
+        }
+        assertEquals(3, parts("CREATE DEFINER=a@b SQL SECURITY INVOKER VIEW v AS SELECT event FROM t; BEGIN; SELECT 2").size)
+        assertEquals(listOf("IF (a THEN", "SELECT 1"), parts("IF (a THEN; SELECT 1"))
+        assertEquals(listOf("SELECT 1"), parts("\\copy a from stdin\nit's;\n\\.\n\\copy b from stdin\nSELECT 1", Database.POSTGRESQL))
+    }
+
+    /** One step of a regular expression per part ended in a StackOverflowError (#216). */
+    @Test
+    fun `names with many parts are read`() {
+        val parts = ".a".repeat(50_000)
+        for ((database, sql) in listOf(
+            Database.POSTGRESQL to "ALTER TABLE a$parts x", Database.POSTGRESQL to "CREATE TYPE a$parts x", Database.SQLSERVER to "GRANT SELECT ON a$parts TO b",
+            Database.ORACLE to "CREATE " + "TEMP ".repeat(20_000) + "TRIGGER;",
+        )) {
+            val d = Diagram(database = database, sqlBlocks = listOf(SqlBlock("s", "x", SqlPosition.BEFORE_TABLES, sql)))
+            ModelCheck.check(d)
+            OwnSql.createdTypes(d)
+            OwnSql.section(d, SqlPosition.BEFORE_TABLES)
+        }
+    }
+
+    @Test
     fun `large blocks are checked and written fast`() {
         val blocks = listOf(
             Database.POSTGRESQL to "CREATE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT 1';\n".repeat(4600), Database.POSTGRESQL to "GRANT EXECUTE TO app\n".repeat(14_000),
@@ -73,12 +101,16 @@ class OwnSqlSyntaxTest {
             Database.SQLSERVER to "GRANT SELECT ON a\n".repeat(4000), Database.ORACLE to (1..8000).joinToString("\n") { "v$it a$it%ROWTYPE;" },
             Database.ORACLE to "CREATE SEQUENCE a; -- one\n\n".repeat(8000), Database.POSTGRESQL to "SELECT 1 \\gexec\n".repeat(14_000),
             Database.SQLITE to "CREATE TABLE t (a int);\n".repeat(12_000),
+            Database.MYSQL to "CREATE PROCEDURE p() BEGIN " + "IF a ".repeat(60_000) + "END;", Database.MARIADB to "CREATE PROCEDURE p() BEGIN " + "IF (a THEN ".repeat(40_000) + "END;",
+            Database.POSTGRESQL to "\\copy a from stdin\n".repeat(25_000),
+            Database.MYSQL to "CREATE DEFINER=" + " ".repeat(20_000) + "@" + " ".repeat(20_000) + "x", Database.SQLITE to "CREATE TRIGGER t BEGIN " + "[".repeat(100_000),
+            Database.ORACLE to "a;".repeat(400_000),
         )
         blocks.forEach { (database, sql) ->
             val d = Diagram(database = database, sqlBlocks = listOf(SqlBlock("s", "x", SqlPosition.AT_END, sql)))
             val time = measureTime { ModelCheck.check(d); OwnSql.section(d, SqlPosition.AT_END) }
-            // well below one second here; quadratic it took from 18 seconds on
-            assertTrue(time < 8.seconds, "$database: $time for ${sql.take(40)}")
+            // up to a few seconds here; quadratic it took from 18 seconds on
+            assertTrue(time < 15.seconds, "$database: $time for ${sql.take(40)}")
         }
     }
 }

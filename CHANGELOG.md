@@ -62,6 +62,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   and its notes no longer show passwords (#177) (#182).
 - The export for MySQL and MariaDB writes the comment of a generated column behind its expression; before, the database refused the script (#200) (#205).
 - Changes in large models with many views are faster: 100 changes with 1000 tables and 250 views took 0.4 seconds, now about 0.1 (#191) (#192).
+- Saving for another database no longer fails when a default value is a text of several thousand characters
+  (#216) (#217)
 
 ## [1.2.1] – 2026-12-24
 

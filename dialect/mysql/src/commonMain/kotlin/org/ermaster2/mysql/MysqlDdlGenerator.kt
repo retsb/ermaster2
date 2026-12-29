@@ -203,7 +203,7 @@ object MysqlDdlGenerator {
     internal fun isGenerated(rawConstraint: String, database: Database) = GENERATED.containsMatchIn(SqlText.scan(rawConstraint, database, strings = true, script = false).text)
 
     private val PLAIN_DEFAULT = Regex(
-        """(?i)-?\d+(\.\d+)?([eE][-+]?\d+)?|NULL|TRUE|FALSE|'([^'\\]|''|\\.)*'|[bx]'[0-9a-f]*'|0x[0-9a-f]+""",
+        """(?i)-?\d+(\.\d+)?([eE][-+]?\d+)?|NULL|TRUE|FALSE|'([^'\\]|''|\\.)*+'|[bx]'[0-9a-f]*'|0x[0-9a-f]+""",
     )
     private val CURRENT_TIMESTAMP = Regex("""(?i)(CURRENT_TIMESTAMP|NOW|LOCALTIME|LOCALTIMESTAMP)(\s*\(\s*\d*\s*\))?""")
 

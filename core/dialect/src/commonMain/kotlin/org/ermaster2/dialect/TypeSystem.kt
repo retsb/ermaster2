@@ -366,7 +366,7 @@ class TypeSystem(private val config: DialectConfig) {
     fun allowedInStrictTable(type: String): Boolean = type.trim().lowercase() in strictTypes
 
     private companion object {
-        val QUOTED = Regex("""'((?:[^']|'')*)'""")
+        val QUOTED = Regex("""'((?:[^']|'')*+)'""")
         val INTEGER_KINDS = setOf(PortableKind.INT16, PortableKind.INT32, PortableKind.INT64)
         val WHITESPACE = Regex("""\s+""")
 
@@ -376,10 +376,10 @@ class TypeSystem(private val config: DialectConfig) {
         /** The single modifier of a type, as in `datetime(6)`. */
         val PRECISION_OF = Regex("""\(\s*(\d+)\s*\)$""")
         val NUMBER = Regex("-?\\d+")
-        private const val STRING = """'([^'\\]|''|\\.)*'"""
-        val STRING_ARGUMENTS = Regex("""$STRING(\s*,\s*$STRING)*""")
+        private const val STRING = """'([^'\\]|''|\\.)*+'"""
+        val STRING_ARGUMENTS = Regex("""$STRING(\s*,\s*$STRING)*+""")
         val MODIFIER_ARGUMENT = Regex("""-?\d+|[a-z_][a-z0-9_]*""")
-        val ARRAY_SUFFIX = Regex("""(\s*\[\s*\d*\s*])+$|\s+array(\s*\[\s*\d*\s*])?$""")
+        val ARRAY_SUFFIX = Regex("""(\s*\[\s*\d*\s*])++$|\s+array(\s*\[\s*\d*\s*])?$""")
         val MODIFIER = Regex("""\(([^()]*)\)""")
         const val IDENTIFIER = """("[^"]+"|[a-z_][a-z0-9_$]*)"""
         val TYPE_NAME = Regex("""$IDENTIFIER(\.$IDENTIFIER)?""") // own types have no spaces

@@ -442,9 +442,9 @@ private class SchemaComparison(private val old: Diagram, private val new: Diagra
 
     private companion object {
         /** IDs as the imports count them (`t1`, from `.erm` also `t3.i0`, `c5@t3`); those the app gives (12 hexadecimal digits, which may look the same) are longer. */
-        val COUNTED = Regex("[a-z]{1,3}[0-9]{1,7}([.@][a-z]{1,3}[0-9]{1,7})*")
+        val COUNTED = Regex("[a-z]{1,3}[0-9]{1,7}([.@][a-z]{1,3}[0-9]{1,7})*+")
 
-        val QUOTED = Regex("""'(?:[^']|'')*'|"[^"]*"|`[^`]*`""")
+        val QUOTED = Regex("""'(?:[^']|'')*+'|"[^"]*"|`[^`]*`""")
 
         /** What makes a constraint or an index the same without its name. */
         val CONTENT = setOf(SchemaProperty.COLUMNS, SchemaProperty.EXPRESSION)

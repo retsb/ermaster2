@@ -584,7 +584,7 @@ private class Migration(givenBefore: Diagram, givenAfter: Diagram) {
     private companion object {
         const val PRIMARY = "PRIMARY KEY"
         const val FOREIGN = "FOREIGN KEY"
-        const val NAME = "(`(?:[^`]|``)+`|[^\\s`(]+)"
+        const val NAME = "(`(?:[^`]|``)++`|[^\\s`(]+)"
         val CHARACTERS = Regex("""\b(CHARSET|CHARACTER\s+SET|COLLATE)\b""", RegexOption.IGNORE_CASE)
         val VERSIONED = Regex("""\bSYSTEM\s+VERSIONING\b""", RegexOption.IGNORE_CASE)
         val STORED = Regex("""\b(STORED|PERSISTENT)\b""", RegexOption.IGNORE_CASE)
@@ -674,7 +674,7 @@ internal class MysqlTypes(private val config: DialectConfig) {
     private companion object {
         val TYPE = Regex("""^([A-Za-z][A-Za-z0-9_ ]*?)\s*(?:\((.*)\))?((?:(?:\s+|(?<=\)))(?:unsigned|signed|zerofill|character set|charset|collate|binary)\b.*)?)\s*$""", setOf(RegexOption.IGNORE_CASE))
         val SIGN = Regex("""\b(un)?signed\b|\bzerofill\b""")
-        val VALUE = Regex("""'(?:[^']|'')*'""")
+        val VALUE = Regex("""'(?:[^']|'')*+'""")
         val SIZE = mapOf("tinyint" to 1, "smallint" to 2, "mediumint" to 3, "int" to 4, "bigint" to 8)
         val DIGITS = mapOf("tinyint" to 3, "smallint" to 5, "mediumint" to 7, "int" to 10, "bigint" to 19)
         val TEXT = mapOf("tinytext" to 255L, "text" to 65_535L, "mediumtext" to 16_777_215L, "longtext" to 4_294_967_295L)

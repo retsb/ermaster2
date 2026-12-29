@@ -912,7 +912,7 @@ private fun ExtensionChoice(choices: List<String>, present: List<String>, nameOf
 }
 
 /** A name as in SQL: in complete quotes, or without any and without a comma. */
-private val EXTENSION_NAME = Regex("""[^",]+|"([^"]|"")+"""")
+private val EXTENSION_NAME = Regex("""[^",]+|"([^"]|"")++"""")
 
 /** Takes the schema of their own from [tables], so that they are in the diagram's default one. */
 @Composable

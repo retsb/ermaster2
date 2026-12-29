@@ -398,13 +398,13 @@ private class Migration(givenBefore: Diagram, givenAfter: Diagram) {
     private companion object {
         val GENERATED = Regex("""\bAS\s*\(""", RegexOption.IGNORE_CASE)
         val VIRTUAL = Regex("""\s*(GENERATED\s+ALWAYS\s+)?AS\s*\((?:(?!\b(STORED|UNIQUE|REFERENCES|NOT)\b)[\s\S])*""", RegexOption.IGNORE_CASE)
-        val CONSTANT = Regex("""[+-]?[0-9]+(\.[0-9]+)?|'(?:[^']|'')*'""")
+        val CONSTANT = Regex("""[+-]?[0-9]+(\.[0-9]+)?|'(?:[^']|'')*+'""")
         val UNIQUE = Regex("""\b(UNIQUE|PRIMARY\s+KEY)\b""", RegexOption.IGNORE_CASE)
         const val BETWEEN = "migration_tmp_"
         val TRANSACTION = Regex("""(?:^|;)\s*(?:BEGIN|COMMIT|ROLLBACK)\b""", RegexOption.IGNORE_CASE)
         val ROWID = setOf("rowid", "_rowid_", "oid")
         val REFERENCES = Regex("""\bREFERENCES\s+""", RegexOption.IGNORE_CASE)
-        val PARENT = Regex("""^(?:"(?:[^"]|"")+"|[^\s"(]+)""")
-        val TRIGGER = Regex("""\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b[\s\S]*?\bON\s+("(?:[^"]|"")+"|[^\s"(;]+)""", RegexOption.IGNORE_CASE)
+        val PARENT = Regex("""^(?:"(?:[^"]|"")++"|[^\s"(]+)""")
+        val TRIGGER = Regex("""\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b[\s\S]*?\bON\s+("(?:[^"]|"")++"|[^\s"(;]+)""", RegexOption.IGNORE_CASE)
     }
 }

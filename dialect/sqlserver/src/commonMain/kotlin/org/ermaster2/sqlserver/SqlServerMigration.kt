@@ -38,7 +38,14 @@ private class Migration(before: Diagram, after: Diagram) : StepMigration(before,
     override fun ownSql(sql: String): String {
         // not a GO in a string; one with a comment behind it counts
         val ends = GO.findAll(words.code(sql)).map { sql.indexOf('\n', it.range.first).let { i -> if (i < 0) sql.length else i } }.toList()
-        return ends.asReversed().fold(sql) { s, end -> s.replaceRange(end, end, "\n$guard") }
+        return buildString {
+            var from = 0
+            ends.forEach { end ->
+                append(sql, from, end).append('\n').append(guard)
+                from = end
+            }
+            append(sql, from, sql.length)
+        }
     }
 
     /** Variables of the script: each its own, as they last until the end of the batch. */
@@ -180,7 +187,7 @@ private class Migration(before: Diagram, after: Diagram) : StepMigration(before,
 
 private val GO = Regex("(?im)^[ \\t]*GO(?:[ \\t]+[0-9]+)?[ \\t]*\\r?$")
 private val DEFAULT = Regex("(?i)(?<!SET)\\s+DEFAULT\\b")
-private val MASKED = Regex("(?i)\\bMASKED\\s+WITH\\s*\\(\\s*FUNCTION\\s*=\\s*'(?:[^']|'')*'\\s*\\)")
+private val MASKED = Regex("(?i)\\bMASKED\\s+WITH\\s*\\(\\s*FUNCTION\\s*=\\s*'(?:[^']|'')*+'\\s*\\)")
 private val SPARSE = Regex("(?i)\\bSPARSE\\b")
 
 /** Which types hold more than others. */

@@ -63,7 +63,7 @@ internal class OwnSqlFunctions private constructor(private val routines: Map<Str
 
         /** The type is described from its start: a search for the word behind it would be slow while that is typed. */
         private val RETURNS = Regex(
-            """\s*RETURNS\s+(?:SETOF\s+)?((double\s+precision|(?:national\s+)?char(?:acter)?\s+varying|bit\s+varying|national\s+char(?:acter)?|$NAME)(?:\s*\([^()]*\))?(?:\s+with(?:out)?\s+time\s+zone)?((?:\s*\[\s*\d*\s*\]|\s+ARRAY\b)*))(\s*%)?""",
+            """\s*RETURNS\s+(?:SETOF\s+)?((double\s+precision|(?:national\s+)?char(?:acter)?\s+varying|bit\s+varying|national\s+char(?:acter)?|$NAME)(?:\s*\([^()]*\))?(?:\s+with(?:out)?\s+time\s+zone)?((?:\s*\[\s*+\d*+\s*+\]|\s+ARRAY\b)*+))(\s*%)?""",
             RegexOption.IGNORE_CASE,
         )
         private val OUTPUT = Regex("""(?:$PART )?(?:IN )?(?:OUT|INOUT) .*""", RegexOption.IGNORE_CASE)

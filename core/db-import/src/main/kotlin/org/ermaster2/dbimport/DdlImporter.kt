@@ -253,7 +253,7 @@ object DdlImporter {
         "'" + text.toString().replace("'", "''") + "'"
     }
 
-    private val UNICODE_STRING = Regex("""\bU&'((?:[^']|'')*)'""")
+    private val UNICODE_STRING = Regex("""\bU&'((?:[^']|'')*+)'""")
 
     private val CONSTRAINT_START = setOf("CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN", "EXCLUDE")
 
@@ -294,7 +294,7 @@ object DdlImporter {
     /** Roles that every database has. */
     private val EVERYWHERE = setOf("public", "postgres", "current_user", "session_user", "current_role", "dbo", "guest")
 
-    private val QUOTED_NAME = Regex("^\"(?:[^\"]|\"\")+\"")
+    private val QUOTED_NAME = Regex("^\"(?:[^\"]|\"\")++\"")
 
     /** Of the second block with the same name. */
     private val NUMBER_BEHIND = Regex(""" \d+$""")
@@ -2099,7 +2099,7 @@ object DdlImporter {
          * belongs to it (`OWNED BY`), or one named as `serial` names it (scripts often leave the `OWNED BY` out).
          */
         private fun serials() {
-            val nextval = Regex("""^nextval\(\s*'((?:[^']|'')+)'(::regclass)?\s*\)$""", RegexOption.IGNORE_CASE)
+            val nextval = Regex("""^nextval\(\s*'((?:[^']|'')++)'(::regclass)?\s*\)$""", RegexOption.IGNORE_CASE)
             val used = mutableSetOf<String>()
             for ((tableKey, holder) in tables) {
                 for (column in holder.table.columns) {

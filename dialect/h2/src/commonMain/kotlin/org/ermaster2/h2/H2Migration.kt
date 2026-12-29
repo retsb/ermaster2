@@ -127,7 +127,7 @@ private class Migration(before: Diagram, after: Diagram) : StepMigration(before,
 internal object H2Types {
     private val config = DialectConfig.of(Database.H2)
     private val TYPE = Regex("""^([a-z][a-z0-9_ ]*?)(?:\(([0-9]+)(?:,([0-9]+))?\))?( array(?:\[[0-9]+])?)?$""")
-    private val VALUE = Regex("""'(?:[^']|'')*'""")
+    private val VALUE = Regex("""'(?:[^']|'')*+'""")
     private val DIGITS = mapOf("tinyint" to 3, "smallint" to 5, "integer" to 10, "bigint" to 19)
     private val AS_TEXT = DIGITS.keys + setOf("boolean", "uuid", "date")
 

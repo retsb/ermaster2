@@ -64,6 +64,12 @@ object SqlText {
             return k
         }
 
+        // once there is no `\.` any more, there is none further on either: not searched again for every `\copy`
+        var rowsEnd = true
+
+        /** Behind the line with `\.` that ends the rows from [from] on. */
+        fun endOfRows(from: Int): Int? = (if (rowsEnd) COPY_END.find(sql, from) else null)?.range?.last?.plus(1).also { rowsEnd = it != null }
+
         // nothing but blanks and comments since the last statement; there the clients take their own commands
         var atStart = true
         var clientLine = false
@@ -79,7 +85,7 @@ object SqlText {
                 if (copies) {
                     // the rows up to a line with `\.`
                     val rows = sql.indexOf('\n', k).let { if (it < 0) sql.length else it }
-                    val end = COPY_END.find(sql, rows)?.range?.last?.plus(1) ?: sql.length
+                    val end = endOfRows(rows) ?: sql.length
                     blank(rows, end)
                     section(SqlSection.Kind.STRING, rows, end)
                     k = end
@@ -89,7 +95,7 @@ object SqlText {
             // `\connect x`, `\echo it's done`, `SELECT … \gexec` (psql): up to the end of the line, and it ends the statement
             if (script && c == '\\' && database == Database.POSTGRESQL && k + 1 < sql.length && (sql[k + 1].isLetter() || sql[k + 1] == '!')) {
                 val line = lineEnd(k)
-                val end = if (COPY_CLIENT.containsMatchIn(sql.substring(k, line))) COPY_END.find(sql, line)?.range?.last?.plus(1) ?: line else line
+                val end = if (COPY_CLIENT.containsMatchIn(sql.substring(k, line))) endOfRows(line) ?: line else line
                 blank(k, end)
                 section(SqlSection.Kind.COMMENT, k, end)
                 out[k] = ';'
@@ -250,6 +256,32 @@ object SqlText {
 
         fun word(k: Int): String? = at(k)?.value?.uppercase()
         fun position(k: Int): Int = at(k)?.range?.first ?: to
+
+        // for the words from [thenFrom] up to the next `;`: see [leadsToThen]
+        private var thenFrom = 0
+        private var then = BooleanArray(0)
+
+        /** Whether a `THEN` follows from the word [k] on, with no end of an expression before it; found once for all words up to the next `;`. */
+        fun leadsToThen(k: Int): Boolean {
+            if (k !in thenFrom until thenFrom + then.size) {
+                var end = k
+                while (word(end).let { it != null && it != ";" }) end++
+                val leads = BooleanArray(end - k + 1)
+                val closing = ArrayDeque<Int>()
+                for (n in end - 1 downTo k) {
+                    leads[n - k] = when (word(n)) {
+                        "THEN" -> true
+                        "ELSE", "END", "WHEN", "," -> false
+                        ")" -> { closing.addLast(n); false }
+                        "(" -> closing.removeLastOrNull()?.let { leads[it + 1 - k] } ?: false
+                        else -> leads[n + 1 - k]
+                    }
+                }
+                thenFrom = k
+                then = leads
+            }
+            return then[k - thenFrom]
+        }
     }
 
     /** The `;` that ends the statement at [start], not one within a body between `BEGIN` and `END`. */
@@ -300,18 +332,7 @@ object SqlText {
         if (next == "NOT" && tokens.word(at + 2) == "EXISTS" && tokens.word(at + 3) != "(") return false
         if (next == "EXISTS" && tokens.word(at + 2) != "(") return false
         if (next == "(" && at > 0 && tokens.word(at - 1) !in BEFORE_IF) return false
-        var depth = 0
-        var k = at + 1
-        while (true) {
-            when (tokens.word(k)) {
-                null, ";" -> return false
-                "(" -> depth++
-                ")" -> if (--depth < 0) return false
-                "THEN" -> if (depth == 0) return true
-                "ELSE", "END", "WHEN", "," -> if (depth == 0) return false
-            }
-            k++
-        }
+        return tokens.leadsToThen(at + 1)
     }
 
     private fun isWordPart(c: Char) = c.isLetterOrDigit() || c == '_' || c == '$'
@@ -352,10 +373,13 @@ object SqlText {
     )
     private val SQLSERVER_WHOLE = Regex("""(?:CREATE|ALTER)\s+(?:OR\s+ALTER\s+)?(?:FUNCTION|PROC|PROCEDURE|TRIGGER)\b""", RegexOption.IGNORE_CASE)
 
-    /** One half of `DEFINER = user@host`; in quotes it is blanked. */
-    private const val ACCOUNT = """(?:`[^`]*`|[\w%.]*)(?:\s*\(\s*\))?"""
+    /**
+     * `DEFINER = user@host` up to the word that says what is created; an account in quotes is blanked. Every run of blanks can be read in one
+     * way only: with several, a thousand of them took seconds (#216).
+     */
+    private const val DEFINER = """DEFINER\s*+=(?:\s++|[@%.()]|`[^`]*+`|(?!(?<![@.])(?:AGGREGATE|FUNCTION|PROCEDURE|TRIGGER|EVENT|PACKAGE|VIEW|SQL\s++SECURITY)\b(?!\s*+[@.]))\w++)*+"""
     private val MYSQL_BODY = Regex(
-        """(?:CREATE|ALTER)\s+(?:OR\s+REPLACE\s+)?(?:DEFINER\s*=\s*$ACCOUNT(?:\s*@\s*$ACCOUNT)?\s+)?(?:AGGREGATE\s+)?(?:FUNCTION|PROCEDURE|TRIGGER|EVENT|PACKAGE)\b|BEGIN\s+NOT\s+ATOMIC\b|(?:DECLARE|IF|CASE|LOOP|WHILE|REPEAT|FOR)\b""",
+        """(?:CREATE|ALTER)\s+(?:OR\s+REPLACE\s+)?(?:$DEFINER)?(?:AGGREGATE\s+)?(?:FUNCTION|PROCEDURE|TRIGGER|EVENT|PACKAGE)\b|BEGIN\s+NOT\s+ATOMIC\b|(?:DECLARE|IF|CASE|LOOP|WHILE|REPEAT|FOR)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val SQLITE_BODY = Regex("""CREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b""", RegexOption.IGNORE_CASE)
@@ -366,5 +390,5 @@ object SqlText {
     /** A name behind a dot is never a keyword (`NEW.end`), so the dot belongs to it. */
     private const val WORDS = """"[^"]*"|`[^`]*`|\.\s*[\p{L}_][\p{L}\p{N}_@$#]*|[\p{L}_@$#][\p{L}\p{N}_@$#]*|[;(),]"""
     private val TOKEN = Regex(WORDS)
-    private val TOKEN_BRACKETS = Regex("""\[[^\]]*\]|$WORDS""")
+    private val TOKEN_BRACKETS = Regex("""\[[^\]]*+(?:\]|$)|$WORDS""")
 }
