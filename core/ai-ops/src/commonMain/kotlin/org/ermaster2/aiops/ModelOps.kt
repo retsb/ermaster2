@@ -17,6 +17,7 @@ import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.ColumnPair
+import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Identity
@@ -183,13 +184,27 @@ object ModelOps {
 
     /** What changed in the schema from [old], an older version of the model, to [d]: one line per element, `+` added, `-` removed, `~` changed. */
     fun compare(old: Diagram, d: Diagram): String {
-        if (old.database != d.database) {
-            fail("The other model is for ${DialectConfig.of(old.database).name}, this one for ${DialectConfig.of(d.database).name}; only models for the same database can be compared.")
-        }
+        checkSameDatabase(old, d)
         val diff = SchemaDiff.of(old, d)
         val note = if (diff.byNameOnly) "Imported tables and columns have other IDs in the two files (e.g. imported anew), so these were matched by name: a renamed one counts as removed and added.\n" else ""
         if (diff.isEmpty) return note + NO_DIFFERENCES
         return note + "${diff.count} difference(s):\n" + diff.changes.joinToString("\n") { change(it, "") }
+    }
+
+    /** The script that changes a database from [old], an older version of the model, to [d]; a draft to review. */
+    fun migration(old: Diagram, d: Diagram): String {
+        checkSameDatabase(old, d)
+        val generator = Dialects.migration(d.database) ?: fail(
+            "Migration scripts exist only for ${Database.entries.filter { Dialects.migration(it) != null }.joinToString(", ") { DialectConfig.of(it).name }} so far, " +
+                "this model is for ${DialectConfig.of(d.database).name}. compare_model shows what changed.",
+        )
+        return english { generator.generate(old, d) }
+    }
+
+    private fun checkSameDatabase(old: Diagram, d: Diagram) {
+        if (old.database != d.database) {
+            fail("The other model is for ${DialectConfig.of(old.database).name}, this one for ${DialectConfig.of(d.database).name}; only models for the same database can be compared.")
+        }
     }
 
     private fun change(c: SchemaDiff.Change, indent: String): String {

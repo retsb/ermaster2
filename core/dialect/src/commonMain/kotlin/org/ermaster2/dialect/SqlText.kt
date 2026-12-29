@@ -3,7 +3,7 @@ package org.ermaster2.dialect
 import org.ermaster2.model.Database
 
 /** Reads a script as far as the check and the export of own SQL need it: comments, strings, statements; no parser. */
-internal object SqlText {
+object SqlText {
 
     /** [text]: the script with blanks for what was asked; [unclosed]: the quote or comment that is opened but never closed. */
     class Scan(val text: String, val unclosed: String?)

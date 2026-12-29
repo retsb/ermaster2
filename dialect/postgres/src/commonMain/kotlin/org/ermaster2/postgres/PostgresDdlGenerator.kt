@@ -3,17 +3,21 @@ package org.ermaster2.postgres
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.OwnSql
+import org.ermaster2.model.CheckConstraint
+import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Index
+import org.ermaster2.model.Policy
 import org.ermaster2.model.PolicyCommand
 import org.ermaster2.model.Relationship
 import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
+import org.ermaster2.model.UniqueConstraint
 
 /**
  * Generates PostgreSQL DDL from the model.
@@ -34,8 +38,9 @@ object PostgresDdlGenerator {
     /** In the roles of a policy: who runs the statement, not a role of that name. */
     private val ROLE_KEYWORDS = setOf("public", "current_user", "session_user", "current_role")
 
-    private class Writer(val diagram: Diagram, val o: DdlOptions) {
-        private val tables = parentsFirst(diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name })))
+    /** Writes the script for [diagram], whose schemas are resolved, or single statements of it ([statements], for the migration). */
+    internal class Writer(val diagram: Diagram, val o: DdlOptions) {
+        val tables = parentsFirst(diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name })))
 
         /** A table with the option `INHERITS (parent, …)` stands behind its parents; otherwise the order stays. */
         private fun parentsFirst(sorted: List<Table>): List<Table> {
@@ -53,9 +58,20 @@ object PostgresDdlGenerator {
         }
 
         /** In diagram order, since a view may use another view. */
-        private val views = diagram.tables.filter { it.isView }
+        val views = diagram.tables.filter { it.isView }
         private val tablesById = diagram.tables.filter { !it.isView }.associateBy { it.id }
         private val out = StringBuilder()
+
+        /** Foreign keys with their statements, in the order of the script. */
+        val relationships: List<Pair<Relationship, String>> = diagram.relationships.mapNotNull { r -> foreignKey(r)?.let { r to it } }
+            .sortedWith(compareBy({ tablesById.getValue(it.first.childTableId).name }, { it.first.name.orEmpty() }))
+
+        /** What [body] writes, by itself. */
+        fun statements(body: Writer.() -> Unit): String {
+            out.clear()
+            body()
+            return out.toString().trim().also { out.clear() }
+        }
 
         fun write(): String {
             if (o.dropTables) section(Txt.common.dropTables) {
@@ -64,11 +80,7 @@ object PostgresDdlGenerator {
             }
             val extensions = config.extensionsUsed(diagram)
             if (o.extensions && extensions.isNotEmpty()) section(Txt.postgresDdlGenerator.extensions) {
-                extensions.forEach {
-                    // one the configuration does not know may need others (earthdistance: cube)
-                    val cascade = if (config.extensions.any { known -> known.name == it.name }) "" else " CASCADE"
-                    line("CREATE EXTENSION IF NOT EXISTS ${quoteIdentifier(it.name)}$cascade;")
-                }
+                extensions.forEach { line(createExtension(it.name)) }
             }
             val schemas = config.schemasToCreate(tables + views)
             if (o.createSchemas && schemas.isNotEmpty()) section(Txt.common.schemasSection) {
@@ -80,8 +92,6 @@ object PostgresDdlGenerator {
             // indexes first: a foreign key may reference a unique index
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
             if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
-            val relationships = diagram.relationships.mapNotNull { r -> foreignKey(r)?.let { r to it } }
-                .sortedWith(compareBy({ tablesById.getValue(it.first.childTableId).name }, { it.first.name.orEmpty() }))
             if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
                 relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
             }
@@ -96,6 +106,12 @@ object PostgresDdlGenerator {
             val secured = tables.filter { it.rowSecurity != RowSecurity() }
             if (secured.isNotEmpty()) section(Txt.common.rowSecurity) { secured.forEach(::rowSecurity) }
             return out.toString()
+        }
+
+        fun createExtension(name: String): String {
+            // one the configuration does not know may need others (earthdistance: cube)
+            val cascade = if (config.extensions.any { it.name == name }) "" else " CASCADE"
+            return "CREATE EXTENSION IF NOT EXISTS ${quoteIdentifier(name)}$cascade;"
         }
 
         private fun ownSql(position: SqlPosition) {
@@ -115,33 +131,34 @@ object PostgresDdlGenerator {
 
         // ------------------------------------------------------------ CREATE TABLE
 
-        private fun createTable(t: Table) {
-            val items = mutableListOf<String>()
-            for (c in t.columns) {
-                val parts = mutableListOf(quoteIdentifier(c.name), c.identity?.let { "${c.type} ${it.sql}" } ?: columnType(c.type))
-                c.collation?.takeIf { it.isNotBlank() }?.let { parts += "COLLATE ${quoteIdentifier(it)}" }
-                c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
-                if (c.notNull) parts += "NOT NULL"
-                if (c.unique) parts += (c.uniqueName?.let { "CONSTRAINT ${quoteIdentifier(it)} " } ?: "") + "UNIQUE"
-                c.rawConstraint.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
-                items += parts.joinToString(" ")
+        /** The column as in `CREATE TABLE`, without the primary key and with `UNIQUE` only if [unique]. */
+        fun column(c: Column, unique: Boolean = true): String {
+            val parts = mutableListOf(quoteIdentifier(c.name), c.identity?.let { "${c.type} ${it.sql}" } ?: columnType(c.type))
+            c.collation?.takeIf { it.isNotBlank() }?.let { parts += "COLLATE ${quoteIdentifier(it)}" }
+            c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
+            if (c.notNull) parts += "NOT NULL"
+            if (unique && c.unique) parts += (c.uniqueName?.let { "CONSTRAINT ${quoteIdentifier(it)} " } ?: "") + "UNIQUE"
+            c.rawConstraint.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
+            return parts.joinToString(" ")
+        }
+
+        fun primaryKey(t: Table): String? = t.primaryKey.ifEmpty { null }?.let { pk -> constraintPrefix(t.primaryKeyName) + "PRIMARY KEY (${pk.joinToString(", ") { quoteIdentifier(it.name) }})" }
+
+        fun unique(t: Table, u: UniqueConstraint): String? {
+            val cols = u.columnIds.mapNotNull { t.column(it)?.name }
+            if (cols.isEmpty()) return null
+            return buildString {
+                append(constraintPrefix(u.name)).append("UNIQUE ")
+                if (u.nullsNotDistinct) append("NULLS NOT DISTINCT ")
+                append("(").append(cols.joinToString(", ") { quoteIdentifier(it) }).append(")")
+                if (u.deferrable) append(" DEFERRABLE").append(if (u.initiallyDeferred) " INITIALLY DEFERRED" else "")
             }
-            if (t.primaryKey.isNotEmpty()) {
-                items += constraintPrefix(t.primaryKeyName) + "PRIMARY KEY (${t.primaryKey.joinToString(", ") { quoteIdentifier(it.name) }})"
-            }
-            for (u in t.uniqueConstraints) {
-                val cols = u.columnIds.mapNotNull { t.column(it)?.name }
-                if (cols.isEmpty()) continue
-                items += buildString {
-                    append(constraintPrefix(u.name)).append("UNIQUE ")
-                    if (u.nullsNotDistinct) append("NULLS NOT DISTINCT ")
-                    append("(").append(cols.joinToString(", ") { quoteIdentifier(it) }).append(")")
-                    if (u.deferrable) append(" DEFERRABLE").append(if (u.initiallyDeferred) " INITIALLY DEFERRED" else "")
-                }
-            }
-            for (c in t.checkConstraints) {
-                if (c.expression.isNotBlank()) items += constraintPrefix(c.name) + "CHECK (${c.expression.trim()})"
-            }
+        }
+
+        fun check(c: CheckConstraint): String? = if (c.expression.isBlank()) null else constraintPrefix(c.name) + "CHECK (${c.expression.trim()})"
+
+        fun createTable(t: Table) {
+            val items = (t.columns.map { column(it) } + primaryKey(t) + t.uniqueConstraints.map { unique(t, it) } + t.checkConstraints.map(::check)).filterNotNull().toMutableList()
             items += t.rawConstraints.map { it.trim() }.filter { it.isNotEmpty() }
 
             line("CREATE TABLE ${t.qualifiedName()}")
@@ -158,17 +175,20 @@ object PostgresDdlGenerator {
 
         // ------------------------------------------------------------ Row-level security
 
-        private fun rowSecurity(t: Table) {
+        fun policy(t: Table, p: Policy) {
+            val table = t.qualifiedName()
+            val head = "CREATE POLICY ${quoteIdentifier(p.name)} ON $table" + (if (p.restrictive) " AS RESTRICTIVE" else "") +
+                (if (p.command != PolicyCommand.ALL) " FOR ${p.command.name}" else "") +
+                if (p.roles.isEmpty()) "" else " TO " + p.roles.joinToString(", ") { if (it.lowercase() in ROLE_KEYWORDS) it.uppercase() else quoteIdentifier(it) }
+            val conditions = listOf("USING" to p.using, "WITH CHECK" to p.check).filter { it.second.isNotBlank() }.map { (word, sql) -> "\n\t$word (${sql.trim()})" }
+            line(head + conditions.joinToString("") + ";")
+            if (o.comments && p.comment.isNotBlank()) line("COMMENT ON POLICY ${quoteIdentifier(p.name)} ON $table IS ${literal(p.comment)};")
+        }
+
+        fun rowSecurity(t: Table) {
             val table = t.qualifiedName()
             // the policies first: from ENABLE on, only they give access
-            for (p in t.rowSecurity.policies) {
-                val head = "CREATE POLICY ${quoteIdentifier(p.name)} ON $table" + (if (p.restrictive) " AS RESTRICTIVE" else "") +
-                    (if (p.command != PolicyCommand.ALL) " FOR ${p.command.name}" else "") +
-                    if (p.roles.isEmpty()) "" else " TO " + p.roles.joinToString(", ") { if (it.lowercase() in ROLE_KEYWORDS) it.uppercase() else quoteIdentifier(it) }
-                val conditions = listOf("USING" to p.using, "WITH CHECK" to p.check).filter { it.second.isNotBlank() }.map { (word, sql) -> "\n\t$word (${sql.trim()})" }
-                line(head + conditions.joinToString("") + ";")
-                if (o.comments && p.comment.isNotBlank()) line("COMMENT ON POLICY ${quoteIdentifier(p.name)} ON $table IS ${literal(p.comment)};")
-            }
+            t.rowSecurity.policies.forEach { policy(t, it) }
             if (t.rowSecurity.enabled) line("ALTER TABLE $table ENABLE ROW LEVEL SECURITY;")
             if (t.rowSecurity.forced) line("ALTER TABLE $table FORCE ROW LEVEL SECURITY;")
             line()
@@ -176,9 +196,9 @@ object PostgresDdlGenerator {
 
         // ------------------------------------------------------------ Views
 
-        private fun Table.viewKind() = if (view!!.materialized) "MATERIALIZED VIEW" else "VIEW"
+        fun Table.viewKind() = if (view!!.materialized) "MATERIALIZED VIEW" else "VIEW"
 
-        private fun createView(v: Table) {
+        fun createView(v: Table) {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
             if (sql.isEmpty()) {
                 line(Txt.common.viewNoQuerySkipped(qualifiedName = v.qualifiedName()))
@@ -213,7 +233,7 @@ object PostgresDdlGenerator {
             }
         }
 
-        private fun createIndex(t: Table, i: Index): String? {
+        fun createIndex(t: Table, i: Index): String? {
             val elements = i.columns.mapNotNull { ic ->
                 val target = ic.expression?.trim()?.takeIf { it.isNotEmpty() }?.let { "($it)" }
                     ?: ic.columnId?.let { t.column(it) }?.let { quoteIdentifier(it.name) }
@@ -236,7 +256,7 @@ object PostgresDdlGenerator {
             }
         }
 
-        private fun comments(t: Table): List<String> = buildList {
+        fun comments(t: Table): List<String> = buildList {
             val kind = if (t.isView) t.viewKind() else "TABLE"
             if (t.comment.isNotBlank()) add("COMMENT ON $kind ${t.qualifiedName()} IS ${literal(t.comment)};")
             t.columns.filter { it.comment.isNotBlank() }.forEach {
@@ -252,7 +272,7 @@ object PostgresDdlGenerator {
 
     private fun constraintPrefix(name: String?) = name?.takeIf { it.isNotBlank() }?.let { "CONSTRAINT ${quoteIdentifier(it)} " } ?: ""
 
-    private fun qualify(schema: String?, name: String) = config.naming.qualify(schema, name)
+    internal fun qualify(schema: String?, name: String) = config.naming.qualify(schema, name)
 
     fun defaultSql(d: ColumnDefault): String = when (d) {
         is ColumnDefault.Literal -> literal(d.value)

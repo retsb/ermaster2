@@ -9,6 +9,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":core:dialect"))
+            api(project(":core:edit"))
         }
         jvmTest.dependencies {
             implementation(project(":core:erm-import"))

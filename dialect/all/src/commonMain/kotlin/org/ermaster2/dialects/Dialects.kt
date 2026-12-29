@@ -1,12 +1,14 @@
 package org.ermaster2.dialects
 
 import org.ermaster2.dialect.Dialect
+import org.ermaster2.edit.MigrationGenerator
 import org.ermaster2.h2.H2Dialect
 import org.ermaster2.model.Database
 import org.ermaster2.mysql.MariadbDialect
 import org.ermaster2.mysql.MysqlDialect
 import org.ermaster2.oracle.OracleDialect
 import org.ermaster2.postgres.PostgresDialect
+import org.ermaster2.postgres.PostgresMigration
 import org.ermaster2.sqlite.SqliteDialect
 import org.ermaster2.sqlserver.SqlServerDialect
 
@@ -20,5 +22,11 @@ object Dialects {
         Database.H2 -> H2Dialect
         Database.ORACLE -> OracleDialect
         Database.SQLSERVER -> SqlServerDialect
+    }
+
+    /** What writes migration scripts for [database]; `null` where there is none yet (#178). */
+    fun migration(database: Database): MigrationGenerator? = when (database) {
+        Database.POSTGRESQL -> PostgresMigration
+        else -> null
     }
 }

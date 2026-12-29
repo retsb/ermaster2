@@ -231,7 +231,18 @@ object McpTools {
                 "constraints, relationships, views, policies, extensions and own SQL that were added (+), removed (-) or changed (~). " +
                 "Positions, colors, notes, categories and export options are not compared. Nothing is changed.",
             props { string("path", "Path of the older .erm2 file; $RELATIVE_PATHS") }, listOf("path"), readOnly = true,
-        ) { host, a -> compare(host, a.string("path")) },
+        ) { host, a ->
+            withOlder(host, a.string("path")) { old, problems, d -> (if (problems == null) "" else "$problems\n") + ModelOps.compare(old, d) }
+        },
+        Tool(
+            "generate_migration",
+            "SQL script that changes a database from an older version of the model, another .erm2 file (e.g. one saved from Git), to this one, for PostgreSQL. " +
+                "A draft to review: it assumes the database matches the older version, statements that delete data or may change it are comments (-- ), " +
+                "and what has to be done by hand is named in comments. Nothing is changed or executed. compare_model shows the differences.",
+            props { string("path", "Path of the older .erm2 file; $RELATIVE_PATHS") }, listOf("path"), readOnly = true,
+        ) { host, a ->
+            withOlder(host, a.string("path")) { old, problems, d -> (if (problems == null) "" else "-- ${problems.replace(Regex("\\s*[\r\n]\\s*"), " ")}\n") + ModelOps.migration(old, d) }
+        },
         Tool(
             "generate_ddl",
             "SQL DDL (CREATE TABLE …) of the whole model for its database, with the SQL export options stored in the model (get_model names those that differ from the default). " +
@@ -668,13 +679,14 @@ object McpTools {
         Files.write(file, bytes)
     }
 
-    private suspend fun compare(host: ModelHost, path: String): String {
+    /** [answer] from the older version in the file [path], what was repaired in it, and the model. */
+    private suspend fun withOlder(host: ModelHost, path: String, answer: (Diagram, String?, Diagram) -> String): String {
         val file = (host.file()?.toAbsolutePath()?.normalize()?.parent?.resolve(path) ?: Path.of(path)).toAbsolutePath().normalize()
         // all of it on the host's thread (the UI thread in the app): checking the file and its messages switch the language
         return host.read { d ->
             val old = Texts.inLanguage(Language.ENGLISH) { FileHost.load(file) }
             val problems = Texts.inLanguage(Language.ENGLISH) { old.problems.map { it.message } }
-            (if (problems.isEmpty()) "" else "Repaired on loading $file: ${problems.joinToString("; ")}.\n") + ModelOps.compare(old.diagram, d)
+            answer(old.diagram, if (problems.isEmpty()) null else "Repaired on loading $file: ${problems.joinToString("; ")}.", d)
         }
     }
 
