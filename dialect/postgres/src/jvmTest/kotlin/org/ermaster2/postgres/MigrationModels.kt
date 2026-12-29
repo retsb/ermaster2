@@ -153,6 +153,7 @@ internal object MigrationModels {
 
         val doubled = "GENERATED ALWAYS AS (b * 2) STORED"
         put("a generated column before its source", model(table("t", "t", int("g", raw = doubled), int("b"))) to model(table("t", "t", int("g", raw = doubled), int("b").copy(type = "bigint"))))
+        put("a generated column goes with its source", model(table("t", "t", int("b"), int("a"), int("g", raw = doubled))) to model(table("t", "t", int("a"))))
         put("a generated column over a new one", model(table("t", "t", int("g", raw = doubled), int("b"))) to model(table("t", "t", int("g", raw = "GENERATED ALWAYS AS (c * 2) STORED"), int("b"), int("c"))))
         put("a new generated column over a new one", model(table("t", "t", key)) to model(table("t", "t", key, int("g", raw = doubled), int("b"))))
         put("a generated column becomes ordinary", model(table("t", "t", int("b"), int("g", raw = doubled).copy(comment = "twice"))) to model(table("t", "t", int("b").copy(type = "bigint"), int("g").copy(comment = "twice"))))
@@ -188,21 +189,6 @@ internal object MigrationModels {
         put("a table takes the name of its index", model(full("a", "t").copy(indexes = index("foo"))) to model(full("a", "foo").copy(indexes = index("foo_ix"))))
         put("NATURAL JOIN with a new common column", model(table("a", "a", int("x"), int("y")), table("b", "b", int("x")), view("v", "SELECT x FROM a NATURAL JOIN b")) to model(table("a", "a", int("x"), int("y")), table("b", "b", int("x"), int("y")), view("v", "SELECT x FROM a NATURAL JOIN b")))
         put("a schema of its own", model(table("a", "a", key).copy(schema = "s1")) to model(table("a", "a", key).copy(schema = "s2")))
-    }
-
-    /** [model] with IDs as the app gives them, which always count, unlike the counted ones of an import. */
-    fun withAppIds(model: Diagram): Diagram {
-        fun id(old: String) = "app-$old"
-        return model.copy(
-            tables = model.tables.map { t ->
-                t.copy(
-                    id = id(t.id), columns = t.columns.map { it.copy(id = id(it.id)) },
-                    indexes = t.indexes.map { i -> i.copy(columns = i.columns.map { c -> c.copy(columnId = c.columnId?.let(::id)) }, includeColumnIds = i.includeColumnIds.map(::id)) },
-                    uniqueConstraints = t.uniqueConstraints.map { u -> u.copy(columnIds = u.columnIds.map(::id)) },
-                )
-            },
-            relationships = model.relationships.map { r -> r.copy(parentTableId = id(r.parentTableId), childTableId = id(r.childTableId), columns = r.columns.map { ColumnPair(id(it.childColumnId), id(it.parentColumnId)) }) },
-        )
     }
 
     /** [model] after a few random edits, such as somebody would make in the app; the result may be invalid. */

@@ -79,7 +79,15 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   them; only those of NOT NULL constraints (PostgreSQL 18 and later) keep the old name, as no statement addresses them by name. Unchanged SQL that
   names something whose name went over to another element is created again too, since PostgreSQL follows the element, not the name.
   The test (`PostgresMigrationDatabaseTest`) compares the catalog with that of a schema created from scratch, also for random changes of the
-  corpus (more of them: `ERMASTER2_MIGRATION_SEEDS`). Only PostgreSQL has one (`Dialects.migration`).
+  corpus (more of them: `ERMASTER2_MIGRATION_SEEDS`). Which databases have one says `Dialects.migration`.
+- The migration script for MySQL and MariaDB (`MysqlMigration`, 2026-12-29, #200) has no transaction to rely on, as DDL commits: each table changes in as few
+  statements as possible, in strict mode. What the script writes differently for the old version under its new names has changed, so everything the
+  export knows counts. Names the server gave (they differ between versions) are looked up in `information_schema` when the script runs. Which unnamed check is
+  which the server does not say: if one goes, all unnamed ones of the table go and those that stay are added again;
+  unnamed ones that own SQL added are lost with them. `MODIFY` repeats the whole column.
+  `NO_AUTO_VALUE_ON_ZERO` keeps a key of 0 from getting a new number.
+  Limits: triggers on a changed table, a new table whose free-text foreign key uses a new column of an existing one, partitions and changed table options are left to the user.
+  What both scripts share is in `core/edit` (`MigrationScript`, `SqlWords`); their order of steps differs too much to share it.
 
 ## Known limitations
 

@@ -158,6 +158,7 @@ class LargeModelTest {
         },
         grows("compare two versions", { it to changed(it) }) { (old, new) -> SchemaDiff.of(old, new) },
         grows("migration script", { it to changed(it) }) { (old, new) -> Dialects.migration(new.database)!!.generate(old, new) },
+        grows("migration script for MySQL", { d -> converted(d, Database.MYSQL).let { it to changed(it) } }) { (old, new) -> Dialects.migration(new.database)!!.generate(old, new) },
         grows("diagram layout") { DiagramRenderer().layout(it) },
         grows("draw", { DiagramRenderer().layout(it) }) { layout ->
             Surface.makeRasterN32Premul(1600, 1000).use { surface ->

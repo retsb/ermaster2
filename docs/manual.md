@@ -718,8 +718,8 @@ oder einer Sicherung, und zeigt links neben der Zeichenfläche, was sich am Sche
 - Was verglichen wird und wann Umbenennungen erkannt werden, steht unter [Zwei Fassungen vergleichen](#zwei-fassungen-vergleichen);
   für die Kommandozeile gelten dieselben Regeln.
 
-**Migrationsskript…** (nur PostgreSQL) zeigt das SQL, das eine Datenbank vom alten auf den neuen Stand bringt, zum Kopieren oder Speichern.
-Es ist ein Entwurf: Bitte vorher [Migrationsskript für PostgreSQL](#migrationsskript-für-postgresql) lesen.
+**Migrationsskript…** (PostgreSQL, MySQL, MariaDB) zeigt das SQL, das eine Datenbank vom alten auf den neuen Stand bringt, zum Kopieren oder Speichern.
+Es ist ein Entwurf: Bitte vorher [Migrationsskript](#migrationsskript) lesen.
 
 ![Migrationsskript](images/migration.png)
 
@@ -779,7 +779,7 @@ Die Werkzeuge der KI:
 | `get_model`, `describe_table` | Überblick über das Modell, Einzelheiten einer Tabelle |
 | `validate_model`, `generate_ddl` | dieselbe Prüfung und dieselben Hinweise wie in der App; DDL für die Datenbank des Modells, mit den Optionen des [SQL-Exports](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, nur die, die die Datenbank anbietet). Ohne Angabe gelten die im Modell gespeicherten; eine Angabe gilt nur für diesen Aufruf |
 | `compare_model` | was sich am Schema gegenüber einer älteren Fassung des Modells (einer anderen `.erm2`-Datei) geändert hat, siehe [Zwei Fassungen vergleichen](#zwei-fassungen-vergleichen) |
-| `generate_migration` | SQL-Skript, das eine PostgreSQL-Datenbank von einer älteren Fassung des Modells auf diese bringt, siehe [Migrationsskript für PostgreSQL](#migrationsskript-für-postgresql); führt nichts aus |
+| `generate_migration` | SQL-Skript, das eine Datenbank (PostgreSQL, MySQL, MariaDB) von einer älteren Fassung des Modells auf diese bringt, siehe [Migrationsskript](#migrationsskript); führt nichts aus |
 | `export_ddl`, `export_image` | DDL bzw. das Diagramm als PNG (Skalierung, Standard 2 wie in der App) oder SVG in eine Datei schreiben, wie im Menü **Export**. Standard ist `<Name>.sql` bzw. `<Name>.png` neben der Modelldatei; relative Pfade gelten ab ihrem Ordner. Nur `.sql`/`.ddl` bzw. `.png`/`.svg`, eine vorhandene Datei ersetzt die KI nur ausdrücklich |
 | `show_diagram` | das Diagramm als Bild für die KI selbst, z. B. um nach `auto_arrange` das Layout anzusehen (große Diagramme verkleinert auf höchstens 2000 Pixel) |
 | `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
@@ -902,15 +902,15 @@ ermaster2-cli shop.erm2 compare-model shop-old.erm2
   und sagt das. Umbenanntes erscheint dann als weggefallen und neu, und einzelne Umbenennungen können auch falsch erkannt sein.
 - Beide Modelle müssen für dieselbe Datenbank sein.
 
-### Migrationsskript für PostgreSQL
+### Migrationsskript
 
-`generate-migration` schreibt aus denselben zwei Fassungen ein SQL-Skript, das eine PostgreSQL-Datenbank vom alten auf den neuen Stand bringt:
+`generate-migration` schreibt aus denselben zwei Fassungen ein SQL-Skript, das eine Datenbank vom alten auf den neuen Stand bringt, für PostgreSQL, MySQL und MariaDB:
 
 ```bash
 ermaster2-cli shop.erm2 generate-migration shop-old.erm2 > migration.sql
 ```
 
-Für das Beispiel oben:
+Für das Beispiel oben (PostgreSQL):
 
 ```sql
 /* Draft of a migration, please review: it assumes that the database matches the old model.
@@ -947,18 +947,30 @@ COMMIT;
 **Das Skript ist ein Entwurf: bitte lesen, bevor es läuft**, und zuerst an einer Kopie der Datenbank ausprobieren. ERMaster2 führt es nicht aus.
 
 - **Voraussetzung:** Die Datenbank hat den Stand des alten Modells. Das prüft ERMaster2 nicht. Constraints ohne Namen spricht das Skript mit dem Namen an,
-  den PostgreSQL ihnen gibt.
+  den PostgreSQL ihnen gibt; bei MySQL und MariaDB sucht es den Namen beim Ausführen selbst.
 - **Auskommentiert** (`-- `) ist, was Daten löscht oder ändern kann: entfernte Tabellen, Spalten, Erweiterungen und Schemas und Typen, in die nicht jeder alte Wert
   unverändert passt. Wer das will, entfernt die Kommentarzeichen. Andere Anweisungen können davon abhängen; dann schlägt das Skript ohne sie fehl.
 - **Vorhandene Daten** können eine Anweisung scheitern lassen, etwa `NOT NULL` ohne Default oder ein neuer Schlüssel; ein Kommentar weist darauf hin.
-  Alles steht in einer Transaktion: Schlägt etwas fehl, bleibt die Datenbank, wie sie war.
+  Bei PostgreSQL steht alles in einer Transaktion: Schlägt etwas fehl, bleibt die Datenbank, wie sie war.
+  Bei **MySQL und MariaDB** geht das nicht, siehe unten.
 - **Was von einer geänderten Spalte abhängt** (Views, Fremdschlüssel, Policies, berechnete Spalten), wird vorher gelöscht und danach neu angelegt.
   Rechte (`GRANT`) an solchen Views und materialisierte Inhalte entstehen dabei neu; Rechte also bei Bedarf wieder vergeben.
 - **Von Hand zu erledigen** ist, was unter dieser Überschrift steht: geändertes eigenes SQL an der Stelle, an die es im Export gehört (neues ist
-  im Skript enthalten), am Ende entferntes eigenes SQL, Tabellenoptionen, Constraints als freier Text und eine andere Reihenfolge der Spalten. Views und Trigger, die eigenes SQL anlegt, kennt das Skript nicht; hängen sie an einer geänderten Spalte, meldet PostgreSQL das.
+  im Skript enthalten), am Ende entferntes eigenes SQL, Tabellenoptionen, Constraints als freier Text und (bei PostgreSQL) eine andere Reihenfolge der Spalten. Views und Trigger, die eigenes SQL anlegt, kennt das Skript nicht; hängen sie an einer geänderten Spalte, meldet PostgreSQL das. MySQL und MariaDB melden es erst, wenn der View oder Trigger das nächste Mal benutzt wird.
 - Es gelten die [Optionen des SQL-Exports](#sql), die im neuen Modell gespeichert sind, zum Beispiel ohne Fremdschlüssel oder
   Kommentare. Was nach den Optionen des alten Modells schon da ist, bleibt.
 - Für andere Datenbanken gibt es das Skript noch nicht.
+
+Für **MySQL und MariaDB** gilt außerdem:
+
+- Beide können Änderungen am Schema nicht zurückrollen. Schlägt eine Anweisung fehl, bleibt alles davor geändert. Deshalb vorher **sichern** und vorher
+  entscheiden, welche auskommentierten Anweisungen gelten sollen. Das Skript ändert jede Tabelle in möglichst wenigen Anweisungen.
+- Es schaltet für seine Verbindung den strengen Modus ein (`STRICT_ALL_TABLES`), damit ein Wert, der nicht passt, einen Fehler ergibt und nicht still geändert wird. Bricht das Skript ab, gilt der Modus bis zum Ende der Verbindung.
+- Eine neue Spalte mit `NOT NULL` ohne Default schlägt nicht fehl: Vorhandene Zeilen bekommen 0, leeren Text usw. Ein Kommentar weist darauf hin.
+- Fällt ein Check-Constraint ohne Namen weg, legt das Skript alle unbenannten der Tabelle neu an, denn der Server sagt nicht, welcher welcher ist. Unbenannte, die eigenes SQL
+  angelegt hat, gehen dabei verloren; dort also Namen vergeben.
+- Neue und verschobene Spalten kommen an die Stelle, an der sie im Modell stehen.
+- Views, die nur eine umbenannte Spalte oder Tabelle benutzen, muss das Modell mit angepasster Abfrage enthalten; die Datenbank passt sie nicht an.
 
 ## Auswählen und Bearbeiten
 
