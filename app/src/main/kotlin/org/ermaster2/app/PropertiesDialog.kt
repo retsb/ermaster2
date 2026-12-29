@@ -108,7 +108,7 @@ private fun ColumnScope.ModelTabs(editor: EditorState) {
     }
     Column(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
         when (tab) {
-            ModelTab.GENERAL -> Column(Modifier.verticalScroll(rememberScrollState())) {
+            ModelTab.GENERAL -> ScrollColumn {
                 DatabaseRow(editor)
                 DefaultSchemaSection(editor)
                 ExtensionsSection(editor)
@@ -128,7 +128,7 @@ private fun ColumnScope.ModelTabs(editor: EditorState) {
                 listOf(Txt.propertiesPanel.addOwnSql to { editor.expandedItemId = addSqlBlock(editor) }),
                 empty = Txt.propertiesPanel.ownSqlHint, listWeight = 0.6f, // the text needs the width
             )
-            ModelTab.HINTS -> Column(Modifier.verticalScroll(rememberScrollState())) {
+            ModelTab.HINTS -> ScrollColumn {
                 if (hints == 0) Text(Txt.propertiesDialog.noHints, color = MaterialTheme.colorScheme.onSurfaceVariant) else HintsSection(editor)
             }
         }
@@ -150,7 +150,7 @@ private fun ColumnScope.ViewTabs(editor: EditorState, view: Table) {
             ViewTab.GENERAL -> Txt.propertiesDialog.general
         }
     }
-    Column(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).verticalScroll(rememberScrollState())) {
+    ScrollColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
         when (tab) {
             ViewTab.QUERY -> {
                 ViewQueryField(editor, view, minLines = 21, MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
@@ -179,7 +179,7 @@ private fun NameAndSchema(editor: EditorState, table: Table) {
 /** Hints of a table or view below its tabs; many unfolded ones scroll instead of pushing the tab away. */
 @Composable
 private fun DialogHints(editor: EditorState, table: Table) {
-    Column(Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
+    ScrollColumn(Modifier.heightIn(max = 150.dp)) {
         ElementHints(editor, editor.issues.filter { it.elementId == table.id }, ForeignKeyIndexes.missing(editor.diagram, table.id))
     }
 }
@@ -240,7 +240,7 @@ private fun ColumnScope.TableTabs(editor: EditorState, table: Table) {
                     listOf(Txt.tableItems.addPolicy to adds::policy),
                 )
             }
-            TableTab.GENERAL -> Column(Modifier.verticalScroll(rememberScrollState())) {
+            TableTab.GENERAL -> ScrollColumn {
                 TableGeneralFields(editor, table)
                 TableOptionsField(editor, table)
                 OutlinedButton(onClick = editor::deleteSelection, Modifier.padding(top = 16.dp)) { Text(Txt.propertiesPanel.deleteTable) }
@@ -313,11 +313,11 @@ private fun Items(editor: EditorState, items: List<Item>, adds: List<Pair<String
 private fun ListAndDetails(list: @Composable ColumnScope.() -> Unit, buttons: @Composable RowScope.() -> Unit, details: @Composable ColumnScope.() -> Unit, listWeight: Float = 1.2f) {
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.weight(listWeight).fillMaxHeight()) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = list)
+            ScrollColumn(Modifier.weight(1f, fill = false), content = list)
             Row(verticalAlignment = Alignment.CenterVertically, content = buttons)
         }
         VerticalDivider(Modifier.padding(horizontal = 12.dp))
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), content = details)
+        ScrollColumn(Modifier.weight(1f).fillMaxHeight(), content = details)
     }
 }
 

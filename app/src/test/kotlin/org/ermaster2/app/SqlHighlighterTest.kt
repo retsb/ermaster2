@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 class SqlHighlighterTest {
 
-    private fun styled(sql: String) = SqlHighlighter.highlight(sql, Database.POSTGRESQL).let { a -> a.spanStyles.map { a.text.substring(it.start, it.end) } }
+    private fun styled(sql: String) = SqlHighlighter.highlight(sql, Database.POSTGRESQL).let { a -> a.spanStyles.filter { it.item.color !in calls }.map { a.text.substring(it.start, it.end) } }
 
     @Test
     fun `text stays unchanged, only sections are styled`() {
@@ -26,7 +26,34 @@ class SqlHighlighterTest {
     }
 
     private fun inField(sql: String, database: Database = Database.POSTGRESQL, script: Boolean = false): List<String> = buildList {
-        SqlHighlighter.style(sql, database, SqlHighlighter.fieldWords(DialectConfig.of(database)), LightExtraColors, script) { _, start, end -> add(sql.substring(start, end)) }
+        SqlHighlighter.style(sql, database, SqlHighlighter.fieldWords(DialectConfig.of(database)), LightExtraColors, script) { style, start, end -> if (style.color !in calls) add(sql.substring(start, end)) }
+    }
+
+    /** Numbers and functions have tests of their own. */
+    private val calls = setOf(LightExtraColors.sqlNumber, LightExtraColors.sqlFunction)
+
+    private fun calls(sql: String, database: Database = Database.POSTGRESQL): List<String> = buildList {
+        SqlHighlighter.style(sql, database, SqlHighlighter.fieldWords(DialectConfig.of(database)), LightExtraColors, false) { style, start, end -> if (style.color in calls) add(sql.substring(start, end)) }
+    }
+
+    @Test
+    fun `numbers and functions`() {
+        assertEquals(listOf("current_tenant"), calls("tenant_id = current_tenant()"))
+        assertEquals(listOf("5", "1.5e-3", "0x1F", "20"), calls("a1 = 5 AND b_2 > 1.5e-3 OR c = 0x1F AND d::varchar(20) = 'x 7'"))
+        assertEquals(listOf("lower", "coalesce", "2", "f", "now"), calls("SELECT lower(a), coalesce(b, 2) FROM app.f(c) AS t(d) WHERE e IN (now())"))
+        assertEquals(listOf("touch", "g", "1"), calls("CREATE FUNCTION touch() AS \$\$ SELECT g(1) \$\$"))
+        // tables with their columns, types
+        assertEquals(emptyList(), calls("INSERT INTO app.t(a) SELECT b FROM c; CREATE TABLE d(e numeric, FOREIGN KEY (e) REFERENCES f(g)); WITH h(i) AS (SELECT j)"))
+        assertEquals(listOf("lower"), calls("CREATE INDEX i ON t(a); SELECT b FROM c JOIN d ON lower(e) = f; INSERT INTO \"app\".t(a)"))
+        assertEquals(listOf("20", "8"), calls("a character varying(20), b bit varying(8), PRIMARY KEY(a), count FILTER(WHERE c)"))
+        for (database in listOf(Database.MYSQL, Database.MARIADB, Database.H2)) assertEquals(emptyList(), calls("a enum('x', 'y')", database))
+        assertEquals(emptyList(), calls("a set('x', 'y')", Database.MYSQL))
+        assertEquals(listOf("3", "2"), calls("a interval day(3) to second(2)", Database.ORACLE))
+        assertEquals(listOf("10", "20"), calls("a CHAR(10), b NVARCHAR(20)", Database.SQLITE))
+        // the preview does not color all keywords, but they are no functions there either
+        val preview = SqlHighlighter.highlight("a IN(b) AND exists(c) VALUES(d) count(e) OVER(f)", Database.POSTGRESQL)
+        assertEquals(listOf("count"), preview.spanStyles.filter { it.item.color in calls }.map { preview.text.substring(it.start, it.end) })
+        assertEquals(listOf("nvl", "0", "10"), calls("nvl(a, 0) = CAST(b AS varchar2(10))", Database.ORACLE))
     }
 
     @Test

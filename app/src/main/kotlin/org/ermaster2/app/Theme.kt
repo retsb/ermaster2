@@ -136,6 +136,8 @@ data class ExtraColors(
     val sqlString: Color,
     val sqlComment: Color,
     val sqlIdentifier: Color,
+    val sqlNumber: Color,
+    val sqlFunction: Color,
     /** Outlines in the tool icons. */
     val iconInk: Color,
     /** Body of tables and the select arrow in the tool icons. */
@@ -157,6 +159,8 @@ val LightExtraColors = ExtraColors(
     sqlString = Color(0xFF2E7D32),
     sqlComment = Color(0xFF6B7075),
     sqlIdentifier = Color(0xFF6A1B9A),
+    sqlNumber = Color(0xFFA33B00),
+    sqlFunction = Color(0xFF00657A),
     iconInk = Color(0xFF3C4150),
     iconFill = Color.White,
     iconRowLine = Color(0xFFB8BED0),
@@ -175,6 +179,8 @@ val DarkExtraColors = ExtraColors(
     sqlString = Color(0xFF9CD69F),
     sqlComment = Color(0xFF8D949C),
     sqlIdentifier = Color(0xFFD3A6F0),
+    sqlNumber = Color(0xFFF2B07C),
+    sqlFunction = Color(0xFF79D0DE),
     iconInk = Color(0xFFC9CED6),
     iconFill = Color(0xFF2A2D33),
     iconRowLine = Color(0xFF5E6573),

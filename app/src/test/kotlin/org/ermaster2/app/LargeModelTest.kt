@@ -20,6 +20,8 @@ import org.ermaster2.model.Index
 import org.ermaster2.model.IndexColumn
 import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Relationship
+import org.ermaster2.model.SqlBlock
+import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.ViewDefinition
 import org.ermaster2.render.AutoArrange
@@ -124,6 +126,14 @@ class LargeModelTest {
         grows("missing foreign key indexes") { ForeignKeyIndexes.missing(it) },
         grows("create foreign key indexes") { ForeignKeyIndexes.addAll(it) },
         grows("columns of the views") { ViewColumns.refresh(it) },
+        grows("columns of the views from functions", { d ->
+            d.copy(
+                tables = d.tables.map { t -> if (t.isView) t.copy(view = ViewDefinition("SELECT f.id, f.value_1 FROM ${t.name}_rows(1) f")) else t },
+                sqlBlocks = d.tables.filter { it.isView }.mapIndexed { i, t ->
+                    SqlBlock("b$i", "${t.name}_rows", SqlPosition.BEFORE_VIEWS, "CREATE FUNCTION ${t.name}_rows(n integer) RETURNS SETOF table_$i LANGUAGE sql AS 'SELECT 1'")
+                },
+            )
+        }) { ViewColumns.refresh(it) },
         grows("write .erm2") { NativeFormat.write(it) },
         grows("read .erm2", { NativeFormat.write(it) }) { NativeFormat.read(it) },
         grows("copy and paste everything") { d -> ClipboardEdits.paste(d, ClipboardEdits.extract(d, d.tables.map { it.id }.toSet()), 20, 20) },
