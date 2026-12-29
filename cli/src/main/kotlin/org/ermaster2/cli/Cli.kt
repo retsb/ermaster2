@@ -358,7 +358,7 @@ class Cli(private val out: PrintStream, private val err: PrintStream, private va
                 val file = (host as FileHost).path!!
                 tool.run(host, McpTools.Args(buildJsonObject { put(PATH, file.toString()); put("database", a.string("database")) }))
             },
-            "Creates an empty model for a database in the new file.",
+            "Creates an empty model for a database in the new file. Refused if the file exists. The database decides which types and features the model offers; convert-model makes a copy for another one.",
         )
 
         private fun find(name: String): Command? = commands.firstOrNull { it.name == kebab(name) }
@@ -373,6 +373,7 @@ class Cli(private val out: PrintStream, private val err: PrintStream, private va
             .replace(", e.g. {\"text\": 2, \"timestamptz\": 1}", "")
             .replace("with dry_run", "with --dry-run")
             .replace(" (needed when the model has no file yet)", "")
+            .replace("show_diagram", "export_image")
             .replace(toolNames) { kebab(it.value) }
 
         /** The same for answers: only fixed phrases, since names of the model may look like a tool's. */

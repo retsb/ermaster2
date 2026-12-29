@@ -181,6 +181,64 @@ class ModelOpsTest {
         assertTrue(d.tables.single { it.name == "orders" }.indexes.isEmpty())
     }
 
+    /** What the descriptions of the tools promise (McpTools, #212). */
+    @Test
+    fun `SQL text stays when what it names is renamed or deleted`() {
+        var d = ModelOps.addCheckConstraint(shop(), "orders", "status <> ''").diagram
+        d = ModelOps.addView(d, "open_orders", "SELECT id FROM orders").diagram
+        d = ModelOps.updateTable(d, "orders", newName = "purchase").diagram
+        assertEquals("SELECT id FROM orders", d.tables.single { it.isView }.view!!.sql)
+        assertEquals(1, d.relationships.size)
+        d = ModelOps.dropColumns(d, "purchase", listOf("status")).diagram
+        assertEquals("status <> ''", d.tables.single { it.name == "purchase" }.checkConstraints.single().expression)
+        d = ModelOps.updateColumn(d, "customer", "id", ColumnChange(type = "integer")).diagram
+        assertEquals("bigint", d.tables.single { it.name == "purchase" }.columns.single { it.name == "customer_id" }.type)
+        d = ModelOps.dropTables(d, listOf("customer")).diagram
+        assertEquals(listOf("id"), d.tables.single { it.name == "purchase" }.columns.map { it.name })
+        d = ModelOps.dropTables(d, listOf("purchase")).diagram
+        assertEquals(listOf("open_orders"), d.tables.map { it.name })
+    }
+
+    @Test
+    fun `foreign key columns stay when the key they reference is deleted`() {
+        val d = ModelOps.dropColumns(shop(), "customer", listOf("id")).diagram
+        assertTrue(d.relationships.isEmpty())
+        assertEquals(listOf("id", "customer_id", "status"), d.tables.single { it.name == "orders" }.columns.map { it.name })
+    }
+
+    @Test
+    fun `a condition loses only parentheses around the whole of it`() {
+        for ((given, kept) in listOf("(a > 0) OR (b > 0)" to "(a > 0) OR (b > 0)", " ((a > 0) OR (b > 0)) " to "(a > 0) OR (b > 0)", "(a <> ')')" to "a <> ')'")) {
+            val d = ModelOps.addCheckConstraint(shop(), "orders", given).diagram
+            assertEquals(kept, d.tables.single { it.name == "orders" }.checkConstraints.single().expression)
+            // an import keeps the parentheses it finds
+            val imported = d.copy(tables = d.tables.map { t -> t.copy(checkConstraints = t.checkConstraints.map { it.copy(expression = "($kept)") }) })
+            for (model in listOf(d, imported)) assertTrue(ModelOps.dropConstraint(model, "orders", expression = given).diagram.tables.all { it.checkConstraints.isEmpty() })
+        }
+    }
+
+    @Test
+    fun `of a view's columns only comment and type can be changed`() {
+        val view = ModelOps.addView(shop(), "v", "SELECT id FROM orders").diagram
+        // the app derives the columns from the query
+        val d = view.copy(tables = view.tables.map { if (it.isView) it.copy(columns = listOf(Column("c", "id", "bigint"))) else it })
+        assertEquals("Key", ModelOps.updateColumn(d, "v", "id", ColumnChange(comment = "Key")).diagram.tables.single { it.isView }.columns.single().comment)
+        for (change in listOf({ ModelOps.updateColumn(d, "v", "id", ColumnChange(newName = "x")) }, { ModelOps.dropColumns(d, "v", listOf("id")) })) {
+            assertContains(assertFailsWith<AiOpException> { change() }.message!!, "v is a view")
+        }
+    }
+
+    @Test
+    fun `a taken index name gets a number, an index loses deleted columns`() {
+        var d = ModelOps.addIndex(shop(), "customer", listOf("email", "id"), name = "i").diagram
+        d = ModelOps.addIndex(d, "orders", listOf("status"), name = "i").diagram
+        assertEquals(listOf("i", "i1"), d.tables.flatMap { t -> t.indexes.map { it.name } })
+        d = ModelOps.dropColumns(d, "customer", listOf("email")).diagram
+        assertEquals(1, d.tables.single { it.name == "customer" }.indexes.single().columns.size)
+        d = ModelOps.dropColumns(d, "orders", listOf("status")).diagram
+        assertTrue(d.tables.single { it.name == "orders" }.indexes.isEmpty())
+    }
+
     @Test
     fun `elements move to positions, lines follow`() {
         var d = ModelOps.addNote(shop(), "Shop\nsecond line").diagram

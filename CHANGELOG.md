@@ -39,7 +39,13 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - The website has a page on [opening `.erm` files without Eclipse](https://retsb.github.io/ermaster2/open-erm-files/), in English and German: step by step, what is taken over, and
   what can be done with the model then (#153) (#194).
 
+### Changed
+- The descriptions of the AI tools, which are also the help of `ermaster2-cli`, say when to use which one, what happens to dependent elements and when a call is refused (#212) (#213).
+
 ### Fixed
+- A check constraint such as `(a > 0) OR (b > 0)` added by an AI or on the command line no longer loses its first and last parenthesis, which made the DDL fail. Renaming or deleting a column
+  of a view is refused instead of reporting a success without effect (#212) (#213).
+- The help of `ermaster2-cli` no longer shows only "PostgreSQL" for `set-row-security` and `set-policy` (#212) (#213).
 - The Linux packages can be installed and removed without a desktop (server, container, CI), then without a menu entry. Before, `apt` left the `.deb` half installed and
   could not remove it, and `dnf` could not remove the `.rpm`. The `.rpm` now also brings the system libraries that drawing needs (#207) (#211).
 - Without the graphics libraries of the system, `show_diagram`, `export_image` and `auto_arrange` say what is missing, for an AI and on the command line, instead of
