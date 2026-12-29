@@ -3,6 +3,9 @@ package org.ermaster2.oracle
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.OwnSql
+import org.ermaster2.edit.SchemaStatements
+import org.ermaster2.model.CheckConstraint
+import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
@@ -13,6 +16,7 @@ import org.ermaster2.model.Relationship
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
+import org.ermaster2.model.UniqueConstraint
 
 /**
  * Generates DDL for Oracle Database 23ai and newer, as a script for SQL*Plus or SQLcl (statements end with `;`).
@@ -31,12 +35,15 @@ object OracleDdlGenerator {
 
     private val config = DialectConfig.of(Database.ORACLE)
 
-    private class Writer(val diagram: Diagram, val o: DdlOptions) {
-        private val tables = diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name }))
+    /** Also gives single statements, for a migration. */
+    internal class Writer(val diagram: Diagram, val o: DdlOptions) : SchemaStatements {
+        override val tables = diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name }))
 
         /** In diagram order, since a view may use another view. */
-        private val views = diagram.tables.filter { it.isView }
+        override val views = diagram.tables.filter { it.isView }
         private val tablesById = diagram.tables.filter { !it.isView }.associateBy { it.id }
+        override val relationships = diagram.relationships.filter { foreignKey(it) != null }
+            .sortedWith(compareBy({ tablesById.getValue(it.childTableId).name }, { it.name.orEmpty() }))
         private val out = StringBuilder()
 
         fun write(): String {
@@ -51,17 +58,15 @@ object OracleDdlGenerator {
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()} CASCADE CONSTRAINTS PURGE;") }
             }
             ownSql(SqlPosition.BEFORE_TABLES)
-            section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tablesSection) { tables.forEach { line(createTable(it)); line() } }
 
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
             if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
-            val relationships = diagram.relationships.mapNotNull { r -> foreignKey(r)?.let { r to it } }
-                .sortedWith(compareBy({ tablesById.getValue(it.first.childTableId).name }, { it.first.name.orEmpty() }))
             if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
-                relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
+                relationships.forEach { line(foreignKey(it)!!); line() }
             }
             ownSql(SqlPosition.BEFORE_VIEWS)
-            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach(::createView) }
+            if (views.isNotEmpty()) section(Txt.common.viewsSection) { views.forEach { line(createView(it)); line() } }
             if (o.comments) {
                 val comments = tables.flatMap(::comments) + views.filter { it.view!!.sql.isNotBlank() }.flatMap(::comments)
                 if (comments.isNotEmpty()) section(Txt.common.comments) { comments.forEach(::line) }
@@ -87,57 +92,46 @@ object OracleDdlGenerator {
 
         // ------------------------------------------------------------ CREATE TABLE
 
-        private fun createTable(t: Table) {
-            val items = mutableListOf<String>()
-            for (c in t.columns) {
-                val parts = mutableListOf(quoteIdentifier(c.name), c.type.trim())
-                // Oracle refuses a default next to an identity (the model check reports it)
-                c.identity?.let { parts += it.sql } ?: c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
-                if (c.notNull) parts += "NOT NULL"
-                if (c.unique) parts += constraintPrefix(c.uniqueName) + "UNIQUE"
-                c.rawConstraint.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
-                items += parts.joinToString(" ")
-            }
-            if (t.primaryKey.isNotEmpty()) {
-                items += constraintPrefix(t.primaryKeyName) + "PRIMARY KEY (${t.primaryKey.joinToString(", ") { quoteIdentifier(it.name) }})"
-            }
-            for (u in t.uniqueConstraints) {
-                val cols = u.columnIds.mapNotNull { t.column(it)?.name }
-                if (cols.isEmpty()) continue
-                items += buildString {
-                    append(constraintPrefix(u.name)).append("UNIQUE (").append(cols.joinToString(", ") { quoteIdentifier(it) }).append(")")
-                    if (u.deferrable) append(" DEFERRABLE").append(if (u.initiallyDeferred) " INITIALLY DEFERRED" else "")
-                }
-            }
-            for (c in t.checkConstraints) {
-                if (c.expression.isNotBlank()) items += constraintPrefix(c.name) + "CHECK (${c.expression.trim()})"
-            }
+        override fun createTable(t: Table): String {
+            val items = t.columns.map { c -> definition(c) + (if (c.unique) " " + constraintPrefix(c.uniqueName) + "UNIQUE" else "") + constraint(c) }.toMutableList()
+            if (t.primaryKey.isNotEmpty()) items += primaryKey(t)
+            t.uniqueConstraints.filter { u -> u.columnIds.any { t.column(it) != null } }.forEach { items += unique(t, it) }
+            t.checkConstraints.filter { it.expression.isNotBlank() }.forEach { items += check(it) }
             items += t.rawConstraints.map { it.trim() }.filter { it.isNotEmpty() }
-
-            line("CREATE TABLE ${t.qualifiedName()}")
-            line("(")
-            items.forEachIndexed { i, item -> line("\t" + item + if (i < items.lastIndex) "," else "") }
-            line(")" + t.rawOptions.trim().let { if (it.isEmpty()) "" else " $it" } + ";")
+            return "CREATE TABLE ${t.qualifiedName()}\n(\n" + items.joinToString(",\n") { "\t$it" } + "\n)" + t.rawOptions.trim().let { if (it.isEmpty()) "" else " $it" } + ";"
         }
+
+        private fun definition(c: Column): String {
+            val parts = mutableListOf(quoteIdentifier(c.name), c.type.trim())
+            // Oracle refuses a default next to an identity (the model check reports it)
+            c.identity?.let { parts += it.sql } ?: c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
+            if (c.notNull) parts += "NOT NULL"
+            return parts.joinToString(" ")
+        }
+
+        private fun constraint(c: Column) = c.rawConstraint.trim().let { if (it.isEmpty()) "" else " $it" }
+
+        override fun column(c: Column) = definition(c) + constraint(c)
+
+        override fun primaryKey(t: Table) = constraintPrefix(t.primaryKeyName) + "PRIMARY KEY (${t.primaryKey.joinToString(", ") { quoteIdentifier(it.name) }})"
+
+        override fun unique(t: Table, u: UniqueConstraint) = constraintPrefix(u.name) + "UNIQUE (" + u.columnIds.mapNotNull { t.column(it)?.name }.joinToString(", ") { quoteIdentifier(it) } + ")" +
+            if (u.deferrable) " DEFERRABLE" + (if (u.initiallyDeferred) " INITIALLY DEFERRED" else "") else ""
+
+        override fun check(c: CheckConstraint) = constraintPrefix(c.name) + "CHECK (${c.expression.trim()})"
 
         // ------------------------------------------------------------ Views
 
         private fun Table.viewKind() = if (view!!.materialized) "MATERIALIZED VIEW" else "VIEW"
 
-        private fun createView(v: Table) {
+        override fun createView(v: Table): String {
             val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
-            if (sql.isEmpty()) {
-                line(Txt.common.viewNoQuerySkipped(qualifiedName = v.qualifiedName()))
-            } else {
-                line("CREATE ${v.viewKind()} ${v.qualifiedName()} AS")
-                line("$sql;")
-            }
-            line()
+            return if (sql.isEmpty()) Txt.common.viewNoQuerySkipped(qualifiedName = v.qualifiedName()) else "CREATE ${v.viewKind()} ${v.qualifiedName()} AS\n$sql;"
         }
 
         // ------------------------------------------------------------ Foreign keys, indexes, comments
 
-        private fun foreignKey(r: Relationship): String? {
+        override fun foreignKey(r: Relationship): String? {
             val child = tablesById[r.childTableId] ?: return null
             val parent = tablesById[r.parentTableId] ?: return null
             val pairs = r.columns.mapNotNull { p ->
@@ -163,7 +157,7 @@ object OracleDdlGenerator {
             }
         }
 
-        private fun createIndex(t: Table, i: Index): String? {
+        override fun createIndex(t: Table, i: Index): String? {
             val elements = i.columns.mapNotNull { ic ->
                 val target = ic.expression?.trim()?.takeIf { it.isNotEmpty() }
                     ?: ic.columnId?.let { t.column(it) }?.let { quoteIdentifier(it.name) }
@@ -181,7 +175,7 @@ object OracleDdlGenerator {
             }
         }
 
-        private fun comments(t: Table): List<String> = buildList {
+        override fun comments(t: Table): List<String> = buildList {
             val kind = if (t.isView && t.view!!.materialized) "MATERIALIZED VIEW" else "TABLE"
             if (t.comment.isNotBlank()) add("COMMENT ON $kind ${t.qualifiedName()} IS ${literal(t.comment)};")
             t.columns.filter { it.comment.isNotBlank() }.forEach {

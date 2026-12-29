@@ -100,6 +100,13 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   default while its type or nullability changes (`sp_rename` only returns that it has failed, so the script checks that each time); they are dropped and added again. Which types `ALTER COLUMN` converts is in `SqlServerTypes.converts`, checked against the server for all
   pairs; for the others the column is replaced, as a comment. `IDENTITY` cannot come or go, so the table gets a new one with a copy of the rows. Unnamed constraints are found with
   `is_system_named`. A table moves to another schema with `ALTER SCHEMA … TRANSFER`. Limits: those of H2; computed columns, which the model does not have for SQL Server.
+- The migration script for Oracle (`OracleMigration`, 2026-12-29, #203) finds unnamed constraints in PL/SQL blocks. The names in them are variables, so that all blocks share one query:
+  Oracle takes longer to parse a query over its dictionary than to run it. Only a larger one of the same type counts as safe with rows (`OracleTypes.widens`, tried
+  with values), and large objects not at all (`converts`, checked for all pairs). `NOT NULL` is changed after a look at the column where a key may have set it, as Oracle refuses what is there
+  already. Oracle leaves the index of a deferrable key behind and the one of a renamed key under its old name, so the script takes them along. A virtual column becomes an ordinary one
+  through a new column with its values. Keys and indexes over a column with a new type are created again, also where Oracle would not need it. The right to refer to a parent
+  of another user is given only where the old model had no foreign key to it, as only its owner can do so. Limits: those of H2; naming the unnamed primary key of an index-organized table
+  and copying a table with a `long` column fail.
 
 ## Known limitations
 

@@ -634,7 +634,7 @@ class OracleDatabaseTest {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val PASSWORD = "Test1234"
 
         /** Connections that try the reserved words at the same time (Oracle Free uses at most two CPU threads). */

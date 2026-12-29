@@ -33,6 +33,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   and says that these databases cannot roll schema changes back (#200) (#205).
 - The migration script also for H2. A table that changes to another schema gets a new one with a copy of its rows (#201) (#206).
 - The migration script also for SQL Server, in one transaction across all batches (#202) (#208).
+- The migration script also for Oracle (#203) (#209).
 - SQL also shows numbers and function names in color, and the side panel, the dialogs and the preview of the SQL export have a scroll bar when not everything fits (#186) (#190).
 - The website has a page on [opening `.erm` files without Eclipse](https://retsb.github.io/ermaster2/open-erm-files/), in English and German: step by step, what is taken over, and
   what can be done with the model then (#153) (#194).

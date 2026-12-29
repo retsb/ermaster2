@@ -123,7 +123,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
 
     protected abstract fun renameTable(from: Table, to: String): String
     protected abstract fun renameColumn(table: Table, from: String, to: String): String
-    protected abstract fun renameConstraint(table: Table, from: String, to: String): String
+    protected abstract fun renameConstraint(table: Table, from: String, to: String, key: Key): String
     protected abstract fun renameIndex(table: Table, from: String, to: String): String
 
     /** Moves [table] to another schema; `null` where there is only a new table with a copy of the rows. */
@@ -165,6 +165,12 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
     /** Whether keys and foreign keys use an index that is there already, which then cannot be dropped. */
     protected open val keysShareIndexes = false
 
+    /** Whether a key also uses an index that has further columns behind those of the key. */
+    protected open val keysUseLongerIndexes = false
+
+    /** Whether a descending index over a column is in the way of its new name. */
+    protected open val descendingBlocksRename = false
+
     /** Whether the table has to be created anew, with a copy of its rows. */
     protected open fun needsNewTable(m: SchemaDiff.TableMatch) = false
 
@@ -178,6 +184,9 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
 
     /** Makes a generated column an ordinary one with its values; `null` where it needs a new column. */
     protected open fun dropExpression(table: Table, column: Column): String? = null
+
+    /** Whether [dropExpression] puts a new column in the place of the old one: last in the table, without comment, keys and indexes. */
+    protected open val dropsExpressionAnew = false
 
     /** [inDoubt]: may fail or change values, so only a comment, with a hint; [hints] stand before the statements in any case. */
     protected class ColumnChange(val inDoubt: Boolean, val statements: List<String>, val hints: List<String> = emptyList(), val always: List<String> = emptyList(), val losesComment: Boolean = false)
@@ -244,6 +253,10 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
     private fun place(t: Table) = place(schema(t), t.name)
     private val kept by lazy { (sameTables - moved.toSet()).map(::KeptTable) }
     private val keptById by lazy { kept.associateBy { it.old.id } }
+    private val oldByNewId by lazy { kept.associate { it.new.id to it.old } }
+
+    /** The old version of the new table [id] if the script changes that table itself, so that it keeps its rights. */
+    protected fun sameTableBefore(id: String): Table? = oldByNewId[id]
     private val added by lazy { diff.tables.filter { it.old == null }.mapTo(HashSet()) { it.new!!.id } + movedNewIds + otherTables.map { it.new!!.id } }
     private val removed = (diff.tables.filter { it.new == null } + otherTables).mapTo(HashSet()) { it.old!!.id }
 
@@ -265,6 +278,9 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
         private val renamed = ids { it.has(SchemaProperty.NAME) }
         val replaced = ids { m -> m.isKept && (needsNewColumn(m) || (isGenerated(m.old!!) && !isGenerated(m.new!!) && dropExpression(old, m.old!!) == null)) }
 
+        /** Generated columns that become ordinary ones by a new column. */
+        val converted = if (dropsExpressionAnew) ids { m -> m.isKept && isGenerated(m.old!!) && !isGenerated(m.new!!) } - replaced else emptySet()
+
         /** Generated columns that are dropped and added again: their values are computed anyway. */
         val rebuilt = HashSet<String>().apply {
             do {
@@ -274,13 +290,13 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
         }
 
         /** Old names an expression must not use when it stays. */
-        private val blocked = names(gone + renamed + replaced + rebuilt + if (typeBlocksKeys) retyped else emptySet())
+        private val blocked = names(gone + renamed + replaced + rebuilt + converted + if (typeBlocksKeys) retyped else emptySet())
         private fun isBlocked(sql: String?) = words.mentions(sql, blocked)
 
         /** Its keys and checks move along, where their names may be taken: they are dropped before and added after. */
         private val changesSchema = !same(schema(old), schema(new))
-        private fun isLost(columns: List<String>) = columns.any { it in gone || it in replaced || it in rebuilt || (typeBlocksKeys && it in retyped) }
-        fun isTouched(column: String) = column in retyped || column in replaced || column in rebuilt
+        private fun isLost(columns: List<String>) = columns.any { it in gone || it in replaced || it in rebuilt || it in converted || (typeBlocksKeys && it in retyped) }
+        fun isTouched(column: String) = column in retyped || column in replaced || column in rebuilt || column in converted
 
         /** Whether a view over the table has to be created again. */
         val isTouched = (retyped + gone + renamed + replaced + rebuilt).isNotEmpty() || old.name != new.name || schema(old) != schema(new)
@@ -289,12 +305,12 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
         val indexes = match.indexes.map { m ->
             val existing = m.old?.takeIf { oldStatements.createIndex(moved, it) != null }
             val sql = m.new?.let { this@StepMigration.new.createIndex(new, it) }
-            val again = existing != null && m.new != null && (oldStatements.createIndex(moved, existing.copy(name = m.new!!.name)) != sql || isLost(existing.columns.mapNotNull { it.columnId } + existing.includeColumnIds) || existing.columns.any { isBlocked(it.expression) } || isBlocked(existing.where))
+            val again = existing != null && m.new != null && (oldStatements.createIndex(moved, existing.copy(name = m.new!!.name)) != sql || isLost(existing.columns.mapNotNull { it.columnId } + existing.includeColumnIds) || existing.columns.any { isBlocked(it.expression) || (descendingBlocksRename && it.descending && it.columnId in renamed) } || isBlocked(existing.where))
             Step(null, existing != null, existing?.name, sql, m.new?.name, again, existing?.columns?.map { it.columnId.orEmpty() }.orEmpty(), m.new)
         }
 
         /** Whether a key over [columns] may have taken over an index that goes. */
-        private fun sharesDropped(columns: List<String>) = keysShareIndexes && indexes.any { it.drop && it.columns.toSet() == columns.toSet() }
+        private fun sharesDropped(columns: List<String>) = keysShareIndexes && indexes.any { it.drop && (it.columns.toSet() == columns.toSet() || (keysUseLongerIndexes && it.columns.take(columns.size).toSet() == columns.toSet())) }
 
         private val primaryKey = match.primaryKey.let { pk ->
             Step(
@@ -364,7 +380,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
 
         /** The columns in their final order as far as the script can bring them there. */
         val finalOrder: List<Column> by lazy {
-            val comes = match.columns.filter { it.new != null && (it.old == null || it.old!!.id in rebuilt || (!addsInPlace && it.old!!.id in replaced)) }.mapTo(HashSet()) { it.new!!.id }
+            val comes = match.columns.filter { it.new != null && (it.old == null || it.old!!.id in rebuilt || it.old!!.id in converted || (!addsInPlace && it.old!!.id in replaced)) }.mapTo(HashSet()) { it.new!!.id }
             val byOld = match.columns.filter { it.isKept }.associate { it.old!!.id to it.new!! }
             val order = old.columns.mapNotNull { byOld[it.id] }.filterTo(mutableListOf()) { it.id !in comes }
             val (generated, ordinary) = new.columns.filter { it.id in comes }.partition(::isGenerated)
@@ -514,7 +530,10 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
             t.constraints.filter { it.drop && it.key != Key.FOREIGN && !(it.key == Key.CHECK && it.name == null) }.forEach { drop(t, it) }
             t.indexes.filter { it.drop }.forEach { add(dropIndex(t.old, it.name!!)) }
             t.old.columns.filter { it.id in t.rebuilt || (it.id in t.gone && isGenerated(it)) }.forEach { add(dropColumn(t.old, it)) }
-            t.match.columns.filter { it.isKept && isGenerated(it.old!!) && !isGenerated(it.new!!) && it.old!!.id !in t.replaced }.forEach { add(dropExpression(t.old, it.old!!)!!) }
+            t.match.columns.filter { it.isKept && isGenerated(it.old!!) && !isGenerated(it.new!!) && it.old!!.id !in t.replaced }.forEach {
+                add(dropExpression(t.old, it.old!!.copy(type = it.old!!.type.ifBlank { it.new!!.type }))!!)
+                if (dropsExpressionAnew) lostComments += "${t.new.id} ${it.new!!.id}"
+            }
         }
     }
 
@@ -584,10 +603,15 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
         kept.forEach { t ->
             inOrder(t.match.columns.filter { it.isKept && it.old!!.id !in t.rebuilt }.map { Rename("", Name(it.old!!.name), Name(it.new!!.name), Unit) }, tmp, clash) { add(renameColumn(t.new, it.from.name, it.to.name)) }
         }
-        val constraints = kept.flatMap { t -> t.constraints.filter { it.rename }.map { Rename(schema(t.new), Name(it.name!!), Name(it.newName!!), t.new) } } +
-            foreignKeys.filter { it.rename }.map { fk -> after.tables.first { it.id == fk.new!!.childTableId }.let { Rename(schema(it), Name(fk.old!!.name!!), Name(fk.new!!.name!!), it) } }
-        inOrder(constraints, tmp, clash) { add(renameConstraint(it.what, it.from.name, it.to.name)) }
-        inOrder(kept.flatMap { t -> t.indexes.filter { it.rename }.map { Rename(if (indexNamesPerSchema) schema(t.new) else name(t.new), Name(it.name!!), Name(it.newName!!), t.new) } }, tmp, clash) { add(renameIndex(it.what, it.from.name, it.to.name)) }
+        // the name of a key may be that of its index as well: then all names have to be free together
+        fun scope(kind: String, t: Table) = if (config.identifiers.keyNamesAreIndexNames && indexNamesPerSchema) schema(t) else "$kind ${schema(t)}"
+        val constraints: List<Rename<Name, Pair<Table, Key?>>> = kept.flatMap { t -> t.constraints.filter { it.rename }.map { Rename(scope("constraint", t.new), Name(it.name!!), Name(it.newName!!), t.new to it.key) } } +
+            foreignKeys.filter { it.rename }.map { fk -> after.tables.first { it.id == fk.new!!.childTableId }.let { Rename(scope("constraint", it), Name(fk.old!!.name!!), Name(fk.new!!.name!!), it to Key.FOREIGN) } }
+        val indexes: List<Rename<Name, Pair<Table, Key?>>> = kept.flatMap { t -> t.indexes.filter { it.rename }.map { Rename(if (indexNamesPerSchema) scope("index", t.new) else name(t.new), Name(it.name!!), Name(it.newName!!), t.new to null) } }
+        inOrder(constraints + indexes, tmp, clash) { r ->
+            val (table, key) = r.what
+            add(if (key == null) renameIndex(table, r.from.name, r.to.name) else renameConstraint(table, r.from.name, r.to.name, key))
+        }
     }
 
     /** Two that the database keeps in the same way are the same. */
