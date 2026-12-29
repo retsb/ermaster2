@@ -65,7 +65,7 @@ interface ModelHost {
 object McpTools {
     /** How to use the tools, for every server. */
     const val INSTRUCTIONS =
-        "ERMaster2 is an ER diagram editor; these tools read and change an ER model. " +
+        "ERMaster2 is an ER diagram editor; these tools read and change an ER model, never a database. " +
             "Tables, columns and relationships are addressed by name (schema.table when names repeat across schemas). " +
             "Start with get_model to see the database and what exists. Write column types as the model's database spells " +
             "them (e.g. bigint, varchar(128), timestamptz for PostgreSQL). Several tables at once can come as DDL through " +
@@ -216,15 +216,15 @@ object McpTools {
 
     val tools: List<Tool> = listOf(
         Tool(
-            "get_model", "Overview of the open model: database, tables with columns, views, relationships, categories.",
+            "get_model", "Overview of the open model: database, tables with columns, views, relationships, categories. Start here; describe_table shows one table in full, with its indexes and constraints.",
             props {}, emptyList(), readOnly = true,
         ) { host, _ -> "Model: ${host.name()}\n" + host.read { ModelOps.summary(it) } },
         Tool(
-            "describe_table", "Everything about one table or view: columns, keys, indexes, constraints, row-level security, relationships.",
+            "describe_table", "Everything about one table or view: columns, keys, indexes, constraints, row-level security, relationships. Gives the names that update_column, drop_index, drop_constraint and others ask for.",
             props { string("table", "Table or view name") }, listOf("table"), readOnly = true,
         ) { host, a -> host.read { ModelOps.describeTable(it, a.string("table")) } },
         Tool(
-            "validate_model", "Checks the model against its database (types, names, keys); lists errors and warnings.",
+            "validate_model", "Checks the model by the rules of its database (types, names, keys), without connecting to one; lists errors, warnings and hints. Use it after a series of changes. Changes nothing.",
             props {}, emptyList(), readOnly = true,
         ) { host, _ -> host.read { ModelOps.validate(it) } },
         Tool(
@@ -307,7 +307,9 @@ object McpTools {
             "Wrote the diagram as ${if (svg) "SVG" else "PNG at scale $scale"} (${bytes.size} bytes) to $file."
         },
         Tool(
-            "add_table", "Creates a table with columns; it is placed below the existing content.",
+            "add_table",
+            "Creates a table with columns in the model; it is placed below the existing content. Refused if its schema has a table or view of that name (add_columns extends it). " +
+                "Foreign keys come afterwards with add_relationship; several tables at once can come through import_ddl.",
             props {
                 string("name", "Table name")
                 columns("Columns in order")
@@ -317,7 +319,9 @@ object McpTools {
             listOf("name", "columns"),
         ) { host, a -> host.change { ModelOps.addTable(it, a.string("name"), a.columnSpecs("columns"), a.optString("comment") ?: "", a.optString("schema")) } },
         Tool(
-            "update_table", "Renames a table or view, or changes its comment or schema.",
+            "update_table",
+            "Renames a table or view of the model, or changes its comment or schema; what is not given stays. Relationships, indexes and constraints stay attached under their own names; " +
+                "SQL text that contains the old name (views, conditions, own SQL) has to be changed. Refused if the name is taken in the schema. For columns use update_column, for the query of a view update_view.",
             props {
                 string("table", "Current name")
                 string("new_name", "New name")
@@ -329,14 +333,15 @@ object McpTools {
         Tool(
             "set_default_schema",
             "Sets the default schema of the model, for databases with schemas. Tables and views without a schema of their own are in it and move along; " +
-                "the DDL qualifies them with it. Without a default schema they are written unqualified and go into the connection's current schema.",
+                "the DDL qualifies them with it. Without a default schema they are written unqualified and go into the connection's current schema. " +
+                "Refused if the database has no schemas or a name would exist twice.",
             props { string("schema", "Default schema; empty for none") },
             listOf("schema"),
         ) { host, a -> host.change { ModelOps.setDefaultSchema(it, a.string("schema")) } },
         Tool(
             "set_extensions",
             "Sets the extensions the DDL creates (PostgreSQL CREATE EXTENSION), as a complete list. Needed only for those it cannot find itself by the " +
-                "column types and indexes that use them, e.g. postgis; get_model lists both.",
+                "column types and indexes that use them, e.g. postgis; get_model lists both. Refused for databases without extensions.",
             props { strings("extensions", "Names of the extensions; empty for none") },
             listOf("extensions"),
         ) { host, a -> host.change { ModelOps.setExtensions(it, a.strings("extensions")) } },
@@ -362,15 +367,20 @@ object McpTools {
             props { strings("names", "Names of the blocks") }, listOf("names"), destructive = true,
         ) { host, a -> host.change { ModelOps.deleteOwnSql(it, a.strings("names")) } },
         Tool(
-            "drop_tables", "Deletes tables or views with their relationships.",
-            props { strings("tables", "Names") }, listOf("tables"), destructive = true,
+            "drop_tables",
+            "Deletes tables or views from the model, with their indexes, constraints and relationships. Foreign key columns that a relationship created in other tables go along unless another one uses them, " +
+                "existing columns stay; views that read from a deleted table stay and need a new query. If one name is unknown, nothing is deleted. For parts of a table use drop_columns, drop_index or drop_constraint.",
+            props { strings("tables", "Names of tables or views") }, listOf("tables"), destructive = true,
         ) { host, a -> host.change { ModelOps.dropTables(it, a.strings("tables")) } },
         Tool(
-            "add_columns", "Adds columns at the end of a table.",
+            "add_columns",
+            "Adds new columns at the end of a table of the model. Refused if a column of that name exists (change it with update_column) or for a view, whose columns follow from its query. " +
+                "For a foreign key to a primary key, add_relationship creates the columns itself.",
             props { string("table", "Table name"); columns("New columns") }, listOf("table", "columns"),
         ) { host, a -> host.change { ModelOps.addColumns(it, a.string("table"), a.columnSpecs("columns")) } },
         Tool(
-            "update_column", "Changes a column; only the given properties change. An empty default removes it, identity none removes it.",
+            "update_column", "Changes a column of a table; only the given properties change. An empty default removes it, identity none removes it. " +
+                "Keys, indexes and relationships follow a new name, SQL text (views, conditions) does not; foreign key columns that reference the column keep their type: change them too. For a view only the comment can be changed, and the type where the query does not reveal it (update_view).",
             props {
                 string("table", "Table name")
                 string("column", "Current column name")
@@ -397,13 +407,15 @@ object McpTools {
             }
         },
         Tool(
-            "drop_columns", "Deletes columns; indexes, constraints and foreign keys using them are cleaned up.",
+            "drop_columns", "Deletes columns of a table. Indexes, unique constraints and foreign keys lose these columns and are deleted when none is left; the foreign key columns of other tables that referenced them stay. " +
+                "SQL text that names them (check constraints, index conditions, policies, views, own SQL) stays and has to be changed. Refused for a view.",
             props { string("table", "Table name"); strings("columns", "Column names") }, listOf("table", "columns"), destructive = true,
         ) { host, a -> host.change { ModelOps.dropColumns(it, a.string("table"), a.strings("columns")) } },
         Tool(
             "add_relationship",
             "Foreign key from the child table to the parent table. Without columns, an FK column <parent>_<column> is created in the child " +
-                "for each primary key column of the parent. With columns, existing child columns reference the given parent columns.",
+                "for each primary key column of the parent. With columns, existing child columns reference the given parent columns. " +
+                "Refused for views and, without columns, if the parent has no primary key. If a column name is taken, the new one gets a number: <parent>2_<column>; a table that references itself gets parent_<column>.",
             props {
                 string("parent", "Referenced (parent) table")
                 string("child", "Referencing (child) table")
@@ -425,7 +437,7 @@ object McpTools {
             host.change { ModelOps.addRelationship(it, a.string("parent"), a.string("child"), pairs, a.optString("on_delete"), a.optString("on_update")) }
         },
         Tool(
-            "drop_relationship", "Deletes a relationship; FK columns it created go along, existing ones stay.",
+            "drop_relationship", "Deletes a relationship (foreign key) between two tables, which stay; FK columns it created go along unless another one uses them, existing ones stay. Refused if several match, with a list of their FK columns to pick one.",
             props {
                 string("parent", "Parent table")
                 string("child", "Child table")
@@ -434,33 +446,39 @@ object McpTools {
             listOf("parent", "child"), destructive = true,
         ) { host, a -> host.change { ModelOps.dropRelationship(it, a.string("parent"), a.string("child"), a.optStrings("child_columns")) } },
         Tool(
-            "add_index", "Creates an index on columns of a table.",
+            "add_index",
+            "Creates an index on columns of a table of the model, for faster queries; order matters. For a rule that values are unique use add_unique_constraint; " +
+                "for all foreign keys without an index use add_foreign_key_indexes. If the name is taken, it gets a number. To change an index, drop it and create it anew.",
             props {
                 string("table", "Table name")
                 strings("columns", "Columns in order")
                 boolean("unique", "Unique index")
                 string("name", "Index name; default <table>_<columns>_idx")
                 string("method", "Access method, e.g. btree, gin (PostgreSQL)")
-                string("where", "Condition of a partial index, as SQL")
+                string("where", "Condition of a partial index, as SQL (PostgreSQL, SQLite, SQL Server; the others ignore it)")
             },
             listOf("table", "columns"),
         ) { host, a ->
             host.change { ModelOps.addIndex(it, a.string("table"), a.strings("columns"), a.optBoolean("unique") ?: false, a.optString("name"), a.optString("method"), a.optString("where")) }
         },
         Tool(
-            "drop_index", "Deletes an index of a table.",
-            props { string("table", "Table name"); string("index", "Index name") }, listOf("table", "index"), destructive = true,
+            "drop_index",
+            "Deletes an index from a table of the model; the columns stay. Refused if the table has no index of that name, with a list of its indexes. " +
+                "Not for unique constraints (drop_constraint) and the primary key (update_column).",
+            props { string("table", "Table name"); string("index", "Index name, as describe_table shows it; upper and lower case do not matter") }, listOf("table", "index"), destructive = true,
         ) { host, a -> host.change { ModelOps.dropIndex(it, a.string("table"), a.string("index")) } },
         Tool(
-            "add_foreign_key_indexes", "Creates the missing indexes on foreign key columns that validate_model reports.",
+            "add_foreign_key_indexes", "Creates the missing indexes on foreign key columns, of all tables, that validate_model reports. For a single one use add_index.",
             props {}, emptyList(),
         ) { host, _ -> host.change { ModelOps.addForeignKeyIndexes(it) } },
         Tool(
-            "add_note", "Adds a note to the diagram, optionally connected to tables.",
-            props { string("text", "Note text"); strings("attach_to", "Tables the note refers to") }, listOf("text"),
+            "add_note",
+            "Adds a note to the diagram, optionally connected to tables. For the reader of the diagram only: it is not part of the DDL; what belongs into the database is a comment (update_table, update_column). " +
+                "It is placed below the content, move_elements moves it; its text can only be changed in the app.",
+            props { string("text", "Note text, may have several lines"); strings("attach_to", "Tables or views a line leads to; refused if one does not exist") }, listOf("text"),
         ) { host, a -> host.change { ModelOps.addNote(it, a.string("text"), a.optStrings("attach_to").orEmpty()) } },
         Tool(
-            "set_category", "Adds tables to a category (creating it when needed) or removes them from it.",
+            "set_category", "Adds tables to a category (creating it when needed) or removes them from it. A category groups tables by topic as a named area in the diagram and has no effect on the DDL.",
             props {
                 string("category", "Category name")
                 strings("tables", "Table names")
@@ -469,7 +487,8 @@ object McpTools {
             listOf("category", "tables"),
         ) { host, a -> host.change { ModelOps.setCategory(it, a.string("category"), a.strings("tables"), a.optBoolean("remove") ?: false) } },
         Tool(
-            "add_view", "Creates a view from a query; its columns follow from the query. It is placed below the existing content.",
+            "add_view", "Creates a view in the model from a query; its columns follow from the query; describe_table shows them, none if it cannot be analyzed. " +
+                "Refused if its schema has a table or view of that name; to change a view use update_view. The query is written into the DDL as it is. The view is placed below the existing content.",
             props {
                 string("name", "View name")
                 string("query", "The query after AS, e.g. SELECT id, email FROM customer")
@@ -483,7 +502,7 @@ object McpTools {
             host.change { ModelOps.addView(it, a.string("name"), a.string("query"), a.optBoolean("materialized") ?: false, a.optString("comment") ?: "", a.optString("schema"), a.optBoolean("security_invoker") ?: false) }
         },
         Tool(
-            "update_view", "Changes the query or the flags of a view (rename, comment, schema: update_table).",
+            "update_view", "Changes the query or the flags of an existing view; what is not given stays. A new query also gives the view its columns; the old ones stay if it cannot be analyzed, so look at them with describe_table. Rename, comment and schema: update_table. Refused for a table.",
             props {
                 string("view", "View name")
                 string("query", "New query")
@@ -493,7 +512,7 @@ object McpTools {
             listOf("view"),
         ) { host, a -> host.change { ModelOps.updateView(it, a.string("view"), a.optString("query"), a.optBoolean("materialized"), a.optBoolean("security_invoker")) } },
         Tool(
-            "set_row_security", "PostgreSQL: turns row-level security of a table on or off. When it is on, rows are only accessible as far as a policy (set_policy) allows.",
+            "set_row_security", "Turns row-level security of a table on or off (PostgreSQL). When it is on, rows are only accessible as far as a policy (set_policy) allows. Refused for views and other databases.",
             props {
                 string("table", "Table name")
                 boolean("enabled", "ENABLE ROW LEVEL SECURITY")
@@ -502,7 +521,7 @@ object McpTools {
             listOf("table"),
         ) { host, a -> host.change { ModelOps.setRowSecurity(it, a.string("table"), a.optBoolean("enabled"), a.optBoolean("forced")) } },
         Tool(
-            "set_policy", "PostgreSQL: creates or changes a policy of row-level security; only the given properties change. The first policy of a table turns row-level security on.",
+            "set_policy", "Creates or changes a policy of row-level security (PostgreSQL); only the given properties change. The first policy of a table turns row-level security on. Refused for views and other databases.",
             props {
                 string("table", "Table name")
                 string("name", "Name of the policy")
@@ -528,7 +547,7 @@ object McpTools {
             props { string("table", "Table name"); string("name", "Name of the policy") }, listOf("table", "name"), destructive = true,
         ) { host, a -> host.change { ModelOps.dropPolicy(it, a.string("table"), a.string("name")) } },
         Tool(
-            "add_unique_constraint", "Creates a unique constraint over columns of a table (for one column, unique in add_columns/update_column is simpler).",
+            "add_unique_constraint", "Creates a unique constraint over columns of a table (for one column, unique in add_columns/update_column is simpler). Refused if these columns have one already.",
             props {
                 string("table", "Table name")
                 strings("columns", "Columns in order")
@@ -537,10 +556,12 @@ object McpTools {
             listOf("table", "columns"),
         ) { host, a -> host.change { ModelOps.addUniqueConstraint(it, a.string("table"), a.strings("columns"), a.optString("name")) } },
         Tool(
-            "add_check_constraint", "Creates a check constraint with a condition as SQL, e.g. price >= 0.",
+            "add_check_constraint",
+            "Creates a check constraint, a condition every row has to fulfil, e.g. price >= 0. It may use several columns of the table. The condition is written into the DDL without a check of its SQL. " +
+                "For NOT NULL and unique columns use update_column. To change a constraint, drop it (drop_constraint) and create it anew.",
             props {
                 string("table", "Table name")
-                string("expression", "Condition as SQL")
+                string("expression", "Condition as SQL, without CHECK")
                 string("name", "Constraint name; empty lets the database name it")
             },
             listOf("table", "expression"),
@@ -556,11 +577,13 @@ object McpTools {
             listOf("table"), destructive = true,
         ) { host, a -> host.change { ModelOps.dropConstraint(it, a.string("table"), a.optString("name"), a.optStrings("columns"), a.optString("expression")) } },
         Tool(
-            "get_layout", "Positions and sizes of tables, views, notes and category areas (model coordinates, x to the right, y down).",
+            "get_layout", "Positions and sizes of tables, views, notes and category areas as text, one line each: name, x, y, width, height (model coordinates, x to the right, y down), and of the whole diagram. " +
+                "Use it before move_elements; to see the diagram use show_diagram.",
             props {}, emptyList(), readOnly = true,
         ) { host, _ -> host.read { layout(it) } },
         Tool(
-            "move_elements", "Puts tables, views and notes at positions (top left corner, as get_layout gives them).",
+            "move_elements", "Puts tables, views and notes at positions (top left corner, as get_layout gives them); the others stay. Overlaps are not prevented: check with get_layout or show_diagram. " +
+                "To lay out the whole diagram use auto_arrange.",
             props {
                 putJsonObject("positions") {
                     put("type", "array")
@@ -582,7 +605,7 @@ object McpTools {
             host.change { ModelOps.moveElements(it, positions) }
         },
         Tool(
-            "auto_arrange", "Arranges the whole diagram anew: tables in layers along their foreign keys, unconnected tables and views to the right.",
+            "auto_arrange", "Arranges the whole diagram anew: tables in layers along their foreign keys, unconnected tables and views to the right. Replaces the positions of all tables and views and the course of the lines; notes stay where they are. To move single elements use move_elements.",
             props {}, emptyList(),
         ) { host, _ -> host.change { OpResult(AutoArrange.arrange(it, renderer.style), "Arranged ${it.tables.size} table(s) and view(s).") } },
         Tool(

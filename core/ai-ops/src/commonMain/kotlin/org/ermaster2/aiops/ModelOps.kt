@@ -389,6 +389,9 @@ object ModelOps {
 
     fun updateColumn(d: Diagram, tableName: String, columnName: String, change: ColumnChange): OpResult {
         val t = d.findTable(tableName)
+        if (t.isView && change != ColumnChange(type = change.type, comment = change.comment)) {
+            fail("${t.name} is a view; its columns follow from its query. Only the comment can be changed, and the type where the query does not reveal it.")
+        }
         val c = t.findColumn(columnName)
         val newName = change.newName?.trim()
         if (newName != null) {
@@ -414,6 +417,7 @@ object ModelOps {
     /** Deletes columns; indexes, constraints and foreign keys that used them are cleaned up. */
     fun dropColumns(d: Diagram, tableName: String, columnNames: List<String>): OpResult {
         val t = d.findTable(tableName)
+        if (t.isView) fail("${t.name} is a view; its columns follow from its query.")
         val columns = columnNames.map { t.findColumn(it) }
         return OpResult(DiagramEdits.deleteColumns(d, t.id, columns.map { it.id }.toSet()), "Deleted from ${t.name}: " + columns.joinToString(", ") { it.name } + ".")
     }
@@ -515,7 +519,7 @@ object ModelOps {
     fun addCheckConstraint(d: Diagram, tableName: String, expression: String, name: String? = null): OpResult {
         val t = d.findTable(tableName)
         if (t.isView) fail("${t.name} is a view; views have no constraints.")
-        val condition = expression.trim().removeSurrounding("(", ")").trim().ifEmpty { fail("The condition is empty.") }
+        val condition = withoutParentheses(expression).ifEmpty { fail("The condition is empty.") }
         val constraint = CheckConstraint(DiagramEdits.newId("k"), name?.trim()?.ifEmpty { null }, condition)
         val result = DiagramEdits.updateTable(d, t.id) { it.copy(checkConstraints = it.checkConstraints + constraint) }
         return OpResult(result, "Created check constraint${constraint.name?.let { " $it" } ?: ""} on ${t.name}: $condition.")
@@ -529,12 +533,12 @@ object ModelOps {
         val t = d.findTable(tableName)
         val wanted = name?.trim()?.ifEmpty { null }
         val columnIds = columns?.takeIf { it.isNotEmpty() }?.map { t.findColumn(it).id }?.toSet()
-        val condition = expression?.trim()?.removeSurrounding("(", ")")?.trim()?.ifEmpty { null }
+        val condition = expression?.let(::withoutParentheses)?.ifEmpty { null }
         val unique = t.uniqueConstraints.filter { u ->
             (wanted != null && u.name.equals(wanted, ignoreCase = true)) || (wanted == null && columnIds != null && u.columnIds.toSet() == columnIds)
         }
         val check = t.checkConstraints.filter { k ->
-            (wanted != null && k.name.equals(wanted, ignoreCase = true)) || (wanted == null && condition != null && k.expression.trim() == condition)
+            (wanted != null && k.name.equals(wanted, ignoreCase = true)) || (wanted == null && condition != null && withoutParentheses(k.expression) == condition)
         }
         val ids = unique.map { it.id } + check.map { it.id }
         if (ids.size != 1) {
@@ -583,12 +587,11 @@ object ModelOps {
         val forCommand = command?.let { c ->
             PolicyCommand.entries.firstOrNull { it.name.equals(c.trim(), ignoreCase = true) } ?: fail("Unknown command \"$c\"; there are: " + PolicyCommand.entries.joinToString(", ") { it.name.lowercase() } + ".")
         }
-        fun condition(sql: String) = sql.trim().let { if (it.startsWith("(") && closes(it)) it.substring(1, it.length - 1).trim() else it }
         val base = old ?: Policy(DiagramEdits.newId("p"), clean)
         val policy = base.copy(
             name = target, command = forCommand ?: base.command, restrictive = restrictive ?: base.restrictive, comment = comment ?: base.comment,
             roles = roles?.map { it.trim() }?.filter { it.isNotEmpty() }?.let { r -> if (r.any { it.equals("public", ignoreCase = true) }) emptyList() else r.distinct() } ?: base.roles,
-            using = using?.let(::condition) ?: base.using, check = check?.let(::condition) ?: base.check,
+            using = using?.let(::withoutParentheses) ?: base.using, check = check?.let(::withoutParentheses) ?: base.check,
         )
         if (policy.using.isNotEmpty() && !policy.command.using) fail("A policy for ${policy.command.name} has no USING, only WITH CHECK (check).")
         if (policy.check.isNotEmpty() && !policy.command.check) fail("A policy for ${policy.command.name} has no WITH CHECK, only USING (using).")
@@ -600,6 +603,9 @@ object ModelOps {
         }
         return OpResult(result, (if (old == null) "Created" else "Changed") + " policy ${policy.name} on ${t.name}." + if (turnsOn) " Row-level security of ${t.name} is enabled now." else "")
     }
+
+    /** [sql] without parentheses around the whole of it; those of `(a) OR (b)` stay. */
+    private fun withoutParentheses(sql: String): String = sql.trim().let { if (it.startsWith("(") && closes(it)) withoutParentheses(it.substring(1, it.length - 1)) else it }
 
     /** Whether the parenthesis [sql] starts with is closed by its last character. */
     private fun closes(sql: String): Boolean {

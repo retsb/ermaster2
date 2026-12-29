@@ -52,6 +52,7 @@ class CliTest {
         val tools = StdioServer.tools(FileHost()).map { it.name }
         assertTrue(tools.containsAll(Cli.WITHOUT_COMMAND))
         assertEquals(tools.filter { it !in Cli.WITHOUT_COMMAND }.map { it.replace('_', '-') }, Cli.commands.map { it.name })
+        val arguments = Cli.commands.flatMap { it.tool.properties.keys }.filter { '_' in it }.toSet()
         val overview = cli("--help").out
         Cli.commands.forEach { command ->
             assertContains(overview, "  ${command.name} ")
@@ -61,6 +62,10 @@ class CliTest {
             assertEquals(0, help.code)
             command.tool.properties.keys.forEach { assertContains(help.out, it.replace('_', '-')) }
             assertFalse(Regex("\\b(${tools.filter { '_' in it }.joinToString("|")})\\b").containsMatchIn(help.out), help.out)
+            Cli.WITHOUT_COMMAND.forEach { assertFalse(it.replace('_', '-') in help.out, help.out) }
+            arguments.forEach { assertFalse(Regex("\\b$it\\b").containsMatchIn(help.out), "$it: ${help.out}") }
+            // the overview shows the first sentence only
+            assertTrue(command.summary.split(" ").size > 2, command.summary)
             assertFalse("next to the model's file;" in help.out || "{\"" in help.out, help.out)
         }
     }
