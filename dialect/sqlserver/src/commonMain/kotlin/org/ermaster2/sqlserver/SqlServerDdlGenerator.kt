@@ -3,6 +3,9 @@ package org.ermaster2.sqlserver
 import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.OwnSql
+import org.ermaster2.edit.SchemaStatements
+import org.ermaster2.model.CheckConstraint
+import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
@@ -13,6 +16,7 @@ import org.ermaster2.model.Relationship
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
+import org.ermaster2.model.UniqueConstraint
 
 /**
  * Generates DDL for SQL Server 2019 and newer (and Azure SQL), as a script for SQL Server Management Studio or `sqlcmd`:
@@ -34,13 +38,16 @@ object SqlServerDdlGenerator {
 
     private val config = DialectConfig.of(Database.SQLSERVER)
 
-    private class Writer(val diagram: Diagram, val o: DdlOptions) {
-        private val tables = diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name }))
+    /** Also gives single statements, for a migration. */
+    internal class Writer(val diagram: Diagram, val o: DdlOptions) : SchemaStatements {
+        override val tables = diagram.tables.filter { !it.isView }.sortedWith(compareBy({ it.schema.orEmpty() }, { it.name }))
 
         /** In diagram order, since a view may use another view. */
-        private val views = diagram.tables.filter { it.isView && !it.view!!.sql.isBlank() }
+        override val views = diagram.tables.filter { it.isView && !it.view!!.sql.isBlank() }
         private val emptyViews = diagram.tables.filter { it.isView && it.view!!.sql.isBlank() }
         private val tablesById = diagram.tables.filter { !it.isView }.associateBy { it.id }
+        override val relationships = diagram.relationships.filter { foreignKey(it) != null }
+            .sortedWith(compareBy({ tablesById.getValue(it.childTableId).let { t -> t.schema.orEmpty() + "." + t.name } }, { it.name.orEmpty() }))
         private val out = StringBuilder()
 
         fun write(): String {
@@ -50,7 +57,7 @@ object SqlServerDdlGenerator {
             line()
             val schemas = config.schemasToCreate(tables + views)
             if (o.createSchemas && schemas.isNotEmpty()) section(Txt.common.schemasSection) {
-                schemas.forEach { line("IF SCHEMA_ID(${unicode(it)}) IS NULL EXEC(${unicode("CREATE SCHEMA ${quoteIdentifier(it)}")});") }
+                schemas.forEach { line(createSchema(it)) }
             }
             if (o.dropTables && (tables.isNotEmpty() || views.isNotEmpty())) section(Txt.common.dropTables) {
                 if (tables.isNotEmpty()) {
@@ -64,19 +71,17 @@ object SqlServerDdlGenerator {
                 tables.asReversed().forEach { line("DROP TABLE IF EXISTS ${it.qualifiedName()};") }
             }
             ownSql(SqlPosition.BEFORE_TABLES)
-            section(Txt.common.tablesSection) { tables.forEach { createTable(it); line() } }
+            section(Txt.common.tablesSection) { tables.forEach { line(createTable(it)); line() } }
 
             val indexes = tables.flatMap { t -> t.indexes.mapNotNull { createIndex(t, it) } }
             if (o.indexes && indexes.isNotEmpty()) section(Txt.common.indexes) { indexes.forEach(::line) }
-            val relationships = diagram.relationships.mapNotNull { r -> foreignKey(r)?.let { r to it } }
-                .sortedWith(compareBy({ tablesById.getValue(it.first.childTableId).let { t -> t.schema.orEmpty() + "." + t.name } }, { it.first.name.orEmpty() }))
             if (o.foreignKeys && relationships.isNotEmpty()) section(Txt.common.foreignKeys) {
-                relationships.forEach { (_, sql) -> out.append(sql).append("\n\n") }
+                relationships.forEach { line(foreignKey(it)!!); line() }
             }
             ownSql(SqlPosition.BEFORE_VIEWS)
             if (views.isNotEmpty() || emptyViews.isNotEmpty()) section(Txt.common.viewsSection) {
                 emptyViews.forEach { line(Txt.common.viewNoQuerySkipped(qualifiedName = it.qualifiedName())) }
-                views.forEach(::createView)
+                views.forEach { line(createView(it)); line() }
             }
             if (o.comments) {
                 val comments = tables.flatMap(::comments) + views.flatMap(::comments)
@@ -108,55 +113,48 @@ object SqlServerDdlGenerator {
 
         // ------------------------------------------------------------ CREATE TABLE
 
-        private fun createTable(t: Table) {
-            val items = mutableListOf<String>()
-            for (c in t.columns) {
-                val parts = mutableListOf(quoteIdentifier(c.name), c.type.trim())
-                c.collation?.trim()?.takeIf { it.isNotEmpty() }?.let { parts += "COLLATE $it" }
-                // SQL Server refuses a default next to an identity (the model check reports it)
-                if (c.identity in config.keyGeneration) parts += "IDENTITY(1,1)" else c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
-                if (c.notNull || c.primaryKey) parts += "NOT NULL" else if (config.typeSystem.notNullByDefault(c.type)) parts += "NULL"
-                if (c.unique) parts += constraintPrefix(c.uniqueName) + "UNIQUE"
-                c.rawConstraint.trim().takeIf { it.isNotEmpty() }?.let { parts += it }
-                items += parts.joinToString(" ")
-            }
-            if (t.primaryKey.isNotEmpty()) {
-                // the clustered index is the table's order: a table with another clustered index has a nonclustered key
-                val clustered = t.indexes.any { it.method?.trim().equals("clustered", ignoreCase = true) }
-                items += constraintPrefix(t.primaryKeyName) + "PRIMARY KEY " + (if (clustered) "NONCLUSTERED " else "") +
-                    "(${t.primaryKey.joinToString(", ") { quoteIdentifier(it.name) }})"
-            }
-            for (u in t.uniqueConstraints) {
-                val cols = u.columnIds.mapNotNull { t.column(it)?.name }
-                if (cols.isEmpty()) continue
-                items += constraintPrefix(u.name) + "UNIQUE (" + cols.joinToString(", ") { quoteIdentifier(it) } + ")"
-            }
-            for (c in t.checkConstraints) {
-                if (c.expression.isNotBlank()) items += constraintPrefix(c.name) + "CHECK (${c.expression.trim()})"
-            }
+        override fun createTable(t: Table): String {
+            val items = t.columns.map { c -> definition(c) + (if (c.unique) " " + constraintPrefix(c.uniqueName) + "UNIQUE" else "") + constraint(c) }.toMutableList()
+            if (t.primaryKey.isNotEmpty()) items += primaryKey(t)
+            t.uniqueConstraints.filter { u -> u.columnIds.any { t.column(it) != null } }.forEach { items += unique(t, it) }
+            t.checkConstraints.filter { it.expression.isNotBlank() }.forEach { items += check(it) }
             items += t.rawConstraints.map { it.trim() }.filter { it.isNotEmpty() }
-
-            line("CREATE TABLE ${t.qualifiedName()}")
-            line("(")
-            items.forEachIndexed { i, item -> line("\t" + item + if (i < items.lastIndex) "," else "") }
-            line(")" + t.rawOptions.trim().let { if (it.isEmpty()) "" else " $it" } + ";")
+            return "CREATE TABLE ${t.qualifiedName()}\n(\n" + items.joinToString(",\n") { "\t$it" } + "\n)" + t.rawOptions.trim().let { if (it.isEmpty()) "" else " $it" } + ";"
         }
+
+        private fun definition(c: Column): String {
+            val parts = mutableListOf(quoteIdentifier(c.name), c.type.trim())
+            collation(c)?.let { parts += it }
+            // SQL Server refuses a default next to an identity (the model check reports it)
+            if (c.identity in config.keyGeneration) parts += "IDENTITY(1,1)" else c.default?.let { parts += "DEFAULT ${defaultSql(it)}" }
+            if (c.notNull || c.primaryKey) parts += "NOT NULL" else if (config.typeSystem.notNullByDefault(c.type)) parts += "NULL"
+            return parts.joinToString(" ")
+        }
+
+        private fun constraint(c: Column) = c.rawConstraint.trim().let { if (it.isEmpty()) "" else " $it" }
+
+        fun collation(c: Column) = c.collation?.trim()?.takeIf { it.isNotEmpty() }?.let { "COLLATE $it" }
+
+        override fun column(c: Column) = definition(c) + constraint(c)
+
+        override fun primaryKey(t: Table): String {
+            // the clustered index is the table's order: a table with another clustered index has a nonclustered key
+            val clustered = t.indexes.any { it.method?.trim().equals("clustered", ignoreCase = true) }
+            return constraintPrefix(t.primaryKeyName) + "PRIMARY KEY " + (if (clustered) "NONCLUSTERED " else "") + "(${t.primaryKey.joinToString(", ") { quoteIdentifier(it.name) }})"
+        }
+
+        override fun unique(t: Table, u: UniqueConstraint) = constraintPrefix(u.name) + "UNIQUE (" + u.columnIds.mapNotNull { t.column(it)?.name }.joinToString(", ") { quoteIdentifier(it) } + ")"
+
+        override fun check(c: CheckConstraint) = constraintPrefix(c.name) + "CHECK (${c.expression.trim()})"
 
         // ------------------------------------------------------------ Views
 
-        private fun createView(v: Table) {
-            val sql = v.view!!.sql.trim().removeSuffix(";").trimEnd()
-            // CREATE VIEW has to be the first statement of a batch
-            line("GO")
-            line("CREATE VIEW ${v.qualifiedName()} AS")
-            line("$sql;")
-            line("GO")
-            line()
-        }
+        /** In a batch of its own, as `CREATE VIEW` has to be the first statement of one. */
+        override fun createView(v: Table): String = "GO\nCREATE VIEW ${v.qualifiedName()} AS\n${v.view!!.sql.trim().removeSuffix(";").trimEnd()};\nGO"
 
         // ------------------------------------------------------------ Foreign keys, indexes, comments
 
-        private fun foreignKey(r: Relationship): String? {
+        override fun foreignKey(r: Relationship): String? {
             val child = tablesById[r.childTableId] ?: return null
             val parent = tablesById[r.parentTableId] ?: return null
             val pairs = r.columns.mapNotNull { p ->
@@ -179,7 +177,7 @@ object SqlServerDdlGenerator {
             }
         }
 
-        private fun createIndex(t: Table, i: Index): String? {
+        override fun createIndex(t: Table, i: Index): String? {
             // SQL Server indexes columns only, not expressions (the model check reports them)
             val elements = i.columns.mapNotNull { ic ->
                 if (!ic.expression.isNullOrBlank()) return@mapNotNull null
@@ -201,7 +199,7 @@ object SqlServerDdlGenerator {
         }
 
         /** `EXEC sp_addextendedproperty` for the comments of a table or view, its columns and its indexes. */
-        private fun comments(t: Table): List<String> = buildList {
+        override fun comments(t: Table): List<String> = buildList {
             val kind = if (t.isView) "VIEW" else "TABLE"
             val schema = t.schema?.takeIf { it.isNotBlank() }?.let { unicode(it) } ?: "@schema"
             fun property(text: String, level2: Pair<String, String>? = null) = buildString {
@@ -218,6 +216,8 @@ object SqlServerDdlGenerator {
 
         private fun Table.qualifiedName() = qualify(schema, name)
     }
+
+    fun createSchema(name: String) = "IF SCHEMA_ID(${unicode(name)}) IS NULL EXEC(${unicode("CREATE SCHEMA ${quoteIdentifier(name)}")});"
 
     private fun constraintPrefix(name: String?) = name?.takeIf { it.isNotBlank() }?.let { "CONSTRAINT ${quoteIdentifier(it)} " } ?: ""
 

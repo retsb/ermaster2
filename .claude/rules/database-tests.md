@@ -54,7 +54,7 @@ test without Docker, which runs in every build.
   `refuses` repeats its statement (`retryDeadlock`, the output says so). Checks the catalog
   (`sys.*`), the reserved words (the reserved words and keywords of every configuration as candidates) and the type,
   name, key and cascade rules of `sqlserver.json` against both versions; reads everything back with
-  `SqlServerImporter` and the DDL import (the export and an SSMS-style script, `ssms-script.sql`).
+  `SqlServerImporter` and the DDL import (the export and an SSMS-style script, `ssms-script.sql`). `SqlServerMigrationDatabaseTest` runs the migration scripts (own container, as `sa`).
   Scripts: `dialect/sqlserver/build/test-output/sql/sqlserver-<version>/`.
 
 The DDL scripts of other projects (`corpus/public/<database>/`, #111) run in the test of their database too. A fix of the

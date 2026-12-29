@@ -112,6 +112,12 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
     /** The script with what stands at its beginning and end. */
     protected open fun frame(script: String): String = script
 
+    /** What ends a batch, where statements must not use what others of the same batch have only just created. */
+    protected open val batchEnd: String? = null
+
+    /** Own SQL as it goes into the script. */
+    protected open fun ownSql(sql: String) = sql
+
     /** Whether a script that fails leaves everything as it was. */
     protected open val rollsBack = false
 
@@ -122,6 +128,9 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
 
     /** Moves [table] to another schema; `null` where there is only a new table with a copy of the rows. */
     protected open fun moveTable(table: Table, schema: String): String? = null
+
+    /** What is lost when [table] moves. */
+    protected open fun moveHint(table: Table): String? = null
     protected open fun createSchema(name: String): String? = "CREATE SCHEMA IF NOT EXISTS ${q(name)};"
     protected open fun dropSchema(name: String): String? = "DROP SCHEMA ${q(name)};"
     protected open fun dropTable(table: Table) = "DROP TABLE ${name(table)};"
@@ -200,7 +209,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
     /** The names the model has for the constraints of [t], without foreign keys, as the database keeps them. */
     private fun constraintNames(t: Table): List<String> = (
         t.checkConstraints.mapNotNull { it.name.given() } + t.columns.mapNotNull { it.uniqueName.given() } + t.uniqueConstraints.mapNotNull { it.name.given() } + listOfNotNull(t.primaryKeyName.given())
-        ).map(::stored) + t.columns.flatMap { c -> CHECK_NAME.findAll(words.code(c.rawConstraint)).map { storedAsWritten(it.groupValues[1]) } } +
+        ).map(::stored) + t.columns.flatMap { c -> COLUMN_CONSTRAINT.findAll(words.code(c.rawConstraint)).map { storedAsWritten(it.groupValues[1]) } } +
         t.rawConstraints.mapNotNull { CONSTRAINT_NAME.find(it) }.map { storedAsWritten(it.groupValues[1]) }
 
     /** All names of constraints of [t] the database has not given itself, as it keeps them. */
@@ -217,7 +226,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
     }
 
     /** Without a column that stays a table is another one: none can lose its last column. */
-    private val keptOrOther = diff.tables.filter { it.isKept }.partition { t -> t.change == null || t.old!!.columns.isEmpty() || t.columns.any { it.isKept && !isGenerated(it.old!!) && !isGenerated(it.new!!) } }
+    private val keptOrOther = diff.tables.filter { it.isKept }.partition { t -> t.change == null || t.old!!.columns.isEmpty() || t.columns.any { it.isKept && !isGenerated(it.old!!) && !isGenerated(it.new!!) && !needsNewColumn(it) } }
     private val sameTables = keptOrOther.first
     private val otherTables = keptOrOther.second
 
@@ -226,10 +235,10 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
     private val movedIds by lazy { moved.mapTo(HashSet()) { it.old!!.id } }
     private val movedNewIds by lazy { moved.mapTo(HashSet()) { it.new!!.id } }
 
-    /** Under what name the old table waits for the copy, if its own is needed. */
+    /** Under what name the old table waits for the copy, if its own is needed; another one for each migration, as the one before may have left its table there. */
     private val movedNow by lazy {
         val names = after.tables.mapTo(HashSet()) { place(it) }
-        moved.withIndex().associate { (i, m) -> m.old!!.id to m.old!!.let { o -> if (place(o) in names) o.copy(name = "migration_old_${i + 1}") else o } }
+        moved.withIndex().associate { (i, m) -> m.old!!.id to m.old!!.let { o -> if (place(o) in names) o.copy(name = "migration_old_${i + 1}_${(o.toString() + m.new).hashCode().toUInt().toString(16)}") else o } }
     }
     private fun place(schema: String, name: String) = stored(schema).lowercase() to stored(name).lowercase()
     private fun place(t: Table) = place(schema(t), t.name)
@@ -267,6 +276,9 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
         /** Old names an expression must not use when it stays. */
         private val blocked = names(gone + renamed + replaced + rebuilt + if (typeBlocksKeys) retyped else emptySet())
         private fun isBlocked(sql: String?) = words.mentions(sql, blocked)
+
+        /** Its keys and checks move along, where their names may be taken: they are dropped before and added after. */
+        private val changesSchema = !same(schema(old), schema(new))
         private fun isLost(columns: List<String>) = columns.any { it in gone || it in replaced || it in rebuilt || (typeBlocksKeys && it in retyped) }
         fun isTouched(column: String) = column in retyped || column in replaced || column in rebuilt
 
@@ -287,7 +299,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
         private val primaryKey = match.primaryKey.let { pk ->
             Step(
                 Key.PRIMARY, pk.old != null, old.primaryKeyName.given(), if (pk.new == null) null else this@StepMigration.new.primaryKey(new), new.primaryKeyName.given(),
-                again = isLost(old.primaryKey.map { it.id }) || (pk.isKept && oldStatements.primaryKey(moved.copy(primaryKeyName = null)) != this@StepMigration.new.primaryKey(new.copy(primaryKeyName = null))) || sharesDropped(old.primaryKey.map { it.id }) || (old.primaryKeyName.given() == null) != (new.primaryKeyName.given() == null), columns = old.primaryKey.map { it.id },
+                again = changesSchema || isLost(old.primaryKey.map { it.id }) || (pk.isKept && oldStatements.primaryKey(moved.copy(primaryKeyName = null)) != this@StepMigration.new.primaryKey(new.copy(primaryKeyName = null))) || sharesDropped(old.primaryKey.map { it.id }) || (old.primaryKeyName.given() == null) != (new.primaryKeyName.given() == null), columns = old.primaryKey.map { it.id },
             )
         }
 
@@ -298,13 +310,13 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
             add(primaryKey)
             match.uniques.forEach { m ->
                 val sql = m.new?.let { this@StepMigration.new.unique(new, it) }
-                val again = m.isKept && (isLost(m.old!!.columnIds) || sharesDropped(m.old!!.columnIds) || (keysShareIndexes && primaryKey.drop && old.primaryKey.mapTo(HashSet()) { it.id } == m.old!!.columnIds.toSet()) || (m.old!!.name.given() == null) != (m.new!!.name.given() == null) || oldStatements.unique(moved, m.old!!.copy(name = null)) != this@StepMigration.new.unique(new, m.new!!.copy(name = null)))
+                val again = m.isKept && (changesSchema || isLost(m.old!!.columnIds) || sharesDropped(m.old!!.columnIds) || (keysShareIndexes && primaryKey.drop && old.primaryKey.mapTo(HashSet()) { it.id } == m.old!!.columnIds.toSet()) || (m.old!!.name.given() == null) != (m.new!!.name.given() == null) || oldStatements.unique(moved, m.old!!.copy(name = null)) != this@StepMigration.new.unique(new, m.new!!.copy(name = null)))
                 add(Step(Key.UNIQUE, m.old != null, m.old?.name.given(), sql, m.new?.name.given(), again, m.old?.columnIds.orEmpty()))
             }
             // also over a column with another type: the database may have converted the literals
             fun check(o: CheckConstraint?, n: CheckConstraint?, written: String? = o?.name.given()?.let(::q), sql: String? = n?.let(this@StepMigration.new::check)) = Step(
                 Key.CHECK, o != null, o?.name.given(), sql, n?.name.given(),
-                o != null && n != null && ((o.name.given() == null) != (n.name.given() == null) || o.expression.trim() != n.expression.trim() || isBlocked(o.expression) || words.mentions(o.expression, names(retyped))),
+                o != null && n != null && (changesSchema || (o.name.given() == null) != (n.name.given() == null) || o.expression.trim() != n.expression.trim() || isBlocked(o.expression) || words.mentions(o.expression, names(retyped))),
                 written = written,
             )
             match.checks.forEach { add(check(it.old, it.new)) }
@@ -325,7 +337,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
                 val sql = (m.new ?: m.old)!!
                 val free = FREE_KEY.find(words.withoutComments(sql))
                 val key = free?.let { f -> Key.entries.first { it.sql == oneLine(f.groupValues[2]).uppercase() } }
-                val again = m.isKept && (isBlocked(sql) || (key == Key.FOREIGN && words.mentions(sql, names(retyped))))
+                val again = m.isKept && (changesSchema || isBlocked(sql) || (key == Key.FOREIGN && words.mentions(sql, names(retyped))))
                 if (key == null) {
                     if (!m.isKept || again) script.byHand += hint(Txt.migration.constraintByHand(table = newName, constraint = oneLine(sql)))
                     return@forEach
@@ -352,7 +364,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
 
         /** The columns in their final order as far as the script can bring them there. */
         val finalOrder: List<Column> by lazy {
-            val comes = match.columns.filter { it.new != null && (it.old == null || it.old!!.id in rebuilt) }.mapTo(HashSet()) { it.new!!.id }
+            val comes = match.columns.filter { it.new != null && (it.old == null || it.old!!.id in rebuilt || (!addsInPlace && it.old!!.id in replaced)) }.mapTo(HashSet()) { it.new!!.id }
             val byOld = match.columns.filter { it.isKept }.associate { it.old!!.id to it.new!! }
             val order = old.columns.mapNotNull { byOld[it.id] }.filterTo(mutableListOf()) { it.id !in comes }
             val (generated, ordinary) = new.columns.filter { it.id in comes }.partition(::isGenerated)
@@ -400,6 +412,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
             val child = keptById[r.childTableId]
             val parent = keptById[r.parentTableId]
             val (childColumns, parentColumns) = r.columns.map { it.childColumnId } to r.columns.map { it.parentColumnId }
+            if (child != null && !same(schema(child.old), schema(child.new))) return true
             return childColumns.any { child?.isTouched(it) == true } || parentColumns.any { parent?.isTouched(it) == true } ||
                 parent?.droppedKeys.orEmpty().any { key -> key.any { it in parentColumns } } ||
                 (keysShareIndexes && child?.droppedKeys.orEmpty().any { it.firstOrNull() in childColumns })
@@ -410,7 +423,15 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
 
     // ------------------------------------------------------------ The script
 
-    private fun section(title: String, note: String? = null, body: MutableList<String>.() -> Unit) = script.section(title, note, body)
+    private fun section(title: String, note: String? = null, body: MutableList<String>.() -> Unit) {
+        val before = script.length
+        script.section(title, note, body)
+        if (script.length > before) endBatch()
+    }
+
+    private fun endBatch() {
+        batchEnd?.let { script.append(it + "\n\n") }
+    }
 
     /** Comments that belong to a column whose definition was written anew. */
     private val lostComments = HashSet<String>()
@@ -423,7 +444,13 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
         ownSql(SqlPosition.BEFORE_TABLES)
         section(Txt.common.tablesSection) { new.tables.filter { it.id in added }.forEach { add(new.createTable(it)) } }
         section(Txt.migration.copies) { moved.forEach { copy(it) } }
-        section(Txt.migration.columns) { kept.forEach { columns(it) } }
+        // a generated column can only use what is there already, with its final type
+        section(Txt.migration.columns) {
+            val statements = kept.map { t -> t to columnStatements(t) }
+            statements.forEach { addAll(it.second.first) }
+            if (batchEnd != null && statements.any { it.second.first.isNotEmpty() } && statements.any { it.second.second.isNotEmpty() }) add(batchEnd!!)
+            statements.forEach { addAll(it.second.second) }
+        }
         section(Txt.migration.constraints, Txt.migration.dataMayViolate) { kept.forEach { t -> t.constraintsToAdd.forEach { add("ALTER TABLE ${t.newName} ADD $it;") } } }
         section(Txt.common.indexes, Txt.migration.dataMayViolate.takeIf { kept.any { t -> t.indexes.any { it.create && it.index?.unique == true } } }) {
             kept.forEach { t -> t.indexes.filter { it.create }.forEach { add(it.sql!!) } }
@@ -531,27 +558,36 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
 
     private fun MutableList<String>.renames() {
         if (options.createSchemas) newSchemas(before, after).forEach { s -> createSchema(s)?.let(::add) }
-        val occupied = before.tables.mapTo(HashSet()) { place(it) }
+        val occupied = (before.tables + after.tables).mapTo(HashSet()) { place(it) }
+        var through = 0
         val renames = kept.map { t -> Rename("", Place(schema(t.old), t.old.name), Place(schema(t.new), t.new.name), t.old) } +
             moved.map { m -> Rename("", Place(schema(m.old!!), m.old!!.name), Place(schema(m.old!!), movedNow.getValue(m.old!!.id).name), m.old!!) }
-        inOrder(renames, { p, n -> Place(p.schema, "migration_tmp_$n") }) { r ->
+        inOrder(renames, { p, n -> Place(p.schema, "migration_tmp_$n") }, { a, b -> same(a.schema, b.schema) && same(a.name, b.name) }) { r ->
             fun at(p: Place) = r.what.copy(name = p.name, schema = p.schema.takeIf { s -> before.tables.any { it.schema == s } || after.tables.any { it.schema == s } })
             val (from, to) = r.from to r.to
+            if (!same(from.schema, to.schema)) moveHint(r.what)?.let(::add)
             when {
                 same(from.schema, to.schema) -> add(renameTable(at(from), to.name))
                 stored(from.name) == stored(to.name) -> add(moveTable(at(from), to.schema)!!)
-                place(to.schema, from.name) in occupied -> { add(renameTable(at(from), to.name)); add(moveTable(at(Place(from.schema, to.name)), to.schema)!!) }
-                else -> { add(moveTable(at(from), to.schema)!!); add(renameTable(at(Place(to.schema, from.name)), to.name)) }
+                place(to.schema, from.name) !in occupied -> { add(moveTable(at(from), to.schema)!!); add(renameTable(at(Place(to.schema, from.name)), to.name)) }
+                place(from.schema, to.name) !in occupied -> { add(renameTable(at(from), to.name)); add(moveTable(at(Place(from.schema, to.name)), to.schema)!!) }
+                // both names on the way belong to another table, before or after
+                else -> "migration_tmp_schema_${++through}".let { t ->
+                    add(renameTable(at(from), t))
+                    add(moveTable(at(Place(from.schema, t)), to.schema)!!)
+                    add(renameTable(at(Place(to.schema, t)), to.name))
+                }
             }
         }
         val tmp = { _: Name, n: Int -> Name("migration_tmp_$n") }
+        val clash = { a: Name, b: Name -> same(a.name, b.name) }
         kept.forEach { t ->
-            inOrder(t.match.columns.filter { it.isKept && it.old!!.id !in t.rebuilt }.map { Rename("", Name(it.old!!.name), Name(it.new!!.name), Unit) }, tmp) { add(renameColumn(t.new, it.from.name, it.to.name)) }
+            inOrder(t.match.columns.filter { it.isKept && it.old!!.id !in t.rebuilt }.map { Rename("", Name(it.old!!.name), Name(it.new!!.name), Unit) }, tmp, clash) { add(renameColumn(t.new, it.from.name, it.to.name)) }
         }
         val constraints = kept.flatMap { t -> t.constraints.filter { it.rename }.map { Rename(schema(t.new), Name(it.name!!), Name(it.newName!!), t.new) } } +
             foreignKeys.filter { it.rename }.map { fk -> after.tables.first { it.id == fk.new!!.childTableId }.let { Rename(schema(it), Name(fk.old!!.name!!), Name(fk.new!!.name!!), it) } }
-        inOrder(constraints, tmp) { add(renameConstraint(it.what, it.from.name, it.to.name)) }
-        inOrder(kept.flatMap { t -> t.indexes.filter { it.rename }.map { Rename(if (indexNamesPerSchema) schema(t.new) else name(t.new), Name(it.name!!), Name(it.newName!!), t.new) } }, tmp) { add(renameIndex(it.what, it.from.name, it.to.name)) }
+        inOrder(constraints, tmp, clash) { add(renameConstraint(it.what, it.from.name, it.to.name)) }
+        inOrder(kept.flatMap { t -> t.indexes.filter { it.rename }.map { Rename(if (indexNamesPerSchema) schema(t.new) else name(t.new), Name(it.name!!), Name(it.newName!!), t.new) } }, tmp, clash) { add(renameIndex(it.what, it.from.name, it.to.name)) }
     }
 
     /** Two that the database keeps in the same way are the same. */
@@ -570,13 +606,14 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
     private fun MutableList<String>.copy(m: SchemaDiff.TableMatch) {
         val n = m.new!!
         val from = movedNow.getValue(m.old!!.id)
-        val columns = m.columns.filter { it.isKept && !isGenerated(it.new!!) }
+        val columns = m.columns.filter { it.isKept && !isGenerated(it.new!!) && !needsNewColumn(it) }
         val inDoubt = columns.filter { isRetyped(it) && !widens(it.old!!, it.new!!) }
         inDoubt.forEach { add(hint(Txt.migration.narrower(column = "${name(n)}.${q(it.new!!.name)}", before = it.old!!.type.trim(), after = it.new!!.type.trim()))) }
-        m.columns.filter { it.old == null && required(it.new!!) && it.new!!.default == null && it.new!!.identity == null }.forEach { add(hint(Txt.migration.addRequired(column = q(it.new!!.name)))) }
+        m.columns.filter { (it.old == null || (it.new != null && needsNewColumn(it))) && !isGenerated(it.new!!) && required(it.new!!) && it.new!!.default == null && it.new!!.identity == null }.forEach { add(hint(Txt.migration.addRequired(column = q(it.new!!.name)))) }
         columns.filter { required(it.new!!) && !required(it.old!!) }.forEach { add(hint(Txt.migration.setRequired(column = q(it.new!!.name)))) }
         val left = m.columns.filter { it.old != null && !isGenerated(it.old!!) && (it.new == null || needsNewColumn(it)) }
         if (left.isNotEmpty()) add(hint(Txt.migration.notCopied(columns = left.joinToString(", ") { q(it.old!!.name) })))
+        add(hint(Txt.migration.leavesBehind(table = name(n))))
         copyRows(from, n, columns.map { it.old!! to it.new!! }).forEach { add(if (inDoubt.isEmpty()) it else comment(it)) }
     }
 
@@ -585,13 +622,13 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
 
     // ------------------------------------------------------------ Columns
 
-    private fun MutableList<String>.columns(t: KeptTable) {
+    /** The statements for ordinary columns and those for generated ones. */
+    private fun columnStatements(t: KeptTable): Pair<List<String>, List<String>> {
         val byNew = t.match.columns.filter { it.new != null }.associateBy { it.new!!.id }
         val comes = byNew.values.filter { it.old == null || it.old!!.id in t.rebuilt }.toSet()
         val there = t.new.columns.filterTo(mutableListOf()) { byNew.getValue(it.id) !in comes }
-        // a generated column can only use what is there already, with its final type
         val (generated, ordinary) = t.new.columns.partition(::isGenerated)
-        (ordinary + generated).forEach { n ->
+        fun MutableList<String>.column(n: Column) {
             val m = byNew.getValue(n.id)
             val o = m.old
             when {
@@ -603,7 +640,8 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
                     there.add(before?.let { there.indexOf(it) + 1 } ?: 0, n)
                 }
                 o!!.id in t.replaced -> {
-                    add(hint(Txt.migration.replaced(column = q(n.name))))
+                    add(hint(if (isGenerated(o) != isGenerated(n)) Txt.migration.replaced(column = q(n.name)) else Txt.migration.noConversion(column = q(n.name), before = o.type.trim(), after = n.type.trim(), database = config.name)))
+                    if (required(n) && n.default == null && n.identity == null && !isGenerated(n)) add(hint(Txt.migration.addRequired(column = q(n.name))))
                     add(comment(dropColumn(t.new, o.copy(name = n.name))))
                     add(comment(t.new.columns.indexOf(n).let { i -> addColumn(t, complete(n), t.new.columns.getOrNull(i - 1).takeIf { n != t.new.columns.last() }, t.new.columns.getOrNull(1).takeIf { i == 0 }) }))
                     if (n.comment.isNotBlank()) add(comment(setComment(t.new, n, null, n.comment, "")))
@@ -611,6 +649,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
                 else -> column(t, m, o, n)
             }
         }
+        return buildList { ordinary.forEach { column(it) } } to buildList { generated.forEach { column(it) } }
     }
 
     /** A key added later does not make its columns `NOT NULL` everywhere. */
@@ -654,16 +693,20 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
             diff.sqlBlocks.filter { it.isKept && it.change != null && it.new!!.position == position }.forEach { add(hint(Txt.migration.ownSqlChanged(name = oneLine(it.new!!.name)))) }
         }
         val blocks = diff.sqlBlocks.filter { it.old == null || !oldOptions.ownSql }.map { it.new }
-        script.append(OwnSql.section(after.copy(sqlBlocks = after.sqlBlocks.filter { it in blocks }), position))
+        val sql = OwnSql.section(after.copy(sqlBlocks = after.sqlBlocks.filter { it in blocks }), position)
+        script.append(ownSql(sql))
+        if (sql.isNotEmpty()) endBatch()
     }
 
     private companion object {
-        const val NAME = """("(?:[^"]|"")+"|[^\s"(.]+)"""
+        const val ANY_NAME = """"(?:[^"]|"")+"|\[(?:[^\]]|\]\])+\]|[^\s"(.\[]+"""
+        const val NAME = "($ANY_NAME)"
         val GENERATED = Regex("""\bAS\s*\(""", RegexOption.IGNORE_CASE)
         val CHECK_NAME = Regex("""\bCONSTRAINT\s+$NAME\s+CHECK\b""", RegexOption.IGNORE_CASE)
+        val COLUMN_CONSTRAINT = Regex("""\bCONSTRAINT\s+$NAME\s+(?!\s|(?:NOT\s+)?NULL\b)""", RegexOption.IGNORE_CASE)
         val CONSTRAINT_NAME = Regex("""^\s*CONSTRAINT\s+$NAME""", RegexOption.IGNORE_CASE)
         val OWN_NAME = Regex("""\bCONSTRAINT\s+(?:IF\s+NOT\s+EXISTS\s+)?$NAME""", RegexOption.IGNORE_CASE)
         val FREE_KEY = Regex("""^\s*(?:CONSTRAINT\s+$NAME\s+)?(PRIMARY\s+KEY|FOREIGN\s+KEY|UNIQUE|CHECK)\b[^(]*\(([^)]*)""", RegexOption.IGNORE_CASE)
-        val REFERENCES = Regex("""\bREFERENCES\s+(?:(?:"(?:[^"]|"")+"|[^\s"(.]+)\s*\.\s*)?$NAME""", RegexOption.IGNORE_CASE)
+        val REFERENCES = Regex("""\bREFERENCES\s+(?:(?:$ANY_NAME)\s*\.\s*)?$NAME""", RegexOption.IGNORE_CASE)
     }
 }

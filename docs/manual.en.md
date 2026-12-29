@@ -698,7 +698,7 @@ to the left of the canvas what has changed in the schema since then.
 - What is compared and when renames are recognized is described in [Comparing two versions](#comparing-two-versions);
   the same rules hold for the command line.
 
-**Migration script…** (PostgreSQL, MySQL, MariaDB, H2) shows the SQL that takes a database from the old state to the new one, to copy or save.
+**Migration script…** (PostgreSQL, MySQL, MariaDB, H2, SQL Server) shows the SQL that takes a database from the old state to the new one, to copy or save.
 It is a draft: please read [Migration script](#migration-script) first.
 
 ![Migration script](images/migration-en.png)
@@ -757,7 +757,7 @@ The AI's tools:
 | `get_model`, `describe_table` | overview of the model, details of one table |
 | `validate_model`, `generate_ddl` | the same check and hints as in the app; DDL for the model's database, with the options of the [SQL export](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, only those the database offers). Without them, the options stored in the model hold; one given here holds for that call only |
 | `compare_model` | what changed in the schema since an older version of the model (another `.erm2` file), see [Comparing two versions](#comparing-two-versions) |
-| `generate_migration` | SQL script that takes a database (PostgreSQL, MySQL, MariaDB, H2) from an older version of the model to this one, see [Migration script](#migration-script); runs nothing |
+| `generate_migration` | SQL script that takes a database (PostgreSQL, MySQL, MariaDB, H2, SQL Server) from an older version of the model to this one, see [Migration script](#migration-script); runs nothing |
 | `export_ddl`, `export_image` | write the DDL or the diagram as PNG (scale, default 2 as in the app) or SVG to a file, like the **Export** menu. Default is `<name>.sql` or `<name>.png` next to the model's file; relative paths start in its folder. Only `.sql`/`.ddl` or `.png`/`.svg`; the AI replaces an existing file only explicitly |
 | `show_diagram` | the diagram as an image for the AI itself, e.g. to look at the layout after `auto_arrange` (large diagrams scaled down to at most 2000 pixels) |
 | `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
@@ -882,7 +882,7 @@ ermaster2-cli shop.erm2 compare-model shop-old.erm2
 
 ### Migration script
 
-`generate-migration` writes an SQL script from the same two versions that takes a database from the old state to the new one, for PostgreSQL, MySQL, MariaDB and H2:
+`generate-migration` writes an SQL script from the same two versions that takes a database from the old state to the new one, for PostgreSQL, MySQL, MariaDB, H2 and SQL Server:
 
 ```bash
 ermaster2-cli shop.erm2 generate-migration shop-old.erm2 > migration.sql
@@ -934,7 +934,7 @@ COMMIT;
 - **What depends on a changed column** (views, foreign keys, policies, generated columns) is dropped before and created again after.
   Such views lose their privileges (`GRANT`), so grant them again if needed; materialized ones are filled anew.
 - **To be done by hand** is what stands under this heading: changed own SQL at the place where the export has it (new own SQL is part of the
-  script), and at the end removed own SQL, table options, constraints as free text and (not for MySQL and MariaDB) another order of the columns. The script does not know views and triggers that own SQL creates; if they depend on a changed column, PostgreSQL reports it. MySQL, MariaDB and (for renamed columns and tables) H2 report it only the next time the view or trigger is used.
+  script), and at the end removed own SQL, table options, constraints as free text and (not for MySQL and MariaDB) another order of the columns. The script does not know views and triggers that own SQL creates; if they depend on a changed column, PostgreSQL reports it. MySQL, MariaDB and (for renamed columns and tables) H2 and SQL Server report it only the next time the view or trigger is used.
 - The [options of the SQL export](#sql) stored in the new model apply, for example without foreign keys or comments.
   What exists already by the options of the old model stays.
 - There is no such script for other databases yet.
@@ -953,8 +953,17 @@ For **MySQL and MariaDB** there is more to know:
 For **H2** there is more to know:
 
 - H2 cannot roll back changes of the schema either: make a **backup** first, and decide first which of the commented statements are to run.
-- H2 cannot move a table to another schema. The script creates it anew and copies the rows; dropping the old one stands at the end as a comment. A comment names what is not copied.
+- H2 cannot move a table to another schema. The script creates it anew and copies the rows; dropping the old one stands at the end as a comment. A comment names what is not copied; privileges and triggers do not go over either.
 - New columns get the place they have in the model. H2 cannot move existing ones; a comment names the table.
+- For check constraints without a name the same holds as for MySQL and MariaDB.
+
+For **SQL Server** there is more to know:
+
+- The script runs in one transaction across all `GO` batches. If anything goes wrong, everything stays as it was and the rest is not run. So always run the whole script, with `sqlcmd` or SQL Server Management Studio. Own SQL has two limits: a `RAISERROR` in it does not stop the script, and statements SQL Server refuses in a transaction (such as `CREATE FULLTEXT CATALOG`) make it fail.
+- Privileges, triggers and indexes that exist only in the database or in own SQL do not go over to a table created anew, and privileges are lost when a table changes its schema. A comment names the table.
+- `IDENTITY` can neither be added to an existing column nor removed from it. The script creates the table anew and copies the rows; dropping the old one stands at the end as a comment.
+- SQL Server cannot convert some types into each other, for example `int` into `date`. The column then has to be created anew and loses its values; the script has that as a comment.
+- New columns always stand at the end of the table; a comment names the tables whose order differs from the model.
 - For check constraints without a name the same holds as for MySQL and MariaDB.
 
 ## Selecting and editing

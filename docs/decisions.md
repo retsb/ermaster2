@@ -95,6 +95,11 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   is dropped and created. A key may have taken over an index that was there: if the index goes, the key is dropped and added around it. A wider identity column also needs
   `SET NO MAXVALUE`, or its numbers end where those of the old type do. Limits: unnamed checks that own SQL added are lost when an unnamed check of the model goes (the script says so),
   changed table options, the order of existing columns.
+- The migration script for SQL Server (`SqlServerMigration`, 2026-12-29, #202) runs in one transaction across its batches. After a failed batch the next ones would run outside of
+  it, so a guard behind each batch, also behind those of own SQL, rolls back and switches the execution off (`SET NOEXEC ON`). A column must not have a key, index, check or
+  default while its type or nullability changes (`sp_rename` only returns that it has failed, so the script checks that each time); they are dropped and added again. Which types `ALTER COLUMN` converts is in `SqlServerTypes.converts`, checked against the server for all
+  pairs; for the others the column is replaced, as a comment. `IDENTITY` cannot come or go, so the table gets a new one with a copy of the rows. Unnamed constraints are found with
+  `is_system_named`. A table moves to another schema with `ALTER SCHEMA … TRANSFER`. Limits: those of H2; computed columns, which the model does not have for SQL Server.
 
 ## Known limitations
 

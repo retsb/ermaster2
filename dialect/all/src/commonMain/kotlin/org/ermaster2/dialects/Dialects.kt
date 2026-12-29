@@ -13,6 +13,7 @@ import org.ermaster2.postgres.PostgresDialect
 import org.ermaster2.postgres.PostgresMigration
 import org.ermaster2.sqlite.SqliteDialect
 import org.ermaster2.sqlserver.SqlServerDialect
+import org.ermaster2.sqlserver.SqlServerMigration
 
 /** All databases ERMaster2 supports, each with its dialect module. */
 object Dialects {
@@ -31,6 +32,7 @@ object Dialects {
         Database.POSTGRESQL -> PostgresMigration
         Database.MYSQL, Database.MARIADB -> MysqlMigration
         Database.H2 -> H2Migration
+        Database.SQLSERVER -> SqlServerMigration
         else -> null
     }
 }
