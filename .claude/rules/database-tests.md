@@ -4,7 +4,7 @@ paths:
   - "core/dialect/**"
   - "core/db-import/**"
   - "core/edit/**/DatabaseConversion*.kt"
-  - "core/erm-import/src/testFixtures/**/StoredModel.kt"
+  - "core/erm-import/src/jvmTestFixtures/**/StoredModel.kt"
   - "corpus/showcase/**"
   - "corpus/public/**"
 ---

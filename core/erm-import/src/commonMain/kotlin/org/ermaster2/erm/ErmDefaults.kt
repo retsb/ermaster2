@@ -15,6 +15,9 @@ internal object ErmDefaults {
     private val currentTimeLabels = setOf("<CURRENT TIME>", "<現在日時>", "<현재일자>")
     private val emptyStringLabels = setOf("<EMPTY STRING>", "<空文字>", "<공백>")
 
+    /** A number starting with a digit, in the notation of `BigDecimal`. */
+    private val number = Regex("""\d+(\.\d*)?([eE][+-]?\d+)?""")
+
     fun convert(raw: String, typeId: String, sqlType: ErmSqlType?): ColumnDefault? {
         if (raw.isEmpty()) return null
         if (raw in currentTimeLabels) return ColumnDefault.Expression("CURRENT_TIMESTAMP")
@@ -24,7 +27,7 @@ internal object ErmDefaults {
             // unknown type (e.g. jsonb): ERMaster has no type and keeps the value unchanged
             typeId.isBlank() || sqlType == null -> false
             sqlType.kind == ErmTypeKind.NUMBER -> false
-            sqlType.kind == ErmTypeKind.TIMESTAMP -> raw.first().isDigit() && raw.toBigDecimalOrNull() == null
+            sqlType.kind == ErmTypeKind.TIMESTAMP -> raw.first().isDigit() && !number.matches(raw)
             else -> true
         }
         return if (quoted) ColumnDefault.Literal(raw) else ColumnDefault.Expression(raw)

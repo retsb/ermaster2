@@ -69,7 +69,7 @@ fun main() {
     queryParameter("file")?.let { url ->
         fetchText(
             url,
-            onText = { state.open(url.substringAfterLast('/').substringBefore('?'), it) },
+            onText = { state.open(url.substringBefore('?').substringBefore('#').substringAfterLast('/'), it) },
             onError = { state.message = Txt.webMain.cannotLoad(url = url, message = it) },
         )
     }
@@ -138,7 +138,7 @@ fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearanc
                             ViewerCanvas(state, renderer, Modifier.fillMaxSize())
                             if (state.fileName == null) {
                                 Text(
-                                    Txt.webMain.openErm2FileDropHere,
+                                    Txt.webMain.openFileDropHere,
                                     Modifier.align(Alignment.Center),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,

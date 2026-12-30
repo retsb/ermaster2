@@ -3,6 +3,7 @@ package org.ermaster2.postgres
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.erm.KnownDifferences
 import org.ermaster2.erm.ReferenceSql
+import org.ermaster2.erm.import
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory

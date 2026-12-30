@@ -90,6 +90,12 @@ private fun Overview(state: ViewerState) {
     Small(
         Txt.detailsPanel.viewOnlyNothingCanChanged,
     )
+    // last, since there may be hundreds; one text for the same reason
+    if (state.importNotes.isNotEmpty()) {
+        Spacer(Modifier.height(16.dp))
+        Label(Txt.detailsPanel.importNotes(count = state.importNotes.size))
+        Small(state.importNotes.joinToString("\n") { "• $it" })
+    }
 }
 
 @Composable

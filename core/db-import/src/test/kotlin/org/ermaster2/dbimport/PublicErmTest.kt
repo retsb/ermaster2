@@ -3,6 +3,7 @@ package org.ermaster2.dbimport
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.erm.TestCorpus
+import org.ermaster2.erm.import
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Relationship
 import org.junit.jupiter.api.DynamicTest

@@ -1642,9 +1642,9 @@ hell, auch wenn die App dunkel dargestellt wird, damit sie in Dokumentationen ei
 
 ## Web-Viewer
 
-Der Web-Viewer zeigt `.erm2`-Dateien im Browser an, ohne Installation. Er ist **nur zum Ansehen** da: Ändern und
-Speichern geht nur in der Desktop-App. `.erm`-Dateien öffnet er nicht; diese bitte in der App öffnen und als `.erm2`
-speichern.
+Der Web-Viewer zeigt `.erm2`-Dateien und ERMaster-Dateien (`.erm`) im Browser an, ohne Installation. Er ist **nur zum
+Ansehen** da: Ändern und Speichern geht nur in der Desktop-App. Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner;
+sie wird nicht hochgeladen.
 
 **Demo:** <https://retsb.github.io/ermaster2/viewer/?file=shop.erm2> zeigt das Beispielmodell `samples/shop.erm2`.
 
@@ -1652,6 +1652,8 @@ speichern.
 
 - **Öffnen:** Schaltfläche **Öffnen …** oder die Datei auf die Seite ziehen. Mit `?file=<Adresse>` in der Adresse der
   Seite wird eine Datei gleich beim Laden geöffnet, z. B. eine, die neben dem Viewer auf demselben Server liegt.
+- **ERMaster-Dateien (`.erm`)** liest er wie die App. Was dabei weggelassen oder umgedeutet wurde, steht rechts in der Übersicht unter
+  **Import-Hinweise**. Die Spalten von Views sind die in der Datei gespeicherten; nur die App leitet sie aus der Abfrage ab.
 - **Ansehen:** Ziehen mit der Maus oder Mausrad verschiebt, **Strg+Mausrad** zoomt. **Alles anzeigen** passt das
   Diagramm ein (das geschieht auch beim Öffnen und beim Reiterwechsel), **100 %** stellt die Originalgröße her.
   Die Reiter unten zeigen das ganze Diagramm oder eine Kategorie.

@@ -9,7 +9,8 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 
 - Standalone desktop app for Linux, Windows and macOS (packages for all three since 1.0.0; macOS unsigned, see #99).
 - Web (decision 2026-12-16): core modules are Kotlin Multiplatform (JVM + Wasm); a read-only web viewer (`web`,
-  Kotlin/Wasm) opens `.erm2` files in the browser. A web editor comes later (#10).
+  Kotlin/Wasm) opens `.erm2` files in the browser, since 2026-12-30 `.erm` files too (#222). A web editor is planned as a small beta in stages (#10):
+  viewer and editor become one program; what is difficult or complex is left out until there is demand.
 - Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
 - Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
 - `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,

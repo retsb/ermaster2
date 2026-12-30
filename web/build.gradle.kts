@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.compose)
 }
 
-// Read-only viewer for .erm2 files in the browser (Kotlin/Wasm), built on the same core and render modules as the app.
+// Read-only viewer for .erm2 and .erm files in the browser (Kotlin/Wasm), built on the same core and render modules as the app.
 kotlin {
     wasmJs {
         outputModuleName.set("ermaster2-viewer")
@@ -17,6 +17,7 @@ kotlin {
     sourceSets {
         wasmJsMain.dependencies {
             implementation(project(":core:format"))
+            implementation(project(":core:erm-import"))
             implementation(project(":core:edit"))
             implementation(project(":render"))
             implementation(project(":dialect:all"))

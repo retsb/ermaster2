@@ -17,7 +17,7 @@ fun chooseFile(onFile: (String, String) -> Unit): Unit = js(
     """{
         const input = document.createElement('input');
         input.type = 'file';
-        input.accept = '.erm2,application/json';
+        input.accept = '.erm2,.erm,application/json';
         input.onchange = () => {
             const file = input.files[0];
             if (file) file.text().then(text => onFile(file.name, text));

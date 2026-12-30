@@ -11,6 +11,7 @@ import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.Table
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -106,6 +107,22 @@ class ErmImporterUnitTest {
         val erflute = "<diagram><presenter>ERFlute</presenter><diagram_settings><database>MySQL</database></diagram_settings><diagram_walkers/></diagram>"
         val refused = assertFailsWith<IllegalArgumentException> { ErmImporter.import(erflute.byteInputStream()) }
         assertTrue("ERFlute" in refused.message!!)
+    }
+
+    @Test
+    fun `text as the web viewer passes it is read like a file, a DTD is refused`() {
+        val xml = erm(word(1, "größe", "integer"), table(1, "t", column(1, wordId = 1)))
+        assertEquals(import(xml), ErmImporter.import(xml))
+        assertEquals("größe", ErmImporter.import(xml).diagram.t("t").columns.single().name)
+        assertFails { ErmImporter.import("<!DOCTYPE diagram [<!ENTITY x \"y\">]><diagram>&x;</diagram>") }
+        assertFails { ErmImporter.import("no XML") }
+    }
+
+    @Test
+    fun `a time default that is a number stays an expression, another one starting with a digit is a value`() {
+        fun default(raw: String) = ErmDefaults.convert(raw, "timestamp", ErmSqlTypes.byId("timestamp"))
+        listOf("0", "20240101", "1.5", "1.", "2e3", "2E-3").forEach { assertEquals(ColumnDefault.Expression(it), default(it)) }
+        listOf("2024-01-01", "0000-00-00 00:00:00", "1 day", "1.2.3", "1e").forEach { assertEquals(ColumnDefault.Literal(it), default(it)) }
     }
 
     @Test

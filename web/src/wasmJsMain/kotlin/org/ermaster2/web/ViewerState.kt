@@ -5,14 +5,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.ermaster2.edit.CategoryEdits
+import org.ermaster2.erm.ErmImporter
 import org.ermaster2.format.NativeFormat
-import org.ermaster2.format.NativeFormatException
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Txt
 
 /** State of the viewer: the opened diagram, the category tab, the clicked element. Nothing is ever changed or saved. */
 class ViewerState {
     var diagram by mutableStateOf(Diagram())
+        private set
+
+    /** What the import of an ERMaster file left out or reinterpreted. */
+    var importNotes by mutableStateOf(emptyList<String>())
         private set
     var fileName by mutableStateOf<String?>(null)
         private set
@@ -33,20 +37,24 @@ class ViewerState {
     val shown: Diagram get() = CategoryEdits.view(diagram, activeCategoryId)
 
     fun open(name: String, text: String) {
-        if (name.endsWith(".erm", ignoreCase = true)) {
-            message = Txt.viewerState.pleaseOpenErmasterFilesErm
-            return
-        }
         try {
-            diagram = NativeFormat.read(text)
-        } catch (e: NativeFormatException) {
+            // .erm is XML, .erm2 is JSON; the address of a download need not end with the file name
+            if (name.endsWith(".erm", ignoreCase = true) || text.trimStart().startsWith("<")) {
+                val result = ErmImporter.import(text)
+                diagram = result.diagram
+                importNotes = result.warnings
+            } else {
+                diagram = NativeFormat.read(text)
+                importNotes = emptyList()
+            }
+        } catch (e: Exception) {
             message = Txt.viewerState.cannotOpen(name = name, message = e.message)
             return
         }
         fileName = name
         activeCategoryId = null
         selection = null
-        message = Txt.viewerState.opened(name = name)
+        message = if (importNotes.isEmpty()) Txt.viewerState.opened(name = name) else Txt.viewerState.openedWithNotes(name = name, count = importNotes.size)
         fitRequests++
     }
 

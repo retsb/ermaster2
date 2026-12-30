@@ -1611,9 +1611,9 @@ dark, so that they look the same in documentation.
 
 ## Web viewer
 
-The web viewer shows `.erm2` files in the browser, without installation. It is **for viewing only**: changing and saving
-is only possible in the desktop app. It does not open `.erm` files; please open them in the app and save them as
-`.erm2`.
+The web viewer shows `.erm2` files and ERMaster files (`.erm`) in the browser, without installation. It is **for viewing
+only**: changing and saving is only possible in the desktop app. A file you open or drop onto the page stays on your computer; it is not
+uploaded.
 
 **Demo:** <https://retsb.github.io/ermaster2/viewer/?file=shop.erm2> shows the sample model `samples/shop.erm2`.
 
@@ -1621,6 +1621,8 @@ is only possible in the desktop app. It does not open `.erm` files; please open 
 
 - **Open:** the button **Open …** or drop the file onto the page. With `?file=<address>` in the page's address, a file
   is opened right when the page loads, e.g. one that lies next to the viewer on the same server.
+- **ERMaster files (`.erm`)** are read as in the app. What was left out or reinterpreted is listed in the overview at the right under **Import notes**.
+  The columns of views are those stored in the file; only the app derives them from the query.
 - **Viewing:** dragging with the mouse or the mouse wheel pans, **Ctrl+mouse wheel** zooms. **Show everything** fits
   the diagram (this also happens when opening and when switching tabs), **100 %** restores the actual size. The tabs at
   the bottom show the whole diagram or a category.

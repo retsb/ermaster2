@@ -21,12 +21,6 @@ import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 import org.ermaster2.model.UniqueConstraint
 import org.ermaster2.model.ViewDefinition
-import org.w3c.dom.Element
-import java.io.InputStream
-import java.nio.file.Files
-import java.nio.file.Path
-import javax.xml.XMLConstants
-import javax.xml.parsers.DocumentBuilderFactory
 
 /** Result of an import: the model and notes on discarded or doubtful content. */
 data class ErmImportResult(val diagram: Diagram, val warnings: List<String>)
@@ -40,24 +34,14 @@ data class ErmImportResult(val diagram: Diagram, val warnings: List<String>)
  */
 object ErmImporter {
 
-    fun import(path: Path): ErmImportResult = Files.newInputStream(path).use { import(it) }
+    /** Reads the content of a file. On the JVM also a file or a stream (`ErmFiles.kt`). */
+    fun import(xml: String): ErmImportResult = import(parseXml(xml))
 
-    fun import(input: InputStream): ErmImportResult {
-        val root = parse(input)
+    internal fun import(root: XmlElement): ErmImportResult {
         require(root.tagName == "diagram") { Txt.ermImporter.notErmasterFileRootElement(tagName = root.tagName) }
         // ERFlute, a fork of ERMaster, writes a format of its own into files with the same ending
         require(root.child("presenter") == null && root.child("diagram_walkers") == null) { Txt.ermImporter.erfluteNotSupported }
         return ErmReader(root).read()
-    }
-
-    private fun parse(input: InputStream): Element {
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            // no DTDs and external entities (XXE protection)
-            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            isExpandEntityReferences = false
-        }
-        return factory.newDocumentBuilder().parse(input).documentElement
     }
 }
 
@@ -83,24 +67,22 @@ private class RawColumn(
     val word: RawWord,
     val referencedErmIds: List<String>,
     val relationErmIds: List<String>,
-    val element: Element,
+    val element: XmlElement,
 )
 
-private class RawRelation(val ermId: String, val sourceNodeErmId: String, val targetNodeErmId: String, val element: Element)
+private class RawRelation(val ermId: String, val sourceNodeErmId: String, val targetNodeErmId: String, val element: XmlElement)
 
-private class ErmReader(private val root: Element) {
+private class ErmReader(private val root: XmlElement) {
 
     private val warnings = mutableListOf<String>()
     private fun warn(message: String) = warnings.add(message)
 
     private val words = mutableMapOf<String, RawWord>()
-    private val columnGroups = mutableMapOf<String, List<Element>>()
+    private val columnGroups = mutableMapOf<String, List<XmlElement>>()
 
     /** Columns per table (new table ID → ERMaster column ID → column). */
     private val columnsByTable = mutableMapOf<String, LinkedHashMap<String, RawColumn>>()
 
-    /** All columns by their ERMaster ID (not unique for column groups: the first one wins). */
-    private val columnsByErmId = mutableMapOf<String, RawColumn>()
     private val relations = mutableMapOf<String, RawRelation>()
 
     /** Read first: column types depend on it. */
@@ -155,7 +137,7 @@ private class ErmReader(private val root: Element) {
 
     private fun reportIgnored() {
         val contents = root.child("contents")
-        fun count(parent: Element?, tag: String) = parent?.children(tag)?.size ?: 0
+        fun count(parent: XmlElement?, tag: String) = parent?.children(tag)?.size ?: 0
         count(contents, "image").takeIf { it > 0 }?.let { warn(Txt.ermImporter.insertedImageNotImported(count = it)) }
         count(root.child("sequence_set"), "sequence").takeIf { it > 0 }?.let { warn(Txt.ermImporter.sequenceNotImported(count = it)) }
         count(root.child("trigger_set"), "trigger").takeIf { it > 0 }?.let { warn(Txt.ermImporter.triggerNotImported(count = it)) }
@@ -173,12 +155,12 @@ private class ErmReader(private val root: Element) {
         }
     }
 
-    private fun readColumnsAndRelations(table: Element) {
+    private fun readColumnsAndRelations(table: XmlElement) {
         val tableId = tableId(table.text("id"))
         val columns = LinkedHashMap<String, RawColumn>()
         val tableName = table.text("physical_name")
 
-        for (e in table.child("columns")?.childElements().orEmpty()) {
+        for (e in table.child("columns")?.childElements.orEmpty()) {
             when (e.tagName) {
                 "normal_column" -> addColumn(e, tableId, columns, expandedFromGroup = false)
                 "column_group" -> {
@@ -201,7 +183,7 @@ private class ErmReader(private val root: Element) {
         }
     }
 
-    private fun addColumn(e: Element, tableId: String, into: MutableMap<String, RawColumn>, expandedFromGroup: Boolean) {
+    private fun addColumn(e: XmlElement, tableId: String, into: MutableMap<String, RawColumn>, expandedFromGroup: Boolean) {
         val ermId = e.text("id")
         // columns of a group appear in every table with the same ID; hence a new ID unique per table
         val id = if (expandedFromGroup) "c$ermId@$tableId" else "c$ermId"
@@ -216,7 +198,6 @@ private class ErmReader(private val root: Element) {
             element = e,
         )
         into[ermId] = column
-        columnsByErmId.putIfAbsent(ermId, column)
     }
 
     // ---------------------------------------------------------------- Resolving (semantics of NormalColumn)
@@ -263,7 +244,7 @@ private class ErmReader(private val root: Element) {
 
     // ---------------------------------------------------------------- Building the model
 
-    private fun buildTable(e: Element): Table {
+    private fun buildTable(e: XmlElement): Table {
         val tableId = tableId(e.text("id"))
         val name = trimmed(e.text("physical_name"), Txt.common.table)
         val rawColumns = columnsByTable.getValue(tableId)
@@ -322,7 +303,7 @@ private class ErmReader(private val root: Element) {
     }
 
     /** MySQL table properties of ERMaster (storage engine, character set, collation) as table options. */
-    private fun mysqlOptions(properties: Element?): String {
+    private fun mysqlOptions(properties: XmlElement?): String {
         if (database != Database.MYSQL || properties == null) return ""
         return listOfNotNull(
             properties.text("storage_engine").trim().ifEmpty { null }?.let { "ENGINE = $it" },
@@ -335,7 +316,7 @@ private class ErmReader(private val root: Element) {
      * A view becomes a node with [ViewDefinition]; its columns keep name, type and comment only
      * (no keys or constraints on views).
      */
-    private fun buildView(e: Element): Table {
+    private fun buildView(e: XmlElement): Table {
         val tableId = tableId(e.text("id"))
         val name = trimmed(e.text("physical_name"), Txt.common.view)
         val columns = columnsByTable.getValue(tableId).values.map { buildColumn(it, name) }.map {
@@ -452,7 +433,7 @@ private class ErmReader(private val root: Element) {
     /** Node IDs of the .erm file (shared by tables, notes, views …) → IDs of imported tables and notes. */
     private val nodeIds: Map<String, String> by lazy {
         buildMap {
-            root.child("contents")?.childElements().orEmpty().forEach { node ->
+            root.child("contents")?.childElements.orEmpty().forEach { node ->
                 val ermId = node.text("id")
                 when (node.tagName) {
                     "table", "view" -> put(ermId, tableId(ermId))
@@ -467,7 +448,7 @@ private class ErmReader(private val root: Element) {
      * not imported (views, images) are left out with a warning.
      */
     private fun readNoteConnections(): List<NoteConnection> {
-        val raw = root.child("contents")?.childElements().orEmpty()
+        val raw = root.child("contents")?.childElements.orEmpty()
             .flatMap { node -> node.child("connections")?.children("comment_connection").orEmpty() }
         val connections = raw.mapNotNull { e ->
             val source = nodeIds[e.text("source")] ?: return@mapNotNull null
@@ -497,7 +478,7 @@ private class ErmReader(private val root: Element) {
     private fun noteId(ermId: String) = "n$ermId"
 }
 
-private fun Element.toWord() = RawWord(
+private fun XmlElement.toWord() = RawWord(
     physicalName = text("physical_name"),
     logicalName = text("logical_name"),
     typeId = text("type"),
@@ -511,7 +492,7 @@ private fun Element.toWord() = RawWord(
     zerofill = text("zerofill") == "true",
 )
 
-private fun Element.bounds() = Bounds(
+private fun XmlElement.bounds() = Bounds(
     x = int("x") ?: 0,
     y = int("y") ?: 0,
     // ERMaster stores -1 for "automatic size"
@@ -520,13 +501,13 @@ private fun Element.bounds() = Bounds(
 )
 
 /** ERMaster stores -1 for "automatic". */
-private fun Element.anchor(xTag: String, yTag: String): Anchor? {
+private fun XmlElement.anchor(xTag: String, yTag: String): Anchor? {
     val x = int(xTag) ?: -1
     val y = int(yTag) ?: -1
     return if (x < 0 || y < 0) null else Anchor(x.toDouble(), y.toDouble())
 }
 
-private fun Element.color(): Rgb? = child("color")?.let { Rgb(it.int("r") ?: 0, it.int("g") ?: 0, it.int("b") ?: 0) }
+private fun XmlElement.color(): Rgb? = child("color")?.let { Rgb(it.int("r") ?: 0, it.int("g") ?: 0, it.int("b") ?: 0) }
 
 /** Formats types like ERMaster's Format.formatType for PostgreSQL (and MySQL). */
 internal object ErmTypes {
@@ -580,19 +561,3 @@ internal object ErmTypes {
         return type
     }
 }
-
-// Deliberately only direct children; the original loader searches all descendants (see analysis 4.2, item 5).
-internal fun Element.childElements(): List<Element> {
-    val nodes = childNodes
-    return (0 until nodes.length).mapNotNull { nodes.item(it) as? Element }
-}
-
-internal fun Element.children(tag: String): List<Element> = childElements().filter { it.tagName == tag }
-
-internal fun Element.child(tag: String): Element? = children(tag).firstOrNull()
-
-internal fun Element.text(tag: String): String = child(tag)?.textContent.orEmpty()
-
-internal fun Element.texts(tag: String): List<String> = children(tag).map { it.textContent.trim() }
-
-internal fun Element.int(tag: String): Int? = child(tag)?.textContent?.trim()?.toIntOrNull()
