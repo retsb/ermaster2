@@ -16,11 +16,13 @@ import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -135,6 +137,52 @@ class PropertiesDialogUiTest {
         doubleClickAt(700f, 500f)
         assertEquals(emptySet(), editor.dialog?.targets)
         onNodeWithTag("default-schema").assertExists()
+    }
+
+    @Test
+    fun `the icons below the columns move and delete the selected one`() = runDesktopComposeUiTest(1300, 760) {
+        val editor = editor()
+        show(editor)
+        editor.openDialog(setOf("t1"))
+        waitForIdle()
+        fun columns() = editor.diagram.table("t1")!!.columns.map { it.id }
+        val before = columns()
+        listOf("Nach oben", "Nach unten", "Löschen").forEach { onNodeWithContentDescription(it).assertIsNotEnabled() }
+
+        onNodeWithTag("name-${before[0]}").performClick()
+        onNodeWithContentDescription("Nach oben").assertIsNotEnabled()
+        onNodeWithContentDescription("Nach unten").performClick()
+        waitForIdle()
+        assertEquals(listOf(before[1], before[0]) + before.drop(2), columns())
+        assertEquals(before[0], editor.focusedColumnId)
+
+        onNodeWithContentDescription("Löschen").performClick()
+        waitForIdle()
+        assertEquals(before.drop(1), columns())
+        onNodeWithContentDescription("Löschen").assertIsNotEnabled()
+        onNodeWithTag("name-${before.last()}").performClick()
+        onNodeWithContentDescription("Nach unten").assertIsNotEnabled()
+
+        // moved and deleted in one dialog: one step
+        onNodeWithText("OK").performClick()
+        waitForIdle()
+        assertEquals(before.drop(1), columns())
+        editor.undo()
+        assertEquals(before, columns())
+    }
+
+    @Test
+    fun `switching to dialogs closes the name field on the canvas, so that a double click opens the dialog`() = runDesktopComposeUiTest(1300, 760) {
+        val editor = EditorState(diagram)
+        show(editor)
+        doubleClickAt(80f, 33f)
+        onNodeWithTag("inline-name").performTextReplacement("purchase")
+        editor.propertiesInDialogs = true
+        waitForIdle()
+        onNodeWithTag("inline-name").assertDoesNotExist()
+        assertEquals("purchase", editor.diagram.table("t1")?.name)
+        doubleClickAt(80f, 33f)
+        assertEquals(setOf("t1"), editor.dialog?.targets)
     }
 
     @Test

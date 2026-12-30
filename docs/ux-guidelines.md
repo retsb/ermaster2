@@ -88,7 +88,8 @@ selection and database, and putting rarely used settings behind a fold, not by l
   "Erweitert"/"Advanced" section. No fixed number of fields.
 - **What takes room in the panel has content** (decision 2026-12-23, #109): kind and name of the element stay in view while
   it scrolls, sections without content share one row of "+ …" buttons, more than two hints are folded into one line with
-  their numbers, frequent row actions (up, down, delete) are icons with a tooltip.
+  their numbers, frequent row actions (up, down, delete) are icons with a tooltip. They stand in a line of their own or beside "+ …",
+  never beside the label of a field, where they would seem to change its value (2026-12-30, #231).
 - Fields keep their content while it is invalid; the hint explains the problem. Never revert what the user typed.
 
 ## 5. Orientation on the canvas

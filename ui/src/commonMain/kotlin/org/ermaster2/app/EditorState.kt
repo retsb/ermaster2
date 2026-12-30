@@ -127,7 +127,17 @@ class EditorState(
     // ------------------------------------------------------------ Properties in dialogs
 
     /** The properties open in dialogs, there is no panel beside the canvas (setting of the app). */
-    var propertiesInDialogs by mutableStateOf(false)
+    var propertiesInDialogs: Boolean
+        get() = inDialogs
+        set(value) {
+            // a name field left open would take the double clicks that are to open a dialog
+            if (value != inDialogs && inlineEdit != null) {
+                inlineEdit = null
+                focusCanvas()
+            }
+            inDialogs = value
+        }
+    private var inDialogs by mutableStateOf(false)
 
     /** Dialog with the properties of [targets] (none: the model); its changes work at once, [start] is the state to go back to. */
     class PropertiesDialog internal constructor(val targets: Set<String>, internal val start: History<Diagram>, internal val external: ExternalChange?)

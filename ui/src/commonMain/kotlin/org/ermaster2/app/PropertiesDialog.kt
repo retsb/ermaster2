@@ -259,7 +259,10 @@ private fun ColumnsTab(editor: EditorState, table: Table) {
             ColumnHeader()
             table.columns.forEach { c -> key(c.id) { ColumnRow(editor, table, c, c.id in foreignKeys, details = false) } }
         },
-        buttons = { AddColumnButton(editor, table) },
+        buttons = {
+            AddColumnButton(editor, table)
+            ColumnActions(editor, table, selected)
+        },
         details = {
             if (selected == null) Text(Txt.propertiesDialog.selectColumn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else key(selected.id) {
