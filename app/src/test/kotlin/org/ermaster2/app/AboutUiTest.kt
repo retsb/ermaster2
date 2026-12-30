@@ -34,7 +34,7 @@ class AboutUiTest {
         assertEquals(expected, AppInfo.version)
         assertTrue("Apache License" in assertNotNull(AppInfo.legalText("LICENSE")))
         assertTrue("Third-party notices" in assertNotNull(AppInfo.legalText("THIRD-PARTY-NOTICES.md")))
-        assertTrue(AppInfo.manualUrl.endsWith("/docs/manual.md"))
+        assertTrue(ProjectLinks.manual.endsWith("/docs/manual.md"))
     }
 
     @Test
@@ -44,7 +44,7 @@ class AboutUiTest {
 
         onNodeWithTag("about-version").assertTextContains("Version ${AppInfo.version}")
         onNodeWithText("Lizenz: Apache License 2.0").assertExists()
-        onNodeWithText(AppInfo.PROJECT_URL).assertExists()
+        onNodeWithText(ProjectLinks.PROJECT).assertExists()
 
         onNodeWithText("Komponenten von Dritten").performClick()
         waitForIdle()
@@ -65,6 +65,6 @@ class AboutUiTest {
         setContent { AppTheme { Surface { AboutPanel(onClose = {}) } } }
         onNodeWithText("License: Apache License 2.0").assertExists()
         onNodeWithText("Third-party components").assertExists()
-        assertTrue(AppInfo.manualUrl.endsWith("/docs/manual.en.md"))
+        assertTrue(ProjectLinks.manual.endsWith("/docs/manual.en.md"))
     }
 }

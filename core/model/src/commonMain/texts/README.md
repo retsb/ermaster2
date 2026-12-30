@@ -40,8 +40,8 @@ between the languages. Tests check the German texts verbatim.
 ## Adding a language
 
 Add `<code>.properties` with every key, the entry to `Language` (`Texts.kt`, with the language's name in itself) and
-to the map `languages` in `core/model/build.gradle.kts`, the entry to `LanguageSetting` (`app`) and the menu item
-under "Einstellungen → Sprache", a UI test with a screenshot (as `LanguageUiTest` does for Japanese), and a note in
+to the map `languages` in `core/model/build.gradle.kts`, the entry to `LanguageSetting` (`ui`), whose menu item appears
+under "Einstellungen → Sprache", the characters of its name in the symbols font of the page (`.claude/rules/web.md`), a UI test with a screenshot (as `LanguageUiTest` does for Japanese), and a note in
 both manuals. Keep a glossary of the core terms next to the file (`glossary-<code>.md`), so that all texts use the
 same words.
 

@@ -37,3 +37,10 @@ kotlin {
 compose.resources {
     packageOfResClass = "org.ermaster2.web.resources"
 }
+
+// the dialog "About" shows the version
+tasks.named<ProcessResources>("wasmJsProcessResources") {
+    val version = project.version.toString()
+    inputs.property("version", version)
+    filesMatching("index.html") { filter { it.replace("@VERSION@", version) } }
+}

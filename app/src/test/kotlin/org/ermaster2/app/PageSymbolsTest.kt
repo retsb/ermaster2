@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import org.ermaster2.model.Language
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.FontMgr
 import java.nio.file.Files
@@ -29,6 +30,8 @@ class PageSymbolsTest {
                 .map { "${String(Character.toChars(it))} in ${file.name}" }
         }.toSet()
         assertEquals(emptySet(), missing)
+        // the menu names every language in itself, before the font for Japanese is there
+        Language.entries.forEach { l -> assertEquals("", l.nativeName.filter { c -> fonts.none { it.getUTF32Glyph(c.code) != 0.toShort() } }, l.code) }
     }
 
     private companion object {

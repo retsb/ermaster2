@@ -10,6 +10,7 @@ paths:
   that moving a file between them changes no import. What a platform does its own way is declared in `Platform.kt` (dialog
   window, clipboard, color choice, tooltip, fonts …); look there before adding another `expect`. The UI tests are in `app` and
   run the JVM side; `./gradlew build` compiles the Wasm side, which has no tests yet (#227).
+- Menu entries that app and page share are in `Menus.kt` (`MenuEntries`); `WindowMenu` shows them in the window, `PageMenuBar` in the page.
 - Every diagram change goes through `EditorState.edit(mergeKey)`; `EditorState` holds history, selection, tool and
   clipboard. Status messages that follow a language switch: `editor.say { Txt.… }`.
 - A field that writes to the model on every key has to allow for the model lagging behind: a value that comes back late must not replace what was typed

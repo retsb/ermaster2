@@ -88,6 +88,9 @@ class EditorState(
     /** Unsaved changes other than the options of the SQL export: only these keep an export waiting for saving. */
     val unsavedContent: Boolean get() = (path == null && imported) || diagram.copy(exportOptions = saved.exportOptions) != saved
 
+    /** Work would be lost with this document; an empty model that belongs to no file is none. */
+    val losesWork: Boolean get() = dirty && (path != null || imported || diagram != Diagram(database = diagram.database))
+
     /** The diagram comes from an import (file or database). */
     val imported: Boolean get() = importedFrom != null || importedName != null
 
@@ -331,9 +334,10 @@ class EditorState(
         cleanSelection()
     }
 
-    fun markSaved(target: FilePath) {
+    /** [target] holds [written], which is older than the model if somebody went on working while it was written. */
+    fun markSaved(target: FilePath, written: Diagram = diagram) {
         path = target
-        saved = diagram
+        saved = written
     }
 
     fun deleteSelection() {
@@ -564,6 +568,14 @@ class EditorState(
             return ModelCheck.check(d).also { issuesCache = Triple(d, language, it) }
         }
     val errors: List<ModelCheck.Issue> get() = issues.filter { it.isError }
+
+    /** The [errors] as a text for the question whether to go on in spite of them, which ends with [question]. */
+    fun errorsText(question: String): String {
+        val errors = errors
+        val shown = errors.take(15).joinToString("\n") { "• ${it.message}" } +
+            if (errors.size > 15) Txt.appMain.more(count = errors.size - 15) else ""
+        return Txt.appMain.modelContainsError(errorsCount = errors.size) + shown + "\n\n" + question
+    }
 
     private var missingIndexesCache: Pair<Diagram, List<Relationship>>? = null
 

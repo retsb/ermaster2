@@ -6,37 +6,99 @@ import kotlin.io.encoding.Base64
 
 /*
  * The few browser functions the page needs, as small pieces of JavaScript.
- * Files are read as text; a callback receives the file name and the content.
+ * Files are read as text.
  */
 
 /** Language of the browser, e.g. "de-DE". */
 fun browserLanguage(): String = js("navigator.language || 'en'")
 
-/** Opens the browser's file dialog. */
-fun chooseFile(onFile: (String, String) -> Unit): Unit = js(
+/** Whether the page may write to files the user chose (File System Access API: Chromium, not in a frame of another page). */
+fun writesFiles(): Boolean = js("typeof window.showSaveFilePicker === 'function' && window.self === window.top")
+
+/** Shows the browser's dialog for opening; [onFile] gets the handle of the file, `null` if the browser has none, its name, content and time. */
+fun chooseFile(onFile: (JsAny?, String, String, Double) -> Unit, onCancel: () -> Unit, onError: (String) -> Unit): Unit = js(
     """{
+        const read = (handle, file) => file.text().then(text => onFile(handle, file.name, text, file.lastModified));
+        const failed = e => e && e.name === 'AbortError' ? onCancel() : onError(String(e && e.message || e));
+        if (typeof window.showOpenFilePicker === 'function' && window.self === window.top) {
+            window.showOpenFilePicker({ types: [{ description: 'ERMaster2, ERMaster', accept: { 'application/json': ['.erm2'], 'application/xml': ['.erm'] } }] })
+                .then(handles => handles[0].getFile().then(file => read(handles[0], file))).catch(failed);
+            return;
+        }
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = '.erm2,.erm,application/json';
-        input.onchange = () => {
-            const file = input.files[0];
-            if (file) file.text().then(text => onFile(file.name, text));
-        };
+        input.addEventListener('change', () => { if (input.files[0]) read(null, input.files[0]).catch(failed); else onCancel(); });
+        input.addEventListener('cancel', () => onCancel());
         input.click();
     }""",
 )
 
-/** Files dropped anywhere onto the page. */
-fun onFileDropped(onFile: (String, String) -> Unit): Unit = js(
+/** Files dropped anywhere onto the page, as in [chooseFile]. */
+fun onFileDropped(onFile: (JsAny?, String, String, Double) -> Unit, onError: (String) -> Unit): Unit = js(
     """{
         document.addEventListener('dragover', e => e.preventDefault());
         document.addEventListener('drop', e => {
             e.preventDefault();
-            const file = e.dataTransfer && e.dataTransfer.files[0];
-            if (file) file.text().then(text => onFile(file.name, text));
+            const item = e.dataTransfer && Array.from(e.dataTransfer.items).find(i => i.kind === 'file');
+            const file = item && item.getAsFile();
+            if (!file) return;
+            // both have to be asked for before the event ends
+            const handle = item.getAsFileSystemHandle && window.showSaveFilePicker ? item.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null);
+            Promise.all([handle, file.text()])
+                .then(([h, text]) => onFile(h && h.kind === 'file' ? h : null, file.name, text, file.lastModified))
+                .catch(e => onError(String(e && e.message || e)));
         });
     }""",
 )
+
+/** Asks for a place to save at; [onHandle] gets the handle of the file and its name. */
+fun choosePlace(name: String, onHandle: (JsAny, String) -> Unit, onCancel: () -> Unit, onError: (String) -> Unit): Unit = js(
+    """{
+        window.showSaveFilePicker({ suggestedName: name, excludeAcceptAllOption: true, types: [{ description: 'ERMaster2', accept: { 'application/json': ['.erm2'] } }] })
+            .then(handle => onHandle(handle, handle.name))
+            .catch(e => e && e.name === 'AbortError' ? onCancel() : onError(String(e && e.message || e)));
+    }""",
+)
+
+/**
+ * Writes [text] to the file of [handle] and calls [onDone] with its new time. If its time is no longer [known] (0: do not look), calls
+ * [onChanged] instead. The browser asks the user for permission the first time.
+ */
+fun writeFile(handle: JsAny, text: String, known: Double, onDone: (Double) -> Unit, onChanged: () -> Unit, onRefused: () -> Unit, onError: (String) -> Unit): Unit = js(
+    """{
+        (async () => {
+            if (handle.requestPermission && await handle.requestPermission({ mode: 'readwrite' }) !== 'granted') return onRefused();
+            if (known > 0 && (await handle.getFile()).lastModified !== known) return onChanged();
+            // written to a copy, which takes the place of the file on closing
+            const out = await handle.createWritable();
+            await out.write(text);
+            await out.close();
+            onDone((await handle.getFile()).lastModified);
+        })().catch(e => e && e.name === 'NotAllowedError' ? onRefused() : onError(String(e && e.message || e)));
+    }""",
+)
+
+/** The browser asks its own question before it leaves the page while [unsaved] says so; its text cannot be chosen. */
+fun onLeaving(unsaved: () -> Boolean): Unit = js("window.addEventListener('beforeunload', e => { if (unsaved()) { e.preventDefault(); e.returnValue = true; } })")
+
+fun openPage(url: String): Unit = js("window.open(url, '_blank', 'noopener')")
+
+/** Where the mouse is, in CSS pixels, also while a menu keeps its movements from what lies behind. */
+fun onMouseMoved(onMove: (Double, Double) -> Unit): Unit = js("window.addEventListener('pointermove', e => onMove(e.clientX, e.clientY), true)")
+
+fun pixelRatio(): Double = js("window.devicePixelRatio || 1")
+
+/** Title of the browser's tab. */
+fun showTitle(title: String): Unit = js("{ document.title = title; }")
+
+/** The language of the page for the browser and for screen readers. */
+fun showLanguage(code: String): Unit = js("{ document.documentElement.lang = code; }")
+
+/** The version of ERMaster2, which the build writes into the page. */
+fun pageVersion(): String = js("document.querySelector('meta[name=ermaster2-version]').content")
+
+fun browserName(): String = js("navigator.userAgent")
 
 /** Value of a parameter in the page address, e.g. `?file=…`. */
 fun queryParameter(name: String): String? = js("new URLSearchParams(window.location.search).get(name)")
@@ -51,26 +113,30 @@ fun fetchText(url: String, onText: (String) -> Unit, onError: (String) -> Unit):
     }""",
 )
 
-private fun downloadUrl(name: String, url: String): Unit = js(
+// not as an address with the content in it, whose length browsers limit
+private fun downloadBase64(name: String, content: String, type: String): Unit = js(
     """{
+        const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(content), c => c.charCodeAt(0))], { type: type }));
         const a = document.createElement('a');
         a.href = url;
         a.download = name;
         document.body.appendChild(a);
         a.click();
         a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
     }""",
 )
 
-private fun textDataUrl(text: String, type: String): String = js(
-    "URL.createObjectURL(new Blob([text], { type: type }))",
+/** Hands a file to the user as a download. */
+fun download(name: String, bytes: ByteArray, type: String) = downloadBase64(name, Base64.encode(bytes), type)
+
+/** The name of the file an [address] leads to, readable; empty if it names none. */
+fun fileNameOf(address: String): String = js(
+    """{
+        const last = address.split(/[?#]/)[0].split('/').pop();
+        try { return decodeURIComponent(last).split('/').pop(); } catch (e) { return last; }
+    }""",
 )
-
-/** Offers a text file for download. */
-fun downloadText(name: String, text: String, type: String = "text/plain;charset=utf-8") = downloadUrl(name, textDataUrl(text, type))
-
-/** Offers binary content (e.g. a PNG image) for download. */
-fun downloadBytes(name: String, bytes: ByteArray, type: String) = downloadUrl(name, "data:$type;base64," + Base64.encode(bytes))
 
 /** Calls [onText] with what is typed into a text field, also with what an input method still composes. Returns what ends it. */
 fun onTextTyped(onText: (String) -> Unit): () -> Unit = js(
@@ -79,6 +145,18 @@ fun onTextTyped(onText: (String) -> Unit): () -> Unit = js(
         const types = ['beforeinput', 'input', 'compositionupdate'];
         types.forEach(t => window.addEventListener(t, listener, true));
         return () => types.forEach(t => window.removeEventListener(t, listener, true));
+    }""",
+)
+
+/**
+ * Keeps the selection of a text field within its text. When marked text is typed over, Compose 1.13 sometimes sets the selection from before
+ * on the shorter text; the browser refuses that, and the exception would stop the whole user interface (seen in WebKit, #226).
+ */
+fun keepSelectionInText(): Unit = js(
+    """{
+        const set = Selection.prototype.setBaseAndExtent;
+        const within = (node, offset) => node ? Math.min(offset, node.nodeType === Node.TEXT_NODE ? node.length : node.childNodes.length) : offset;
+        Selection.prototype.setBaseAndExtent = function (a, from, b, to) { return set.call(this, a, within(a, from), b, within(b, to)); };
     }""",
 )
 
