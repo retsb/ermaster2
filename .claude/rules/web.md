@@ -19,6 +19,6 @@ paths:
 - The editor in the page, for trying it until #226: `?edit`. Its keys and clipboard: `PageInput.kt` in `ui` (`docs/decisions.md`).
 - Test typing and keys with Playwright in Chromium, Firefox and WebKit (its stand-in for Safari), with pauses as a person makes them: right after a click the
   name field needs a moment (up to 150 ms in the development build) until it has the focus. For timing use the production build, it is several times faster.
-- Compose loads fonts for characters it lacks from `fonts.gstatic.com` by itself (`fontFallbackUrl` of `ComposeViewport`).
+- Compose would load fonts for characters it lacks from `fonts.gstatic.com` by itself; `ownFontsOnly` (`Main.kt`) switches that off for every `ComposeViewport`.
 - Downloads land in `~/Downloads`: move test files away afterwards.
 - Exported images of the render tests: `render/build/test-output/`.

@@ -14,6 +14,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - Clearer descriptions of the AI tools and commands for own SQL, deleting a policy and exporting an image (#220) (#221).
 
 ### Fixed
+- The web viewer no longer loads fonts from Google's servers for characters its own fonts lack; those show as boxes (#225) (#238).
 - Fast typing into a field no longer loses letters while a large model is still catching up, and keys pressed just before the name field of a new element opens no longer choose a tool (#225) (#238).
 - In the web viewer a notch of the mouse wheel no longer moves the model out of sight (#232) (#236).
 - After switching from the side panel to dialogs, a name field left open on the diagram no longer keeps the double click from opening the dialog (#231) (#235).
