@@ -49,7 +49,7 @@ You have `.erm` files and want to open them without Eclipse? Install ERMaster2 (
 - **Your `.erm` file stays as it is.** ERMaster2 only reads it and saves the model as a new `.erm2` file. It cannot write
   `.erm`, and it does not open the `.erm` files of the fork ERFlute.
 
-More in the manual: [files](docs/manual.en.md#files) and [how the database and its types are taken over](docs/manual.en.md#database).
+Step by step with pictures: [Open .erm files without Eclipse](https://retsb.github.io/ermaster2/open-erm-files/). More in the manual: [files](docs/manual.en.md#files) and [how the database and its types are taken over](docs/manual.en.md#database).
 
 ## Features
 
