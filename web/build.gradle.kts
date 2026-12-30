@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.compose)
 }
 
-// Read-only viewer for .erm2 and .erm files in the browser (Kotlin/Wasm), built on the same core and render modules as the app.
+// The web editor (Kotlin/Wasm): the user interface of the app in a page. Its file names still say viewer, which it was first.
 kotlin {
     wasmJs {
         outputModuleName.set("ermaster2-viewer")

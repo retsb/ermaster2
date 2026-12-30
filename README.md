@@ -27,7 +27,7 @@ It is built around three ideas:
 </picture>
 
 **[Download](https://github.com/retsb/ermaster2/releases)** for Linux, Windows and macOS (see [Installation](#installation)) ·
-[Website](https://retsb.github.io/ermaster2/) · [Try the web viewer](https://retsb.github.io/ermaster2/viewer/?file=shop.erm2) ·
+[Website](https://retsb.github.io/ermaster2/) · [Try it in the browser](https://retsb.github.io/ermaster2/viewer/?file=shop.erm2) ·
 User manual: [English](docs/manual.en.md), [German](docs/manual.md)
 
 > ERMaster2 is an independent project. It is not affiliated with, endorsed by or maintained by the authors of the
@@ -123,7 +123,7 @@ Step by step with pictures: [Open .erm files without Eclipse](https://retsb.gith
 - Saves in its own format `.erm2`: readable, diff-friendly JSON with a [description](docs/format.md) and a
   [JSON schema](docs/erm2.schema.json), so models can live in git and be edited by hand or by an AI tool. ERMaster2
   notices when the open file changes outside, shows what changed and takes it over as one undo step.
-- A read-only web viewer shows `.erm2` and `.erm` files in the browser, for people who do not have the app.
+- A web editor (first version, it cannot save yet) opens `.erm2` and `.erm` files in the browser, for people who do not have the app.
 
 A sample model to try: [samples/shop.erm2](samples/shop.erm2).
 
@@ -148,7 +148,7 @@ The packages are **not signed**, so the systems warn before the first start:
   **System Settings → Privacy & Security** and click **Open Anyway**. Alternatively, in the Terminal:
   `xattr -dr com.apple.quarantine /Applications/ermaster2.app`.
 
-The web viewer of a release (`ermaster2-viewer-<version>.zip`) is a folder of static files for any web server.
+The web editor of a release (`ermaster2-viewer-<version>.zip`) is a folder of static files for any web server.
 
 ## Documentation
 
@@ -174,8 +174,8 @@ Requirement: JDK 25. Gradle comes with the wrapper.
 ./gradlew :app:run                   # start the app
 ./gradlew :app:run --args="file.erm"
 ./gradlew :app:packageDistributionForCurrentOS   # installer (.deb/.rpm, .msi/.exe, .dmg)
-./gradlew :web:wasmJsBrowserDevelopmentRun        # web viewer in the browser (development server)
-./gradlew :web:wasmJsBrowserDistribution          # web viewer as static files: web/build/dist/wasmJs/productionExecutable/
+./gradlew :web:wasmJsBrowserDevelopmentRun        # web editor in the browser (development server)
+./gradlew :web:wasmJsBrowserDistribution          # web editor as static files: web/build/dist/wasmJs/productionExecutable/
 ```
 
 Installers have to be built on the respective operating system. The CI (`.github/workflows/build.yml`) tests
@@ -188,7 +188,7 @@ everything (also macOS and every database version) weekly and before a release. 
 workflow (`.github/workflows/release.yml`) builds all packages and creates a draft release with them and their
 checksums, which is published by hand.
 
-The **web viewer** needs WebGL2 in the browser. Its static files can be served by any web server; `?file=<address>`
+The **web editor** needs WebGL2 in the browser. Its static files can be served by any web server; `?file=<address>`
 opens a model right away.
 
 ### Modules
@@ -214,7 +214,7 @@ opens a model right away.
 | `app` | desktop app: window, menus, files, database import |
 | `mcp` | MCP tools for AI assistants, in the app and over stdio |
 | `cli` | command line `ermaster2-cli`, with the same operations |
-| `web` | read-only web viewer (Compose for Web, Kotlin/Wasm) |
+| `web` | web editor (Compose for Web, Kotlin/Wasm) |
 
 `core/model`, `core/edit`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform modules (JVM and
 Wasm); their tests run on the JVM. JVM only: file access, SVG export and deriving view columns (JSqlParser).

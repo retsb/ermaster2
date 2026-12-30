@@ -101,20 +101,26 @@ val AppDarkColors = darkColorScheme(
 )
 
 /** Material typography in the shipped Noto Sans, the font of the diagram; the system's fonts for characters it lacks. */
-val AppTypography: Typography by lazy {
+val AppTypography: Typography get() = typographyOf(uiFonts)
+
+private var typography: Pair<UiFonts, Typography>? = null
+
+/** Made once per set of fonts, so that texts are laid out anew only with other fonts. */
+private fun typographyOf(fonts: UiFonts): Typography {
+    typography?.let { (made, result) -> if (made === fonts) return result }
     val family = FontFamily(
-        Font("NotoSans-Regular", uiFonts.regular, FontWeight.Normal),
-        Font("NotoSans-Bold", uiFonts.bold, FontWeight.Bold),
+        Font("NotoSans-Regular", fonts.regular, FontWeight.Normal),
+        Font("NotoSans-Bold", fonts.bold, FontWeight.Bold),
     )
-    fun TextStyle.f() = copy(fontFamily = family)
+    fun TextStyle.f() = copy(fontFamily = family, fontFeatureSettings = fonts.features)
     val t = Typography()
-    Typography(
+    return Typography(
         displayLarge = t.displayLarge.f(), displayMedium = t.displayMedium.f(), displaySmall = t.displaySmall.f(),
         headlineLarge = t.headlineLarge.f(), headlineMedium = t.headlineMedium.f(), headlineSmall = t.headlineSmall.f(),
         titleLarge = t.titleLarge.f(), titleMedium = t.titleMedium.f(), titleSmall = t.titleSmall.f(),
         bodyLarge = t.bodyLarge.f(), bodyMedium = t.bodyMedium.f(), bodySmall = t.bodySmall.f(),
         labelLarge = t.labelLarge.f(), labelMedium = t.labelMedium.f(), labelSmall = t.labelSmall.f(),
-    )
+    ).also { typography = fonts to it }
 }
 
 /** Colors outside the Material scheme: key columns, warnings, SQL highlighting, tool icons and the diagram. */

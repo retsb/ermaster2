@@ -17,7 +17,7 @@ Inhalt:
 [Notizen](#notizen) ·
 [Kategorien](#kategorien) ·
 [Export](#export) ·
-[Web-Viewer](#web-viewer) ·
+[Web-Editor](#web-editor) ·
 [Tastenkürzel](#tastenkürzel)
 
 ## Oberfläche
@@ -1546,7 +1546,7 @@ einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und gehör
 
 ![SQL-Export mit Fehler](images/sql-export-errors.png)
 - Die gewählten Optionen stehen in der `.erm2`-Datei: Wer sie öffnet, bekommt dasselbe SQL, auch im
-  [Web-Viewer](#web-viewer) und über eine KI. Ein neues Modell beginnt mit den Standardwerten. Eine geänderte Option ist
+  [Web-Editor](#web-editor) und über eine KI. Ein neues Modell beginnt mit den Standardwerten. Eine geänderte Option ist
   eine Änderung am Modell, die sich rückgängig machen lässt und gespeichert werden will; exportieren können Sie trotzdem sofort.
 
 **SQLite:**
@@ -1642,30 +1642,27 @@ Ausdrücke fehlen (MariaDB kennt sie nicht).
 Reiter zeigt: das ganze Diagramm oder eine Kategorie. PNG wird in doppelter Auflösung erzeugt. Bilder sind immer
 hell, auch wenn die App dunkel dargestellt wird, damit sie in Dokumentationen einheitlich aussehen.
 
-## Web-Viewer
+## Web-Editor
 
-Der Web-Viewer zeigt `.erm2`-Dateien und ERMaster-Dateien (`.erm`) im Browser an, ohne Installation. Er ist **nur zum
-Ansehen** da: Ändern und Speichern geht nur in der Desktop-App. Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner;
+Der Web-Editor öffnet `.erm2`-Dateien und ERMaster-Dateien (`.erm`) im Browser, ohne Installation, zum Ansehen und Bearbeiten wie in der App.
+Er ist eine erste Fassung: Speichern kann er noch nicht, das geht nur in der Desktop-App. Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner;
 sie wird nicht hochgeladen.
 
 **Demo:** <https://retsb.github.io/ermaster2/viewer/?file=shop.erm2> zeigt das Beispielmodell `samples/shop.erm2`.
 
-![Web-Viewer](images/web-viewer.png)
+![Web-Editor](images/web-viewer.png)
 
 - **Öffnen:** Schaltfläche **Öffnen …** oder die Datei auf die Seite ziehen. Mit `?file=<Adresse>` in der Adresse der
-  Seite wird eine Datei gleich beim Laden geöffnet, z. B. eine, die neben dem Viewer auf demselben Server liegt.
-- **ERMaster-Dateien (`.erm`)** liest er wie die App. Was dabei weggelassen oder umgedeutet wurde, steht rechts in der Übersicht unter
-  **Import-Hinweise**. Die Spalten von Views sind die in der Datei gespeicherten; nur die App leitet sie aus der Abfrage ab.
-- **Ansehen:** Ziehen mit der Maus oder Mausrad verschiebt, **Strg+Mausrad** zoomt. **Alles anzeigen** passt das
-  Diagramm ein (das geschieht auch beim Öffnen und beim Reiterwechsel), **100 %** stellt die Originalgröße her.
-  Die Reiter unten zeigen das ganze Diagramm oder eine Kategorie.
-- **Details:** Ein Klick auf eine Tabelle, einen View, eine Notiz, eine Beziehung oder den Titel einer Kategorie zeigt
-  rechts deren Eigenschaften: bei Tabellen alle Spalten mit Typ, NOT NULL, UNIQUE, Identity, Default und Kommentar
-  sowie die Indizes, bei Views die Abfrage, bei Beziehungen die Spalten und ON DELETE/ON UPDATE.
+  Seite wird eine Datei gleich beim Laden geöffnet, z. B. eine, die neben der Seite auf demselben Server liegt.
+- **ERMaster-Dateien (`.erm`)** liest er wie die App. Was dabei weggelassen oder umgedeutet wurde, zeigt ein Klick auf **… Import-Hinweise** in der Statuszeile.
+  Die Spalten von Views bleiben, wie sie in der Datei stehen; nur die App leitet sie aus der Abfrage ab.
+- **Ansehen und Bearbeiten:** Palette, Zeichenfläche, Eigenschaften, Suche (**Strg+F**) und [Tastenkürzel](#tastenkürzel) wie in der App; Strg+N, Strg+T und Strg+W behält
+  der Browser. **Alles anzeigen** passt das Diagramm ein (das geschieht auch beim Öffnen), **100 %** stellt die Originalgröße her.
+- **Achtung:** Eine Datei, die du öffnest, ersetzt das Modell ohne Rückfrage, und beim Schließen der Seite gehen Änderungen verloren.
 - **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**,
   **SQL (MySQL)**, **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)**, **SQL (Oracle)** bzw. **SQL (SQL Server)** das DDL des ganzen Modells mit den im Modell gespeicherten [Optionen](#sql). Die Übersicht nennt die Datenbank.
 - **Sprache:** wie die Sprache des Browsers (Deutsch, Japanisch, sonst Englisch).
-- **Japanische Texte:** Ist die Oberfläche japanisch oder enthält das Modell japanische Namen oder Kommentare, lädt der Viewer einmalig die Schrift
+- **Japanische Texte:** Ist die Oberfläche japanisch, enthält das Modell japanische Namen oder Kommentare oder tippst du welche, lädt die Seite einmalig die Schrift
   Noto Sans JP nach (etwa 2,7 MB, die Zeichen von JIS X 0208). Seltene Kanji außerhalb davon erscheinen als Kästchen.
 - **Darstellung:** Die Schaltfläche **Darstellung** bietet „Wie der Browser“ (Standard), „Hell“ und „Dunkel“. Die Wahl
   merkt sich der Browser. Der PNG-Download ist immer hell.

@@ -7,13 +7,16 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 
 ### Added
 - The web viewer opens ERMaster's `.erm` files too, without installing anything, and lists what the import left out or reinterpreted (#222) (#228).
+- The web viewer became a first version of a web editor: models opened in the browser can be edited as in the app, with the same canvas, properties and search. It cannot save yet (#226) (#239).
 
 ### Changed
+- In the browser, damaged `.erm2` files are repaired on opening, as in the app, and import notes are behind a link in the status bar (#226) (#239).
 - Columns are easier to move and delete: in the dialog of a table the icons stand beside "+ Column", in the side panel in a line of their own instead of beside "Default" (#231) (#235).
 - The web viewer lays out large models much faster (#223) (#229).
 - Clearer descriptions of the AI tools and commands for own SQL, deleting a policy and exporting an image (#220) (#221).
 
 ### Fixed
+- The web viewer shows arrows and check marks instead of boxes (#226) (#239).
 - The web viewer no longer loads fonts from Google's servers for characters its own fonts lack; those show as boxes (#225) (#238).
 - Fast typing into a field no longer loses letters while a large model is still catching up, and keys pressed just before the name field of a new element opens no longer choose a tool (#225) (#238).
 - In the web viewer a notch of the mouse wheel no longer moves the model out of sight (#232) (#236).

@@ -109,13 +109,13 @@ private class Viewport(offset: Offset) {
 fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
     // same layout as everyone else, drawn in the colors of the theme
     val diagramColors = extraColors.diagram
-    val renderer = remember(diagramColors) { if (diagramColors == sharedRenderer.colors) sharedRenderer else DiagramRenderer(sharedRenderer.style, diagramColors) }
+    val renderer = sharedRenderer.let { shared -> remember(shared, diagramColors) { if (diagramColors == shared.colors) shared else DiagramRenderer(shared.style, diagramColors) } }
     val clicks = remember { ClickTracker() }
     // preview while dragging; only on release does it become an undo step
     var preview by remember(editor) { mutableStateOf<Diagram?>(null) }
     // a category tab shows only its members
     val shown = CategoryEdits.view(preview ?: editor.diagram, editor.activeCategoryId)
-    val layout = remember(shown) { renderer.layout(shown) }
+    val layout = remember(shown, renderer) { renderer.layout(shown) }
     val currentLayout by rememberUpdatedState(layout)
     val viewport = remember(editor) {
         Viewport(layout.bounds?.let { Offset(MARGIN - it.left, MARGIN - it.top) } ?: Offset(MARGIN, MARGIN))
@@ -767,8 +767,16 @@ private class ClickTracker {
     }
 }
 
+// observable: the page gets a font later and everything drawn or measured with the old ones has to follow
+private val rendererState = mutableStateOf(lazy { DiagramRenderer(diagramStyle()) })
+
 /** One renderer for the canvas and for calculations in the properties panel (fonts are loaded only once). */
-val sharedRenderer by lazy { DiagramRenderer(diagramStyle()) }
+val sharedRenderer: DiagramRenderer get() = rendererState.value.value
+
+/** Makes [sharedRenderer] anew after the fonts of [diagramStyle] changed. */
+internal fun renewRenderer() {
+    rendererState.value = lazy { DiagramRenderer(diagramStyle()) }
+}
 
 /**
  * Which language's glyphs Han characters take in the diagram: Japanese, Chinese and Korean fonts draw some of them

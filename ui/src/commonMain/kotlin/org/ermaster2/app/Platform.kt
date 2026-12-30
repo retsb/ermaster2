@@ -49,8 +49,8 @@ expect val resizeIcon: PointerIcon
 /** Local time as `HH:mm`. */
 expect fun timeOfDay(): String
 
-/** Noto Sans for the user interface, as font files. */
-class UiFonts(val regular: ByteArray, val bold: ByteArray)
+/** Noto Sans for the user interface, as font files. Other font [features] make Compose lay out every text anew, also those in another font. */
+class UiFonts(val regular: ByteArray, val bold: ByteArray, val features: String? = null)
 
 expect val uiFonts: UiFonts
 
