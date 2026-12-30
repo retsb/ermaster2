@@ -1317,6 +1317,7 @@ LibreOffice kopiert wurden, z. B. aus einem Datenkatalog. Eine Zeile beschreibt 
 
 - **Einfügen:** Zellen kopieren, Dialog öffnen, mit Strg+V ins Textfeld einfügen. Enthält die Zwischenablage beim Öffnen
   schon kopierte Zellen, stehen sie bereits im Feld. Zellgrenzen (Tabulatoren) erscheinen als `→`.
+  Ohne Kopfzeile gilt eine Zeile ohne Zellgrenzen als Tabellenname; enthält sie Leer- oder Sonderzeichen (ein Link, ein Satz), wird sie übersprungen.
 - **Kopfzeile:** Benennt die erste Zeile mindestens zwei Felder, gilt sie als Kopfzeile; die Reihenfolge ist dann
   beliebig, unbekannte Spalten werden ignoriert. Erkannt werden (deutsch oder englisch, Groß-/Kleinschreibung egal):
   **Tabelle**, **Schema**, **Spalte** (auch *Name*, *Feld*), **Logischer Name**, **Typ** (*Datentyp*), **Länge**,

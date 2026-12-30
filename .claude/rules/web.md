@@ -22,6 +22,8 @@ paths:
 - `EditorPage`, `PageState` and `PageHost` are in `commonMain` of `ui`, so that `PageUiTest` (`app`) can test menu, files and questions with a made-up host; only `BrowserHost` and
   `Browser.kt` need a browser. File dialogs cannot be driven there: replace `showSaveFilePicker`/`showOpenFilePicker` by functions that return handles of `navigator.storage.getDirectory()`.
   A browser opens only one file dialog per click or key: never put one after another without a question between them.
+- What the desktop's `Main.kt` shows for a state of `EditorState` (such as `PropertiesDialogWindow` for `dialog`), `EditorPage` has to show too. The UI tests cannot see that, since
+  `AppDialog` is a real window on the JVM: check it in the browser, also with "properties in dialogs", and Esc with the caret in a field (#226).
 - Test typing and keys with Playwright in Chromium, Firefox and WebKit (its stand-in for Safari), with pauses as a person makes them: right after a click the
   name field needs a moment (up to 150 ms in the development build) until it has the focus. For timing use the production build, it is several times faster.
 - Compose 1.13 can set a selection longer than the text when marked text is typed over, which WebKit answers with an exception that stops the user interface: `keepSelectionInText`

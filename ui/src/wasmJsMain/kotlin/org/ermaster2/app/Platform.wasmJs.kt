@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,7 +56,8 @@ actual fun AppDialog(title: String, width: Dp, height: Dp, onClose: () -> Unit, 
     }
     // a click beside it must not throw the input away
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
-        Surface(Modifier.size(width, height)) {
+        // the dialog's own Esc does not work while a text field has the focus
+        Surface(Modifier.size(width, height).onKeyEvent { closeByKey(it, onClose) }) {
             Column {
                 Text(title, Modifier.padding(start = 20.dp, top = 16.dp, end = 20.dp), style = MaterialTheme.typography.titleLarge)
                 Box(Modifier.weight(1f)) { content(page) }

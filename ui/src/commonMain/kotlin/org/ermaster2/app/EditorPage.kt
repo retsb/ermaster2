@@ -121,6 +121,7 @@ private fun PageDialogs(page: PageState, version: String, runtime: String) {
         PageDialog.ABOUT -> AppDialog(Txt.aboutDialog.title, 640.dp, 420.dp, ::close) { PageAboutPanel(version, runtime, page.host::show, ::close) }
         null -> {}
     }
+    editor.dialog?.let { key(it) { PropertiesDialogWindow(editor) } }
     // last, so that it lies on top of a dialog that led to it
     page.question?.let { question ->
         key(question) {

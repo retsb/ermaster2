@@ -18,6 +18,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - Clearer descriptions of the AI tools and commands for own SQL, deleting a policy and exporting an image (#220) (#221).
 
 ### Fixed
+- "Insert tables from a spreadsheet" no longer offers to make a table of a link or a sentence from the clipboard (#226) (#245).
 - Emptying an opened model counts as an unsaved change: the app asks before closing it or opening another one (#226) (#245).
 - The web viewer shows arrows and check marks instead of boxes (#226) (#239).
 - The web viewer no longer loads fonts from Google's servers for characters its own fonts lack; those show as boxes (#225) (#238).

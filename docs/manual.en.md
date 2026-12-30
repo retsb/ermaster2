@@ -1292,6 +1292,7 @@ e.g. from a data catalog. One row describes one column.
 
 - **Pasting:** copy the cells, open the dialog, paste into the text field with Ctrl+V. If the clipboard already holds
   copied cells when the dialog opens, they are in the field already. Cell borders (tabs) appear as `→`.
+  Without a header row, a row without cell borders counts as a table name; with spaces or special characters (a link, a sentence) it is skipped.
 - **Header row:** if the first row names at least two fields, it counts as a header row; the order is then free, and
   unknown columns are ignored. Recognized are (German or English, case does not matter): **Table**, **Schema**,
   **Column** (also *Name*, *Field*), **Logical name**, **Type** (*Data type*), **Length**, **Scale**, **NN**
