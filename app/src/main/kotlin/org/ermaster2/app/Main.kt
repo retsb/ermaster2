@@ -344,7 +344,7 @@ private fun app(args: Array<String>) = application {
             if (showMcp) McpDialog(mcp, onClose = { showMcp = false })
             if (showConvert) {
                 ConvertDialog(
-                    editor.diagram,
+                    editor.diagram, AppSettings.loadConvertTarget(editor.diagram.database), AppSettings::loadConvertChoices,
                     onSave = { target, choices, result ->
                         AppSettings.saveConvert(target, choices)
                         val saved = window.saveConverted(editor, target, result)

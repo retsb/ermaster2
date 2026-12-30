@@ -78,7 +78,7 @@ private fun readServer(database: Database, c: ServerConnection, driver: java.sql
 @Composable
 fun ServerImportDialog(database: Database, driver: java.sql.Driver, onImported: (ServerConnection, DbImportResult) -> Unit, onClose: () -> Unit) {
     val name = DialectConfig.of(database).name
-    AppDialog(Txt.serverImportDialog.import(name = name), 480.dp, 640.dp, onClose) {
+    AppDialog(Txt.serverImportDialog.import(name = name), 480.dp, 640.dp, onClose) { window ->
         val (connection, schemas) = remember { AppSettings.loadServerImport(database) }
         // H2 also reads database files
         val chooseFile = if (database == Database.H2) {

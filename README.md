@@ -210,7 +210,8 @@ opens a model right away.
 | `dialect/sqlserver` | SQL Server DDL generation, tested against SQL Server 2019 and 2025 (Testcontainers) |
 | `dialect/all` | lookup of the dialect of a model's database |
 | `render` | diagram layout and drawing (Skia): screen and export |
-| `app` | desktop UI (Compose) |
+| `ui` | the editor's user interface (Compose), without the desktop's windows and files |
+| `app` | desktop app: window, menus, files, database import |
 | `mcp` | MCP tools for AI assistants, in the app and over stdio |
 | `cli` | command line `ermaster2-cli`, with the same operations |
 | `web` | read-only web viewer (Compose for Web, Kotlin/Wasm) |

@@ -36,6 +36,7 @@ include(
     ":dialect:sqlserver",
     ":dialect:all",
     ":render",
+    ":ui",
     ":mcp",
     ":cli",
     ":app",

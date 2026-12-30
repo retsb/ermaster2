@@ -70,16 +70,17 @@ texts up to date while working on them (details, dated decisions, links to commi
 | `mcp` | MCP tools (`McpTools`) shared by the app's HTTP server (in `app`) and the stdio server (`--mcp-stdio`); details: `.claude/rules/mcp-cli.md` | JVM only; stdout belongs to the protocol |
 | `cli` | command line `ermaster2-cli`, derived from `McpTools`; details: `.claude/rules/mcp-cli.md` | JVM only; stdout holds only the result |
 | `render` | layout, hit tests, handles, drawing on `org.jetbrains.skia.Canvas`; `AutoArrange` (placing imported tables) | editor and export share the same code |
-| `app` | Compose UI; `EditorState` holds history, selection, tool, clipboard | every diagram change goes through `EditorState.edit(mergeKey)` |
+| `ui` | the editor's Compose UI (canvas, panels, dialogs, theme), shared by the desktop app and the coming web editor (#10); `EditorState` holds history, selection, tool, clipboard; what differs per platform is `expect`/`actual` in `Platform.kt` | every diagram change goes through `EditorState.edit(mergeKey)`; nothing of the JDK in `commonMain` |
+| `app` | the desktop app around it: window, menu bar, files, database import, settings, MCP server; also holds the UI tests | JVM only |
 | `web` | read-only web viewer (Kotlin/Wasm): open `.erm2` and `.erm`, view, PNG/SQL download | no editing yet (web editor is a backlog item) |
 
 **Before working in a module, read its file in `.claude/rules/`** (it loads by itself only when a matching file is opened with the
-Read tool, not through the shell): `app.md`, `web.md` (also `render`), `erm-import.md`, `mcp-cli.md` (also the launchers in `app`),
+Read tool, not through the shell): `app.md` (also `ui`), `web.md` (also `render`), `erm-import.md`, `mcp-cli.md` (also the launchers in `app`),
 `docs-site.md` (tutorial, conversion appendix, website), `database-tests.md` (dialects, `core/dialect`, `core/db-import`, the corpus scripts), `ci.md` (`.github`, failed CI runs).
 
 Adding a database: follow the checklist `docs/adding-a-database.md` and extend it.
 
-`core/model`, `core/edit`, `core/erm-import`, `core/ai-ops`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
+`core/model`, `core/edit`, `core/erm-import`, `core/ai-ops`, `core/dialect`, `core/format`, `render`, `ui` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
 code goes to `commonMain` unless it needs the JDK (then `jvmMain`, e.g. file access, SVG export, `ViewColumns`
 with JSqlParser); tests live in `jvmTest`.
 
@@ -123,7 +124,7 @@ Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker,
 | `core/db-import` (DDL import, importers) | `:core:db-import:test`, then the affected dialect's database test (the round trips live there) | 4 s + dialect |
 | `core/dialect` (code, JSON configuration) | `:core:dialect:jvmTest`, then every dialect whose configuration or rules changed | 2 s + dialect |
 | `render` | `:render:jvmTest`; look at `render/build/test-output/` | 5 s |
-| `app` | `:app:test` (UI tests, screenshots; `LargeModelTest`: the time of every function grows with the model, not with its square) | 80 s |
+| `ui`, `app` | `:ui:compileKotlinWasmJs :app:test` (UI tests, screenshots; `LargeModelTest`: the time of every function grows with the model, not with its square) | 80 s |
 | `dialect/sqlite`, `dialect/h2` | `:dialect:sqlite:jvmTest`, `:dialect:h2:jvmTest` (in-process) | 3–6 s |
 | `dialect/postgres` | `:dialect:postgres:jvmTest :dialect:postgres:databaseTest` (measured 2026-12-29, with the migrations) | 50 s |
 | `dialect/mysql` (MySQL and MariaDB) | `:dialect:mysql:jvmTest :dialect:mysql:databaseTest` (MySQL and MariaDB at once, data in tmpfs; measured 2026-12-29, with the migrations) | 80 s |

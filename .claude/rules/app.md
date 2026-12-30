@@ -1,10 +1,15 @@
 ---
 paths:
   - "app/**"
+  - "ui/**"
 ---
 
-# Desktop app (`app`)
+# User interface (`ui`) and desktop app (`app`)
 
+- `ui` (JVM + Wasm) holds the editor's user interface, `app` what only the desktop has. Both use the package `org.ermaster2.app`, so
+  that moving a file between them changes no import. What a platform does its own way is declared in `Platform.kt` (dialog
+  window, clipboard, color choice, tooltip, fonts …); look there before adding another `expect`. The UI tests are in `app` and
+  run the JVM side; `./gradlew build` compiles the Wasm side, which has no tests yet (#227).
 - Every diagram change goes through `EditorState.edit(mergeKey)`; `EditorState` holds history, selection, tool and
   clipboard. Status messages that follow a language switch: `editor.say { Txt.… }`.
 - Look and behavior: `docs/ux-guidelines.md`; colors from the Material 3 roles in `Theme.kt`.
@@ -19,7 +24,7 @@ paths:
   them with their still pictures (`.png`, for visitors who turned animations off) to `docs/images/`.
 - Trying the real app: skill `run-app` (Xvfb `:99`, xdotool, screenshots, clean stop).
 - App icon: source `app/icons/ermaster2.svg`; after changing it regenerate `ermaster2.png` (512 px), `ermaster2.ico`
-  (16–256 px) and `app/src/main/resources/ermaster2.png` (256 px, window icon) with ImageMagick. `ermaster2.icns` (macOS)
+  (16–256 px) and `ui/src/jvmMain/resources/ermaster2.png` (256 px, window icon) with ImageMagick. `ermaster2.icns` (macOS)
   is drawn with the margin macOS icons have: replace the `viewBox` by `-21 -21 298 298`, render 16, 32, 48, 128, 256, 512
   and 1024 px with `rsvg-convert`, pack them with `png2icns` (Debian: `librsvg2-bin`, `icnsutils`).
 - `.erm2` files open by double click (#5): `fileAssociation` in `app/build.gradle.kts`, `app/icons/ermaster2.desktop`

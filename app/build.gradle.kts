@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":core:format"))
     implementation(project(":dialect:all"))
     implementation(project(":render"))
+    implementation(project(":ui"))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)

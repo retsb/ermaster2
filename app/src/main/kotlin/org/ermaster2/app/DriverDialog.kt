@@ -30,7 +30,7 @@ import java.util.Locale
 /** Asks for the JDBC driver of [driver] when it is needed for the first time in this session. */
 @Composable
 fun DriverDialog(driver: JdbcDriver, onReady: (Driver) -> Unit, onClose: () -> Unit) {
-    AppDialog(Txt.driverDialog.databaseDriver, 620.dp, 380.dp, onClose) {
+    AppDialog(Txt.driverDialog.databaseDriver, 620.dp, 380.dp, onClose) { window ->
         DriverPanel(
             driver,
             download = { progress -> JdbcDrivers.download(driver, progress = progress) },

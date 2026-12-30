@@ -45,7 +45,6 @@ import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
-import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -317,7 +316,7 @@ class CompareUiTest {
     fun `tracked changes grow from the remembered state on, also across saving`(@TempDir dir: Path) = runDesktopComposeUiTest(width = 1400, height = 800) {
         val file = dir.resolve("shop.erm2")
         NativeFormat.write(old, file)
-        val editor = open(file).apply { comparison = OlderVersion(null, diagram, since = LocalTime.of(9, 5)) }
+        val editor = open(file).apply { comparison = OlderVersion(null, diagram, since = "09:05") }
         val tracked = editor.comparison!!
         show(editor)
         onNodeWithText("Änderungen seit 09:05").assertExists()
