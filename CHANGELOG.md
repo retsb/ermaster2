@@ -9,6 +9,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - The web viewer opens ERMaster's `.erm` files too, without installing anything, and lists what the import left out or reinterpreted (#222) (#228).
 
 ### Changed
+- The web viewer lays out large models much faster (#223) (#229).
 - Clearer descriptions of the AI tools and commands for own SQL, deleting a policy and exporting an image (#220) (#221).
 
 ## [1.3.0] – 2026-12-30
