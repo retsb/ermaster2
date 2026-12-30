@@ -14,6 +14,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - Clearer descriptions of the AI tools and commands for own SQL, deleting a policy and exporting an image (#220) (#221).
 
 ### Fixed
+- In the web viewer a notch of the mouse wheel no longer moves the model out of sight (#232) (#236).
 - After switching from the side panel to dialogs, a name field left open on the diagram no longer keeps the double click from opening the dialog (#231) (#235).
 
 ## [1.3.0] – 2026-12-30
