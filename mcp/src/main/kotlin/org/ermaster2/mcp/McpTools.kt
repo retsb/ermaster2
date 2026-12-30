@@ -290,7 +290,7 @@ object McpTools {
         Tool(
             "export_image",
             "Writes the diagram as an image file, like Export → Image in the app: PNG or SVG, by the file's extension; " +
-                "answers with the path and the size.",
+                "answers with the path and the size. For documents and for sharing. An existing file is refused unless overwrite is set.",
             props {
                 string("path", "Path of the .png or .svg file; $RELATIVE_PATHS. Default: " +
                     "<model name>.png next to the model's file (needed when the model has no file yet)")
@@ -346,8 +346,11 @@ object McpTools {
             listOf("extensions"),
         ) { host, a -> host.change { ModelOps.setExtensions(it, a.strings("extensions")) } },
         Tool(
-            "get_own_sql", "The model's own SQL, which the DDL contains unchanged: functions, types, triggers, grants and whatever else the model does not represent.",
-            props { string("name", "Name of one block (default: all)") }, emptyList(), readOnly = true,
+            "get_own_sql",
+            "Shows the model's own SQL: named blocks with functions, types, triggers, grants and whatever else the model does not represent, which the DDL contains as they are. " +
+                "Each block comes with its name, its position in the script (before_tables, before_views, at_end) and its full text, in the order of the script. " +
+                "Use it before set_own_sql changes a block; for the whole script use generate_ddl. An unknown name is refused with a list of the blocks.",
+            props { string("name", "Name of one block, upper and lower case do not matter (default: all blocks)") }, emptyList(), readOnly = true,
         ) { host, a -> host.read { ModelOps.ownSql(it, a.optString("name")) } },
         Tool(
             "set_own_sql",
@@ -363,8 +366,11 @@ object McpTools {
             listOf("name"),
         ) { host, a -> host.change { ModelOps.setOwnSql(it, a.string("name"), a.optString("sql"), a.optString("position"), a.optString("new_name"), a.optString("before")) } },
         Tool(
-            "delete_own_sql", "Deletes blocks of the model's own SQL.",
-            props { strings("names", "Names of the blocks") }, listOf("names"), destructive = true,
+            "delete_own_sql",
+            "Deletes named blocks of the model's own SQL (functions, types, triggers, grants …), so that the DDL no longer creates what they contain. Only whole blocks; to change the text " +
+                "of one use set_own_sql. Tables, columns, views and other blocks that use a deleted function or type stay as they are and may need a change. " +
+                "If one name is unknown, nothing is deleted, and the answer lists the blocks there are. A database is not touched.",
+            props { strings("names", "Names of the blocks, as get_own_sql shows them; upper and lower case do not matter") }, listOf("names"), destructive = true,
         ) { host, a -> host.change { ModelOps.deleteOwnSql(it, a.strings("names")) } },
         Tool(
             "drop_tables",
@@ -543,8 +549,10 @@ object McpTools {
             }
         },
         Tool(
-            "delete_policy", "Deletes a policy; row-level security of the table stays as it is.",
-            props { string("table", "Table name"); string("name", "Name of the policy") }, listOf("table", "name"), destructive = true,
+            "delete_policy",
+            "Deletes a policy of row-level security from a table (PostgreSQL). Whether row-level security is on stays as it is: if it is and no policy is left, PostgreSQL shows no rows " +
+                "to anyone it applies to; set_row_security turns it off. To change a policy use set_policy. An unknown name is refused with a list of the table's policies.",
+            props { string("table", "Table name"); string("name", "Name of the policy, exactly as describe_table shows it") }, listOf("table", "name"), destructive = true,
         ) { host, a -> host.change { ModelOps.dropPolicy(it, a.string("table"), a.string("name")) } },
         Tool(
             "add_unique_constraint", "Creates a unique constraint over columns of a table (for one column, unique in add_columns/update_column is simpler). Refused if these columns have one already.",
