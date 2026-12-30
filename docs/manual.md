@@ -1054,6 +1054,7 @@ Die Seitenleiste verschwindet, und das Diagramm bekommt ihren Platz. Die Wahl bl
   Doppelklick auf die **freie Fläche** öffnet die des Modells: Datenbank, Standardschema, Erweiterungen, eigenes SQL und Hinweise.
 - Dasselbe tun **Enter** für das ausgewählte Element, **Eigenschaften…** im Kontextmenü und **Bearbeiten → Eigenschaften…**. Sind
   mehrere Elemente ausgewählt, zeigt der Dialog, was sie gemeinsam haben, z. B. Farbe und Schema.
+- Im Reiter **Spalten** stehen die Symbole **↑**, **↓** und **✕** neben **+ Spalte**: Sie verschieben oder löschen die ausgewählte Spalte.
 - Namen im Diagramm ändert man in dieser Einstellung mit **F2** oder **Umbenennen** im Kontextmenü.
 
 ![Dialog einer Tabelle, Reiter „Spalten“](images/properties-dialog.png)
@@ -1235,7 +1236,8 @@ Im Panel einer Tabelle:
   - **Autoincrement** (SQLite): `AUTOINCREMENT` beim einzigen `INTEGER`-Primärschlüssel. (MySQL, MariaDB): `AUTO_INCREMENT` bei
     einer Ganzzahlspalte je Tabelle, die erste Spalte eines Schlüssels oder Index sein muss. (SQL Server): `IDENTITY` bei
     Ganzzahlen und `decimal`/`numeric` ohne Nachkommastellen, eine Spalte je Tabelle, nicht zusammen mit einem Default.
-  - **Kommentar**; mit den Symbolen **↑**, **↓** und **✕** oben rechts wird die Spalte verschoben oder gelöscht.
+  - **Kommentar**
+  - Mit den Symbolen **↑**, **↓** und **✕** in der eigenen Zeile direkt unter der Spalte wird sie verschoben oder gelöscht.
 
 ![Index im Panel bearbeiten](images/index-editor.png)
 

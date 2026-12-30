@@ -9,11 +9,13 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - The web viewer opens ERMaster's `.erm` files too, without installing anything, and lists what the import left out or reinterpreted (#222) (#228).
 
 ### Changed
+- Columns are easier to move and delete: in the dialog of a table the icons stand beside "+ Column", in the side panel in a line of their own instead of beside "Default" (#231) (#235).
 - The web viewer lays out large models much faster (#223) (#229).
 - Clearer descriptions of the AI tools and commands for own SQL, deleting a policy and exporting an image (#220) (#221).
 
 ### Fixed
 - In the web viewer a notch of the mouse wheel no longer moves the model out of sight (#232) (#236).
+- After switching from the side panel to dialogs, a name field left open on the diagram no longer keeps the double click from opening the dialog (#231) (#235).
 
 ## [1.3.0] – 2026-12-30
 
