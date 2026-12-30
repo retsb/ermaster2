@@ -5,6 +5,9 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 
 ## [Unreleased]
 
+### Changed
+- Clearer descriptions of the AI tools and commands for own SQL, deleting a policy and exporting an image (#220) (#221).
+
 ## [1.3.0] – 2026-12-30
 
 ### Added

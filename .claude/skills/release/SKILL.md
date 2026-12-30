@@ -40,9 +40,8 @@ admins. 1.2.0 was made this way; correct these steps when a release shows that s
    | [PostgreSQL Software Catalogue](https://www.postgresql.org/account/) | description, when something for PostgreSQL is new; changes may wait for a moderator | user |
    | [AlternativeTo](https://alternativeto.net/software/ermaster2/about/) | description, features, tags | user |
    | [Glama](https://glama.ai/mcp/servers/retsb/ermaster2) | version in the build steps (Admin → Dockerfile), then "Build & Release"; afterwards read the ratings of the tools (public on the page of each tool) | user, ratings Claude |
-   | [mcpservers.org](https://mcpservers.org/) | description, when the tools can do something new | user |
    | [PostgreSQL wiki](https://wiki.postgresql.org/wiki/Design_Tools) | the entry, once there is one | user |
    | GitHub | description and topics of the repository (`gh repo edit`), after asking the user | Claude |
    | Lists such as awesome-sqlite | only when a statement is no longer true | pull request |
 
-   New entries that #97 gains go into this table. Also do what issues and notes keep for "after the next release" (`gh issue list --search "next release"`).
+   Entries at mcpservers.org cannot be changed (2026-12-30). New entries that #97 gains go into this table. Also do what issues and notes keep for "after the next release" (`gh issue list --search "next release"`).
