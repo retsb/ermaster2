@@ -372,6 +372,20 @@ fun AddColumnButton(editor: EditorState, table: Table) {
     }) { Text(Txt.common.addColumn) }
 }
 
+/** Moves and deletes [column]; disabled without one. */
+@Composable
+fun ColumnActions(editor: EditorState, table: Table, column: Column?) {
+    val position = table.columns.indexOfFirst { it.id == column?.id }
+    fun move(by: Int) = column?.let { c -> editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, by) } }
+    ActionIcon(RowAction.UP, Txt.propertiesPanel.up, enabled = position > 0) { move(-1) }
+    ActionIcon(RowAction.DOWN, Txt.propertiesPanel.down, enabled = position in 0..<table.columns.lastIndex) { move(1) }
+    ActionIcon(RowAction.REMOVE, Txt.common.delete, enabled = position >= 0) {
+        column?.let { c -> editor.edit { DiagramEdits.deleteColumns(it, table.id, setOf(c.id)) } }
+        editor.focusedColumnId = null
+        editor.focusCanvas()
+    }
+}
+
 @Composable
 fun ColumnHeader() {
     Row(Modifier.padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -446,6 +460,8 @@ fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: Boolean,
             SmallCheckbox(c.notNull, Modifier.width(24.dp)) { v -> change("nn") { it.copy(notNull = v) } }
             SmallCheckbox(c.unique, Modifier.width(24.dp)) { v -> change("unique") { it.copy(unique = v) } }
         }
+        // a line of their own: beside a field they would seem to be about its value
+        if (expanded && details) Row(Modifier.align(Alignment.End)) { ColumnActions(editor, table, c) }
         if (expanded && details) ColumnDetails(editor, table, c, foreignKey, Modifier.padding(start = 24.dp, top = 4.dp, bottom = 4.dp))
     }
 }
@@ -466,17 +482,7 @@ fun ColumnDetails(editor: EditorState, table: Table, c: Column, foreignKey: Bool
             asExpression -> ColumnDefault.Expression(text)
             else -> ColumnDefault.Literal(text)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(Txt.propertiesPanel.defaultValue, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val position = table.columns.indexOfFirst { it.id == c.id }
-            ActionIcon(RowAction.UP, Txt.propertiesPanel.up, enabled = position > 0) { editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, -1) } }
-            ActionIcon(RowAction.DOWN, Txt.propertiesPanel.down, enabled = position < table.columns.lastIndex) { editor.edit { DiagramEdits.moveColumn(it, table.id, c.id, 1) } }
-            ActionIcon(RowAction.REMOVE, Txt.common.delete) {
-                editor.edit { DiagramEdits.deleteColumns(it, table.id, setOf(c.id)) }
-                editor.focusedColumnId = null
-                editor.focusCanvas()
-            }
-        }
+        Text(Txt.propertiesPanel.defaultValue, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         run {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CompactField(defaultText, { v -> change("default") { it.copy(default = default(v, expression)) } }, Modifier.weight(1f),

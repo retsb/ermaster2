@@ -1030,6 +1030,7 @@ disappears and the diagram gets its room. The choice is remembered.
   **empty canvas** opens those of the model: database, default schema, extensions, own SQL and hints.
 - **Enter** does the same for the selected element, and so do **Properties…** in the context menu and **Edit → Properties…**. With
   several elements selected the dialog shows what they have in common, e.g. color and schema.
+- In the tab **Columns** the icons **↑**, **↓** and **✕** stand beside **+ Column**: they move or delete the selected column.
 - Names in the diagram are changed with **F2** or **Rename** in the context menu when this setting is on.
 
 ![Dialog of a table, tab "Columns"](images/properties-dialog-en.png)
@@ -1210,7 +1211,8 @@ In the panel of a table:
   - **Autoincrement** (SQLite): `AUTOINCREMENT` on the single `INTEGER` primary key. (MySQL, MariaDB): `AUTO_INCREMENT`
     on one integer column per table, which must be the first column of a key or index. (SQL Server): `IDENTITY` on
     integers and `decimal`/`numeric` without decimal places, one column per table, not together with a default.
-  - **Comment**; the icons **↑**, **↓** and **✕** at the top right move or delete the column.
+  - **Comment**
+  - The icons **↑**, **↓** and **✕** in a line of their own right below the column move or delete it.
 
 ![Editing an index in the panel](images/index-editor-en.png)
 
