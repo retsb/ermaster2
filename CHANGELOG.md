@@ -12,6 +12,9 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - The web viewer lays out large models much faster (#223) (#229).
 - Clearer descriptions of the AI tools and commands for own SQL, deleting a policy and exporting an image (#220) (#221).
 
+### Fixed
+- In the web viewer a notch of the mouse wheel no longer moves the model out of sight (#232) (#236).
+
 ## [1.3.0] – 2026-12-30
 
 ### Added

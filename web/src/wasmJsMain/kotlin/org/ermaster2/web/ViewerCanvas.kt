@@ -81,8 +81,9 @@ fun ViewerCanvas(state: ViewerState, renderer: DiagramRenderer, modifier: Modifi
                 } else {
                     // Shift swaps the direction
                     val d = if (event.keyboardModifiers.isShiftPressed && delta.x == 0f) Offset(delta.y, 0f) else delta
-                    offset -= d * 40f
+                    offset -= d * density // browsers report CSS pixels, unlike the desktop, where a notch is about 1
                 }
+                change.consume() // or Ctrl+wheel would zoom the page as well
             }
             .pointerInput(Unit) {
                 awaitEachGesture {
