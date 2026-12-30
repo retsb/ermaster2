@@ -53,6 +53,7 @@ import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.edit.TsvTables
 import org.ermaster2.erm.ErmImporter
+import org.ermaster2.erm.import
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.format.read
 import org.ermaster2.format.write

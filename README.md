@@ -123,7 +123,7 @@ Step by step with pictures: [Open .erm files without Eclipse](https://retsb.gith
 - Saves in its own format `.erm2`: readable, diff-friendly JSON with a [description](docs/format.md) and a
   [JSON schema](docs/erm2.schema.json), so models can live in git and be edited by hand or by an AI tool. ERMaster2
   notices when the open file changes outside, shows what changed and takes it over as one undo step.
-- A read-only web viewer shows `.erm2` files in the browser, for people who do not have the app.
+- A read-only web viewer shows `.erm2` and `.erm` files in the browser, for people who do not have the app.
 
 A sample model to try: [samples/shop.erm2](samples/shop.erm2).
 
