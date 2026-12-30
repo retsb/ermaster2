@@ -15,13 +15,13 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +39,7 @@ import org.ermaster2.app.DialogBody
 import org.ermaster2.app.EditorState
 import org.ermaster2.app.MainLayout
 import org.ermaster2.app.ThemeSetting
+import org.ermaster2.app.Tool
 import org.ermaster2.app.ViewCommand
 import org.ermaster2.app.connectClipboard
 import org.ermaster2.app.connectShortcuts
@@ -53,8 +54,7 @@ import org.ermaster2.render.ImageExport
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     Texts.language = Language.of(browserLanguage())
-    // ?edit begins with an empty model in the editor
-    val page = PageState(editing = queryParameter("edit") != null)
+    val page = PageState()
     val appearance = PageAppearance()
     onFileDropped { name, text -> page.open(name, text) }
     // ?file=<address> opens a file right away, e.g. one published next to the viewer
@@ -72,7 +72,7 @@ fun main() {
 @OptIn(ExperimentalComposeUiApi::class)
 private val ownFontsOnly: ComposeViewportConfiguration.() -> Unit = { fontFallbackUrl = null }
 
-/** Viewer and editor in one: the same user interface as the app's, read only until "Edit". */
+/** The editor, with the same user interface as the app. */
 @Composable
 fun Page(page: PageState, appearance: PageAppearance) {
     if (!baseFontsLoaded()) return
@@ -86,14 +86,16 @@ fun Page(page: PageState, appearance: PageAppearance) {
     val editor = page.editor
     var showNotes by remember { mutableStateOf(false) }
     JapaneseFontOnDemand(editor)
+    // how to open a file is no longer of interest once somebody draws; the hints of the tools take its place
+    val drawing = editor.tool != Tool.SELECT || editor.history.canUndo
+    LaunchedEffect(drawing) { if (drawing && editor.message == Txt.webMain.openFileDropHere) editor.message = null }
     AppTheme {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Toolbar(page, appearance)
                 HorizontalDivider()
                 Box(Modifier.weight(1f)) {
-                    // while reading, the overview lists the notes
-                    MainLayout(editor) { if (editor.readOnly) editor.showOverview() else showNotes = true }
+                    MainLayout(editor) { showNotes = true }
                 }
             }
         }
@@ -120,14 +122,13 @@ private fun Toolbar(page: PageState, appearance: PageAppearance) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Button(onClick = { chooseFile { name, text -> page.open(name, text) } }) { Text(Txt.webMain.open) }
-        if (editor.readOnly) OutlinedButton(onClick = page::edit, enabled = editor.opened, modifier = Modifier.testTag("edit")) { Text(Txt.appMain.edit) }
         Spacer(Modifier.width(8.dp))
         Text(
-            if (editor.opened || !editor.readOnly) editor.name else Txt.webMain.ermaster2Viewer,
+            editor.name,
             Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium,
         )
-        val content = editor.opened || editor.history.canUndo
+        val content = editor.diagram.run { tables.isNotEmpty() || notes.isNotEmpty() || sqlBlocks.isNotEmpty() }
         val baseName = editor.name.substringBeforeLast('.').ifBlank { "diagram" }
 
         @Composable

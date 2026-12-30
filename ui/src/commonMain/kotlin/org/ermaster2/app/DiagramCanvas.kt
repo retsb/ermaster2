@@ -207,7 +207,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 .pointerHoverIcon(
                     when {
                         editor.tool != Tool.SELECT -> PointerIcon.Crosshair
-                        overCategoryGrip && !editor.readOnly -> moveIcon
+                        overCategoryGrip -> moveIcon
                         else -> PointerIcon.Default
                     },
                 )
@@ -219,10 +219,6 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                     // the name field opens in a moment: what is typed until then is no tool and no command
                     if (editor.inlineEdit != null && e.key != Key.Escape) return@onKeyEvent true
                     val ctrl = e.isCtrlPressed || e.isMetaPressed
-                    if (editor.readOnly) {
-                        if (e.key == Key.Escape) editor.selection = emptySet()
-                        return@onKeyEvent e.key == Key.Escape
-                    }
                     val step = if (e.isShiftPressed) 10 else 1
                     fun nudge(dx: Int, dy: Int): Boolean {
                         val ids = editor.selection
@@ -279,13 +275,8 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                         val l = currentLayout
 
                         if (event.buttons.isTertiaryPressed) {
-                            pan(down, viewport)
-                            return@awaitEachGesture
-                        }
-
-                        if (editor.readOnly) {
-                            if (event.buttons.isSecondaryPressed) follow(down) { }
-                            else if (!pan(down, viewport)) editor.selection = setOfNotNull(l.elementAt(start.x, start.y, tolerance = 5f / viewport.zoom))
+                            var previous = down.position
+                            follow(down) { p -> viewport.offset += p - previous; previous = p }
                             return@awaitEachGesture
                         }
 
@@ -444,7 +435,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 skia.save()
                 skia.translate(viewport.offset.x, viewport.offset.y)
                 skia.scale(viewport.zoom, viewport.zoom)
-                renderer.render(layout, skia, editor.selection, handleSize = if (editor.readOnly) 0f else 8f / viewport.zoom, highlight = editor.externalChange?.diff?.highlighted.orEmpty(),
+                renderer.render(layout, skia, editor.selection, handleSize = 8f / viewport.zoom, highlight = editor.externalChange?.diff?.highlighted.orEmpty(),
                     searchHits = editor.searchMatches.map { it.elementId }.toSet(),
                     reference = editor.alignReference.takeIf { editor.alignableCount >= 2 },
                     visible = visibleArea(viewport.offset.x, viewport.offset.y, viewport.zoom, size.width, size.height))
@@ -614,19 +605,6 @@ private suspend fun AwaitPointerEventScope.follow(down: PointerInputChange, onMo
         onMove(ch.position)
         ch.consume()
     }
-}
-
-/** Moves the view with the pressed pointer; `false` if it was only a click (small jitter does not count). */
-private suspend fun AwaitPointerEventScope.pan(down: PointerInputChange, viewport: Viewport): Boolean {
-    var previous = down.position
-    var moved = false
-    follow(down) { p ->
-        if (!moved && maxOf(abs(p.x - down.position.x), abs(p.y - down.position.y)) <= 3) return@follow
-        moved = true
-        viewport.offset += p - previous
-        previous = p
-    }
-    return moved
 }
 
 /** Selection tool: click, shift-click, move, marquee selection. */

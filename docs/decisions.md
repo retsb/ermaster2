@@ -8,16 +8,16 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 ## Decisions
 
 - Standalone desktop app for Linux, Windows and macOS (packages for all three since 1.0.0; macOS unsigned, see #99).
-- Web (decision 2026-12-16): core modules are Kotlin Multiplatform (JVM + Wasm); a web viewer (`web`,
-  Kotlin/Wasm) opens `.erm2` files in the browser, since 2026-12-30 `.erm` files too (#222). A web editor follows as a small beta in stages (#10):
-  viewer and editor are one program; what is difficult or complex is left out until there is demand.
-- One program for viewing and editing (2026-12-30, #226): the page starts read only (`EditorState.readOnly`: nothing a user can do changes the model) and "Edit"
-  switches the same document over; files opened after that are edited right away, as in the app. The page is about 0.5 MB larger than the viewer of 1.3.0
+- Web (decision 2026-12-16): core modules are Kotlin Multiplatform (JVM + Wasm); the page `web`
+  (Kotlin/Wasm) opens `.erm2` files in the browser, since 2026-12-30 `.erm` files too (#222). First a read-only viewer, it becomes a small web editor in stages (#10):
+  what is difficult or complex is left out until there is demand.
+- One program, no reading mode (2026-12-30, #226): the page is the editor, also for a model opened by a link. A mode only for looking at a model was built and dropped again
+  by the user's decision, since it would have to be maintained and tested besides the editor. The page is about 0.5 MB larger than the viewer of 1.3.0
   (gzip: code 1.48 instead of 0.99 MB; a first visit loads about 5.2 instead of 4.7 MB). The Japanese font is loaded when Japanese text comes up; `PageFonts.addFallback` then makes Compose lay out
   every text anew without losing focus or input. Symbols of the user interface that Noto Sans lacks (→ ▾ ✓ …) come from a font of 3 KB made of Noto Sans Math and
   Noto Sans Symbols 2 (`NotoSansSymbols-Subset.ttf`); a new symbol has to be added there (`PageSymbolsTest`).
-- Shared user interface (2026-12-30, #224): the editor's UI is the multiplatform module `ui`, used by the desktop app and by the page of the
-  web viewer and editor (#10). Its declarations are public, since `app` and the UI tests there use them; it is no API for others. In the browser the
+- Shared user interface (2026-12-30, #224): the editor's UI is the multiplatform module `ui`, used by the desktop app and by the web
+  editor (#10). Its declarations are public, since `app` and the UI tests there use them; it is no API for others. In the browser the
   columns of a view stay as stored, because the SQL parser that derives them runs on the JVM only.
 - The web viewer and editor ask no other server on their own (2026-12-30, #225): Compose's download of missing fonts from Google is off. Characters that neither
   Noto Sans nor the Japanese subset has, such as many Chinese ones, show as boxes.

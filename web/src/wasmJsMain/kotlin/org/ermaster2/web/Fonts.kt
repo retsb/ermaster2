@@ -71,8 +71,8 @@ fun JapaneseFontOnDemand(editor: EditorState) {
             // a preloaded font is the user interface's fallback for characters that Noto Sans lacks
             resolver.preload(FontFamily(Font("NotoSansJP-Regular", japanese, FontWeight.Normal)))
             PageFonts.addFallback(japanese)
-            // boxes have other widths; while editing, the view stays where it is
-            if (current.readOnly && current.searchQuery == null) current.view(ViewCommand.FIT_ALL)
+            // boxes have other widths; once somebody works on the model the view stays where it is
+            if (!current.history.canUndo && current.searchQuery == null) current.view(ViewCommand.FIT_ALL)
         }
     }
 }

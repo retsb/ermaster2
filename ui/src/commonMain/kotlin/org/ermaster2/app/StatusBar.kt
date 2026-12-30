@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
 fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
     val style = MaterialTheme.typography.bodySmall
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(editor.message ?: if (editor.readOnly) "" else editor.tool.hint, style = style, modifier = Modifier.weight(1f))
+        Text(editor.message ?: editor.tool.hint, style = style, modifier = Modifier.weight(1f))
         if (editor.importWarnings.isNotEmpty()) {
             Text(
                 if (editor.imported) Txt.appMain.importNotes(importWarningsCount = editor.importWarnings.size)
@@ -49,11 +49,9 @@ fun StatusBar(editor: EditorState, onShowWarnings: () -> Unit) {
                 style = style, color = MaterialTheme.colorScheme.primary,
             )
         }
-        if (!editor.readOnly) {
-            val errors = editor.errors.size
-            FindingCount(editor, isError = true, errors, "status-errors")
-            FindingCount(editor, isError = false, editor.issues.size - errors + editor.missingForeignKeyIndexes.size, "status-warnings")
-        }
+        val errors = editor.errors.size
+        FindingCount(editor, isError = true, errors, "status-errors")
+        FindingCount(editor, isError = false, editor.issues.size - errors + editor.missingForeignKeyIndexes.size, "status-warnings")
         ZoomMenu(editor)
         Text(
             DialectConfig.of(editor.diagram.database).name, Modifier.padding(horizontal = 8.dp).testTag("status-database"),

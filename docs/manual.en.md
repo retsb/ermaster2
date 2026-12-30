@@ -18,7 +18,7 @@ Contents:
 [Notes](#notes) ·
 [Categories](#categories) ·
 [Export](#export) ·
-[Web viewer](#web-viewer) ·
+[Web editor](#web-editor) ·
 [Keyboard shortcuts](#keyboard-shortcuts)
 
 ## User interface
@@ -1517,7 +1517,7 @@ model.
 
 ![SQL export with an error](images/sql-export-errors-en.png)
 - The chosen options are stored in the `.erm2` file: whoever opens it gets the same SQL, also in the
-  [web viewer](#web-viewer) and through an AI. A new model starts with the defaults. A changed option is a change of the
+  [web editor](#web-editor) and through an AI. A new model starts with the defaults. A changed option is a change of the
   model that can be undone and has to be saved; you can still export at once.
 
 **SQLite:**
@@ -1611,30 +1611,23 @@ indexes on expressions are missing (MariaDB has none).
 whole diagram or a category. PNG is generated at double resolution. Images are always light, even if the app is shown
 dark, so that they look the same in documentation.
 
-## Web viewer
+## Web editor
 
-The web viewer shows `.erm2` files and ERMaster files (`.erm`) in the browser, without installation. It opens a
-model **for viewing**; the button **Edit** opens it in the editor, a first version of the web editor. It cannot save yet, that is only possible in the desktop app. A file you open or drop onto the page stays on your computer; it is not
+The web editor opens `.erm2` files and ERMaster files (`.erm`) in the browser, without installation, for viewing and editing as in the app.
+It is a first version: it cannot save yet, that is only possible in the desktop app. A file you open or drop onto the page stays on your computer; it is not
 uploaded.
 
 **Demo:** <https://retsb.github.io/ermaster2/viewer/?file=shop.erm2> shows the sample model `samples/shop.erm2`.
 
-![Web viewer](images/web-viewer-en.png)
+![Web editor](images/web-viewer-en.png)
 
 - **Open:** the button **Open …** or drop the file onto the page. With `?file=<address>` in the page's address, a file
-  is opened right when the page loads, e.g. one that lies next to the viewer on the same server.
-- **ERMaster files (`.erm`)** are read as in the app. What was left out or reinterpreted is listed in the overview at the right under **Import notes**.
-  The columns of views are those stored in the file; only the app derives them from the query.
-- **Viewing:** dragging with the mouse or the mouse wheel pans, **Ctrl+mouse wheel** zooms. **Show everything** fits
-  the diagram (this also happens when opening and when switching tabs), **100 %** restores the actual size. The status bar
-  shows the zoom (click: choices), and the edge of the panel at the right can be dragged. The tabs at
-  the bottom show the whole diagram or a category.
-- **Edit:** the same palette, canvas and properties as in the app, with the same view as before. With `?edit` in the page's address the editor starts with
-  an empty model. A file you open then replaces the model without a question.
-- **Find:** **Ctrl+F**, as in [the app](#keyboard-shortcuts).
-- **Details:** a click on a table, a view, a note, a relationship or the title of a category shows its properties on
-  the right: for tables all columns with type, NOT NULL, UNIQUE, identity, default and comment, plus the indexes; for
-  views the query; for relationships the columns and ON DELETE/ON UPDATE.
+  is opened right when the page loads, e.g. one that lies next to the page on the same server.
+- **ERMaster files (`.erm`)** are read as in the app. A click on **… import notes** in the status bar shows what was left out or reinterpreted.
+  The columns of views stay as stored in the file; only the app derives them from the query.
+- **Viewing and editing:** palette, canvas, properties, search (**Ctrl+F**) and [keyboard shortcuts](#keyboard-shortcuts) as in the app; the browser keeps Ctrl+N, Ctrl+T and
+  Ctrl+W for itself. **Show everything** fits the diagram (this also happens when opening), **100 %** restores the actual size.
+- **Note:** a file you open replaces the model without a question, and changes are lost when the page is closed.
 - **Download:** **Image (PNG)** saves the tab shown at double resolution, **SQL (PostgreSQL)**, **SQL (MySQL)**,
   **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)**, **SQL (Oracle)** or **SQL (SQL Server)** the DDL of the whole model with the [options](#sql) stored in the model. The overview names the
   database.
