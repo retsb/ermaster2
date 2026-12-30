@@ -7,7 +7,7 @@ plugins {
  * The configuration files in src/commonMain/dialects become string constants (DialectSources), so that the JVM and the
  * Wasm build read them the same way, without a resource mechanism.
  */
-val generateDialectSources by tasks.registering {
+val generateDialectSources = tasks.register("generateDialectSources") {
     val input = layout.projectDirectory.dir("src/commonMain/dialects")
     val output = layout.buildDirectory.dir("generated/dialects/kotlin")
     inputs.dir(input)

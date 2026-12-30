@@ -7,7 +7,7 @@ plugins {
  * README there). They become the object `Txt` with one accessor per text, so that a wrong key is a compile error.
  * The build fails if a language lacks a key, has one more, or a text's placeholders differ between the languages.
  */
-val generateTexts by tasks.registering {
+val generateTexts = tasks.register("generateTexts") {
     val input = layout.projectDirectory.dir("src/commonMain/texts")
     val output = layout.buildDirectory.dir("generated/texts/kotlin")
     inputs.dir(input)
