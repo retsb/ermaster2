@@ -93,6 +93,7 @@ tasks.test {
     systemProperty("ermaster2.version", project.version.toString())
     // the sample models are input for the build cache besides the code
     inputs.dir(rootProject.file("samples")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("samples")
+    inputs.dir(rootProject.file("web/src/wasmJsMain")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("webPage")
     // settings in memory, so that tests neither read nor change those of the user
     systemProperty("java.util.prefs.PreferencesFactory", "org.ermaster2.app.MemoryPreferences")
 }

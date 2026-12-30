@@ -1644,8 +1644,8 @@ hell, auch wenn die App dunkel dargestellt wird, damit sie in Dokumentationen ei
 
 ## Web-Viewer
 
-Der Web-Viewer zeigt `.erm2`-Dateien und ERMaster-Dateien (`.erm`) im Browser an, ohne Installation. Er ist **nur zum
-Ansehen** da: Ändern und Speichern geht nur in der Desktop-App. Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner;
+Der Web-Viewer zeigt `.erm2`-Dateien und ERMaster-Dateien (`.erm`) im Browser an, ohne Installation. Er öffnet ein
+Modell **zum Ansehen**; die Schaltfläche **Bearbeiten** öffnet es im Editor, einer ersten Fassung des Web-Editors. Speichern kann er noch nicht, das geht nur in der Desktop-App. Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner;
 sie wird nicht hochgeladen.
 
 **Demo:** <https://retsb.github.io/ermaster2/viewer/?file=shop.erm2> zeigt das Beispielmodell `samples/shop.erm2`.
@@ -1658,14 +1658,18 @@ sie wird nicht hochgeladen.
   **Import-Hinweise**. Die Spalten von Views sind die in der Datei gespeicherten; nur die App leitet sie aus der Abfrage ab.
 - **Ansehen:** Ziehen mit der Maus oder Mausrad verschiebt, **Strg+Mausrad** zoomt. **Alles anzeigen** passt das
   Diagramm ein (das geschieht auch beim Öffnen und beim Reiterwechsel), **100 %** stellt die Originalgröße her.
+  Die Statuszeile zeigt den Zoom (Klick: Auswahl), die Kante des rechten Bereichs lässt sich ziehen.
   Die Reiter unten zeigen das ganze Diagramm oder eine Kategorie.
+- **Bearbeiten:** Palette, Zeichenfläche und Eigenschaften wie in der App, der Ausschnitt bleibt derselbe. Mit `?edit` in der Adresse der Seite beginnt der Editor
+  mit einem leeren Modell. Eine Datei, die du dann öffnest, ersetzt das Modell ohne Rückfrage.
+- **Suchen:** **Strg+F**, wie in [der App](#tastenkürzel).
 - **Details:** Ein Klick auf eine Tabelle, einen View, eine Notiz, eine Beziehung oder den Titel einer Kategorie zeigt
   rechts deren Eigenschaften: bei Tabellen alle Spalten mit Typ, NOT NULL, UNIQUE, Identity, Default und Kommentar
   sowie die Indizes, bei Views die Abfrage, bei Beziehungen die Spalten und ON DELETE/ON UPDATE.
 - **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**,
   **SQL (MySQL)**, **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)**, **SQL (Oracle)** bzw. **SQL (SQL Server)** das DDL des ganzen Modells mit den im Modell gespeicherten [Optionen](#sql). Die Übersicht nennt die Datenbank.
 - **Sprache:** wie die Sprache des Browsers (Deutsch, Japanisch, sonst Englisch).
-- **Japanische Texte:** Ist die Oberfläche japanisch oder enthält das Modell japanische Namen oder Kommentare, lädt der Viewer einmalig die Schrift
+- **Japanische Texte:** Ist die Oberfläche japanisch, enthält das Modell japanische Namen oder Kommentare oder tippst du welche, lädt die Seite einmalig die Schrift
   Noto Sans JP nach (etwa 2,7 MB, die Zeichen von JIS X 0208). Seltene Kanji außerhalb davon erscheinen als Kästchen.
 - **Darstellung:** Die Schaltfläche **Darstellung** bietet „Wie der Browser“ (Standard), „Hell“ und „Dunkel“. Die Wahl
   merkt sich der Browser. Der PNG-Download ist immer hell.

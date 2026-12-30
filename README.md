@@ -123,7 +123,7 @@ Step by step with pictures: [Open .erm files without Eclipse](https://retsb.gith
 - Saves in its own format `.erm2`: readable, diff-friendly JSON with a [description](docs/format.md) and a
   [JSON schema](docs/erm2.schema.json), so models can live in git and be edited by hand or by an AI tool. ERMaster2
   notices when the open file changes outside, shows what changed and takes it over as one undo step.
-- A read-only web viewer shows `.erm2` and `.erm` files in the browser, for people who do not have the app.
+- A web viewer shows `.erm2` and `.erm` files in the browser, for people who do not have the app; its button "Edit" opens a first version of a web editor.
 
 A sample model to try: [samples/shop.erm2](samples/shop.erm2).
 
@@ -214,7 +214,7 @@ opens a model right away.
 | `app` | desktop app: window, menus, files, database import |
 | `mcp` | MCP tools for AI assistants, in the app and over stdio |
 | `cli` | command line `ermaster2-cli`, with the same operations |
-| `web` | read-only web viewer (Compose for Web, Kotlin/Wasm) |
+| `web` | web viewer and editor (Compose for Web, Kotlin/Wasm) |
 
 `core/model`, `core/edit`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform modules (JVM and
 Wasm); their tests run on the JVM. JVM only: file access, SVG export and deriving view columns (JSqlParser).

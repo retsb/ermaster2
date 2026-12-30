@@ -1,4 +1,4 @@
-package org.ermaster2.web
+package org.ermaster2.app
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -25,16 +24,17 @@ import org.ermaster2.model.Identity
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 
-/** Read-only details of the clicked element; without a selection an overview of the diagram. */
+/** While the model is only looked at: details of the clicked element; without a selection an overview of the diagram. */
 @Composable
-fun DetailsPanel(state: ViewerState, modifier: Modifier = Modifier) {
-    val d = state.diagram
-    val id = state.selection
+fun DetailsPanel(editor: EditorState, modifier: Modifier = Modifier) {
+    val d = editor.diagram
+    val id = editor.selection.singleOrNull()
     Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp).testTag("details")) {
         val table = id?.let { d.table(it) }
         val note = d.notes.firstOrNull { it.id == id }
         val relationship = d.relationships.firstOrNull { it.id == id }
         val category = d.categories.firstOrNull { it.id == id }
+        val block = d.sqlBlocks.firstOrNull { it.id == id }
         when {
             table != null -> TableDetails(d, table)
             note != null -> {
@@ -68,17 +68,23 @@ fun DetailsPanel(state: ViewerState, modifier: Modifier = Modifier) {
                 Text(category.name, style = MaterialTheme.typography.titleMedium)
                 Small(Txt.detailsPanel.element(nodeIdsCount = category.nodeIds.size))
             }
-            else -> Overview(state)
+            // only the search leads here
+            block != null -> {
+                Heading(Txt.common.ownSql)
+                Text(block.name, style = MaterialTheme.typography.titleMedium)
+                Text(block.sql, style = MaterialTheme.typography.bodySmall)
+            }
+            else -> Overview(editor)
         }
     }
 }
 
 @Composable
-private fun Overview(state: ViewerState) {
-    val d = state.diagram
+private fun Overview(editor: EditorState) {
+    val d = editor.diagram
     Heading(Txt.common.diagram)
-    if (state.fileName != null) {
-        val database = org.ermaster2.dialect.DialectConfig.of(d.database).name
+    if (editor.opened) {
+        val database = DialectConfig.of(d.database).name
         Text(Txt.detailsPanel.database(database = database))
         Text(Txt.common.tablesCount(count = d.tables.count { !it.isView }))
         Text(Txt.detailsPanel.views(count = d.tables.count { it.isView }))
@@ -88,13 +94,13 @@ private fun Overview(state: ViewerState) {
         Spacer(Modifier.height(16.dp))
     }
     Small(
-        Txt.detailsPanel.viewOnlyNothingCanChanged,
+        Txt.detailsPanel.viewOnly,
     )
     // last, since there may be hundreds; one text for the same reason
-    if (state.importNotes.isNotEmpty()) {
+    if (editor.importWarnings.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
-        Label(Txt.detailsPanel.importNotes(count = state.importNotes.size))
-        Small(state.importNotes.joinToString("\n") { "• $it" })
+        Label(if (editor.imported) Txt.detailsPanel.importNotes(count = editor.importWarnings.size) else Txt.appMain.notesCount(importWarningsCount = editor.importWarnings.size))
+        Small(editor.importWarnings.joinToString("\n") { "• $it" })
     }
 }
 
@@ -115,7 +121,7 @@ private fun TableDetails(d: Diagram, table: Table) {
             else -> ""
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 2.dp)) {
-            Text(key, Modifier.width(24.dp), style = MaterialTheme.typography.labelSmall, color = if (c.primaryKey) LocalViewerExtras.current.primaryKey else LocalViewerExtras.current.foreignKey)
+            Text(key, Modifier.width(24.dp), style = MaterialTheme.typography.labelSmall, color = if (c.primaryKey) extraColors.primaryKey else extraColors.foreignKey)
             Column {
                 Text(
                     c.name,

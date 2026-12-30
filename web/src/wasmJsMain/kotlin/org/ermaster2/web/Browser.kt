@@ -5,7 +5,7 @@ package org.ermaster2.web
 import kotlin.io.encoding.Base64
 
 /*
- * The few browser functions the viewer needs, as small pieces of JavaScript.
+ * The few browser functions the page needs, as small pieces of JavaScript.
  * Files are read as text; a callback receives the file name and the content.
  */
 
@@ -72,7 +72,17 @@ fun downloadText(name: String, text: String, type: String = "text/plain;charset=
 /** Offers binary content (e.g. a PNG image) for download. */
 fun downloadBytes(name: String, bytes: ByteArray, type: String) = downloadUrl(name, "data:$type;base64," + Base64.encode(bytes))
 
-/** Hides the loading text of the page once the viewer runs. */
+/** Calls [onText] with what is typed into a text field, also with what an input method still composes. Returns what ends it. */
+fun onTextTyped(onText: (String) -> Unit): () -> Unit = js(
+    """{
+        const listener = e => { if (e.data) onText(e.data); };
+        const types = ['beforeinput', 'input', 'compositionupdate'];
+        types.forEach(t => window.addEventListener(t, listener, true));
+        return () => types.forEach(t => window.removeEventListener(t, listener, true));
+    }""",
+)
+
+/** Hides the loading text of the page once the user interface is there. */
 fun hideLoadingText(): Unit = js("{ const e = document.getElementById('loading'); if (e) e.remove(); }")
 
 /** Whether the browser (or the system behind it) prefers a dark appearance. */
@@ -83,7 +93,7 @@ fun onBrowserThemeChanged(onChange: (Boolean) -> Unit): Unit = js(
     "window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => onChange(e.matches))",
 )
 
-/** A value of the viewer kept in the browser's local storage; `null` if missing or storage is blocked. */
+/** A value of the page kept in the browser's local storage; `null` if missing or storage is blocked. */
 fun storedValue(key: String): String? = js("{ try { return localStorage.getItem('ermaster2.' + key); } catch (e) { return null; } }")
 
 fun storeValue(key: String, value: String): Unit = js("{ try { localStorage.setItem('ermaster2.' + key, value); } catch (e) { } }")

@@ -94,6 +94,15 @@ class EditorState(
     val name: String
         get() = path?.displayName ?: importedFrom?.displayName ?: importedName ?: Txt.editorState.untitled
 
+    /** The document was opened from a file, a database or an import, not begun empty. */
+    val opened: Boolean get() = path != null || imported
+
+    /**
+     * The model is only looked at (web viewer): what a user can do to change it has no effect, dragging moves the view, and
+     * [DetailsPanel] takes the place of palette and properties. Switching it off goes on with the same document.
+     */
+    var readOnly by mutableStateOf(false)
+
     var selection by mutableStateOf(emptySet<String>())
 
     /** New column whose name field should get the keyboard focus (set by "+ Spalte", cleared by the field). */
@@ -150,6 +159,7 @@ class EditorState(
 
     /** Opens the properties of [targets] (none: the model) in a dialog, those of a table with the cursor in its column [columnId]. */
     fun openDialog(targets: Set<String>, columnId: String? = focusedColumnId) {
+        if (readOnly) return
         acceptDialog()
         inlineEdit = null
         // own SQL belongs to the model: its dialog opens with the block
@@ -189,6 +199,7 @@ class EditorState(
 
     /** Edits the name of a table, view, note or category on the canvas, or the one of the table's column [columnId]. */
     fun editName(elementId: String, columnId: String? = null) {
+        if (readOnly) return
         val d = diagram
         val table = d.table(elementId)
         if (table == null && d.notes.none { it.id == elementId } && d.categories.none { it.id == elementId }) return
@@ -227,6 +238,7 @@ class EditorState(
      * in the same field) are merged into one undo step.
      */
     fun edit(mergeKey: Any? = null, change: (Diagram) -> Diagram) {
+        if (readOnly) return
         externalChange = null // editing on keeps an external change
         // view columns follow their queries (and the tables they read from)
         val next = ViewColumns.refresh(intoActiveCategory(diagram, change(diagram)), before = history.stepStart(mergeKey))
@@ -243,12 +255,14 @@ class EditorState(
     }
 
     fun undo() {
+        if (readOnly) return
         externalChange = null
         history = history.undo()
         cleanSelection()
     }
 
     fun redo() {
+        if (readOnly) return
         externalChange = null
         history = history.redo()
         cleanSelection()
@@ -337,7 +351,7 @@ class EditorState(
     }
 
     fun deleteSelection() {
-        if (selection.isEmpty()) return
+        if (readOnly || selection.isEmpty()) return
         // own SQL found by the search shows nowhere without the panel: only its dialog deletes it
         val ids = if (propertiesInDialogs && dialog == null) selection - diagram.sqlBlocks.map { it.id }.toSet() else selection
         edit { DiagramEdits.delete(it, ids) }
@@ -373,6 +387,7 @@ class EditorState(
      * With [at] (model coordinates, from the context menu) the top left element lands there.
      */
     fun paste(at: Point? = null) {
+        if (readOnly) return
         val text = clipboard.text.orEmpty()
         if (!text.contains("\"${NativeFormat.FORMAT}\"")) {
             say { Txt.editorState.clipboardContainsNoErmaster2Diagram }
@@ -395,6 +410,7 @@ class EditorState(
 
     /** Duplicates the selected tables and notes without touching the clipboard. */
     fun duplicateSelection() {
+        if (readOnly) return
         val fragment = ClipboardEdits.extract(diagram, selection)
         if (fragment.tables.isNotEmpty() || fragment.notes.isNotEmpty()) insert(fragment, PASTE_OFFSET)
     }

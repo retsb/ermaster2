@@ -87,6 +87,6 @@ actual val resizeIcon: PointerIcon = PointerIcon(Cursor(Cursor.E_RESIZE_CURSOR))
 
 actual fun timeOfDay(): String = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
 
-actual val uiFonts: UiFonts get() = UiFonts(BundledFonts.regular, BundledFonts.bold)
+actual val uiFonts: UiFonts by lazy { UiFonts(BundledFonts.regular, BundledFonts.bold) }
 
 actual fun diagramStyle(): DiagramStyle = DiagramStyle(fallbackLanguages = hanLanguages(Locale.getDefault().language))

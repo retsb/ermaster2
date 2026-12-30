@@ -2,6 +2,7 @@ package org.ermaster2.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,8 +49,8 @@ fun MainLayout(editor: EditorState, initialWidths: PanelWidths = PanelWidths(), 
                 widths = PanelWidths(if (palette == 0.dp) widths.palette else next.palette, if (properties == 0.dp) widths.properties else next.properties)
             }
             Row(Modifier.fillMaxSize()) {
-                Palette(editor, Modifier.width(fitted.palette.dp).fillMaxHeight())
-                Splitter("splitter-palette", { resize(palette = it) }, { widths = widths.copy(palette = PanelWidths.PALETTE); onWidths(widths) }) { onWidths(widths) }
+                if (!editor.readOnly) Palette(editor, Modifier.width(fitted.palette.dp).fillMaxHeight())
+                if (!editor.readOnly) Splitter("splitter-palette", { resize(palette = it) }, { widths = widths.copy(palette = PanelWidths.PALETTE); onWidths(widths) }) { onWidths(widths) }
                 if (comparison != null) {
                     ComparePanel(editor, comparison, Modifier.width((compareWidth - 1).dp).fillMaxHeight(), onShowScript, onEndComparison)
                     VerticalDivider()
@@ -57,12 +58,24 @@ fun MainLayout(editor: EditorState, initialWidths: PanelWidths = PanelWidths(), 
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     ExternalChangeBar(editor)
                     SearchBar(editor)
-                    DiagramCanvas(editor, Modifier.weight(1f).fillMaxWidth())
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        DiagramCanvas(editor, Modifier.fillMaxSize())
+                        if (editor.readOnly && !editor.opened) {
+                            Text(
+                                Txt.webMain.openFileDropHere, Modifier.align(Alignment.Center),
+                                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     HorizontalDivider()
                     CategoryTabs(editor)
                 }
-                if (!editor.propertiesInDialogs) Splitter("splitter-properties", { resize(properties = -it) }, { widths = widths.copy(properties = PanelWidths.PROPERTIES); onWidths(widths) }) { onWidths(widths) }
-                if (!editor.propertiesInDialogs) PropertiesPanel(editor, Modifier.width(fitted.properties.dp).fillMaxHeight())
+                val panel = editor.readOnly || !editor.propertiesInDialogs
+                if (panel) Splitter("splitter-properties", { resize(properties = -it) }, { widths = widths.copy(properties = PanelWidths.PROPERTIES); onWidths(widths) }) { onWidths(widths) }
+                if (panel) {
+                    val place = Modifier.width(fitted.properties.dp).fillMaxHeight()
+                    if (editor.readOnly) DetailsPanel(editor, place) else PropertiesPanel(editor, place)
+                }
             }
         }
         HorizontalDivider()

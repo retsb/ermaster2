@@ -1613,8 +1613,8 @@ dark, so that they look the same in documentation.
 
 ## Web viewer
 
-The web viewer shows `.erm2` files and ERMaster files (`.erm`) in the browser, without installation. It is **for viewing
-only**: changing and saving is only possible in the desktop app. A file you open or drop onto the page stays on your computer; it is not
+The web viewer shows `.erm2` files and ERMaster files (`.erm`) in the browser, without installation. It opens a
+model **for viewing**; the button **Edit** opens it in the editor, a first version of the web editor. It cannot save yet, that is only possible in the desktop app. A file you open or drop onto the page stays on your computer; it is not
 uploaded.
 
 **Demo:** <https://retsb.github.io/ermaster2/viewer/?file=shop.erm2> shows the sample model `samples/shop.erm2`.
@@ -1626,8 +1626,12 @@ uploaded.
 - **ERMaster files (`.erm`)** are read as in the app. What was left out or reinterpreted is listed in the overview at the right under **Import notes**.
   The columns of views are those stored in the file; only the app derives them from the query.
 - **Viewing:** dragging with the mouse or the mouse wheel pans, **Ctrl+mouse wheel** zooms. **Show everything** fits
-  the diagram (this also happens when opening and when switching tabs), **100 %** restores the actual size. The tabs at
+  the diagram (this also happens when opening and when switching tabs), **100 %** restores the actual size. The status bar
+  shows the zoom (click: choices), and the edge of the panel at the right can be dragged. The tabs at
   the bottom show the whole diagram or a category.
+- **Edit:** the same palette, canvas and properties as in the app, with the same view as before. With `?edit` in the page's address the editor starts with
+  an empty model. A file you open then replaces the model without a question.
+- **Find:** **Ctrl+F**, as in [the app](#keyboard-shortcuts).
 - **Details:** a click on a table, a view, a note, a relationship or the title of a category shows its properties on
   the right: for tables all columns with type, NOT NULL, UNIQUE, identity, default and comment, plus the indexes; for
   views the query; for relationships the columns and ON DELETE/ON UPDATE.
@@ -1635,7 +1639,7 @@ uploaded.
   **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)**, **SQL (Oracle)** or **SQL (SQL Server)** the DDL of the whole model with the [options](#sql) stored in the model. The overview names the
   database.
 - **Language:** like the browser's language (German, Japanese, otherwise English).
-- **Japanese text:** if the user interface is Japanese or the model has Japanese names or comments, the viewer loads the font Noto Sans JP once (about
+- **Japanese text:** if the user interface is Japanese, the model has Japanese names or comments or you type some, the page loads the font Noto Sans JP once (about
   2.7 MB, the characters of JIS X 0208). Rare kanji outside of it appear as boxes.
 - **Appearance:** the button **Appearance** offers "Like the browser" (default), "Light" and "Dark". The browser
   remembers the choice. The PNG download is always light.

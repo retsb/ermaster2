@@ -109,13 +109,13 @@ private class Viewport(offset: Offset) {
 fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
     // same layout as everyone else, drawn in the colors of the theme
     val diagramColors = extraColors.diagram
-    val renderer = remember(diagramColors) { if (diagramColors == sharedRenderer.colors) sharedRenderer else DiagramRenderer(sharedRenderer.style, diagramColors) }
+    val renderer = sharedRenderer.let { shared -> remember(shared, diagramColors) { if (diagramColors == shared.colors) shared else DiagramRenderer(shared.style, diagramColors) } }
     val clicks = remember { ClickTracker() }
     // preview while dragging; only on release does it become an undo step
     var preview by remember(editor) { mutableStateOf<Diagram?>(null) }
     // a category tab shows only its members
     val shown = CategoryEdits.view(preview ?: editor.diagram, editor.activeCategoryId)
-    val layout = remember(shown) { renderer.layout(shown) }
+    val layout = remember(shown, renderer) { renderer.layout(shown) }
     val currentLayout by rememberUpdatedState(layout)
     val viewport = remember(editor) {
         Viewport(layout.bounds?.let { Offset(MARGIN - it.left, MARGIN - it.top) } ?: Offset(MARGIN, MARGIN))
@@ -207,7 +207,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 .pointerHoverIcon(
                     when {
                         editor.tool != Tool.SELECT -> PointerIcon.Crosshair
-                        overCategoryGrip -> moveIcon
+                        overCategoryGrip && !editor.readOnly -> moveIcon
                         else -> PointerIcon.Default
                     },
                 )
@@ -219,6 +219,10 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                     // the name field opens in a moment: what is typed until then is no tool and no command
                     if (editor.inlineEdit != null && e.key != Key.Escape) return@onKeyEvent true
                     val ctrl = e.isCtrlPressed || e.isMetaPressed
+                    if (editor.readOnly) {
+                        if (e.key == Key.Escape) editor.selection = emptySet()
+                        return@onKeyEvent e.key == Key.Escape
+                    }
                     val step = if (e.isShiftPressed) 10 else 1
                     fun nudge(dx: Int, dy: Int): Boolean {
                         val ids = editor.selection
@@ -275,8 +279,13 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                         val l = currentLayout
 
                         if (event.buttons.isTertiaryPressed) {
-                            var previous = down.position
-                            follow(down) { p -> viewport.offset += p - previous; previous = p }
+                            pan(down, viewport)
+                            return@awaitEachGesture
+                        }
+
+                        if (editor.readOnly) {
+                            if (event.buttons.isSecondaryPressed) follow(down) { }
+                            else if (!pan(down, viewport)) editor.selection = setOfNotNull(l.elementAt(start.x, start.y, tolerance = 5f / viewport.zoom))
                             return@awaitEachGesture
                         }
 
@@ -435,7 +444,7 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                 skia.save()
                 skia.translate(viewport.offset.x, viewport.offset.y)
                 skia.scale(viewport.zoom, viewport.zoom)
-                renderer.render(layout, skia, editor.selection, handleSize = 8f / viewport.zoom, highlight = editor.externalChange?.diff?.highlighted.orEmpty(),
+                renderer.render(layout, skia, editor.selection, handleSize = if (editor.readOnly) 0f else 8f / viewport.zoom, highlight = editor.externalChange?.diff?.highlighted.orEmpty(),
                     searchHits = editor.searchMatches.map { it.elementId }.toSet(),
                     reference = editor.alignReference.takeIf { editor.alignableCount >= 2 },
                     visible = visibleArea(viewport.offset.x, viewport.offset.y, viewport.zoom, size.width, size.height))
@@ -607,6 +616,19 @@ private suspend fun AwaitPointerEventScope.follow(down: PointerInputChange, onMo
     }
 }
 
+/** Moves the view with the pressed pointer; `false` if it was only a click (small jitter does not count). */
+private suspend fun AwaitPointerEventScope.pan(down: PointerInputChange, viewport: Viewport): Boolean {
+    var previous = down.position
+    var moved = false
+    follow(down) { p ->
+        if (!moved && maxOf(abs(p.x - down.position.x), abs(p.y - down.position.y)) <= 3) return@follow
+        moved = true
+        viewport.offset += p - previous
+        previous = p
+    }
+    return moved
+}
+
 /** Selection tool: click, shift-click, move, marquee selection. */
 private suspend fun AwaitPointerEventScope.select(
     down: PointerInputChange,
@@ -767,8 +789,16 @@ private class ClickTracker {
     }
 }
 
+// observable: the page gets a font later and everything drawn or measured with the old ones has to follow
+private val rendererState = mutableStateOf(lazy { DiagramRenderer(diagramStyle()) })
+
 /** One renderer for the canvas and for calculations in the properties panel (fonts are loaded only once). */
-val sharedRenderer by lazy { DiagramRenderer(diagramStyle()) }
+val sharedRenderer: DiagramRenderer get() = rendererState.value.value
+
+/** Makes [sharedRenderer] anew after the fonts of [diagramStyle] changed. */
+internal fun renewRenderer() {
+    rendererState.value = lazy { DiagramRenderer(diagramStyle()) }
+}
 
 /**
  * Which language's glyphs Han characters take in the diagram: Japanese, Chinese and Korean fonts draw some of them

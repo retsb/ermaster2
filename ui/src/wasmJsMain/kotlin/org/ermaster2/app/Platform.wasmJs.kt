@@ -16,6 +16,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -144,10 +145,30 @@ actual fun timeOfDay(): String = js("new Date().toTimeString().slice(0, 5)")
 
 /** The fonts of the page, which has to load them before it shows the user interface. */
 object PageFonts {
-    lateinit var ui: UiFonts
+    private val fonts = mutableStateOf<UiFonts?>(null)
+    val ui: UiFonts get() = checkNotNull(fonts.value) { "The fonts are not loaded yet" }
 
-    /** Fonts for characters the first one lacks (Japanese), for the diagram; for the user interface the page has to preload them as well. */
-    var fallback: List<ByteArray> = emptyList()
+    /** Fonts for characters the first one lacks (symbols, Japanese), for the diagram. */
+    internal var fallback: List<ByteArray> = emptyList()
+        private set
+
+    /** The fonts the user interface starts with; [symbols] are the characters it needs besides those of the first two, preloaded for Compose. */
+    fun start(regular: ByteArray, bold: ByteArray, symbols: ByteArray) {
+        fallback = listOf(symbols)
+        fonts.value = UiFonts(regular, bold)
+    }
+
+    /**
+     * Adds a font for characters the first one lacks, also while the user interface is in use: texts and diagram are laid out anew,
+     * fields keep the focus. The page has to have it preloaded for Compose.
+     */
+    fun addFallback(font: ByteArray) {
+        val now = ui
+        fallback += font
+        // kerning is on anyway: this changes no text, but Compose has to lay all of them out again
+        fonts.value = UiFonts(now.regular, now.bold, features = "kern")
+        renewRenderer()
+    }
 }
 
 actual val uiFonts: UiFonts get() = PageFonts.ui

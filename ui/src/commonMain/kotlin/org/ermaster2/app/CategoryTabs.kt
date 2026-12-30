@@ -29,13 +29,19 @@ import org.ermaster2.model.Txt
 /** Tabs below the canvas: "Alle" ("All") and one per category. */
 @Composable
 fun CategoryTabs(editor: EditorState, modifier: Modifier = Modifier) {
+    fun show(categoryId: String?) {
+        editor.showCategory(categoryId)
+        // who only looks wants to see all of it
+        if (editor.readOnly) editor.view(ViewCommand.FIT_ALL)
+        editor.focusCanvas()
+    }
     Row(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp).testTag("category-tabs"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Tab(Txt.common.all, null, editor.activeCategoryId == null) { editor.showCategory(null); editor.focusCanvas() }
+        Tab(Txt.common.all, null, editor.activeCategoryId == null) { show(null) }
         editor.diagram.categories.forEach { c ->
-            Tab("${c.name} (${c.nodeIds.size})", c.color, editor.activeCategoryId == c.id) { editor.showCategory(c.id); editor.focusCanvas() }
+            Tab("${c.name} (${c.nodeIds.size})", c.color, editor.activeCategoryId == c.id) { show(c.id) }
         }
     }
 }
