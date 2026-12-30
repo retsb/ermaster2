@@ -11,6 +11,9 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 - Web (decision 2026-12-16): core modules are Kotlin Multiplatform (JVM + Wasm); a read-only web viewer (`web`,
   Kotlin/Wasm) opens `.erm2` files in the browser, since 2026-12-30 `.erm` files too (#222). A web editor is planned as a small beta in stages (#10):
   viewer and editor become one program; what is difficult or complex is left out until there is demand.
+- Shared user interface (2026-12-30, #224): the editor's UI is the multiplatform module `ui`, used by the desktop app and later by the web
+  editor (#10). Its declarations are public, since `app` and the UI tests there use them; it is no API for others. In the browser the
+  columns of a view stay as stored, because the SQL parser that derives them runs on the JVM only.
 - Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
 - Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
 - `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,

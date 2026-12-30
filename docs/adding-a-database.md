@@ -116,7 +116,7 @@ The database test becomes an abstract base class with one subclass per member (`
 - [ ] `core/dialect` `ModelCheck.kt`: rules that are not data (e.g. SQLite: AUTOINCREMENT only on the single INTEGER
       primary key, STRICT types). What the database lacks is reported by the generic `unsupported()` warnings driven
       by the features of the configuration.
-- [ ] `core/dialect` jvmMain `ViewColumns.kt`: naming of unnamed expressions (MySQL: the expression text) and which
+- [ ] `core/dialect` jvmMain `ViewColumns.jvm.kt`: naming of unnamed expressions (MySQL: the expression text) and which
       result types can be derived (branches on `d.database`).
 - [ ] A Docker-free unit test of the new rules (`MysqlModelCheckTest`): `build` runs no
       containers, only the task `databaseTest` does (#144).
@@ -242,7 +242,7 @@ The database test becomes an abstract base class with one subclass per member (`
 
 ## 6. UI
 
-- [ ] `app` `NewModelDialog.kt`: description of the database in the choice.
+- [ ] `ui` `NewModelDialog.kt`: description of the database in the choice.
 - [ ] Export options: those named in `export.options` of the configuration appear in the export window and are stored in the model.
 - [ ] Server databases: add the database to `SERVER_IMPORTS` in `ServerImportDialog.kt` (driver, default port, read
       function); the menu item and the stored connection (`<id>-import`) follow from it. The schema field shows only

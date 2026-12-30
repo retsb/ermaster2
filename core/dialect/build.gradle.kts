@@ -33,6 +33,8 @@ kotlin {
     jvm()
     wasmJs { browser() }
 
+    compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
+
     sourceSets {
         commonMain {
             kotlin.srcDir(generateDialectSources)
