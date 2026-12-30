@@ -1014,15 +1014,29 @@ fun CompactField(
     var focused by remember { mutableStateOf(false) }
     var active by remember { mutableStateOf(0) }
     var accepted by remember { mutableStateOf<String?>(null) }
+    // typed texts the model has got, but which have not come back as [value] yet
+    val sent = remember { mutableListOf<String>() }
     LaunchedEffect(value) {
-        if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
+        // an echo of what was typed: the field may be further already, and setting it back would lose letters (#225)
+        val echo = sent.lastIndexOf(value)
+        if (echo >= 0) sent.subList(0, echo + 1).clear()
+        else {
+            sent.clear()
+            if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
+        }
     }
     fun markAll() = state.edit { selection = TextRange(0, length) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(state) {
         snapshotFlow { state.text.toString() }.collect {
-            if (it != currentValue) {
+            if (it != (sent.lastOrNull() ?: currentValue)) {
+                sent += it
                 currentOnChange(it)
+                // typed and taken back at once: [value] never changes, and a later redo to the same text is no echo
+                scope.launch {
+                    repeat(2) { withFrameNanos { } }
+                    if (sent.lastOrNull() == currentValue) sent.clear()
+                }
                 if (it != accepted) { dismissed = false; active = 0 }
             }
         }

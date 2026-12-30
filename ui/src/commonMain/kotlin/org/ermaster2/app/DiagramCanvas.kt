@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.skiaCanvas
@@ -55,6 +56,7 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -133,7 +135,11 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
         pendingSource = null
         connector = null
     }
+    val density = LocalDensity.current.density
     val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    // another model in the same canvas: the focus does not change, so nobody would tell it
+    LaunchedEffect(editor) { editor.canvasFocused = focused }
     // the keys of the canvas work right away, without a click into it, and again after a name was entered
     // behind a dialog the focus stays in the dialog; closing it asks again
     LaunchedEffect(editor, editor.canvasFocusRequests) { if (editor.dialog == null) focus.requestFocus() }
@@ -206,9 +212,12 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                     },
                 )
                 .focusRequester(focus)
+                .onFocusChanged { focused = it.isFocused; editor.canvasFocused = focused }
                 .focusable()
                 .onKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    // the name field opens in a moment: what is typed until then is no tool and no command
+                    if (editor.inlineEdit != null && e.key != Key.Escape) return@onKeyEvent true
                     val ctrl = e.isCtrlPressed || e.isMetaPressed
                     val step = if (e.isShiftPressed) 10 else 1
                     fun nudge(dx: Int, dy: Int): Boolean {
@@ -219,9 +228,9 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                     when {
                         e.key == Key.Delete || e.key == Key.Backspace -> { editor.deleteSelection(); true }
                         ctrl && e.key == Key.A -> { editor.selectAll(); true }
-                        ctrl && e.key == Key.C -> { editor.copySelection(); true }
-                        ctrl && e.key == Key.X -> { editor.cutSelection(); true }
-                        ctrl && e.key == Key.V -> { editor.paste(); true }
+                        clipboardByKeys && ctrl && e.key == Key.C -> { editor.copySelection(); true }
+                        clipboardByKeys && ctrl && e.key == Key.X -> { editor.cutSelection(); true }
+                        clipboardByKeys && ctrl && e.key == Key.V -> { editor.paste(); true }
                         ctrl && e.key == Key.D -> { editor.duplicateSelection(); true }
                         e.key == Key.Escape -> {
                             if (pendingSource != null) editor.message = null
@@ -251,8 +260,9 @@ fun DiagramCanvas(editor: EditorState, modifier: Modifier) {
                     } else {
                         // mouse wheel/touchpad pans; Shift swaps the direction
                         val d = if (event.keyboardModifiers.isShiftPressed && delta.x == 0f) Offset(delta.y, 0f) else delta
-                        viewport.offset -= d * 40f
+                        viewport.offset -= wheelDistance(d, density)
                     }
+                    change.consume() // or Ctrl+wheel would zoom the web page as well
                 }
                 .pointerInput(editor) {
                     awaitEachGesture {

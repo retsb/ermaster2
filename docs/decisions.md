@@ -14,6 +14,10 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 - Shared user interface (2026-12-30, #224): the editor's UI is the multiplatform module `ui`, used by the desktop app and later by the web
   editor (#10). Its declarations are public, since `app` and the UI tests there use them; it is no API for others. In the browser the
   columns of a view stay as stored, because the SQL parser that derives them runs on the JVM only.
+- Keys and clipboard of the web editor (2026-12-30, #225): the page listens to the browser's own events (`PageInput.kt`), because Compose hands on a key typed
+  in a text field a frame later, too late to keep the browser from acting on it. Ctrl+N, Ctrl+T and Ctrl+W stay with the browser. Elements are copied and
+  pasted with the browser's clipboard events; only "Paste here" in the context menu has to ask for permission. Known limitation: keys that follow each other
+  within about 15 ms can change places while a change of the model takes longer than a frame (seen with automated typing only).
 - Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
 - Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
 - `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,

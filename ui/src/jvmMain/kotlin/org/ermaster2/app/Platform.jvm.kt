@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.DialogWindow
@@ -70,6 +71,11 @@ actual object SystemClipboard : TextClipboard {
         false // clipboard currently held by another program
     }
 }
+
+actual val clipboardByKeys = true
+
+/** A notch is about 1. */
+actual fun wheelDistance(delta: Offset, density: Float): Offset = delta * 40f
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

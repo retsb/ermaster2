@@ -62,6 +62,10 @@ import kotlin.coroutines.cancellation.CancellationException
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     Texts.language = Language.of(browserLanguage())
+    if (queryParameter("edit") != null) {
+        ComposeViewport("viewer") { EditorPage() }
+        return
+    }
     val state = ViewerState()
     val appearance = ViewerAppearance()
     onFileDropped { name, text -> state.open(name, text) }

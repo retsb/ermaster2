@@ -57,7 +57,7 @@ fun DiagramContextMenu(editor: EditorState, request: ContextMenuRequest, onDismi
             target == null -> {
                 val x = request.at.x.roundToInt()
                 val y = request.at.y.roundToInt()
-                Entry(Txt.contextMenu.pasteHere, "Strg+V", enabled = editor.canPaste, onClick = run { editor.paste(Point(x, y)) })
+                Entry(Txt.contextMenu.pasteHere, "Strg+V", enabled = editor.canPaste, onClick = run { editor.clipboard.refresh { editor.paste(Point(x, y)) } })
                 HorizontalDivider()
                 Entry(Txt.contextMenu.newTableHere, onClick = run { create(editor) { DiagramEdits.addTable(it, x, y) } })
                 Entry(Txt.contextMenu.newViewHere, onClick = run { create(editor) { DiagramEdits.addView(it, x, y) } })
