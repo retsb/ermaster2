@@ -22,7 +22,7 @@ kotlin {
 }
 
 // The oldest supported H2, for the database test: loaded from its jar in a class loader of its own
-val h2Oldest: Configuration by configurations.creating { isTransitive = false }
+val h2Oldest: Configuration = configurations.create("h2Oldest") { isTransitive = false }
 dependencies { h2Oldest(libs.h2.oldest) }
 
 /** Passes the jar of the oldest H2 to the test; the jar is an input, its path is not. */
