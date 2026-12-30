@@ -23,6 +23,16 @@ class TsvTablesTest {
     private val diagram = Diagram(tables = listOf(customer, Table("v1", "report", Bounds(400, 100), view = ViewDefinition("SELECT 1"))))
 
     @Test
+    fun `a link or a sentence from the clipboard is no table, a list of names is`() {
+        val link = TsvTables.plan("https://example.org/some/link?x=1", diagram, "customer")
+        assertTrue(link.isEmpty)
+        assertEquals(listOf("Zeile 1: „https://example.org/some/link?x=1“ ist kein Tabellenname, übersprungen."), link.messages)
+        assertTrue(TsvTables.plan("Bitte bis morgen erledigen.\nwww.example.org\nCREATE TABLE a (id int);", diagram).isEmpty)
+        val names = TsvTables.plan("orders\nsales.Order_Items\n顧客\n2024_orders\nhttps://example.org\ninvoice\tid", diagram)
+        assertEquals(listOf(null to "orders", "sales" to "Order_Items", null to "顧客", null to "2024_orders", null to "invoice"), names.tables.map { it.schema to it.name })
+    }
+
+    @Test
     fun `a header in any order and language names the fields, new tables and new columns of existing ones`() {
         val rows = listOf(
             listOf("Beschreibung", "Spalte", "Tabelle", "Datentyp", "Länge", "Nachkommastellen", "NN", "PK", "Standardwert"),

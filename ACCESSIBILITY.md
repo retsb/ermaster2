@@ -24,7 +24,7 @@ and how to report barriers.
 - The size of text and controls cannot be set in the app; it follows the system's scaling. There is no high-contrast
   scheme of its own.
 - The menu bar and the system dialogs (file chooser, color chooser) follow the operating system.
-- The web viewer is read only and also draws the diagram on a canvas.
+- The web editor draws its whole user interface, not only the diagram, on a canvas.
 
 ## Reporting barriers
 

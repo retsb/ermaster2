@@ -37,15 +37,17 @@ fun baseFontsLoaded(): Boolean {
 
 /**
  * Loads Noto Sans JP (a subset, still several MB) once Japanese text comes up: the Japanese user interface, a model with
- * Japanese text, or typing some.
+ * Japanese text, or typing some. [shown] are further texts of the page, such as the name of the file.
  */
 @Composable
-fun JapaneseFontOnDemand(editor: EditorState) {
+fun JapaneseFontOnDemand(editor: EditorState, shown: String) {
     var needed by remember { mutableStateOf(Texts.language == Language.JAPANESE) }
+    if (!needed && Texts.language == Language.JAPANESE) needed = true // chosen in the menu
     val resolver = LocalFontFamilyResolver.current
     val current by rememberUpdatedState(editor)
     if (!needed) {
-        LaunchedEffect(editor) { if (hasJapanese(editor.name) || hasJapanese(editor.diagram.toString())) needed = true }
+        LaunchedEffect(shown) { if (hasJapanese(shown)) needed = true }
+        LaunchedEffect(editor) { if (hasJapanese(editor.diagram.toString())) needed = true }
         // what comes in without typing, such as a paste; a large model is long, so not while somebody types
         val diagram = editor.diagram
         val query = editor.searchQuery.orEmpty()

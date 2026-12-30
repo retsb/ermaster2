@@ -27,6 +27,29 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Texts
 import org.ermaster2.model.Txt
 
+/** "Tables from a spreadsheet" for the open model; the one selected table takes rows without a table name. */
+@Composable
+fun InsertTablesDialog(editor: EditorState, onClose: () -> Unit) {
+    val selected = editor.diagram.tables.filter { it.id in editor.selection && !it.isView }.singleOrNull()
+    TsvDialog(
+        editor.diagram, selected?.let { t -> t.schema?.let { "$it.${t.name}" } ?: t.name }.orEmpty(),
+        onApply = { plan ->
+            onClose()
+            insertTsv(editor, plan)
+        },
+        onClose = onClose,
+    )
+}
+
+/** Inserts what [plan] describes (one undo step) and selects the tables it touched. */
+fun insertTsv(editor: EditorState, plan: TsvTables.Plan) {
+    var touched = emptySet<String>()
+    editor.edit { d -> TsvTables.apply(d, plan).also { touched = it.second }.first }
+    editor.selection = touched
+    editor.view(ViewCommand.FIT_ALL)
+    editor.say { Txt.appMain.insertedCtrlZUndoes(what = counted(plan.newTables, plan.newColumns)) }
+}
+
 /** "Tables from a spreadsheet": rows copied from Excel or LibreOffice become tables and columns of the model. */
 @Composable
 fun TsvDialog(diagram: Diagram, defaultTable: String, onApply: (TsvTables.Plan) -> Unit, onClose: () -> Unit) {

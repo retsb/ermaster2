@@ -1,0 +1,501 @@
+package org.ermaster2.app
+
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.ermaster2.edit.DiagramEdits
+import org.ermaster2.format.NativeFormat
+import org.ermaster2.model.Database
+import org.ermaster2.model.Diagram
+import org.ermaster2.model.Language
+import org.ermaster2.model.Texts
+import java.nio.file.Path
+import kotlin.io.path.readText
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The web editor's menu, files and questions (#226), with a made-up browser around it; its own file functions are tried in real browsers. */
+@OptIn(ExperimentalTestApi::class)
+class PageUiTest {
+
+    private class Host(override val ownsFiles: Boolean = true, override val asksWhere: Boolean = true) : PageHost {
+        override val language = "de-DE"
+        val settings = mutableMapOf<String, String>()
+        val saved = mutableListOf<Triple<FilePath?, String, String>>()
+        val exported = mutableListOf<String>()
+        var document: PageDocument? = null
+        var answer: suspend (name: String, overwrite: Boolean) -> SaveResult = { name, _ -> SaveResult.Saved(Path.of(name), downloaded = false) }
+        lateinit var unsaved: () -> Boolean
+        lateinit var dark: (Boolean) -> Unit
+
+        override fun followDark(onChange: (Boolean) -> Unit) { dark = onChange; onChange(false) }
+        override fun setting(key: String) = settings[key]
+        override fun keepSetting(key: String, value: String) { settings[key] = value }
+        var chosen: CompletableDeferred<PageDocument?>? = null
+        override suspend fun open() = chosen?.await() ?: document
+        override suspend fun save(file: FilePath?, name: String, text: String, overwrite: Boolean): SaveResult {
+            saved += Triple(file, name, text)
+            return answer(name, overwrite)
+        }
+        override fun export(name: String, bytes: ByteArray, type: String) { exported += name }
+        override fun askBeforeLeaving(unsaved: () -> Boolean) { this.unsaved = unsaved }
+        override fun show(url: String) = Unit
+    }
+
+    private fun page(host: Host) = PageState(host, CoroutineScope(Dispatchers.Unconfined))
+
+    private fun table(name: String, d: Diagram = Diagram()) =
+        DiagramEdits.addTable(d, 10, 10).let { (next, id) -> next.copy(tables = next.tables.map { if (it.id == id) it.copy(name = name) else it }) }
+
+    private fun document(name: String, diagram: Diagram = table("t")) = PageDocument(Path.of(name), NativeFormat.write(diagram))
+
+    private fun PageState.draw() = editor.edit { table("extra${it.tables.size}", it) }
+
+    @AfterTest
+    fun reset() {
+        Texts.language = Language.GERMAN
+        Appearance.dark = false
+    }
+
+    @Test
+    fun `an unchanged model is replaced without a question`() {
+        val host = Host()
+        val page = page(host)
+        page.open(document("a.erm2"))
+        host.document = document("b.erm2")
+        page.open()
+        assertNull(page.question)
+        assertEquals("b.erm2", page.editor.name)
+        assertFalse(host.unsaved())
+    }
+
+    @Test
+    fun `unsaved changes are asked about before another file takes their place`() {
+        val host = Host()
+        val page = page(host)
+        page.open(document("a.erm2"))
+        page.draw()
+        assertTrue(host.unsaved())
+
+        page.open(document("b.erm2"))
+        assertEquals(listOf("Speichern", "Verwerfen", "Abbrechen"), page.question!!.options)
+        page.question!!.cancel()
+        assertEquals("a.erm2", page.editor.name)
+        assertEquals(0, host.saved.size)
+
+        page.open(document("b.erm2"))
+        page.question!!.answer(0)
+        assertEquals(listOf("a.erm2"), host.saved.map { it.second })
+        assertEquals("b.erm2", page.editor.name)
+
+        page.draw()
+        page.open(document("c.erm2"))
+        page.question!!.answer(1)
+        assertEquals("c.erm2", page.editor.name)
+        assertEquals(1, host.saved.size)
+    }
+
+    @Test
+    fun `a file that cannot be saved keeps the model`() {
+        val host = Host().apply { answer = { _, _ -> SaveResult.Failed("voll") } }
+        val page = page(host)
+        page.open(document("a.erm2"))
+        page.draw()
+        page.open(document("b.erm2"))
+        page.question!!.answer(0)
+        assertEquals("Speichern fehlgeschlagen:\nvoll", page.question!!.text)
+        page.question!!.cancel()
+        assertEquals("a.erm2", page.editor.name)
+        assertTrue(page.editor.dirty)
+    }
+
+    @Test
+    fun `a file dropped while a dialog is open is ignored`() {
+        val page = page(Host())
+        page.open(document("a.erm2"))
+        page.dialog = PageDialog.SQL_EXPORT
+        page.open(document("b.erm2"))
+        assertEquals("a.erm2", page.editor.name)
+    }
+
+    @Test
+    fun `a linked file waits for the end of a dialog and asks about what was drawn`() {
+        val page = page(Host())
+        page.dialog = PageDialog.ABOUT
+        page.openLinked(document("b.erm2"))
+        page.draw()
+        assertNull(page.question)
+        page.dialog = null
+        Snapshot.sendApplyNotifications()
+        page.question!!.answer(1)
+        assertEquals("b.erm2", page.editor.name)
+    }
+
+    @Test
+    fun `opening can be asked for again when the browser showed no dialog`() {
+        val host = Host()
+        val page = page(host)
+        val first = CompletableDeferred<PageDocument?>()
+        host.chosen = first
+        page.open()
+        host.chosen = CompletableDeferred(document("b.erm2"))
+        page.open()
+        first.complete(document("a.erm2"))
+        assertEquals("b.erm2", page.editor.name)
+    }
+
+    @Test
+    fun `an unreadable file shows an error and keeps the model`() {
+        val page = page(Host())
+        page.open(document("a.erm2"))
+        page.open(PageDocument(Path.of("b.erm2"), "nonsense"))
+        assertEquals("Fehler", page.question!!.title)
+        page.question!!.cancel()
+        assertEquals("a.erm2", page.editor.name)
+    }
+
+    @Test
+    fun `an erm file is saved as a new erm2 file`() {
+        val host = Host()
+        val page = page(host)
+        page.open(PageDocument(Path.of("old.erm"), Path.of("../corpus/public/erm/maihamadb.erm").readText()))
+        assertTrue(page.editor.imported)
+        page.save()
+        assertNull(host.saved.single().first)
+        assertEquals("old.erm2", host.saved.single().second)
+        assertEquals("old.erm2", page.editor.name)
+        assertFalse(page.editor.dirty)
+    }
+
+    @Test
+    fun `changes made while the file is written stay unsaved`() {
+        val written = CompletableDeferred<Unit>()
+        val host = Host().apply { answer = { name, _ -> written.await(); SaveResult.Saved(Path.of(name), downloaded = false) } }
+        val page = page(host)
+        page.open(document("a.erm2"))
+        page.draw()
+        page.save()
+        page.draw()
+        written.complete(Unit)
+        assertTrue(page.editor.dirty)
+        assertTrue(page.editor.message!!.startsWith("Gespeichert: a.erm2"))
+    }
+
+    @Test
+    fun `changes made while the answer to the question is written are asked about again`() {
+        val written = CompletableDeferred<Unit>()
+        val host = Host().apply { answer = { name, _ -> written.await(); SaveResult.Saved(Path.of(name), downloaded = false) } }
+        val page = page(host)
+        page.open(document("a.erm2"))
+        page.draw()
+        page.open(document("b.erm2"))
+        page.question!!.answer(0)
+        page.draw()
+        written.complete(Unit)
+        assertEquals("a.erm2", page.editor.name)
+        assertEquals("Ungespeicherte Änderungen", page.question!!.title)
+        page.question!!.answer(0)
+        assertEquals("b.erm2", page.editor.name)
+        assertEquals(3, NativeFormat.read(host.saved.last().third).tables.size)
+    }
+
+    @Test
+    fun `a waiting save keeps to its own model`() {
+        val written = CompletableDeferred<Unit>()
+        val host = Host().apply { answer = { name, _ -> written.await(); SaveResult.Saved(Path.of(name), downloaded = false) } }
+        val page = page(host)
+        page.open(document("a.erm2"))
+        page.save()
+        page.save()
+        page.open(document("b.erm2"))
+        assertEquals("b.erm2", page.editor.name)
+        written.complete(Unit)
+        assertEquals(listOf("a.erm2", "a.erm2"), host.saved.map { it.second })
+    }
+
+    @Test
+    fun `a refused or cancelled save keeps the model`() {
+        val host = Host().apply { answer = { _, _ -> SaveResult.Refused } }
+        val page = page(host)
+        page.open(document("a.erm2"))
+        page.draw()
+        page.save()
+        assertTrue("nicht erlaubt" in page.question!!.text)
+        page.question!!.cancel()
+        host.answer = { _, _ -> SaveResult.Cancelled }
+        page.open(document("b.erm2"))
+        page.question!!.answer(0)
+        assertNull(page.question)
+        assertEquals("a.erm2", page.editor.name)
+        assertTrue(page.editor.dirty)
+    }
+
+    @Test
+    fun `the content decides about the format, and saving completes the name`() {
+        val host = Host()
+        val page = page(host)
+        page.open(document("a.erm"))
+        assertFalse(page.editor.imported)
+        page.open(document("download"))
+        page.save()
+        assertEquals("download.erm2", host.saved.single().second)
+    }
+
+    @Test
+    fun `emptying an opened model is a change`() {
+        val page = page(Host())
+        page.editor.edit { table("t", it) }
+        page.editor.undo()
+        assertFalse(page.editor.losesWork)
+        page.open(document("a.erm2"))
+        page.editor.selectAll()
+        page.editor.deleteSelection()
+        assertTrue(page.editor.losesWork)
+    }
+
+    @Test
+    fun `the first error closes the dialog that would cover it`() {
+        val page = page(Host())
+        page.open(document("a.erm2"))
+        page.editor.edit { table("", it) }
+        page.dialog = PageDialog.SQL_EXPORT
+        page.save()
+        assertEquals(2, page.question!!.preselected)
+        page.question!!.answer(1)
+        assertNull(page.dialog)
+        assertEquals(1, page.editor.selection.size)
+    }
+
+    @Test
+    fun `changes of another program are overwritten only after a question`() {
+        val overwritten = mutableListOf<Boolean>()
+        val host = Host().apply {
+            answer = { name, overwrite ->
+                overwritten += overwrite
+                if (overwrite) SaveResult.Saved(Path.of(name), downloaded = false) else SaveResult.ChangedOutside
+            }
+        }
+        val page = page(host)
+        page.open(document("a.erm2"))
+        page.draw()
+        page.save()
+        page.question!!.cancel()
+        assertTrue(page.editor.dirty)
+        page.save()
+        page.question!!.answer(0)
+        assertEquals(listOf(false, false, true), overwritten)
+        assertFalse(page.editor.dirty)
+    }
+
+    @Test
+    fun `without a file dialog the page asks for the name`() {
+        val host = Host(asksWhere = false).apply { answer = { name, _ -> SaveResult.Saved(Path.of(name), downloaded = true) } }
+        val page = page(host)
+        page.draw()
+        page.save()
+        page.question!!.name = "  neu "
+        page.question!!.answer(0)
+        assertEquals("neu.erm2", host.saved.single().second)
+        assertEquals("neu.erm2", page.editor.name)
+        // it has its name now
+        page.draw()
+        page.save()
+        assertNull(page.question)
+        assertEquals("neu.erm2", host.saved.last().second)
+    }
+
+    @Test
+    fun `errors in the model do not block saving`() {
+        val host = Host()
+        val page = page(host)
+        page.open(document("a.erm2"))
+        page.editor.edit { table("", it) }
+        page.save()
+        assertEquals("Ungültige Eingaben", page.question!!.title)
+        page.question!!.cancel()
+        assertEquals(0, host.saved.size)
+        page.save()
+        page.question!!.answer(0)
+        assertEquals(1, host.saved.size)
+    }
+
+    @Test
+    fun `an export shows a saved state`() {
+        val host = Host()
+        val page = page(host)
+        page.open(document("a.erm2"))
+        page.exportPng()
+        assertEquals(listOf("a.png"), host.exported)
+        page.draw()
+        page.exportPng()
+        page.question!!.cancel()
+        assertEquals(1, host.exported.size)
+        page.exportSql()
+        page.question!!.answer(0)
+        assertEquals(1, host.saved.size)
+        assertEquals(PageDialog.SQL_EXPORT, page.dialog)
+        page.saveSql("select 1")
+        assertEquals("a.sql", host.exported.last())
+    }
+
+    @Test
+    fun `an export asks again about changes made while the model was saved`() {
+        val written = CompletableDeferred<Unit>()
+        val host = Host().apply { answer = { name, _ -> written.await(); SaveResult.Saved(Path.of(name), downloaded = false) } }
+        val page = page(host)
+        page.open(document("a.erm2"))
+        page.draw()
+        page.exportPng()
+        page.question!!.answer(0)
+        page.draw()
+        written.complete(Unit)
+        assertEquals(0, host.exported.size)
+        page.question!!.answer(0)
+        assertEquals(listOf("a.png"), host.exported)
+    }
+
+    @Test
+    fun `Enter cancels a risky question`() = runDesktopComposeUiTest(width = 560, height = 400) {
+        val page = page(Host())
+        page.open(document("a.erm2"))
+        page.editor.edit { table("", it) }
+        page.save()
+        setContent { AppTheme { QuestionPanel(page.question!!) } }
+        waitForIdle()
+        onNodeWithText("Abbrechen").assertIsFocused()
+    }
+
+    @Test
+    fun `settings are kept, unusable ones ignored`() {
+        val host = Host()
+        with(PageSettings(host)) {
+            snapping = false
+            propertiesInDialogs = true
+            language = LanguageSetting.ENGLISH
+            theme = ThemeSetting.DARK
+            database = Database.H2
+            panelWidths = PanelWidths(210f, 420f)
+        }
+        with(PageSettings(host)) {
+            assertFalse(snapping)
+            assertTrue(propertiesInDialogs)
+            assertEquals(LanguageSetting.ENGLISH, language)
+            assertTrue(dark)
+            assertEquals(Database.H2, database)
+            assertEquals(PanelWidths(210f, 420f), panelWidths)
+        }
+        host.settings.keys.forEach { host.settings[it] = "NaN" }
+        with(PageSettings(host)) {
+            assertTrue(snapping)
+            assertEquals(LanguageSetting.SYSTEM, language)
+            assertEquals(Database.POSTGRESQL, database)
+            assertEquals(PanelWidths(), panelWidths)
+            assertFalse(dark)
+            host.dark(true)
+            assertTrue(dark)
+        }
+    }
+
+    @Test
+    fun `the page leaves files to a program around it`() = runDesktopComposeUiTest(width = 1300, height = 800) {
+        val page = page(Host(ownsFiles = false))
+        setContent { EditorPage(page, "1", "test") }
+        onNodeWithTag("menu-file").assertDoesNotExist()
+        onNodeWithTag("menu-edit").assertIsDisplayed()
+        assertNull(page.shortcut("s", shift = false))
+        assertNotNull(page(Host()).shortcut("s", shift = false))
+    }
+
+    @Test
+    fun `menus open by click, follow the mouse and change the model`() = runDesktopComposeUiTest(width = 1300, height = 800) {
+        val page = page(Host())
+        setContent { EditorPage(page, "1", "test") }
+        onNodeWithTag("page-name").assertTextEquals("Unbenannt")
+        page.draw()
+        waitForIdle()
+        onNodeWithTag("page-name").assertTextEquals("Unbenannt *")
+
+        onNodeWithTag("menu-file").performClick()
+        onNodeWithText("Speichern unter…").assertIsDisplayed()
+        onNodeWithText("Strg+Umschalt+S").assertIsDisplayed()
+        page.menus.mouseAt(page.menus.titles.getValue("edit").center)
+        waitForIdle()
+        onNodeWithText("Speichern unter…").assertDoesNotExist()
+        onNodeWithText("Rückgängig").performClick()
+        waitForIdle()
+        assertEquals(0, page.editor.diagram.tables.size)
+        assertNull(page.menus.open)
+        // a closed menu does not follow the mouse, and neither does the export without content
+        page.menus.mouseAt(Offset(20f, 10f))
+        assertNull(page.menus.open)
+        assertFalse("export" in page.menus.titles)
+    }
+
+    @Test
+    fun `search from the menu takes the keyboard, other entries leave it to the canvas`() = runDesktopComposeUiTest(width = 1300, height = 800) {
+        val page = page(Host())
+        setContent { EditorPage(page, "1", "test") }
+        onNodeWithTag("menu-edit").performClick()
+        onNodeWithText("Suchen…").performClick()
+        waitForIdle()
+        assertFalse(page.editor.canvasFocused)
+        page.editor.closeSearch()
+        onNodeWithTag("menu-edit").performClick()
+        onNodeWithText("Alles auswählen").performClick()
+        waitForIdle()
+        assertTrue(page.editor.canvasFocused)
+    }
+
+    @Test
+    fun `language and appearance change while the page is open`() = runDesktopComposeUiTest(width = 1300, height = 800) {
+        val host = Host()
+        val page = page(host)
+        setContent { EditorPage(page, "1", "test") }
+        onNodeWithTag("menu-settings").performClick()
+        onNodeWithText("Sprache").performClick()
+        onNodeWithText("    English").performClick()
+        waitForIdle()
+        onNodeWithTag("menu-settings").assertTextEquals("Settings")
+        assertEquals("en", host.settings["language"])
+        assertNull(page.menus.open)
+        onNodeWithTag("menu-settings").performClick()
+        onNodeWithText("Appearance").performClick()
+        onNodeWithText("    Dark").performClick()
+        waitForIdle()
+        assertTrue(Appearance.dark)
+    }
+
+    @Test
+    fun `the question for a name takes what is typed`() = runDesktopComposeUiTest(width = 560, height = 230) {
+        val host = Host(asksWhere = false)
+        val page = page(host)
+        page.draw()
+        page.save()
+        val question = page.question!!
+        setContent { AppTheme { QuestionPanel(question) } }
+        onNodeWithTag("question-name").performTextClearance()
+        onNodeWithTag("question-name").performTextInput("kunden")
+        onNodeWithText("Speichern").performClick()
+        waitForIdle()
+        assertEquals("kunden.erm2", host.saved.single().second)
+        assertIs<Path>(page.editor.path)
+    }
+}

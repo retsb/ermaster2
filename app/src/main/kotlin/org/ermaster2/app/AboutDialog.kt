@@ -35,8 +35,6 @@ import java.net.URI
 internal object AppInfo {
     /** Set by the launcher (`-Dermaster2.version`, from `gradle.properties`); "dev" when started otherwise. */
     val version: String get() = System.getProperty("ermaster2.version") ?: "dev"
-    const val PROJECT_URL = "https://github.com/retsb/ermaster2"
-    val manualUrl: String get() = "$PROJECT_URL/blob/main/docs/" + Txt.aboutDialog.manualEnMd
     val runtime: String get() =
         "Java ${System.getProperty("java.version")} (${System.getProperty("java.vendor")}), " +
             "${System.getProperty("os.name")} ${System.getProperty("os.version")} ${System.getProperty("os.arch")}"
@@ -72,33 +70,7 @@ internal fun AboutPanel(onClose: () -> Unit) {
             toggle(LegalText.NOTICES, Txt.aboutDialog.thirdPartyComponents)
         })
     }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon.painter?.let { Image(it, contentDescription = null, modifier = Modifier.size(64.dp)) }
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text("ERMaster2", style = MaterialTheme.typography.headlineSmall)
-                Text("Version ${AppInfo.version}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("about-version"))
-                Text(Txt.aboutDialog.editorErDiagrams, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        val muted = MaterialTheme.colorScheme.onSurfaceVariant
-        Text(
-            Txt.aboutDialog.independentProjectModeledEclipsePlugin,
-            style = MaterialTheme.typography.bodySmall, color = muted,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(Txt.aboutDialog.licenseApacheLicense20, style = MaterialTheme.typography.bodyMedium)
-        Text(
-            AppInfo.PROJECT_URL,
-            style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.Underline),
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.clickable { AppInfo.browse(AppInfo.PROJECT_URL) },
-        )
-        Spacer(Modifier.height(8.dp))
-        SelectionContainer {
-            Text(AppInfo.runtime, style = MaterialTheme.typography.bodySmall, color = muted)
-        }
+        AboutText(AppInfo.version, AppInfo.runtime, AppIcon.painter) { AppInfo.browse(it) }
         shown?.let { legal ->
             Spacer(Modifier.height(12.dp))
             val text = AppInfo.legalText(legal.file) ?: Txt.aboutDialog.textNotFound

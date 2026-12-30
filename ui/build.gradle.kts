@@ -17,6 +17,7 @@ kotlin {
             api(project(":core:edit"))
             api(project(":core:format"))
             api(project(":core:ai-ops"))
+            implementation(project(":core:erm-import"))
             api(project(":core:dialect"))
             api(project(":dialect:all"))
             api(project(":render"))

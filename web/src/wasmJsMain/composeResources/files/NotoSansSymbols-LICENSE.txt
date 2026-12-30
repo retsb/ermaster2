@@ -2,6 +2,8 @@ Symbols of the user interface that Noto Sans lacks (NotoSansSymbols-Subset.ttf):
 Copyright 2018 Google LLC. All Rights Reserved.
 and Noto Sans Symbols 2
 Copyright 2017 Google Inc. All Rights Reserved.
+and Noto Sans JP (three characters)
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
 Licensed under the SIL Open Font License, Version 1.1 (text below).
 
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007

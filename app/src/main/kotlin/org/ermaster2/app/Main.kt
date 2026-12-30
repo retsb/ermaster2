@@ -32,10 +32,8 @@ import org.ermaster2.dbimport.JdbcDrivers
 import org.ermaster2.dbimport.SqliteImporter
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ViewColumns
-import org.ermaster2.edit.AlignEdits
 import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.edit.DiagramValidator
-import org.ermaster2.edit.TsvTables
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.erm.import
 import org.ermaster2.format.NativeFormat
@@ -45,7 +43,6 @@ import org.ermaster2.mcp.STDIO_OPTION
 import org.ermaster2.mcp.StdioServer
 import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
-import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
 import org.ermaster2.model.Txt
 import org.ermaster2.render.AutoArrange
@@ -71,10 +68,9 @@ fun main(args: Array<String>) {
 }
 
 private fun app(args: Array<String>) = application {
-    var languageSetting by remember { mutableStateOf(AppSettings.loadLanguage()) }
-    val language = languageSetting.resolve()
+    val settings = remember { StoredEditorSettings() }
+    val language = settings.language.resolve()
     Texts.language = language
-    var themeSetting by remember { mutableStateOf(AppSettings.loadTheme()) }
 
     var editor by remember {
         mutableStateOf(
@@ -104,10 +100,8 @@ private fun app(args: Array<String>) = application {
 
     var showSqlExport by remember { mutableStateOf(false) }
     var showMigration by remember { mutableStateOf(false) }
-    var snapping by remember { mutableStateOf(AppSettings.loadSnapping()) }
-    editor.snapping = snapping
-    var propertiesInDialogs by remember { mutableStateOf(AppSettings.loadPropertiesInDialogs()) }
-    editor.propertiesInDialogs = propertiesInDialogs
+    editor.snapping = settings.snapping
+    editor.propertiesInDialogs = settings.propertiesInDialogs
 
     // The window is only known inside the content, but the close confirmation needs it here already
     val windowRef = remember { arrayOfNulls<FrameWindowScope>(1) }
@@ -139,7 +133,7 @@ private fun app(args: Array<String>) = application {
         windowRef[0] = this
         // the system's answer is only known inside a window; dialog windows follow Appearance
         val systemDark = systemPrefersDark()
-        Appearance.dark = when (themeSetting) {
+        Appearance.dark = when (settings.theme) {
             ThemeSetting.SYSTEM -> systemDark
             ThemeSetting.LIGHT -> false
             ThemeSetting.DARK -> true
@@ -221,48 +215,8 @@ private fun app(args: Array<String>) = application {
                     Separator()
                     Item(Txt.appMain.exit) { if (window.confirmDiscard(editor)) { mcp.stop(); exitApplication() } }
                 }
-                Menu(Txt.appMain.edit) {
-                    Item(Txt.common.undo, enabled = editor.history.canUndo, shortcut = KeyShortcut(Key.Z, ctrl = true)) { editor.undo() }
-                    Item(Txt.common.redo, enabled = editor.history.canRedo, shortcut = KeyShortcut(Key.Y, ctrl = true)) { editor.redo() }
-                    Separator()
-                    // shortcuts only in the label so that Ctrl+C/V keep copying text in text fields
-                    Item(Txt.appMain.cutCtrlX, enabled = editor.selection.isNotEmpty()) { editor.cutSelection() }
-                    Item(Txt.appMain.copyCtrlC, enabled = editor.selection.isNotEmpty()) { editor.copySelection() }
-                    Item(Txt.appMain.pasteCtrlV) { editor.paste() }
-                    Item(Txt.appMain.duplicateCtrlD, enabled = editor.selection.isNotEmpty()) { editor.duplicateSelection() }
-                    Separator()
-                    Item(Txt.appMain.deleteDel, enabled = editor.selection.isNotEmpty()) { editor.deleteSelection() }
-                    Item(Txt.appMain.selectAllCtrl) { editor.selectAll() }
-                    Menu(Txt.common.align, enabled = editor.alignableCount >= 2) {
-                        Item(Txt.common.left) { editor.align(AlignEdits.Alignment.LEFT) }
-                        Item(Txt.common.center) { editor.align(AlignEdits.Alignment.CENTER) }
-                        Item(Txt.common.right) { editor.align(AlignEdits.Alignment.RIGHT) }
-                        Separator()
-                        Item(Txt.common.top) { editor.align(AlignEdits.Alignment.TOP) }
-                        Item(Txt.common.middle) { editor.align(AlignEdits.Alignment.MIDDLE) }
-                        Item(Txt.common.bottom) { editor.align(AlignEdits.Alignment.BOTTOM) }
-                        Separator()
-                        Item(Txt.common.sameWidth) { editor.sameWidth() }
-                        Item(Txt.common.distributeHorizontally, enabled = editor.alignableCount >= 3) { editor.distribute(horizontal = true) }
-                        Item(Txt.common.distributeVertically, enabled = editor.alignableCount >= 3) { editor.distribute(horizontal = false) }
-                    }
-                    Separator()
-                    if (editor.propertiesInDialogs) Item(Txt.common.properties) { editor.openDialog(editor.selection) }
-                    Item(Txt.appMain.insertTablesSpreadsheet) { showTsv = true }
-                    Item(Txt.appMain.arrangeAllAutomatically, enabled = editor.diagram.tables.isNotEmpty()) {
-                        editor.edit { AutoArrange.arrange(it, sharedRenderer.style) }
-                        editor.view(ViewCommand.FIT_ALL)
-                        editor.say { Txt.appMain.tablesArrangedAnewCtrlZ }
-                    }
-                    Item(Txt.appMain.find, shortcut = KeyShortcut(Key.F, ctrl = true)) { editor.openSearch() }
-                }
-                Menu(Txt.appMain.view) {
-                    Item(Txt.common.showEverything, shortcut = KeyShortcut(Key.Zero, ctrl = true)) { editor.view(ViewCommand.FIT_ALL) }
-                    Item(Txt.appMain.actualSize100, shortcut = KeyShortcut(Key.One, ctrl = true)) { editor.view(ViewCommand.ACTUAL_SIZE) }
-                    // shortcuts only in the label, see zoomByKey
-                    Item(Txt.appMain.zoomIn) { editor.view(ViewCommand.ZOOM_IN) }
-                    Item(Txt.appMain.zoomOut) { editor.view(ViewCommand.ZOOM_OUT) }
-                }
+                Menu(Txt.appMain.edit) { WindowMenu(this).EditEntries(editor) { showTsv = true } }
+                Menu(Txt.appMain.view) { WindowMenu(this).ViewEntries(editor) }
                 Menu(Txt.common.export, enabled = editor.diagram.tables.isNotEmpty() || editor.diagram.notes.isNotEmpty()) {
                     // exports always reflect a saved state: unsaved changes are saved first (or the export is cancelled)
                     Item(Txt.appMain.imagePng) { if (window.saveBeforeExport(editor)) window.window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
@@ -270,44 +224,11 @@ private fun app(args: Array<String>) = application {
                     Item("SQL (${DialectConfig.of(editor.diagram.database).name})…", shortcut = KeyShortcut(Key.E, ctrl = true, shift = true)) { if (window.saveBeforeExport(editor)) showSqlExport = true }
                 }
                 Menu(Txt.appMain.settings) {
-                    CheckboxItem(Txt.appMain.snapWhileDragging, checked = snapping) {
-                        snapping = it
-                        AppSettings.saveSnapping(it)
-                    }
-                    Menu(Txt.appMain.editPropertiesIn) {
-                        fun choose(dialogs: Boolean) {
-                            propertiesInDialogs = dialogs
-                            AppSettings.savePropertiesInDialogs(dialogs)
-                        }
-                        RadioButtonItem(Txt.appMain.sidePanel, selected = !propertiesInDialogs) { choose(false) }
-                        RadioButtonItem(Txt.appMain.dialogs, selected = propertiesInDialogs) { choose(true) }
-                    }
-                    Menu(Txt.appMain.language) {
-                        fun choose(setting: LanguageSetting) {
-                            languageSetting = setting
-                            AppSettings.saveLanguage(setting)
-                        }
-                        val system = LanguageSetting.SYSTEM.resolve().nativeName
-                        RadioButtonItem(Txt.appMain.systemLanguage(system = system), selected = languageSetting == LanguageSetting.SYSTEM) {
-                            choose(LanguageSetting.SYSTEM)
-                        }
-                        // language names in their own language, so that they can be found in either UI language
-                        RadioButtonItem("Deutsch", selected = languageSetting == LanguageSetting.GERMAN) { choose(LanguageSetting.GERMAN) }
-                        RadioButtonItem("English", selected = languageSetting == LanguageSetting.ENGLISH) { choose(LanguageSetting.ENGLISH) }
-                        RadioButtonItem(Language.JAPANESE.nativeName, selected = languageSetting == LanguageSetting.JAPANESE) { choose(LanguageSetting.JAPANESE) }
-                    }
-                    Menu(Txt.common.appearance) {
-                        fun choose(setting: ThemeSetting) {
-                            themeSetting = setting
-                            AppSettings.saveTheme(setting)
-                        }
-                        val system = if (systemDark) Txt.common.darkNow else Txt.common.lightNow
-                        RadioButtonItem(Txt.appMain.likeSystem(system = system), selected = themeSetting == ThemeSetting.SYSTEM) {
-                            choose(ThemeSetting.SYSTEM)
-                        }
-                        RadioButtonItem(Txt.common.lightTheme, selected = themeSetting == ThemeSetting.LIGHT) { choose(ThemeSetting.LIGHT) }
-                        RadioButtonItem(Txt.common.darkTheme, selected = themeSetting == ThemeSetting.DARK) { choose(ThemeSetting.DARK) }
-                    }
+                    WindowMenu(this).SettingsEntries(
+                        settings,
+                        languageOfSystem = Txt.appMain.systemLanguage(system = LanguageSetting.SYSTEM.resolve().nativeName),
+                        likeSystem = Txt.appMain.likeSystem(system = if (systemDark) Txt.common.darkNow else Txt.common.lightNow),
+                    )
                     Separator()
                     CheckboxItem(Txt.appMain.aiInterfaceMcp, checked = mcp.settings.enabled) { on ->
                         mcp.update(mcp.settings.copy(enabled = on))
@@ -317,7 +238,7 @@ private fun app(args: Array<String>) = application {
                 }
                 Menu(Txt.appMain.help) {
                     Item(Txt.appMain.manualBrowser) {
-                        if (!AppInfo.browse(AppInfo.manualUrl)) editor.message = AppInfo.manualUrl
+                        if (!AppInfo.browse(ProjectLinks.manual)) editor.message = ProjectLinks.manual
                     }
                     Separator()
                     Item(Txt.appMain.about) { showAbout = true }
@@ -378,17 +299,7 @@ private fun app(args: Array<String>) = application {
                     onClose = { serverImport = null },
                 )
             }
-            if (showTsv) {
-                val selected = editor.diagram.tables.filter { it.id in editor.selection && !it.isView }.singleOrNull()
-                TsvDialog(
-                    editor.diagram, selected?.let { t -> t.schema?.let { "$it.${t.name}" } ?: t.name }.orEmpty(),
-                    onApply = { plan ->
-                        showTsv = false
-                        insertTsv(editor, plan)
-                    },
-                    onClose = { showTsv = false },
-                )
-            }
+            if (showTsv) InsertTablesDialog(editor) { showTsv = false }
             sqlImport?.let { file ->
                 SqlImportDialog(
                     file.path.fileName.toString(), DdlImporter.guessDatabase(file.text), AppSettings.loadDatabase(),
@@ -477,7 +388,7 @@ private fun Window.confirmEndTracking(editor: EditorState): Boolean {
 /** Asks about tracked and unsaved changes; `true` = continue. */
 private fun FrameWindowScope.confirmDiscard(editor: EditorState): Boolean {
     if (!window.confirmEndTracking(editor)) return false
-    if (!editor.dirty || editor.diagram == Diagram(database = editor.diagram.database)) return true
+    if (!editor.losesWork) return true
     val options = arrayOf(Txt.appMain.save, Txt.appMain.discard, Txt.common.cancel)
     val choice = JOptionPane.showOptionDialog(
         window, Txt.appMain.saveChanges(editorName = editor.name), Txt.appMain.unsavedChanges,
@@ -595,15 +506,6 @@ internal class SqlFile(val path: Path, val text: String) {
     }
 }
 
-/** Inserts what [plan] describes (one undo step) and selects the tables it touched. */
-internal fun insertTsv(editor: EditorState, plan: TsvTables.Plan) {
-    var touched = emptySet<String>()
-    editor.edit { d -> TsvTables.apply(d, plan).also { touched = it.second }.first }
-    editor.selection = touched
-    editor.view(ViewCommand.FIT_ALL)
-    editor.say { Txt.appMain.insertedCtrlZUndoes(what = counted(plan.newTables, plan.newColumns)) }
-}
-
 internal fun importSql(file: SqlFile, database: org.ermaster2.model.Database): EditorState =
     importedEditor(DdlImporter.import(file.text, database), file.path.fileName.toString(), file.path.fileName.toString(), file.path, fromSqlFile = true)
 
@@ -648,12 +550,10 @@ private fun Window.exportTo(editor: EditorState, extension: String, suffix: Stri
 internal fun Window.confirmDespiteErrors(editor: EditorState, question: String, proceed: String): Boolean {
     val errors = editor.errors
     if (errors.isEmpty()) return true
-    val shown = errors.take(15).joinToString("\n") { "• ${it.message}" } +
-        if (errors.size > 15) Txt.appMain.more(count = errors.size - 15) else ""
     val options = arrayOf(proceed, Txt.appMain.goFirstError, Txt.common.cancel)
     val choice = JOptionPane.showOptionDialog(
         this,
-        Txt.appMain.modelContainsError(errorsCount = errors.size) + shown + "\n\n" + question,
+        editor.errorsText(question),
         Txt.appMain.invalidInput, JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[2],
     )
     if (choice == 0) return true

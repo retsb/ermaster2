@@ -249,8 +249,7 @@ The database test becomes an abstract base class with one subclass per member (`
       with `features.schemas`.
 - [ ] Panels show fields depending on the configuration; check `PropertiesPanel.kt` and `TableItems.kt` for anything new.
 - [ ] UI tests (`DatabaseUiTest`): new model, panel, export dialog of the database.
-- [ ] Web viewer (`web`): uses `Dialects.of`; check `DetailsPanel.kt` for new model fields and keywords
-      (`autoIncrementKeyword`).
+- [ ] Web editor (`web`): has the user interface of the app and `Dialects.of`, so nothing to do beyond a look at it.
 - [ ] Dialog sizes: one more database makes the database choice (new model, SQL import) taller.
 
 ## 7. Documentation and project

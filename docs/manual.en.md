@@ -1292,6 +1292,7 @@ e.g. from a data catalog. One row describes one column.
 
 - **Pasting:** copy the cells, open the dialog, paste into the text field with Ctrl+V. If the clipboard already holds
   copied cells when the dialog opens, they are in the field already. Cell borders (tabs) appear as `→`.
+  Without a header row, a row without cell borders counts as a table name; with spaces or special characters (a link, a sentence) it is skipped.
 - **Header row:** if the first row names at least two fields, it counts as a header row; the order is then free, and
   unknown columns are ignored. Recognized are (German or English, case does not matter): **Table**, **Schema**,
   **Column** (also *Name*, *Field*), **Logical name**, **Type** (*Data type*), **Length**, **Scale**, **NN**
@@ -1614,29 +1615,32 @@ dark, so that they look the same in documentation.
 ## Web editor
 
 The web editor opens `.erm2` files and ERMaster files (`.erm`) in the browser, without installation, for viewing and editing as in the app.
-It is a first version: it cannot save yet, that is only possible in the desktop app. A file you open or drop onto the page stays on your computer; it is not
-uploaded.
+A file you open or drop onto the page stays on your computer; it is not uploaded.
 
 **Demo:** <https://retsb.github.io/ermaster2/viewer/?file=shop.erm2> shows the sample model `samples/shop.erm2`.
 
 ![Web editor](images/web-viewer-en.png)
 
-- **Open:** the button **Open …** or drop the file onto the page. With `?file=<address>` in the page's address, a file
+- **Menu:** **File**, **Edit**, **View**, **Export**, **Settings** and **Help** as in the app. The name of the model stands at the right, with * while there are unsaved
+  changes.
+- **Open:** **File → Open…** or drop the file onto the page. With `?file=<address>` in the page's address, a file
   is opened right when the page loads, e.g. one that lies next to the page on the same server.
-- **ERMaster files (`.erm`)** are read as in the app. A click on **… import notes** in the status bar shows what was left out or reinterpreted.
+- **Save:** in Chromium browsers (Chrome, Edge …) **File → Save** writes to the file you opened; the browser asks for permission the first time. If another program
+  has changed the file meanwhile, the page asks before overwriting it. Firefox and Safari do not let pages write to files: there, every save puts the model into the
+  downloads as a new file. A model opened by a link gets a place on your computer when it is saved for the first time.
+- **Unsaved changes:** before another model takes the place of the open one, the page asks, as the app does. When the page is closed, the browser itself asks.
+- **ERMaster files (`.erm`)** are read as in the app and saved as `.erm2`. A click on **… import notes** in the status bar shows what was left out or reinterpreted.
   The columns of views stay as stored in the file; only the app derives them from the query.
-- **Viewing and editing:** palette, canvas, properties, search (**Ctrl+F**) and [keyboard shortcuts](#keyboard-shortcuts) as in the app; the browser keeps Ctrl+N, Ctrl+T and
-  Ctrl+W for itself. **Show everything** fits the diagram (this also happens when opening), **100 %** restores the actual size.
-- **Note:** a file you open replaces the model without a question, and changes are lost when the page is closed.
-- **Download:** **Image (PNG)** saves the tab shown at double resolution, **SQL (PostgreSQL)**, **SQL (MySQL)**,
-  **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)**, **SQL (Oracle)** or **SQL (SQL Server)** the DDL of the whole model with the [options](#sql) stored in the model. The overview names the
-  database.
-- **Language:** like the browser's language (German, Japanese, otherwise English).
+- **Viewing and editing:** palette, canvas, properties, search and [keyboard shortcuts](#keyboard-shortcuts) as in the app; the browser keeps Ctrl+N, Ctrl+T and
+  Ctrl+W for itself. If it asks at **Edit → Paste** whether the page may read the clipboard, **Ctrl+V** works without the question.
+- **Export:** **Image (PNG)…** and **SQL…** (with preview and [options](#sql)) as in the app; the files land in the downloads. The image is always light.
+- **Settings:** snapping, properties in dialogs, language and appearance; the browser also remembers the widths of the side panels. Without a choice of your own, the
+  browser's language and appearance apply.
+- **Only in the app:** import from databases and SQL files, saving for another database, comparison with an older version, images as SVG, the AI interface
+  and watching the open file.
 - **Japanese text:** if the user interface is Japanese, the model has Japanese names or comments or you type some, the page loads the font Noto Sans JP once (about
   2.7 MB, the characters of JIS X 0208). Rare kanji outside of it appear as boxes.
-- **Appearance:** the button **Appearance** offers "Like the browser" (default), "Light" and "Dark". The browser
-  remembers the choice. The PNG download is always light.
-- **Requirement:** a current browser with WebAssembly (including garbage collection) and WebGL2; tested with Chromium.
+- **Requirement:** a current browser with WebAssembly (including garbage collection) and WebGL2; tested with Chromium, Firefox and WebKit (Safari).
   The page consists of static files only and can be served by any web server; it is built with
   `./gradlew :web:wasmJsBrowserDistribution` into `web/build/dist/wasmJs/productionExecutable/` and is also attached to
   every CI run as the artifact `ermaster2-viewer`.

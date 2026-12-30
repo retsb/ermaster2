@@ -48,8 +48,8 @@ import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
 
 /**
- * The window around [PropertiesDialogContent] on the desktop. Everything inside knows nothing of windows, so that the web
- * editor (#10) can show it in a layer of the page.
+ * The dialog around [PropertiesDialogContent]: a window on the desktop, a layer of the page in the web editor. App and page each have to
+ * show it while [EditorState.dialog] is set.
  */
 @Composable
 fun PropertiesDialogWindow(editor: EditorState) {

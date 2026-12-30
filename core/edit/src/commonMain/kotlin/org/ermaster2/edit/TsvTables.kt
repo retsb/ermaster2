@@ -15,7 +15,8 @@ import org.ermaster2.model.Txt
  *
  * The first row is a header if it names at least two known fields (German, English or Japanese, any order, see [Field]);
  * otherwise the fields are in the order [DEFAULT_ORDER]. An empty table cell means the table of the row above;
- * rows before the first table name go to the table given as default (e.g. the selected one).
+ * rows before the first table name go to the table given as default (e.g. the selected one). Without a header a row without any tab may be a
+ * table name, but also anything else that was in the clipboard (a link, a sentence): there only what looks like a name becomes a table.
  */
 object TsvTables {
 
@@ -62,6 +63,11 @@ object TsvTables {
 
     /** Fields of text without a header row. */
     val DEFAULT_ORDER = listOf(Field.TABLE, Field.COLUMN, Field.TYPE, Field.NOT_NULL, Field.PRIMARY_KEY, Field.DEFAULT, Field.COMMENT)
+
+    /** `orders`, `public.orders`, `Order-Items`, `顧客`, but no link and no sentence. */
+    private val TABLE_NAME = Regex("""[\p{L}\p{N}_][\p{L}\p{M}\p{N}_$#-]*(\.[\p{L}\p{N}_][\p{L}\p{M}\p{N}_$#-]*)?""")
+
+    private fun String.shortened() = if (length > 60) take(60) + "…" else this
 
     /** A table to create ([existingId] `null`) or to extend, with its new columns. */
     data class PlannedTable(val existingId: String?, val schema: String?, val name: String, val columns: List<Column>)
@@ -118,6 +124,7 @@ object TsvTables {
                 }
             }
 
+            if (!header && row.size == 1 && !TABLE_NAME.matches(row.single().trim())) return@forEachIndexed note(Txt.tsvTables.notTableNameSkipped(text = row.single().trim().shortened()))
             cell(Field.TABLE).takeIf { it.isNotEmpty() }?.let { current = it }
             val columnName = cell(Field.COLUMN)
             if (current.isEmpty()) return@forEachIndexed note(Txt.tsvTables.noTableGivenSkipped)

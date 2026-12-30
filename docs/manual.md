@@ -1317,6 +1317,7 @@ LibreOffice kopiert wurden, z. B. aus einem Datenkatalog. Eine Zeile beschreibt 
 
 - **Einfügen:** Zellen kopieren, Dialog öffnen, mit Strg+V ins Textfeld einfügen. Enthält die Zwischenablage beim Öffnen
   schon kopierte Zellen, stehen sie bereits im Feld. Zellgrenzen (Tabulatoren) erscheinen als `→`.
+  Ohne Kopfzeile gilt eine Zeile ohne Zellgrenzen als Tabellenname; enthält sie Leer- oder Sonderzeichen (ein Link, ein Satz), wird sie übersprungen.
 - **Kopfzeile:** Benennt die erste Zeile mindestens zwei Felder, gilt sie als Kopfzeile; die Reihenfolge ist dann
   beliebig, unbekannte Spalten werden ignoriert. Erkannt werden (deutsch oder englisch, Groß-/Kleinschreibung egal):
   **Tabelle**, **Schema**, **Spalte** (auch *Name*, *Feld*), **Logischer Name**, **Typ** (*Datentyp*), **Länge**,
@@ -1645,28 +1646,32 @@ hell, auch wenn die App dunkel dargestellt wird, damit sie in Dokumentationen ei
 ## Web-Editor
 
 Der Web-Editor öffnet `.erm2`-Dateien und ERMaster-Dateien (`.erm`) im Browser, ohne Installation, zum Ansehen und Bearbeiten wie in der App.
-Er ist eine erste Fassung: Speichern kann er noch nicht, das geht nur in der Desktop-App. Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner;
-sie wird nicht hochgeladen.
+Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner; sie wird nicht hochgeladen.
 
 **Demo:** <https://retsb.github.io/ermaster2/viewer/?file=shop.erm2> zeigt das Beispielmodell `samples/shop.erm2`.
 
 ![Web-Editor](images/web-viewer.png)
 
-- **Öffnen:** Schaltfläche **Öffnen …** oder die Datei auf die Seite ziehen. Mit `?file=<Adresse>` in der Adresse der
+- **Menü:** **Datei**, **Bearbeiten**, **Ansicht**, **Export**, **Einstellungen** und **Hilfe** wie in der App. Rechts daneben steht der Name des Modells, mit * bei
+  ungespeicherten Änderungen.
+- **Öffnen:** **Datei → Öffnen…** oder die Datei auf die Seite ziehen. Mit `?file=<Adresse>` in der Adresse der
   Seite wird eine Datei gleich beim Laden geöffnet, z. B. eine, die neben der Seite auf demselben Server liegt.
-- **ERMaster-Dateien (`.erm`)** liest er wie die App. Was dabei weggelassen oder umgedeutet wurde, zeigt ein Klick auf **… Import-Hinweise** in der Statuszeile.
-  Die Spalten von Views bleiben, wie sie in der Datei stehen; nur die App leitet sie aus der Abfrage ab.
-- **Ansehen und Bearbeiten:** Palette, Zeichenfläche, Eigenschaften, Suche (**Strg+F**) und [Tastenkürzel](#tastenkürzel) wie in der App; Strg+N, Strg+T und Strg+W behält
-  der Browser. **Alles anzeigen** passt das Diagramm ein (das geschieht auch beim Öffnen), **100 %** stellt die Originalgröße her.
-- **Achtung:** Eine Datei, die du öffnest, ersetzt das Modell ohne Rückfrage, und beim Schließen der Seite gehen Änderungen verloren.
-- **Herunterladen:** **Bild (PNG)** speichert den gerade gezeigten Reiter in doppelter Auflösung, **SQL (PostgreSQL)**,
-  **SQL (MySQL)**, **SQL (MariaDB)**, **SQL (SQLite)**, **SQL (H2)**, **SQL (Oracle)** bzw. **SQL (SQL Server)** das DDL des ganzen Modells mit den im Modell gespeicherten [Optionen](#sql). Die Übersicht nennt die Datenbank.
-- **Sprache:** wie die Sprache des Browsers (Deutsch, Japanisch, sonst Englisch).
+- **Speichern:** In Chromium-Browsern (Chrome, Edge …) schreibt **Datei → Speichern** in die geöffnete Datei; beim ersten Mal fragt der Browser um Erlaubnis. Hat ein anderes
+  Programm die Datei inzwischen geändert, fragt die Seite vor dem Überschreiben. Firefox und Safari lassen Seiten nicht in Dateien schreiben: Dort landet das Modell bei
+  jedem Speichern als neue Datei in den Downloads. Ein Modell, das über einen Link geöffnet wurde, bekommt beim ersten Speichern einen Platz auf deinem Rechner.
+- **Ungespeicherte Änderungen:** Bevor ein anderes Modell an die Stelle des offenen tritt, fragt die Seite wie die App. Beim Schließen der Seite fragt der Browser selbst.
+- **ERMaster-Dateien (`.erm`)** liest er wie die App; gespeichert wird als `.erm2`. Was beim Lesen weggelassen oder umgedeutet wurde, zeigt ein Klick auf **… Import-Hinweise** in der
+  Statuszeile. Die Spalten von Views bleiben, wie sie in der Datei stehen; nur die App leitet sie aus der Abfrage ab.
+- **Ansehen und Bearbeiten:** Palette, Zeichenfläche, Eigenschaften, Suche und [Tastenkürzel](#tastenkürzel) wie in der App; Strg+N, Strg+T und Strg+W behält
+  der Browser. Fragt er bei **Bearbeiten → Einfügen**, ob die Seite die Zwischenablage lesen darf, geht es mit **Strg+V** ohne Frage.
+- **Export:** **Bild (PNG)…** und **SQL…** (mit Vorschau und [Optionen](#sql)) wie in der App; die Dateien landen in den Downloads. Das Bild ist immer hell.
+- **Einstellungen:** Einrasten, Eigenschaften in Dialogen, Sprache und Darstellung; auch die Breiten der Seitenleisten merkt sich der Browser. Ohne eigene Wahl gelten Sprache
+  und Darstellung des Browsers.
+- **Nur in der App:** Import aus Datenbanken und SQL-Dateien, Speichern für eine andere Datenbank, Vergleich mit einer älteren Fassung, Bilder als SVG, die KI-Schnittstelle
+  und das Beobachten der geöffneten Datei.
 - **Japanische Texte:** Ist die Oberfläche japanisch, enthält das Modell japanische Namen oder Kommentare oder tippst du welche, lädt die Seite einmalig die Schrift
   Noto Sans JP nach (etwa 2,7 MB, die Zeichen von JIS X 0208). Seltene Kanji außerhalb davon erscheinen als Kästchen.
-- **Darstellung:** Die Schaltfläche **Darstellung** bietet „Wie der Browser“ (Standard), „Hell“ und „Dunkel“. Die Wahl
-  merkt sich der Browser. Der PNG-Download ist immer hell.
-- **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; getestet mit Chromium. Die Seite besteht nur aus
+- **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; getestet mit Chromium, Firefox und WebKit (Safari). Die Seite besteht nur aus
   statischen Dateien und lässt sich von jedem Webserver ausliefern; sie entsteht mit
   `./gradlew :web:wasmJsBrowserDistribution` in `web/build/dist/wasmJs/productionExecutable/` und liegt auch jedem
   CI-Lauf als Artefakt `ermaster2-viewer` bei.

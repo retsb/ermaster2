@@ -54,13 +54,14 @@ fun DialogFooter(
     onClose: () -> Unit,
     close: String = Txt.common.cancel,
     start: @Composable RowScope.() -> Unit = {},
+    closeModifier: Modifier = Modifier,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth().testTag("dialog-footer"), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, start)
-        if (actions == null) Button(onClick = onClose) { Text(close) }
+        if (actions == null) Button(onClick = onClose, closeModifier) { Text(close) }
         else {
-            OutlinedButton(onClick = onClose) { Text(close) }
+            OutlinedButton(onClick = onClose, closeModifier) { Text(close) }
             actions()
         }
     }

@@ -85,8 +85,8 @@ private fun ZoomMenu(editor: EditorState) {
         DropdownMenu(expanded = open, onDismissRequest = ::close) {
             @Composable
             fun entry(label: String, command: ViewCommand) = DropdownMenuItem(text = { Text(label) }, onClick = { close(); editor.view(command) })
-            entry(Txt.appMain.zoomIn, ViewCommand.ZOOM_IN)
-            entry(Txt.appMain.zoomOut, ViewCommand.ZOOM_OUT)
+            entry(labelWithKeys(Txt.appMain.zoomIn, "Strg++"), ViewCommand.ZOOM_IN)
+            entry(labelWithKeys(Txt.appMain.zoomOut, "Strg+-"), ViewCommand.ZOOM_OUT)
             entry(Txt.appMain.actualSize100, ViewCommand.ACTUAL_SIZE)
             entry(Txt.common.showEverything, ViewCommand.FIT_ALL)
         }

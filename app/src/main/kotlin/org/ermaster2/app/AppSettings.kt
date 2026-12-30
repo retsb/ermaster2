@@ -1,25 +1,35 @@
 package org.ermaster2.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.ermaster2.dbimport.ServerConnection
 import org.ermaster2.model.Database
 import org.ermaster2.model.Language
 import java.util.Locale
 import java.util.prefs.Preferences
 
-/** The user's language choice; [SYSTEM] follows the language of the operating system. */
-enum class LanguageSetting(val key: String) {
-    SYSTEM("system"),
-    GERMAN("de"),
-    ENGLISH("en"),
-    JAPANESE("ja"),
-    ;
+fun LanguageSetting.resolve(locale: Locale = Locale.getDefault()): Language = resolve(locale.language)
 
-    fun resolve(locale: Locale = Locale.getDefault()): Language = when (this) {
-        SYSTEM -> Language.of(locale.language)
-        GERMAN -> Language.GERMAN
-        ENGLISH -> Language.ENGLISH
-        JAPANESE -> Language.JAPANESE
-    }
+/** The settings of the editor in [AppSettings]. */
+class StoredEditorSettings : EditorSettings {
+    private var snaps by mutableStateOf(AppSettings.loadSnapping())
+    private var inDialogs by mutableStateOf(AppSettings.loadPropertiesInDialogs())
+    private var chosenLanguage by mutableStateOf(AppSettings.loadLanguage())
+    private var chosenTheme by mutableStateOf(AppSettings.loadTheme())
+
+    override var snapping: Boolean
+        get() = snaps
+        set(value) { snaps = value; AppSettings.saveSnapping(value) }
+    override var propertiesInDialogs: Boolean
+        get() = inDialogs
+        set(value) { inDialogs = value; AppSettings.savePropertiesInDialogs(value) }
+    override var language: LanguageSetting
+        get() = chosenLanguage
+        set(value) { chosenLanguage = value; AppSettings.saveLanguage(value) }
+    override var theme: ThemeSetting
+        get() = chosenTheme
+        set(value) { chosenTheme = value; AppSettings.saveTheme(value) }
 }
 
 /** User-wide app settings (Java Preferences: ~/.java on Linux, the registry on Windows). */

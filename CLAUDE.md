@@ -72,7 +72,7 @@ texts up to date while working on them (details, dated decisions, links to commi
 | `render` | layout, hit tests, handles, drawing on `org.jetbrains.skia.Canvas`; `AutoArrange` (placing imported tables) | editor and export share the same code |
 | `ui` | the editor's Compose UI (canvas, panels, dialogs, theme), shared by the desktop app and the web editor (#10); `EditorState` holds history, selection, tool, clipboard; what differs per platform is `expect`/`actual` in `Platform.kt` | every diagram change goes through `EditorState.edit(mergeKey)`; nothing of the JDK in `commonMain` |
 | `app` | the desktop app around it: window, menu bar, files, database import, settings, MCP server; also holds the UI tests | JVM only |
-| `web` | web editor (Kotlin/Wasm), formerly the viewer (address and file names still say so): opens `.erm2` and `.erm`, PNG/SQL download | what the app has as well goes into `ui`; saving, menu and settings are open (#226) |
+| `web` | web editor (Kotlin/Wasm), formerly the viewer (address and file names still say so): opens `.erm2` and `.erm`, saves, exports PNG/SQL | what the app has as well goes into `ui`; the browser is reached through `BrowserHost` |
 
 **Before working in a module, read its file in `.claude/rules/`** (it loads by itself only when a matching file is opened with the
 Read tool, not through the shell): `app.md` (also `ui`), `web.md` (also `render`), `erm-import.md`, `mcp-cli.md` (also the launchers in `app`),
