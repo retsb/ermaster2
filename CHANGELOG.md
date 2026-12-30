@@ -9,7 +9,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - The web viewer opens ERMaster's `.erm` files too, without installing anything, and lists what the import left out or reinterpreted (#222) (#228).
 - The web viewer became a first version of a web editor: models opened in the browser can be edited as in the app, with the same canvas, properties and search (#226) (#239).
 - The web editor has the menu of the app: new, open, save, export as PNG and SQL, tables from a spreadsheet, and settings, which the browser remembers. Chrome and Edge write to the
-  opened file, other browsers download it; unsaved changes are asked about (#226) (#244).
+  opened file, other browsers download it; unsaved changes are asked about (#226) (#245).
 
 ### Changed
 - In the browser, damaged `.erm2` files are repaired on opening, as in the app, and import notes are behind a link in the status bar (#226) (#239).
@@ -18,7 +18,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - Clearer descriptions of the AI tools and commands for own SQL, deleting a policy and exporting an image (#220) (#221).
 
 ### Fixed
-- Emptying an opened model counts as an unsaved change: the app asks before closing it or opening another one (#226) (#244).
+- Emptying an opened model counts as an unsaved change: the app asks before closing it or opening another one (#226) (#245).
 - The web viewer shows arrows and check marks instead of boxes (#226) (#239).
 - The web viewer no longer loads fonts from Google's servers for characters its own fonts lack; those show as boxes (#225) (#238).
 - Fast typing into a field no longer loses letters while a large model is still catching up, and keys pressed just before the name field of a new element opens no longer choose a tool (#225) (#238).
