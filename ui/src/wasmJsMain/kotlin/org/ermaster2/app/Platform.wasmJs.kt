@@ -15,8 +15,10 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -40,8 +42,16 @@ actual open class DialogOwner
 
 private val page = DialogOwner()
 
+/** Dialogs on the page: behind them the canvas keeps the focus Compose gave it. */
+internal var openDialogs = 0
+    private set
+
 @Composable
 actual fun AppDialog(title: String, width: Dp, height: Dp, onClose: () -> Unit, content: @Composable (DialogOwner) -> Unit) {
+    DisposableEffect(Unit) {
+        openDialogs++
+        onDispose { openDialogs-- }
+    }
     // a click beside it must not throw the input away
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Surface(Modifier.size(width, height)) {
@@ -68,16 +78,55 @@ private fun pickColor(initial: String, onDone: (String?) -> Unit): Unit = js(
     }""",
 )
 
-/** Copies to the system's clipboard; what other programs copied is not read (the browser only gives it on a paste event, #225). */
+/**
+ * The clipboard of the browser. What other programs copied only comes with a paste event (Ctrl+V, see [connectClipboard]) or
+ * after [refresh], for which the browser may ask the user.
+ */
 actual object SystemClipboard : TextClipboard {
+    /** Set while the browser handles Ctrl+C or Ctrl+X: takes the text without asking for permission. */
+    private var take: ((String) -> Unit)? = null
+
     actual override var text: String? = null
         set(value) {
             field = value
-            writeClipboard(value.orEmpty())
+            take?.invoke(value.orEmpty()) ?: writeClipboard(value.orEmpty())
         }
+
+    override val current: Boolean get() = false
+
+    override fun refresh(then: () -> Unit) = readClipboard { read ->
+        // refused by the user or the browser: what was copied here last
+        if (read != null) received(read)
+        then()
+    }
+
+    /** The clipboard holds [text]; nothing is written. */
+    fun received(text: String) = takingWith({}) { this.text = text }
+
+    /** What [copy] puts into the clipboard goes to [take]. */
+    fun takingWith(take: (String) -> Unit, copy: () -> Unit) {
+        this.take = take
+        try {
+            copy()
+        } finally {
+            this.take = null
+        }
+    }
 }
 
 private fun writeClipboard(text: String): Unit = js("{ if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {}); }")
+
+private fun readClipboard(onText: (String?) -> Unit): Unit = js(
+    """{
+        if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(text => onText(text), () => onText(null));
+        else onText(null);
+    }""",
+)
+
+actual val clipboardByKeys = false
+
+/** Browsers report CSS pixels. */
+actual fun wheelDistance(delta: Offset, density: Float): Offset = delta * density
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

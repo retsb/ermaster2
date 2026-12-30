@@ -20,6 +20,7 @@ kotlin {
             implementation(project(":core:erm-import"))
             implementation(project(":core:edit"))
             implementation(project(":render"))
+            implementation(project(":ui"))
             implementation(project(":dialect:all"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

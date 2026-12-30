@@ -124,6 +124,9 @@ class EditorState(
         canvasFocusRequests++
     }
 
+    /** The canvas has the keyboard focus, and not a field; in the browser it keeps it behind a dialog. */
+    var canvasFocused = false
+
     // ------------------------------------------------------------ Properties in dialogs
 
     /** The properties open in dialogs, there is no panel beside the canvas (setting of the app). */
@@ -362,15 +365,15 @@ class EditorState(
         if (copySelection()) deleteSelection()
     }
 
-    /** Whether the clipboard holds an ERMaster2 diagram. */
-    val canPaste: Boolean get() = clipboard.text?.contains("\"${NativeFormat.FORMAT}\"") == true
+    /** Whether the clipboard holds an ERMaster2 diagram, or may hold one. */
+    val canPaste: Boolean get() = !clipboard.current || clipboard.text?.contains("\"${NativeFormat.FORMAT}\"") == true
 
     /**
      * Pastes the clipboard content; repeated pasting offsets each copy further.
      * With [at] (model coordinates, from the context menu) the top left element lands there.
      */
     fun paste(at: Point? = null) {
-        val text = clipboard.text ?: return
+        val text = clipboard.text.orEmpty()
         if (!text.contains("\"${NativeFormat.FORMAT}\"")) {
             say { Txt.editorState.clipboardContainsNoErmaster2Diagram }
             return

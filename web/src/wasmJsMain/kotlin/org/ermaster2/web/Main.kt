@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
+import androidx.compose.ui.window.ComposeViewportConfiguration
 import org.ermaster2.dialects.Dialects
 import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
@@ -62,6 +64,10 @@ import kotlin.coroutines.cancellation.CancellationException
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     Texts.language = Language.of(browserLanguage())
+    if (queryParameter("edit") != null) {
+        ComposeViewport("viewer", ownFontsOnly) { EditorPage() }
+        return
+    }
     val state = ViewerState()
     val appearance = ViewerAppearance()
     onFileDropped { name, text -> state.open(name, text) }
@@ -73,8 +79,12 @@ fun main() {
             onError = { state.message = Txt.webMain.cannotLoad(url = url, message = it) },
         )
     }
-    ComposeViewport("viewer") { ViewerApp(state, appearance) }
+    ComposeViewport("viewer", ownFontsOnly) { ViewerApp(state, appearance) }
 }
+
+/** Compose would load fonts for characters the bundled ones lack from Google's servers; the page asks no other server on its own. */
+@OptIn(ExperimentalComposeUiApi::class)
+private val ownFontsOnly: ComposeViewportConfiguration.() -> Unit = { fontFallbackUrl = null }
 
 /**
  * The browser has no system fonts: text in the UI and in the diagram uses the bundled Noto Sans; Japanese text uses
@@ -129,35 +139,38 @@ fun ViewerApp(state: ViewerState, appearance: ViewerAppearance = ViewerAppearanc
     }
     CompositionLocalProvider(LocalViewerExtras provides if (dark) DarkViewerExtras else LightViewerExtras) {
         MaterialTheme(colorScheme = if (dark) ViewerDarkColors else ViewerColors, typography = remember(family) { typography(family) }) {
-            Surface(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize()) {
-                    Toolbar(state, exportRenderer, appearance)
-                    HorizontalDivider()
-                    Row(Modifier.weight(1f)) {
-                        Box(Modifier.weight(1f).fillMaxHeight()) {
-                            ViewerCanvas(state, renderer, Modifier.fillMaxSize())
-                            if (state.fileName == null) {
-                                Text(
-                                    Txt.webMain.openFileDropHere,
-                                    Modifier.align(Alignment.Center),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        VerticalDivider()
-                        DetailsPanel(state, Modifier.width(340.dp).fillMaxHeight())
-                    }
-                    if (state.diagram.categories.isNotEmpty()) {
+            // texts shown before the Japanese font came keep their boxes unless they are made anew
+            key(loaded.japanese != null) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        Toolbar(state, exportRenderer, appearance)
                         HorizontalDivider()
-                        CategoryTabs(state)
+                        Row(Modifier.weight(1f)) {
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                ViewerCanvas(state, renderer, Modifier.fillMaxSize())
+                                if (state.fileName == null) {
+                                    Text(
+                                        Txt.webMain.openFileDropHere,
+                                        Modifier.align(Alignment.Center),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            VerticalDivider()
+                            DetailsPanel(state, Modifier.width(340.dp).fillMaxHeight())
+                        }
+                        if (state.diagram.categories.isNotEmpty()) {
+                            HorizontalDivider()
+                            CategoryTabs(state)
+                        }
+                        HorizontalDivider()
+                        Text(
+                            state.message.orEmpty(),
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp).testTag("status"),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
-                    HorizontalDivider()
-                    Text(
-                        state.message.orEmpty(),
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp).testTag("status"),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
                 }
             }
         }

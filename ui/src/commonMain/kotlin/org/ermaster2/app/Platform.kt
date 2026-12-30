@@ -1,6 +1,7 @@
 package org.ermaster2.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.unit.Dp
 import org.ermaster2.model.Rgb
@@ -28,6 +29,12 @@ expect fun chooseColor(title: String, initial: Rgb?, onDone: (Rgb?) -> Unit)
 expect object SystemClipboard : TextClipboard {
     override var text: String?
 }
+
+/** Whether the canvas acts on Ctrl+C, X and V itself. A browser sends events of its own for them, and only those give access to the clipboard without asking. */
+expect val clipboardByKeys: Boolean
+
+/** The way in pixels the mouse wheel means with [delta]. */
+expect fun wheelDistance(delta: Offset, density: Float): Offset
 
 /** Shows [text] while the mouse rests on [content]. */
 @Composable
