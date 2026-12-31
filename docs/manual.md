@@ -1673,7 +1673,8 @@ Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner
   und das Beobachten der geöffneten Datei.
 - **Japanische Texte:** Ist die Oberfläche japanisch, enthält das Modell japanische Namen oder Kommentare oder tippst du welche, lädt die Seite einmalig die Schrift
   Noto Sans JP nach (etwa 2,7 MB, die Zeichen von JIS X 0208). Seltene Kanji außerhalb davon erscheinen als Kästchen.
-- **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; automatisch getestet mit Chromium, Firefox und WebKit (der Technik von Safari). Die Seite besteht nur aus
+- **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; automatisch getestet mit Chromium, Firefox und WebKit (der Technik von Safari). Ohne WebGL2, etwa bei
+  ausgeschalteter Hardwarebeschleunigung, sagt die Seite, was zu tun ist. Die Seite besteht nur aus
   statischen Dateien und lässt sich von jedem Webserver ausliefern; sie entsteht mit
   `./gradlew :web:wasmJsBrowserDistribution` in `web/build/dist/wasmJs/productionExecutable/` und liegt auch jedem
   CI-Lauf als Artefakt `ermaster2-viewer` bei.

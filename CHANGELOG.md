@@ -13,6 +13,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 
 ### Changed
 - The web editor is marked as a beta in the manuals and on the website, and every change is tested in Chromium, Firefox and WebKit (#227) (#248).
+- Without WebGL2, for example with hardware acceleration switched off, the web editor says what to do instead of seeming to load forever (#227) (#248).
 - In the browser, damaged `.erm2` files are repaired on opening, as in the app, and import notes are behind a link in the status bar (#226) (#239).
 - Columns are easier to move and delete: in the dialog of a table the icons stand beside "+ Column", in the side panel in a line of their own instead of beside "Default" (#231) (#235).
 - The web viewer lays out large models much faster (#223) (#229).

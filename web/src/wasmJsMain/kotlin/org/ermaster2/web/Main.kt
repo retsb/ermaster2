@@ -13,6 +13,7 @@ import kotlinx.coroutines.MainScope
 import org.ermaster2.app.EditorPage
 import org.ermaster2.app.PageDocument
 import org.ermaster2.app.PageState
+import org.ermaster2.app.ProjectLinks
 import org.ermaster2.app.connectClipboard
 import org.ermaster2.app.connectShortcuts
 import org.ermaster2.app.focusPage
@@ -24,6 +25,12 @@ fun main() {
     keepSelectionInText()
     val page = PageState(BrowserHost(), MainScope())
     Texts.language = page.settings.language.resolve(page.host.language)
+    if (!hasWebGl2()) {
+        // Compose would only write an English line at the top, while the page seems to go on loading
+        showLanguage(Texts.language.code)
+        showInsteadOfPage(Txt.webMain.needsWebGl2, Txt.webMain.useDesktopApp, "${ProjectLinks.PROJECT}/releases/latest")
+        return
+    }
     onFileDropped(
         { handle, name, text, time -> page.open(PageDocument(PageFile(name, handle, time), text)) },
         onError = { page.openFailed(Txt.appMain.fileCouldNotOpened(message = it)) },

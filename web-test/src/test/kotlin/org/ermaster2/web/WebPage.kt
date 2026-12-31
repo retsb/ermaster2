@@ -43,13 +43,14 @@ class BrowserSession(val kind: BrowserKind) : AutoCloseable {
         BrowserKind.WEBKIT -> playwright.webkit().launch()
     }
 
-    /** Runs [test] on a new page with nothing stored; [model] is opened through the address. Fails on errors in the page and on requests to other servers. */
-    fun page(name: String, model: Diagram? = null, settings: Map<String, String> = emptyMap(), test: WebPage.() -> Unit) {
+    /** Runs [test] on a new page with nothing stored; [model] is opened through the address; [script] runs before the page, which is there with the element [start]. Fails on errors in the page and on requests to other servers. */
+    fun page(name: String, model: Diagram? = null, settings: Map<String, String> = emptyMap(), script: String = "", start: String = "#menu-file", test: WebPage.() -> Unit) {
         val query = if (model == null) "" else "?file=models/${put("$name.erm2", NativeFormat.write(model))}"
         browser.newContext(Browser.NewContextOptions().setViewportSize(1300, 800).setLocale("de-DE").setAcceptDownloads(true)).use { context ->
             val faults = mutableListOf<String>()
             context.onRequest { if (!it.url().startsWith(address) && !it.url().startsWith("blob:") && !it.url().startsWith("data:")) faults += "request to ${it.url()}" }
             context.addInitScript(settings.entries.joinToString("\n") { (key, value) -> "localStorage.setItem('ermaster2.$key', '$value');" })
+            if (script.isNotEmpty()) context.addInitScript(script)
             // Playwright cannot drive Chromium's file dialogs: they hand out files of the page's private file system instead
             if (kind == BrowserKind.CHROMIUM) context.addInitScript(PRIVATE_FILES)
             context.setDefaultTimeout(30_000.0) // a busy CI machine starts three browsers at once
@@ -58,7 +59,7 @@ class BrowserSession(val kind: BrowserKind) : AutoCloseable {
             page.onConsoleMessage { if (it.type() == "error") faults += "console: ${it.text()}" }
             try {
                 page.navigate(address + query)
-                WebPage(kind, page).apply { waitFor("#menu-file") }.test()
+                WebPage(kind, page).apply { waitFor(start) }.test()
                 assertEquals(emptyList(), faults, "faults of the page")
             } catch (e: Throwable) {
                 val shot = Path.of(System.getProperty("ermaster2.shots"), "${kind.name.lowercase()}-$name.png")

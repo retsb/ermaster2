@@ -112,6 +112,13 @@ abstract class WebEditorTest(private val kind: BrowserKind) {
     }
 
     @Test
+    fun `without WebGL2 the page says what to do`() = browser.page("webgl", script = NO_WEBGL2, start = "#loading.problem") {
+        assertEquals(Txt.webMain.needsWebGl2, element("#loading p").textContent())
+        assertEquals(Txt.webMain.useDesktopApp, element("#loading a").textContent())
+        assertEquals("https://github.com/retsb/ermaster2/releases/latest", element("#loading a").getAttribute("href"))
+    }
+
+    @Test
     fun `image and SQL are exported`() = browser.page("export", customer) {
         waitForTitle("export.erm2 – ERMaster2")
         menu("export", Txt.appMain.imagePng)
@@ -130,4 +137,8 @@ class FirefoxTest : WebEditorTest(BrowserKind.FIREFOX)
 class WebkitTest : WebEditorTest(BrowserKind.WEBKIT)
 
 private val IN_DIALOGS = mapOf("properties-in-dialogs" to "true")
+private const val NO_WEBGL2 = """
+const context = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function (type, ...more) { return type === 'webgl2' ? null : context.call(this, type, ...more); };
+"""
 private val HIDDEN = Locator.WaitForOptions().setState(WaitForSelectorState.HIDDEN)

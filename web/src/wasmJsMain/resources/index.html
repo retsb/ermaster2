@@ -18,9 +18,11 @@
         html, body { margin: 0; height: 100%; overflow: hidden; font-family: sans-serif; }
         #viewer { width: 100%; height: 100%; }
         #loading { position: absolute; top: 45%; width: 100%; text-align: center; color: #4a5159; }
+        #loading.problem { top: 30%; left: 50%; width: min(34em, 90%); transform: translateX(-50%); line-height: 1.5; }
         @media (prefers-color-scheme: dark) {
             body { background: #1e2024; }
             #loading { color: #b9c0c8; }
+            #loading a { color: #8ab4f8; }
         }
     </style>
 </head>

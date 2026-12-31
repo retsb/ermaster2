@@ -1643,6 +1643,7 @@ A file you open or drop onto the page stays on your computer; it is not uploaded
 - **Japanese text:** if the user interface is Japanese, the model has Japanese names or comments or you type some, the page loads the font Noto Sans JP once (about
   2.7 MB, the characters of JIS X 0208). Rare kanji outside of it appear as boxes.
 - **Requirement:** a current browser with WebAssembly (including garbage collection) and WebGL2; tested automatically with Chromium, Firefox and WebKit (the engine of Safari).
+  Without WebGL2, for example with hardware acceleration switched off, the page says what to do.
   The page consists of static files only and can be served by any web server; it is built with
   `./gradlew :web:wasmJsBrowserDistribution` into `web/build/dist/wasmJs/productionExecutable/` and is also attached to
   every CI run as the artifact `ermaster2-viewer`.
