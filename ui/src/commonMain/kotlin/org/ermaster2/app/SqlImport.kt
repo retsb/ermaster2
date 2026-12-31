@@ -66,19 +66,19 @@ fun importedEditor(result: DbImportResult, name: String, source: String, file: F
 
 /** Import of pasted SQL. The database is recognized while the text is there, until the user chooses one; without a hint it is [fallback]. */
 @Composable
-fun SqlPasteDialog(fallback: Database, onImport: (String, Database) -> Unit, onClose: () -> Unit) {
-    AppDialog(Txt.sqlImport.pasteTitle, 860.dp, 620.dp, onClose) { SqlPastePanel(fallback, onImport, onClose) }
+fun SqlPasteDialog(fallback: Database, onImport: (String, Database) -> Unit, initial: String, database: Database?, onClose: () -> Unit) {
+    AppDialog(Txt.sqlImport.pasteTitle, 860.dp, 620.dp, onClose) { SqlPastePanel(fallback, onImport, initial, database, onClose) }
 }
 
 @Composable
-fun SqlPastePanel(fallback: Database, onImport: (String, Database) -> Unit, onCancel: () -> Unit) {
-    var typed by remember { mutableStateOf("") }
+fun SqlPastePanel(fallback: Database, onImport: (String, Database) -> Unit, initial: String = "", database: Database? = null, onCancel: () -> Unit) {
+    var typed by remember { mutableStateOf(initial.takeIf { it.length <= LONG_TEXT }.orEmpty()) }
     // too long for a text field, which takes 10 seconds for 100 KB in a browser: only its beginning is shown
-    var block by remember { mutableStateOf<String?>(null) }
+    var block by remember { mutableStateOf(initial.takeIf { it.length > LONG_TEXT }) }
     val text = block ?: typed
     var guess by remember { mutableStateOf<Database?>(null) }
     var guessedText by remember { mutableStateOf("") }
-    var chosen by remember { mutableStateOf<Database?>(null) }
+    var chosen by remember { mutableStateOf(database) }
     var reading by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val field = remember { FocusRequester() }

@@ -66,7 +66,7 @@ drivers above as test dependencies, and the container images used by the databas
 MySQL, MariaDB, Oracle Database Free from Docker Hub; SQL Server Developer edition from the Microsoft Container
 Registry), which are pulled by the tests and are not part of this repository.
 
-The test corpus holds DDL scripts and ERMaster models of other projects in `corpus/public/`; they are in the source repository only. Origin,
+The test corpus holds DDL scripts and ERMaster models of other projects in `corpus/public/`; they are in the source repository, and five of the scripts are on the website as examples (with the license texts beside them, `viewer/examples/licenses/`). Origin,
 version and license of each: [corpus/public/README.md](corpus/public/README.md).
 
 | Scripts and models | License |

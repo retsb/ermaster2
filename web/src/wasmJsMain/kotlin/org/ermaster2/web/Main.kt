@@ -19,6 +19,7 @@ import org.ermaster2.app.connectClipboard
 import org.ermaster2.app.connectPasteTarget
 import org.ermaster2.app.connectShortcuts
 import org.ermaster2.app.focusPage
+import org.ermaster2.model.Database
 import org.ermaster2.model.Texts
 import org.ermaster2.model.Txt
 
@@ -38,11 +39,18 @@ fun main() {
         onError = { page.openFailed(Txt.appMain.fileCouldNotOpened(message = it)) },
     )
     onMouseMoved { x, y -> page.menus.mouseAt(Offset((x * pixelRatio()).toFloat(), (y * pixelRatio()).toFloat())) }
+    // for SQL of either kind; without it the database is recognized or asked for
+    val database = queryParameter("database")?.let(Database::ofId)
+    // ?sql opens what the website's text field left in the browser; SQL is never part of an address. Without any, the dialog to paste it
+    if (queryParameter("sql") != null) handedOverSql()?.let { page.openSql(it, database) } ?: page.pasteSql()
     // ?file=<address> opens a file right away, e.g. one published next to the page
-    queryParameter("file")?.let { url ->
+    else queryParameter("file")?.let { url ->
         fetchText(
             url,
-            onText = { page.openLinked(PageDocument(PageFile(fileNameOf(url).ifBlank { Txt.editorState.untitled }), it)) },
+            onText = {
+                val file = PageFile(fileNameOf(url).ifBlank { Txt.editorState.untitled })
+                page.openLinked(PageDocument(file, it), database)
+            },
             onError = { page.openFailed(Txt.webMain.cannotLoad(url = url, message = it)) },
         )
     }

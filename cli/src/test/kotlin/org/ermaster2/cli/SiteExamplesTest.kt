@@ -43,6 +43,36 @@ class SiteExamplesTest {
         }
     }
 
+    /** The numbers beside the schemas of other projects are those of the import tests, and nothing said to be complete has notes about something left out. */
+    @Test
+    fun `the schemas on the website come in as it says`() {
+        val expected = text(Path.of("../corpus/public/expected.txt")).trim().split("\n\n").associateBy { it.substringBefore(".sql:") }
+        for (page in PAGES) {
+            val rows = Regex("<tr>\\s*<td><a href=\"[^\"]*viewer/\\?file=examples/([^\"]+)\\.sql&amp;database=([a-z0-9]+)\"[^>]*>.*?</tr>", RegexOption.DOT_MATCHES_ALL).findAll(text(SITE.resolve(page))).toList()
+            assertEquals(5, rows.size, page)
+            for (row in rows) {
+                val (script, database) = row.destructured
+                assertEquals(script.substringBefore('/'), database, "$page: $script")
+                val facts = expected.getValue(script)
+                fun number(what: String) = Regex("(\\d+) $what").find(facts)!!.groupValues[1].toInt()
+                val cells = Regex("<td>(.*?)</td>").findAll(row.value).map { it.groupValues[1] }.toList()
+                val views = number("views").let { n -> if (n == 0) emptyList() else listOf(n) }
+                assertEquals(listOf(number("tables")) + views + number("foreign keys"), Regex("\\d+").findAll(cells[2]).map { it.value.toInt() }.toList(), "$page: $script")
+                assertEquals(cells[4] in listOf("Nothing", "Nichts"), "not taken over" !in facts && "skipped" !in facts, "$page: $script")
+            }
+        }
+    }
+
+    @Test
+    fun `the example for the text field is the same on both pages and fits ERMaster2`() {
+        val sql = PAGES.map { page -> text(SITE.resolve(page)).substringAfter("<template id=\"sqlExampleText\">").substringBefore("</template>").replace("&gt;", ">") }
+        assertEquals(sql[0], sql[1])
+        val model = dir.resolve("example.erm2").toString()
+        run(model, "new-model", "--database", "postgresql")
+        assertEquals(0 to "Added customer, product, orders, order_item and 3 relationship(s).", run(model, "import-ddl", sql[0]).let { (code, out) -> code to out.trim() })
+        assertEquals(0, run(model, "validate-model").first)
+    }
+
     @Test
     fun `the screenshots on the website exist`() {
         for (page in PAGES + GUIDES) {

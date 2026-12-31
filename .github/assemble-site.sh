@@ -22,3 +22,10 @@ for image in $(find site -name index.html -exec grep -ohE 'assets/[a-z-]+\.(png|
     cp "docs/images/${image#assets/}" "$out/assets/"
 done
 cp -r web/build/dist/wasmJs/productionExecutable/. samples/*.erm2 "$out/viewer/"
+# the schemas of other projects the landing page opens (#244), with their licenses
+for script in $(grep -ohE 'examples/[a-z0-9]+/[a-z-]+\.sql' site/index.html site/de/index.html | sort -u); do
+    mkdir -p "$out/viewer/$(dirname "$script")"
+    cp "corpus/public/${script#examples/}" "$out/viewer/$script"
+done
+cp -r corpus/public/licenses "$out/viewer/examples/"
+cp LICENSE "$out/viewer/examples/licenses/Apache-2.0.txt"

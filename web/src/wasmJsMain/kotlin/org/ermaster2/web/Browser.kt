@@ -110,6 +110,9 @@ fun pageVersion(): String = js("document.querySelector('meta[name=ermaster2-vers
 
 fun browserName(): String = js("navigator.userAgent")
 
+/** The SQL the website's text field (`site/app.js`) left for this tab; stays there, so that reloading the page shows it again. */
+fun handedOverSql(): String? = js("{ try { return sessionStorage.getItem('ermaster2.sql'); } catch (e) { return null; } }")
+
 /** Value of a parameter in the page address, e.g. `?file=…`. */
 fun queryParameter(name: String): String? = js("new URLSearchParams(window.location.search).get(name)")
 

@@ -78,7 +78,7 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
     // ------------------------------------------------------------ Files
 
     /** A dialog is open: it has to end before the document can be replaced. */
-    private val busy: Boolean get() = dialog != null || question != null || editor.dialog != null || editor.pendingRelationship != null
+    private val busy: Boolean get() = dialog != null || linkedSql != null || question != null || editor.dialog != null || editor.pendingRelationship != null
 
     fun newModel() {
         scope.launch { if (confirmDiscard()) dialog = PageDialog.NEW_MODEL }
@@ -121,11 +121,45 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
     }
 
     /** Opens [document], which the address of the page names; it may arrive while a dialog is open. */
-    fun openLinked(document: PageDocument) {
+    fun openLinked(document: PageDocument, database: Database? = null) {
+        // a model names its database itself
+        if (database != null && document.text.trimStart('\uFEFF', ' ', '\t', '\r', '\n').firstOrNull() !in listOf('{', '<')) return openSql(document.text, database, document.file)
         scope.launch {
             snapshotFlow { busy }.first { !it }
             replace(document)
         }
+    }
+
+    /** SQL the page was opened with; [importLinkedSql] reads it once the page is on the screen. Without a [database] it is recognized. */
+    class LinkedSql(val text: String, val database: Database?, val file: FilePath?)
+
+    var linkedSql by mutableStateOf<LinkedSql?>(null)
+        private set
+
+    /** Makes a model of [sql] without asking for the database, if it is given or recognized: SQL from the website or of a link. */
+    fun openSql(sql: String, database: Database?, file: FilePath? = null) {
+        scope.launch {
+            snapshotFlow { busy }.first { !it }
+            if (!confirmDiscard()) return@launch
+            linkedSql = LinkedSql(sql, database, file)
+            editor.say { Txt.sqlImport.reading }
+        }
+    }
+
+    /** If it fails, the dialog is open with the SQL, for another database or a correction. */
+    fun importLinkedSql() {
+        val linked = linkedSql ?: return
+        linkedSql = null
+        linkedDatabase = linked.database
+        editor.message = null
+        if (linked.file != null) {
+            sqlFile = PageDocument(linked.file, linked.text)
+            dialog = PageDialog.SQL_FILE
+        } else {
+            pastedSql = linked.text
+            dialog = PageDialog.PASTE_SQL
+        }
+        (linked.database ?: guessDatabase(linked.text))?.let { importSql(linked.text, it, linked.file) }
     }
 
     fun openFailed(message: String) {
@@ -136,8 +170,21 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
     var sqlFile by mutableStateOf<PageDocument?>(null)
         private set
 
+    /** The database that came with SQL the page was opened with, for the dialog when the import failed. */
+    var linkedDatabase: Database? = null
+        private set
+
+    /** What the dialog for pasting starts with. */
+    var pastedSql = ""
+        private set
+
     fun pasteSql() {
-        scope.launch { if (confirmDiscard()) dialog = PageDialog.PASTE_SQL }
+        scope.launch {
+            if (!confirmDiscard()) return@launch
+            pastedSql = ""
+            linkedDatabase = null
+            dialog = PageDialog.PASTE_SQL
+        }
     }
 
     /** Makes a model of [sql], which was pasted or is the content of [file]. The dialog stays open if there is no table in it. */
@@ -178,6 +225,7 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
         if (document.isSql) {
             if (!confirmDiscard()) return
             sqlFile = document
+            linkedDatabase = null
             dialog = PageDialog.SQL_FILE
             return
         }

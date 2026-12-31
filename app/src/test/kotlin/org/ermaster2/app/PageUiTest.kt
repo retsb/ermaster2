@@ -208,6 +208,58 @@ class PageUiTest {
     }
 
     @Test
+    fun `SQL handed over by the website becomes a model at once`() {
+        val page = page(Host())
+        page.openSql(sql, null)
+        assertEquals("Das SQL wird gelesen …", page.editor.message)
+        page.importLinkedSql()
+        assertNull(page.dialog)
+        assertEquals("SQL importiert: 2 Tabellen, 1 Beziehungen", page.editor.message)
+        assertEquals(Database.POSTGRESQL, page.editor.diagram.database)
+
+        page.openSql("CREATE TABLE t (id int);", Database.SQLITE, Path.of("t.sql"))
+        page.question!!.answer(1)
+        page.importLinkedSql()
+        assertEquals("t.sql" to Database.SQLITE, page.editor.name to page.editor.diagram.database)
+    }
+
+    @Test
+    fun `SQL handed over that cannot be read at once stays in the dialog`() {
+        val page = page(Host())
+        page.openSql("CREATE TABLE t (id int);", null) // could be any database
+        page.importLinkedSql()
+        assertEquals(PageDialog.PASTE_SQL to "CREATE TABLE t (id int);", page.dialog to page.pastedSql)
+        assertNull(page.question)
+        page.dialog = null
+        page.openSql("Hello", Database.MYSQL)
+        page.importLinkedSql()
+        assertTrue(page.question!!.text.startsWith("Das SQL enthält keine Tabelle"), page.question!!.text)
+        page.question!!.cancel()
+        assertEquals(PageDialog.PASTE_SQL to "Hello", page.dialog to page.pastedSql)
+        assertEquals(Database.MYSQL, page.linkedDatabase, "chosen on the website")
+        page.dialog = null
+        page.openSql("Hello", Database.MYSQL, Path.of("hello.sql"))
+        page.importLinkedSql()
+        page.question!!.cancel()
+        assertEquals(PageDialog.SQL_FILE to "Hello", page.dialog to page.sqlFile!!.text)
+        page.closeSqlDialog()
+        page.pasteSql()
+        assertEquals("" to null, page.pastedSql to page.linkedDatabase, "the menu starts with an empty field")
+        page.dialog = null
+        // the address may name a database for a model as well
+        page.openLinked(document("a.erm2"), Database.MYSQL)
+        assertEquals("a.erm2", page.editor.name)
+        assertNull(page.linkedSql)
+    }
+
+    @Test
+    fun `after an error the dialog keeps the database chosen before`() = runDesktopComposeUiTest(width = 860, height = 580) {
+        setContent { AppTheme { Surface { SqlPastePanel(Database.POSTGRESQL, { _, _ -> }, "Hello", Database.ORACLE) {} } } }
+        onNodeWithTag("sql-text").assertTextContains("Hello")
+        onNodeWithTag("database-oracle").assertIsSelected()
+    }
+
+    @Test
     fun `an SQL file dropped onto the dialog for pasting is added there`() {
         val page = page(Host())
         page.pasteSql()

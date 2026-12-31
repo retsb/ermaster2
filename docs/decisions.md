@@ -37,6 +37,9 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 - SQL in the web editor (2026-12-31, #244): it is part of the editor, no separate program; `core/db-import` is multiplatform for it. The model and the notes are the same as in the
   app (compared for all SQL files of the corpus in three browsers, and for the seven of `corpus/showcase/` in every run of `browserTest`). To guess the database, the data of a dump is left out and at
   most 200,000 characters are read. Known limitations: views without column names in the script have no columns in the browser; the page does not react while it reads a script.
+  The text field of the website hands the SQL over through `sessionStorage` (`viewer/?sql`), never in an address, where it would end up in the history and in logs; a test looks for it in
+  every request. Limit: about 5 million characters, more has to be opened as a file. The table of schemas there says only what tests show (`SiteExamplesTest` compares the numbers
+  with `corpus/public/expected.txt`, the database tests run the exports), gaps included.
 - Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
 - Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
 - `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,

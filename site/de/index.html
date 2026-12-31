@@ -70,6 +70,7 @@
       </a>
 
       <nav class="nav-links" aria-label="Hauptnavigation">
+        <a href="#sql">SQL einfügen</a>
         <a href="#features">Features</a>
         <a href="#demo">Demo</a>
         <a href="#dialects">Datenbanken</a>
@@ -207,6 +208,107 @@
             </div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- SQL to diagram: the text goes to the web editor through the browser's storage, never in an address -->
+    <section id="sql" class="section container">
+      <div class="section-head">
+        <span class="eyebrow">Mit dem eigenen Schema testen</span>
+        <h2>SQL einfügen, Diagramm sehen</h2>
+        <p>Aus <code>CREATE TABLE</code>-Anweisungen oder dem Dump eines Schemas wird ein Diagramm im Web-Editor (Beta). Dort lässt es sich ändern, speichern und exportieren.</p>
+      </div>
+
+      <form class="sql-card" id="sqlForm" action="../viewer/">
+        <textarea id="sqlText" rows="12" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="SQL, aus dem ein Diagramm werden soll" placeholder="CREATE TABLE …"></textarea>
+        <div class="sql-actions">
+          <label for="sqlDatabase">Datenbank</label>
+          <select id="sqlDatabase">
+            <option value="">Automatisch</option>
+            <option value="postgresql">PostgreSQL</option>
+            <option value="sqlite">SQLite</option>
+            <option value="mysql">MySQL</option>
+            <option value="mariadb">MariaDB</option>
+            <option value="h2">H2</option>
+            <option value="oracle">Oracle</option>
+            <option value="sqlserver">SQL Server</option>
+          </select>
+          <button class="btn btn-secondary" id="sqlExample" type="button">Beispiel einsetzen</button>
+          <button class="btn btn-primary" type="submit">Diagramm zeigen</button>
+        </div>
+        <p class="sql-note">Dein SQL bleibt in deinem Browser. Es wird nicht hochgeladen.</p>
+        <p class="install-note" id="sqlFailed" role="alert" hidden>Der Browser konnte dieses SQL nicht übergeben. Speichere es als Datei und öffne sie im <a href="../viewer/">Web-Editor</a> mit Datei → Öffnen.</p>
+        <template id="sqlExampleText">CREATE TABLE customer (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    email text NOT NULL UNIQUE,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE product (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL,
+    price numeric(10,2) NOT NULL CHECK (price &gt;= 0)
+);
+
+CREATE TABLE orders (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    customer_id bigint NOT NULL REFERENCES customer (id),
+    ordered_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE order_item (
+    order_id bigint NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    position int NOT NULL,
+    product_id bigint NOT NULL REFERENCES product (id),
+    quantity int NOT NULL,
+    PRIMARY KEY (order_id, position)
+);</template>
+      </form>
+
+      <div class="schemas">
+        <h3>Klappt das mit einem echten Schema?</h3>
+        <p>Fünf Schemas anderer Projekte, von unseren Tests importiert und exportiert. Ein Klick auf den Namen öffnet das Diagramm.</p>
+        <div class="table-wrap">
+          <table>
+            <tr><th scope="col">Schema</th><th scope="col">Datenbank</th><th scope="col">Übernommen</th><th scope="col">SQL-Export</th><th scope="col">Nicht übernommen</th></tr>
+            <tr>
+              <td><a href="../viewer/?file=examples/postgresql/pagila.sql&amp;database=postgresql" target="_blank" rel="noopener noreferrer">Pagila</a></td>
+              <td>PostgreSQL</td>
+              <td>16 Tabellen, 8 Views, 19 Beziehungen; Funktionen, Trigger und Typen als SQL-Blöcke</td>
+              <td>Läuft in PostgreSQL mit der Erweiterung pgvector</td>
+              <td>Partitionen einer Tabelle, ein Index auf einer materialisierten View</td>
+            </tr>
+            <tr>
+              <td><a href="../viewer/?file=examples/sqlite/sakila.sql&amp;database=sqlite" target="_blank" rel="noopener noreferrer">Sakila</a></td>
+              <td>SQLite</td>
+              <td>16 Tabellen, 5 Views, 22 Beziehungen; Trigger als SQL-Blöcke</td>
+              <td>Läuft in SQLite</td>
+              <td>Nichts</td>
+            </tr>
+            <tr>
+              <td><a href="../viewer/?file=examples/mysql/camunda.sql&amp;database=mysql" target="_blank" rel="noopener noreferrer">Camunda</a></td>
+              <td>MySQL</td>
+              <td>49 Tabellen, 42 Beziehungen; die Indizes</td>
+              <td>Läuft in MySQL, bis auf einen Index, der seine Präfixlänge braucht</td>
+              <td>Präfixlängen von zwei Indexspalten, eingefügte Daten</td>
+            </tr>
+            <tr>
+              <td><a href="../viewer/?file=examples/oracle/hr.sql&amp;database=oracle" target="_blank" rel="noopener noreferrer">HR</a></td>
+              <td>Oracle</td>
+              <td>7 Tabellen, 1 View, 10 Beziehungen; Sequenzen als SQL-Blöcke</td>
+              <td>Läuft in Oracle Database</td>
+              <td>Nichts</td>
+            </tr>
+            <tr>
+              <td><a href="../viewer/?file=examples/sqlserver/adventureworks.sql&amp;database=sqlserver" target="_blank" rel="noopener noreferrer">AdventureWorks</a></td>
+              <td>SQL Server</td>
+              <td>71 Tabellen, 20 Views, 90 Beziehungen; Funktionen, Trigger und Typen als SQL-Blöcke</td>
+              <td>Braucht Nacharbeit: Die XML-Schemas einiger Spalten und ein Volltextindex fehlen</td>
+              <td>XML-Schemas, XML- und Volltextindizes, Indizes auf Views, der Startwert einer Identity-Spalte, eingefügte Daten</td>
+            </tr>
+          </table>
+        </div>
+        <p class="sql-note">Im Browser zeigen Views oft nur ihren Namen; die Desktop-App ergänzt ihre Spalten. Die Import-Hinweise im Editor nennen, was fehlt. Die Skripte gehören ihren Projekten; <a href="https://github.com/retsb/ermaster2/blob/main/corpus/public/README.md" target="_blank" rel="noopener noreferrer">Quellen und Lizenzen</a> stehen dabei.</p>
       </div>
     </section>
 

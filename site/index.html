@@ -74,6 +74,7 @@
       </a>
 
       <nav class="nav-links" aria-label="Main navigation">
+        <a href="#sql">Paste SQL</a>
         <a href="#features">Features</a>
         <a href="#demo">Demo</a>
         <a href="#dialects">Databases</a>
@@ -211,6 +212,107 @@
             </div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- SQL to diagram: the text goes to the web editor through the browser's storage, never in an address -->
+    <section id="sql" class="section container">
+      <div class="section-head">
+        <span class="eyebrow">Try it with your schema</span>
+        <h2>Paste your SQL, see the diagram</h2>
+        <p><code>CREATE TABLE</code> statements or the dump of a schema become a diagram in the web editor (beta). There you can change it, save it and export it.</p>
+      </div>
+
+      <form class="sql-card" id="sqlForm" action="viewer/">
+        <textarea id="sqlText" rows="12" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="SQL to make a diagram of" placeholder="CREATE TABLE …"></textarea>
+        <div class="sql-actions">
+          <label for="sqlDatabase">Database</label>
+          <select id="sqlDatabase">
+            <option value="">Automatic</option>
+            <option value="postgresql">PostgreSQL</option>
+            <option value="sqlite">SQLite</option>
+            <option value="mysql">MySQL</option>
+            <option value="mariadb">MariaDB</option>
+            <option value="h2">H2</option>
+            <option value="oracle">Oracle</option>
+            <option value="sqlserver">SQL Server</option>
+          </select>
+          <button class="btn btn-secondary" id="sqlExample" type="button">Try an example</button>
+          <button class="btn btn-primary" type="submit">Show the diagram</button>
+        </div>
+        <p class="sql-note">Your SQL stays in your browser. It is not uploaded.</p>
+        <p class="install-note" id="sqlFailed" role="alert" hidden>The browser could not hand over this SQL. Please save it as a file and open that in the <a href="viewer/">web editor</a> with File → Open.</p>
+        <template id="sqlExampleText">CREATE TABLE customer (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    email text NOT NULL UNIQUE,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE product (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL,
+    price numeric(10,2) NOT NULL CHECK (price &gt;= 0)
+);
+
+CREATE TABLE orders (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    customer_id bigint NOT NULL REFERENCES customer (id),
+    ordered_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE order_item (
+    order_id bigint NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    position int NOT NULL,
+    product_id bigint NOT NULL REFERENCES product (id),
+    quantity int NOT NULL,
+    PRIMARY KEY (order_id, position)
+);</template>
+      </form>
+
+      <div class="schemas">
+        <h3>Does it work with a real schema?</h3>
+        <p>Five schemas of other projects, imported and exported by our tests. Click a name to open its diagram.</p>
+        <div class="table-wrap">
+          <table>
+            <tr><th scope="col">Schema</th><th scope="col">Database</th><th scope="col">Taken over</th><th scope="col">SQL export</th><th scope="col">Left out</th></tr>
+            <tr>
+              <td><a href="viewer/?file=examples/postgresql/pagila.sql&amp;database=postgresql" target="_blank" rel="noopener noreferrer">Pagila</a></td>
+              <td>PostgreSQL</td>
+              <td>16 tables, 8 views, 19 relationships; functions, triggers and types as SQL blocks</td>
+              <td>Runs in PostgreSQL with the extension pgvector</td>
+              <td>Partitions of a table, an index on a materialized view</td>
+            </tr>
+            <tr>
+              <td><a href="viewer/?file=examples/sqlite/sakila.sql&amp;database=sqlite" target="_blank" rel="noopener noreferrer">Sakila</a></td>
+              <td>SQLite</td>
+              <td>16 tables, 5 views, 22 relationships; triggers as SQL blocks</td>
+              <td>Runs in SQLite</td>
+              <td>Nothing</td>
+            </tr>
+            <tr>
+              <td><a href="viewer/?file=examples/mysql/camunda.sql&amp;database=mysql" target="_blank" rel="noopener noreferrer">Camunda</a></td>
+              <td>MySQL</td>
+              <td>49 tables, 42 relationships; its indexes</td>
+              <td>Runs in MySQL, except for one index that needs its prefix length</td>
+              <td>Prefix lengths of two index columns, inserted data</td>
+            </tr>
+            <tr>
+              <td><a href="viewer/?file=examples/oracle/hr.sql&amp;database=oracle" target="_blank" rel="noopener noreferrer">HR</a></td>
+              <td>Oracle</td>
+              <td>7 tables, 1 view, 10 relationships; sequences as SQL blocks</td>
+              <td>Runs in Oracle Database</td>
+              <td>Nothing</td>
+            </tr>
+            <tr>
+              <td><a href="viewer/?file=examples/sqlserver/adventureworks.sql&amp;database=sqlserver" target="_blank" rel="noopener noreferrer">AdventureWorks</a></td>
+              <td>SQL Server</td>
+              <td>71 tables, 20 views, 90 relationships; functions, triggers and types as SQL blocks</td>
+              <td>Needs work by hand: the XML schemas of some columns and a full-text index are missing</td>
+              <td>XML schemas, XML and full-text indexes, indexes on views, the start value of an identity column, inserted data</td>
+            </tr>
+          </table>
+        </div>
+        <p class="sql-note">In the browser, views often show only their name; the desktop app adds their columns. The import notes in the editor name what was left out. The scripts belong to their projects and come with <a href="https://github.com/retsb/ermaster2/blob/main/corpus/public/README.md" target="_blank" rel="noopener noreferrer">their sources and licenses</a>.</p>
       </div>
     </section>
 

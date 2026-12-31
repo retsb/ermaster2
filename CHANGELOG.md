@@ -12,6 +12,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   opened file, other browsers download it; unsaved changes are asked about (#226) (#245).
 - The web editor makes a model of SQL: paste `CREATE TABLE` statements with File → Paste SQL, or open or drop an `.sql` file. It reads the same as the app, for all seven databases, and the SQL does not
   leave the browser (#244) (#251).
+- The website has a text field for SQL that shows the diagram in the web editor, without uploading anything, and five schemas of other projects to open, with what is taken over and what is not (#244) (#256).
+- A link to the web editor can open an SQL file without a question: `?file=<address>&database=<database>` (#244) (#256).
 
 ### Changed
 - The AI interface also speaks the MCP protocol of 2026-07-28, which works without a handshake; clients with older versions work as before. A call of an unknown tool is now answered

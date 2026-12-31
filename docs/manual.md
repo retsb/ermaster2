@@ -1659,11 +1659,12 @@ Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner
 - **Menü:** **Datei**, **Bearbeiten**, **Ansicht**, **Export**, **Einstellungen** und **Hilfe** wie in der App. Rechts daneben steht der Name des Modells, mit * bei
   ungespeicherten Änderungen.
 - **Öffnen:** **Datei → Öffnen…** oder die Datei auf die Seite ziehen. Mit `?file=<Adresse>` in der Adresse der
-  Seite wird eine Datei gleich beim Laden geöffnet, z. B. eine, die neben der Seite auf demselben Server liegt.
+  Seite wird eine Datei gleich beim Laden geöffnet, z. B. eine, die neben der Seite auf demselben Server liegt. Bei einer SQL-Datei macht `&database=<Datenbank>`
+  (`postgresql`, `sqlite`, `mysql`, `mariadb`, `h2`, `oracle` oder `sqlserver`) das Modell ohne Frage nach der Datenbank.
 - **SQL einfügen:** **Datei → SQL einfügen…** macht aus eingefügten `CREATE TABLE`-Anweisungen ein neues Modell und ordnet die Tabellen an. Die Datenbank wird am SQL erkannt
   und lässt sich ändern. Eine `.sql`- oder `.ddl`-Datei öffnest du mit **Datei → Öffnen…** oder ziehst sie auf die Seite. Gelesen wird dasselbe wie beim
   [Import in der App](#import-aus-einer-sql-datei); was nicht übernommen wurde, zeigt ein Klick auf **… Import-Hinweise** in der Statuszeile. Views, deren Skript keine
-  Spalten nennt, haben im Browser keine; die App ergänzt sie beim Öffnen des Modells. Von einem langen Skript zeigt der Dialog nur den Anfang; ein Dump mit vielen Daten
+  Spalten nennt, haben im Browser keine; die App ergänzt sie beim Öffnen des Modells. Auch die [Website](https://retsb.github.io/ermaster2/de/#sql) hat ein Textfeld dafür: Sie gibt das SQL innerhalb des Browsers an den Web-Editor weiter, ohne es hochzuladen. Von einem langen Skript zeigt der Dialog nur den Anfang; ein Dump mit vielen Daten
   braucht einige Sekunden.
 
   ![SQL einfügen](images/sql-paste.png)

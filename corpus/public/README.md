@@ -2,7 +2,7 @@
 
 Scripts of other authors, `<database>/<name>.sql`, as tests for the SQL file import, and ERMaster models, `erm/<name>.erm`,
 as tests for the `.erm` import (#111). They are not part of the
-program. The copyright stays with their authors; each is used under the license of its project, and the headers in the
+program; the website opens five of the scripts as examples (#244) and has the license texts beside them. The copyright stays with their authors; each is used under the license of its project, and the headers in the
 files are kept.
 
 | Project | Files | Databases | Repository and commit | License | Text |
