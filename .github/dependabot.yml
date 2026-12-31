@@ -10,15 +10,19 @@ updates:
     open-pull-requests-limit: 5
     # Updated by hand:
     # - H2 is in the version catalog twice, as the newest and as the oldest version tested; an update raises both
-    # - Ktor stays at the version the MCP SDK is built with
+    # - a new major version of Ktor waits for the MCP SDK, which is built with Ktor
     ignore:
       - dependency-name: "com.h2database:h2"
       - dependency-name: "io.ktor:*"
+        update-types: ["version-update:semver-major"]
     groups:
       kotlin-and-compose:
         patterns: ["org.jetbrains.kotlin*", "org.jetbrains.compose*", "org.jetbrains.kotlinx*"]
       jdbc-drivers:
         patterns: ["org.postgresql*", "org.xerial*", "org.mariadb*", "com.oracle.database*", "com.microsoft.sqlserver*"]
+      # together, because the packages mix two Ktor versions when the SDK asks for a newer one than ours; what else to do: .claude/rules/mcp-cli.md
+      mcp-server:
+        patterns: ["io.modelcontextprotocol*", "io.ktor*"]
       test-libraries:
         patterns: ["org.testcontainers*", "org.junit*", "com.networknt*", "com.microsoft.playwright*"]
       other:

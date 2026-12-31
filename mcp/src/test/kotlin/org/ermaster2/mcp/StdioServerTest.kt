@@ -39,8 +39,12 @@ class StdioServerTest {
     private var nextId = 1
     private var server: Thread? = null
 
-    private fun start(vararg args: String) {
+    private fun launch(vararg args: String) {
         server = thread(isDaemon = true) { StdioServer.run(args.toList(), serverIn, serverOut) }
+    }
+
+    private fun start(vararg args: String) {
+        launch(*args)
         rpc("initialize", """{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}""")
         send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""")
     }
@@ -91,6 +95,18 @@ class StdioServerTest {
         assertEquals(Database.SQLITE, saved.database)
         assertEquals(listOf("customer"), saved.tables.map { it.name })
         assertTrue(call("new_model", """{"path":"${json(file)}","database":"sqlite"}""").second, "an existing file is not overwritten")
+    }
+
+    /** The protocol of 2026-07-28 has no handshake: every request says which version it speaks. */
+    @Test
+    fun `the protocol without a handshake works as well`() {
+        launch()
+        val meta = """"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}"""
+        val file = dir.resolve("shop.erm2")
+        rpc("tools/call", """{"name":"new_model","arguments":{"path":"${json(file)}","database":"sqlite"},$meta}""")
+        val added = rpc("tools/call", """{"name":"add_table","arguments":{"name":"customer","columns":[{"name":"id","type":"integer"}]},$meta}""")
+        assertTrue("result" in added, added.toString())
+        assertEquals(listOf("customer"), NativeFormat.read(file).tables.map { it.name })
     }
 
     @Test

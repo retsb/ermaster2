@@ -12,15 +12,19 @@ import org.ermaster2.aiops.OpResult
 import org.ermaster2.mcp.McpTools
 import org.ermaster2.mcp.ModelHost
 import org.ermaster2.model.Diagram
+import java.net.BindException
 import java.net.ServerSocket
+import java.net.Socket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class McpServerTest {
@@ -80,6 +84,59 @@ class McpServerTest {
         val body = """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}"""
         assertEquals(401, post(body, auth = null).statusCode())
         assertEquals(401, post(body, auth = "Bearer wrong").statusCode())
+        // refused also means not carried out
+        val change = """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_table","arguments":{"name":"customer","columns":[]}}}"""
+        listOf(null, "Bearer wrong", "Bearer ", token).forEach { assertEquals(401, post(change, auth = it).statusCode()) }
+        assertEquals(Diagram(), host.diagram)
+    }
+
+    /** A page in the browser could reach the port under a name of its own (DNS rebinding); the SDK refuses that. */
+    @Test
+    fun `requests to another host name are refused`() {
+        Socket("127.0.0.1", port).use { socket ->
+            val body = """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}"""
+            socket.getOutputStream().write(
+                ("POST /mcp HTTP/1.1\r\nHost: evil.example.org:$port\r\nAuthorization: Bearer $token\r\nContent-Type: application/json\r\n" +
+                    "Accept: application/json, text/event-stream\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body").encodeToByteArray(),
+            )
+            assertContains(socket.getInputStream().bufferedReader().readLine(), "403")
+        }
+    }
+
+    /** The protocol of 2026-07-28 has no handshake: every request says which version it speaks. */
+    @Test
+    fun `the protocol without a handshake works as well`() {
+        val meta = """"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}"""
+        fun modern(method: String, params: String = "", name: String? = null, auth: String = "Bearer $token"): HttpResponse<String> {
+            val request = HttpRequest.newBuilder(URI(server.url)).header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream")
+                .header("MCP-Protocol-Version", "2026-07-28").header("Mcp-Method", method).header("Authorization", auth)
+                .apply { if (name != null) header("Mcp-Name", name) }
+                .POST(HttpRequest.BodyPublishers.ofString("""{"jsonrpc":"2.0","id":${nextId++},"method":"$method","params":{$params$meta}}""")).build()
+            return http.send(request, HttpResponse.BodyHandlers.ofString())
+        }
+        assertContains(modern("server/discover").body(), "\"supportedVersions\":[\"2026-07-28\"]")
+        assertContains(modern("tools/list").body(), "add_relationship")
+        val add = """"name":"add_table","arguments":{"name":"customer","columns":[{"name":"id","type":"bigint"}]},"""
+        assertEquals(401, modern("tools/call", add, "add_table", auth = "Bearer wrong").statusCode())
+        assertEquals(Diagram(), host.diagram)
+        val answer = modern("tools/call", add, "add_table")
+        assertEquals(200, answer.statusCode(), answer.body())
+        assertEquals(listOf("customer"), host.diagram.tables.map { it.name })
+    }
+
+    /** Ktor before 3.6.2 threw the error a second time in a coroutine of its own, where nobody could catch it (#252). */
+    @Test
+    fun `a port in use is reported to the caller only`() {
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught += e }
+        try {
+            assertFailsWith<BindException> { McpServer(host, port, token).start() }
+            Thread.sleep(300)
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before)
+        }
+        assertEquals(emptyList<Throwable>(), uncaught)
     }
 
     @Test
@@ -130,6 +187,8 @@ class McpServerTest {
         val (missing, missingError) = call("add_table", """{"columns":[]}""")
         assertTrue(missingError)
         assertEquals("Missing argument \"name\".", missing)
+        // a tool that does not exist is an error of the protocol
+        assertEquals("-32602", rpc("tools/call", """{"name":"nope","arguments":{}}""")["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
         assertEquals(Diagram(), host.diagram)
     }
 

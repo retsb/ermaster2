@@ -16,9 +16,9 @@ ojdbc = "23.26.4.0.0"
 mssql-jdbc = "13.6.3.jre11"
 # oldest H2 the database test runs the DDL in (loaded in a class loader of its own)
 h2-oldest = "2.3.232"
-mcp-kotlin-sdk = "0.16.0"
-# the Ktor version the MCP SDK is built with
-ktor = "3.5.2"
+mcp-kotlin-sdk = "0.17.1"
+# at least the Ktor version the MCP SDK is built with, and at least 3.6.2 (McpServer.start relies on how it reports a taken port); then the BOM in mcp/build.gradle.kts gives all its modules the same version
+ktor = "3.6.3"
 # code format: Spotless runs ktlint (rules in .editorconfig)
 spotless = "8.12.0"
 ktlint = "1.8.0"
@@ -47,6 +47,7 @@ mssql-jdbc = { module = "com.microsoft.sqlserver:mssql-jdbc", version.ref = "mss
 h2-oldest = { module = "com.h2database:h2", version.ref = "h2-oldest" }
 jsqlparser = { module = "com.github.jsqlparser:jsqlparser", version.ref = "jsqlparser" }
 mcp-kotlin-sdk-server = { module = "io.modelcontextprotocol:kotlin-sdk-server", version.ref = "mcp-kotlin-sdk" }
+ktor-bom = { module = "io.ktor:ktor-bom", version.ref = "ktor" }
 ktor-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
