@@ -127,7 +127,7 @@
               <circle cx="12" cy="12" r="10"></circle>
               <polygon points="10 8 16 12 10 16 10 8"></polygon>
             </svg>
-            <span>Web-Viewer testen</span>
+            <span>Web-Editor testen (Beta)</span>
           </a>
           <a href="https://github.com/retsb/ermaster2" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">
             <span>GitHub-Repo</span> →
@@ -320,7 +320,7 @@
             <button class="tab-btn is-active" data-preview="editor" type="button" aria-pressed="true">Editor</button>
             <button class="tab-btn" data-preview="ai" type="button" aria-pressed="false">KI-Änderung</button>
             <button class="tab-btn" data-preview="sql" type="button" aria-pressed="false">SQL-Export</button>
-            <button class="tab-btn" data-preview="viewer" type="button" aria-pressed="false">Web-Viewer</button>
+            <button class="tab-btn" data-preview="viewer" type="button" aria-pressed="false">Web-Editor</button>
           </div>
           <a href="https://github.com/retsb/ermaster2/blob/develop/samples/shop.erm2" target="_blank" rel="noopener noreferrer" class="toolbar-link">
             samples/shop.erm2 ↗
@@ -343,15 +343,15 @@
             <a href="../assets/sql-export-pgvector.png" target="_blank"><img src="../assets/sql-export-pgvector.png" width="1100" height="760" loading="lazy" alt="Der SQL-Export mit Optionen und Vorschau" /></a>
           </div>
 
-          <!-- Web Viewer Panel -->
+          <!-- Web Editor Panel -->
           <div class="preview-pane viewer-pane" id="pane-viewer">
             <div class="viewer-callout">
-              <div class="viewer-badge">Im Browser öffnen und bearbeiten</div>
+              <div class="viewer-badge">Beta: im Browser öffnen und bearbeiten</div>
               <h3>.erm2-Diagramme einfach teilen</h3>
               <p>Kolleginnen und Kollegen ohne Desktop-App können Modelle direkt im Browser ansehen, bearbeiten und speichern — in jedem Release auch als statisches ZIP enthalten.</p>
               <div class="viewer-actions">
-                <a href="../viewer/?file=shop.erm2" target="_blank" rel="noopener noreferrer" class="btn btn-primary">shop.erm2 im Viewer öffnen</a>
-                <a href="https://github.com/retsb/ermaster2/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Viewer-ZIP herunterladen</a>
+                <a href="../viewer/?file=shop.erm2" target="_blank" rel="noopener noreferrer" class="btn btn-primary">shop.erm2 im Web-Editor öffnen</a>
+                <a href="https://github.com/retsb/ermaster2/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Web-Editor-ZIP herunterladen</a>
               </div>
             </div>
           </div>
@@ -631,7 +631,7 @@ CREATE INDEX product_active ON product (name) INCLUDE (sku) WHERE active = 1;</c
           <div class="link-icon" aria-hidden="true">📦</div>
           <div>
             <h3>Releases &amp; Changelog</h3>
-            <p>Installer für alle Systeme, Viewer-ZIP und SHA256-Prüfsummen.</p>
+            <p>Installer für alle Systeme, Web-Editor-ZIP und SHA256-Prüfsummen.</p>
           </div>
         </a>
 

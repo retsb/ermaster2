@@ -1,0 +1,190 @@
+package org.ermaster2.web
+
+import com.microsoft.playwright.Browser
+import com.microsoft.playwright.BrowserType
+import com.microsoft.playwright.Download
+import com.microsoft.playwright.Keyboard
+import com.microsoft.playwright.Locator
+import com.microsoft.playwright.Mouse
+import com.microsoft.playwright.Page
+import com.microsoft.playwright.Playwright
+import com.microsoft.playwright.TimeoutError
+import com.microsoft.playwright.options.FilePayload
+import com.sun.net.httpserver.HttpServer
+import com.sun.net.httpserver.SimpleFileServer
+import org.ermaster2.format.NativeFormat
+import org.ermaster2.model.Diagram
+import java.net.InetSocketAddress
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.Executors
+import java.util.regex.Pattern
+import kotlin.test.assertEquals
+
+enum class BrowserKind { CHROMIUM, FIREFOX, WEBKIT }
+
+/** One browser with a server of its own for the built page; `/models/` holds what the tests put there. */
+class BrowserSession(val kind: BrowserKind) : AutoCloseable {
+    private val models: Path = Files.createTempDirectory("ermaster2-models")
+    private val threads = Executors.newCachedThreadPool()
+    private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        createContext("/", SimpleFileServer.createFileHandler(Path.of(System.getProperty("ermaster2.page"))))
+        createContext("/models/", SimpleFileServer.createFileHandler(models.toRealPath()))
+        executor = threads
+        start()
+    }
+    val address = "http://127.0.0.1:${server.address.port}/"
+    private val playwright = Playwright.create()
+    private val browser: Browser = when (kind) {
+        // WebGL2 without a graphics card
+        BrowserKind.CHROMIUM -> playwright.chromium().launch(BrowserType.LaunchOptions().setArgs(listOf("--use-angle=swiftshader", "--enable-unsafe-swiftshader")))
+        BrowserKind.FIREFOX -> playwright.firefox().launch()
+        BrowserKind.WEBKIT -> playwright.webkit().launch()
+    }
+
+    /** Runs [test] on a new page with nothing stored; [model] is opened through the address. Fails on errors in the page and on requests to other servers. */
+    fun page(name: String, model: Diagram? = null, settings: Map<String, String> = emptyMap(), test: WebPage.() -> Unit) {
+        val query = if (model == null) "" else "?file=models/${put("$name.erm2", NativeFormat.write(model))}"
+        browser.newContext(Browser.NewContextOptions().setViewportSize(1300, 800).setLocale("de-DE").setAcceptDownloads(true)).use { context ->
+            val faults = mutableListOf<String>()
+            context.onRequest { if (!it.url().startsWith(address) && !it.url().startsWith("blob:") && !it.url().startsWith("data:")) faults += "request to ${it.url()}" }
+            context.addInitScript(settings.entries.joinToString("\n") { (key, value) -> "localStorage.setItem('ermaster2.$key', '$value');" })
+            // Playwright cannot drive Chromium's file dialogs: they hand out files of the page's private file system instead
+            if (kind == BrowserKind.CHROMIUM) context.addInitScript(PRIVATE_FILES)
+            context.setDefaultTimeout(30_000.0) // a busy CI machine starts three browsers at once
+            val page = context.newPage()
+            page.onPageError { faults += "exception: $it" }
+            page.onConsoleMessage { if (it.type() == "error") faults += "console: ${it.text()}" }
+            try {
+                page.navigate(address + query)
+                WebPage(kind, page).apply { waitFor("#menu-file") }.test()
+                assertEquals(emptyList(), faults, "faults of the page")
+            } catch (e: Throwable) {
+                val shot = Path.of(System.getProperty("ermaster2.shots"), "${kind.name.lowercase()}-$name.png")
+                runCatching { page.screenshot(Page.ScreenshotOptions().setPath(shot)) }.onFailure(e::addSuppressed)
+                if (faults.isEmpty()) throw e
+                throw AssertionError("${e.message}\nFaults of the page: $faults", e)
+            }
+        }
+    }
+
+    private fun put(name: String, text: String): String = name.also { Files.writeString(models.resolve(it), text) }
+
+    override fun close() {
+        playwright.close()
+        server.stop(0)
+        threads.shutdown()
+        models.toFile().deleteRecursively()
+    }
+}
+
+/**
+ * The editor in a browser. Compose draws on a canvas, but describes its elements for screen readers in the page as well: test tags are
+ * the `id` there, so the tests find menus and fields without fixed positions.
+ */
+class WebPage(val kind: BrowserKind, val page: Page) {
+    private val downloads = mutableListOf<Download>()
+
+    init {
+        page.onDownload { downloads += it }
+    }
+
+    fun element(selector: String): Locator = page.locator(selector).first()
+    fun waitFor(selector: String) = element(selector).waitFor()
+
+    /** Clicks where the element is; the canvas, not the element, takes the click. */
+    fun click(target: Locator, times: Int = 1) {
+        target.waitFor()
+        val (x, y) = center(target)
+        page.mouse().move(x, y)
+        page.mouse().click(x, y, Mouse.ClickOptions().setClickCount(times))
+        pause()
+    }
+
+    private fun center(target: Locator): Pair<Double, Double> = target.boundingBox()!!.run { x + width / 2 to y + height / 2 }
+
+    fun click(selector: String) = click(element(selector))
+
+    /** Clicks a text field and waits until it takes the keys; before that they would go to the canvas. */
+    fun clickField(selector: String) {
+        click(selector)
+        page.waitForFunction(
+            """() => {
+                let e = document.activeElement;
+                while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
+                return e && (e.isContentEditable || e.matches('input, textarea'));
+            }""",
+        )
+    }
+
+    /** The element whose text starts with [text]: that of a menu entry goes on with its shortcut. */
+    fun clickText(text: String) = click(page.getByText(Pattern.compile("^" + text.replace(JS_SPECIAL, "\\\\$0"))).first())
+    fun menu(menu: String, entry: String) {
+        click("#menu-$menu")
+        clickText(entry)
+    }
+
+    /** The middle of the canvas, where the only table of a model lies after opening. */
+    fun clickDiagram(times: Int = 1) = click(element("#diagram"), times)
+
+    fun press(key: String) {
+        page.keyboard().press(key)
+        pause()
+    }
+
+    /** As fast as a person types. */
+    fun type(text: String) {
+        page.keyboard().type(text, Keyboard.TypeOptions().setDelay(50.0))
+        pause()
+    }
+
+    /** A person needs a moment between two steps, and the page a frame or two. */
+    fun pause(ms: Double = 300.0) = page.waitForTimeout(ms)
+
+    fun waitForTitle(title: String) {
+        try {
+            page.waitForFunction("t => document.title === t", title)
+        } catch (e: TimeoutError) {
+            throw AssertionError("title of the page: expected <$title>, was <${page.title()}>", e)
+        }
+    }
+
+    /** Chooses a file of this [name] and [content] in the dialog that [action] opens. */
+    fun chooseFile(name: String, content: String, action: () -> Unit) {
+        if (kind == BrowserKind.CHROMIUM) {
+            page.evaluate("async ([name, text]) => { await window.privateFile(name, text); window.fileToOpen = name; }", listOf(name, content))
+            action()
+        } else {
+            page.waitForFileChooser { action() }.setFiles(FilePayload(name, "application/octet-stream", content.toByteArray()))
+        }
+    }
+
+    /** What was saved as [name]: written to the file by Chromium, a download elsewhere. */
+    fun saved(name: String): Diagram = NativeFormat.read(
+        if (kind == BrowserKind.CHROMIUM) page.evaluate("async name => (await (await window.privateFile(name)).getFile()).text()", name) as String
+        else downloaded(name).decodeToString(),
+    )
+
+    /** Waits for the download called [name]. */
+    fun downloaded(name: String): ByteArray {
+        val end = System.nanoTime() + 30_000_000_000
+        while (true) {
+            downloads.lastOrNull { it.suggestedFilename() == name }?.let { return Files.readAllBytes(it.path()) }
+            if (System.nanoTime() > end) throw AssertionError("no download of $name, only of ${downloads.map { it.suggestedFilename() }}")
+            pause(50.0)
+        }
+    }
+}
+
+/** The pattern runs in the browser, which does not know Java's way of quoting. */
+private val JS_SPECIAL = Regex("""[.*+?^$\\{}()|\[\]\\]""")
+
+private const val PRIVATE_FILES = """
+window.privateFile = async (name, text) => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle(name, { create: true });
+    if (text !== undefined) { const out = await handle.createWritable(); await out.write(text); await out.close(); }
+    return handle;
+};
+window.showOpenFilePicker = async () => [await window.privateFile(window.fileToOpen)];
+window.showSaveFilePicker = async options => window.privateFile(options.suggestedName);
+"""

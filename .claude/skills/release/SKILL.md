@@ -22,7 +22,7 @@ admins. 1.2.0 was made this way; correct these steps when a release shows that s
    Commit as `Release <version>`, push, pull request into `develop`. Start the full run on the branch
    (`gh workflow run build.yml --ref release/<version>`), so that macOS and the older database versions fail before the tag, not after it.
 4. After the user has merged it: merge `develop` into `main` (`git merge --no-ff`, message `Merge release <version> into main`)
-   and push `main`. This also publishes the website: landing page (`site/`) and web viewer under `/viewer/` (`pages.yml`).
+   and push `main`. This also publishes the website: landing page (`site/`) and web editor under `/viewer/` (`pages.yml`).
 5. Tag that merge commit on `main` as `v<version>` and push the tag. `release.yml` runs all tests on every system and
    database, builds the packages and creates a draft release (notes from `CHANGELOG.md` plus `.github/release-footer.md`,
    `SHA256SUMS.txt`).

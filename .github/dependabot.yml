@@ -20,7 +20,7 @@ updates:
       jdbc-drivers:
         patterns: ["org.postgresql*", "org.xerial*", "org.mariadb*", "com.oracle.database*", "com.microsoft.sqlserver*"]
       test-libraries:
-        patterns: ["org.testcontainers*", "org.junit*", "com.networknt*"]
+        patterns: ["org.testcontainers*", "org.junit*", "com.networknt*", "com.microsoft.playwright*"]
       other:
         patterns: ["*"]
 

@@ -123,7 +123,8 @@ Step by step with pictures: [Open .erm files without Eclipse](https://retsb.gith
 - Saves in its own format `.erm2`: readable, diff-friendly JSON with a [description](docs/format.md) and a
   [JSON schema](docs/erm2.schema.json), so models can live in git and be edited by hand or by an AI tool. ERMaster2
   notices when the open file changes outside, shows what changed and takes it over as one undo step.
-- A web editor (first version) opens, edits and saves `.erm2` files in the browser and reads `.erm` files, for people who do not have the app.
+- A web editor (beta) opens, edits and saves `.erm2` files in the browser and reads `.erm` files, for people who do not have the app
+  ([what only the app can do](docs/manual.en.md#web-editor)).
 
 A sample model to try: [samples/shop.erm2](samples/shop.erm2).
 
@@ -148,7 +149,7 @@ The packages are **not signed**, so the systems warn before the first start:
   **System Settings → Privacy & Security** and click **Open Anyway**. Alternatively, in the Terminal:
   `xattr -dr com.apple.quarantine /Applications/ermaster2.app`.
 
-The web editor of a release (`ermaster2-viewer-<version>.zip`) is a folder of static files for any web server.
+The web editor (beta) of a release (`ermaster2-viewer-<version>.zip`) is a folder of static files for any web server.
 
 ## Documentation
 
@@ -171,6 +172,7 @@ Requirement: JDK 25. Gradle comes with the wrapper.
 ```bash
 ./gradlew build                      # compile + tests
 ./gradlew databaseTest               # tests in PostgreSQL, MySQL, MariaDB, Oracle and SQL Server (Docker)
+./gradlew :web-test:browserTest      # the web editor in Chromium, Firefox and WebKit (downloads them the first time)
 ./gradlew :app:run                   # start the app
 ./gradlew :app:run --args="file.erm"
 ./gradlew :app:packageDistributionForCurrentOS   # installer (.deb/.rpm, .msi/.exe, .dmg)
@@ -179,7 +181,7 @@ Requirement: JDK 25. Gradle comes with the wrapper.
 ```
 
 Installers have to be built on the respective operating system. The CI (`.github/workflows/build.yml`) tests
-pull requests on Linux with the databases they affect, `develop` on Linux and Windows with packages and the web viewer, and
+pull requests on Linux, with the web editor in Chromium, Firefox and WebKit and the databases they affect, `develop` on Linux and Windows with packages and the web editor, and
 everything (also macOS and every database version) weekly and before a release. The version is set in
 `gradle.properties` only.
 
@@ -215,6 +217,7 @@ opens a model right away.
 | `mcp` | MCP tools for AI assistants, in the app and over stdio |
 | `cli` | command line `ermaster2-cli`, with the same operations |
 | `web` | web editor (Compose for Web, Kotlin/Wasm) |
+| `web-test` | tests of the web editor in real browsers (Playwright) |
 
 `core/model`, `core/edit`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform modules (JVM and
 Wasm); their tests run on the JVM. JVM only: file access, SVG export and deriving view columns (JSqlParser).

@@ -131,7 +131,7 @@
               <circle cx="12" cy="12" r="10"></circle>
               <polygon points="10 8 16 12 10 16 10 8"></polygon>
             </svg>
-            <span>Try Web Viewer</span>
+            <span>Try the Web Editor (beta)</span>
           </a>
           <a href="https://github.com/retsb/ermaster2" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">
             <span>GitHub Repo</span> →
@@ -324,7 +324,7 @@
             <button class="tab-btn is-active" data-preview="editor" type="button" aria-pressed="true">Editor</button>
             <button class="tab-btn" data-preview="ai" type="button" aria-pressed="false">AI change</button>
             <button class="tab-btn" data-preview="sql" type="button" aria-pressed="false">SQL export</button>
-            <button class="tab-btn" data-preview="viewer" type="button" aria-pressed="false">Web viewer</button>
+            <button class="tab-btn" data-preview="viewer" type="button" aria-pressed="false">Web editor</button>
           </div>
           <a href="https://github.com/retsb/ermaster2/blob/develop/samples/shop.erm2" target="_blank" rel="noopener noreferrer" class="toolbar-link">
             samples/shop.erm2 ↗
@@ -347,15 +347,15 @@
             <a href="assets/sql-export-pgvector-en.png" target="_blank"><img src="assets/sql-export-pgvector-en.png" width="1100" height="760" loading="lazy" alt="The SQL export with its options and a live preview" /></a>
           </div>
 
-          <!-- Web Viewer Panel -->
+          <!-- Web Editor Panel -->
           <div class="preview-pane viewer-pane" id="pane-viewer">
             <div class="viewer-callout">
-              <div class="viewer-badge">Open and edit in the browser</div>
+              <div class="viewer-badge">Beta: open and edit in the browser</div>
               <h3>Share .erm2 diagrams with anyone</h3>
               <p>Teammates without the desktop app can view, edit and save your models right in the browser — also downloadable as a standalone static zip in every release.</p>
               <div class="viewer-actions">
-                <a href="viewer/?file=shop.erm2" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Launch shop.erm2 Viewer</a>
-                <a href="https://github.com/retsb/ermaster2/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Download viewer zip</a>
+                <a href="viewer/?file=shop.erm2" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open shop.erm2 in the web editor</a>
+                <a href="https://github.com/retsb/ermaster2/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Download web editor zip</a>
               </div>
             </div>
           </div>
@@ -635,7 +635,7 @@ CREATE INDEX product_active ON product (name) INCLUDE (sku) WHERE active = 1;</c
           <div class="link-icon" aria-hidden="true">📦</div>
           <div>
             <h3>Releases &amp; Changelog</h3>
-            <p>Installers for all platforms, viewer zip and SHA256 checksums.</p>
+            <p>Installers for all platforms, web editor zip and SHA256 checksums.</p>
           </div>
         </a>
 

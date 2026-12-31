@@ -32,7 +32,7 @@ publish the advisory after it. A hole that was never released is an ordinary bug
 | Driver download | HTTPS, pinned SHA-256 checked before loading | `JdbcDrivers` |
 | AI interface (MCP) | 127.0.0.1 only, token on every request; a new tool that takes a path goes through the checks for extension, links and overwriting | `McpServer`, `McpTools`, `FileHost` |
 | Generated SQL | names and comments are always quoted or escaped, also in `--` comments (line breaks) | dialect generators, `Naming` |
-| Web viewer, website | texts of a model never become HTML or script; no new third-party requests | `web`, `site/app.js` |
+| Web editor, website | texts of a model never become HTML or script; no new third-party requests | `web`, `site/app.js` |
 | Workflows | least permissions; branch names, titles and descriptions only through `env`; new actions only from GitHub or Gradle | `.github/workflows` |
 | Repository | no secrets or private data | `git log -p <tag>..HEAD` |
 

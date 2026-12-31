@@ -1,9 +1,9 @@
 name: Build
 
-# What runs when (#144). `./gradlew build` holds every test except those in database servers (task databaseTest):
+# What runs when (#144). `./gradlew build` holds every test except those in database servers (task databaseTest) and browsers (browserTest):
 #
-#   pull request     Linux; the databases the change affects, newest version; Windows if it touches what depends on it
-#   develop          Linux and Windows with their packages and the web viewer; no databases; test coverage
+#   pull request     Linux with the web editor in three browsers; the databases the change affects, newest version; Windows if it touches what depends on it
+#   develop          Linux and Windows with their packages and the web editor; no databases; test coverage
 #   weekly, by hand  everything: Linux, Windows, macOS, every database in every version, nothing from the build cache
 #   release          the same, called by release.yml before it builds the packages
 #
@@ -93,7 +93,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Build and tests
         run: ./gradlew build ${{ needs.scope.outputs.full == 'true' && '--no-build-cache' || '' }}
-      # packages and the web viewer only after merging, not for pull requests; a release builds its own (release.yml)
+      # the page itself comes from the build before; unchanged, the result comes from the build cache (#227)
+      - name: Web editor in Chromium, Firefox and WebKit
+        if: runner.os == 'Linux'
+        run: ./gradlew :web-test:browserTest ${{ needs.scope.outputs.full == 'true' && '--no-build-cache' || '' }}
+      - uses: actions/upload-artifact@v7
+        if: failure() && runner.os == 'Linux'
+        with:
+          name: web-editor-screenshots
+          path: web-test/build/test-output/
+          if-no-files-found: ignore
+      # packages and the web editor only after merging, not for pull requests; a release builds its own (release.yml)
       # .deb/.rpm on Linux, .msi/.exe on Windows, .dmg on macOS (unsigned)
       - name: Installer package for this operating system
         if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
@@ -112,8 +122,8 @@ jobs:
           name: ermaster2-${{ matrix.os }}
           path: app/build/compose/binaries/main/*/*.*
           if-no-files-found: error
-      # web viewer (Kotlin/Wasm): static files, platform independent, so built once
-      - name: Web viewer
+      # web editor (Kotlin/Wasm): static files, platform independent, so built once
+      - name: Web editor
         if: runner.os == 'Linux' && github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
         run: ./gradlew :web:wasmJsBrowserDistribution
       - uses: actions/upload-artifact@v7

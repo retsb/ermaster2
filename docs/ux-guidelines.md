@@ -113,7 +113,7 @@ selection and database, and putting rarely used settings behind a fold, not by l
   `(NN)`/`(UNN)`, ✖/⚠).
 - **Colors have a fixed meaning** (decision 2026-12-23, #109): red only for errors, amber only for warnings, gold for
   primary keys, teal for foreign keys, blue for the selection and what can be clicked. The key colors are defined once,
-  in `DiagramStyle.Colors`; the panel and the web viewer take them from there.
+  in `DiagramStyle.Colors`; the panel and the web editor take them from there.
 - **Text is readable:** at least 4.5:1 against its background, placeholders and hints included (`ThemeUiTest`,
   `DiagramColorsTest`).
 - **SQL is colored wherever it is written or shown** (2026-12-29, #187): a field for SQL gets `outputTransformation = sqlColors(editor)`. Words that are usual

@@ -1646,6 +1646,8 @@ hell, auch wenn die App dunkel dargestellt wird, damit sie in Dokumentationen ei
 ## Web-Editor
 
 Der Web-Editor öffnet `.erm2`-Dateien und ERMaster-Dateien (`.erm`) im Browser, ohne Installation, zum Ansehen und Bearbeiten wie in der App.
+Er ist eine **Beta**: benutzbar, aber jünger als die App und mit weniger Funktionen. Was nicht funktioniert, melde bitte als
+[Issue](https://github.com/retsb/ermaster2/issues), und behalte von wichtigen Modellen eine Kopie.
 Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner; sie wird nicht hochgeladen.
 
 **Demo:** <https://retsb.github.io/ermaster2/viewer/?file=shop.erm2> zeigt das Beispielmodell `samples/shop.erm2`.
@@ -1671,7 +1673,7 @@ Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner
   und das Beobachten der geöffneten Datei.
 - **Japanische Texte:** Ist die Oberfläche japanisch, enthält das Modell japanische Namen oder Kommentare oder tippst du welche, lädt die Seite einmalig die Schrift
   Noto Sans JP nach (etwa 2,7 MB, die Zeichen von JIS X 0208). Seltene Kanji außerhalb davon erscheinen als Kästchen.
-- **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; getestet mit Chromium, Firefox und WebKit (Safari). Die Seite besteht nur aus
+- **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; automatisch getestet mit Chromium, Firefox und WebKit (der Technik von Safari). Die Seite besteht nur aus
   statischen Dateien und lässt sich von jedem Webserver ausliefern; sie entsteht mit
   `./gradlew :web:wasmJsBrowserDistribution` in `web/build/dist/wasmJs/productionExecutable/` und liegt auch jedem
   CI-Lauf als Artefakt `ermaster2-viewer` bei.
