@@ -581,6 +581,7 @@ class DatabaseUiTest {
         onNodeWithTag("database-oracle").assertExists()
         manualShot("sql-import") { onRoot().captureToImage().toAwtImage() }
         onNodeWithText("Importieren").performClick()
+        waitUntil { chosen != null }
         assertEquals(Database.POSTGRESQL, chosen)
 
         val editor = importSql(sql, chosen!!)

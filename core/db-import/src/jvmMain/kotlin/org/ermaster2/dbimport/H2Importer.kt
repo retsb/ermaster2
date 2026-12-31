@@ -1,5 +1,9 @@
 package org.ermaster2.dbimport
 
+import org.ermaster2.dbimport.H2Spelling.config
+import org.ermaster2.dbimport.H2Spelling.modelName
+import org.ermaster2.dbimport.H2Spelling.modelSql
+import org.ermaster2.dbimport.H2Spelling.names
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
@@ -78,20 +82,8 @@ object H2Importer {
         }
     }
 
-    private val config = DialectConfig.of(Database.H2)
-    internal val names = UpperCaseNames(config)
-
-    /**
-     * The model's name for a name H2 stores: `CUSTOMER` becomes `customer`, because the export writes `customer`
-     * unquoted and H2 stores it in upper case again. Other names stay as they are and are quoted by the export.
-     */
-    internal fun modelName(name: String): String = names.modelName(name)
-
     /** A name H2 keeps in lower case (quoted when created): the export writes it unquoted, so H2 would store it in upper case. */
     private fun keptLowerCase(name: String) = names.keptLowerCase(name)
-
-    /** SQL text as H2 writes it, with `"NAME"` as `name` wherever [modelName] folds the name. */
-    internal fun modelSql(sql: String): String = names.modelSql(sql)
 
     private val GENERATED_CONSTRAINT = Regex("CONSTRAINT_[0-9A-F]+")
 
@@ -430,26 +422,6 @@ object H2Importer {
             else -> t.type.lowercase()
         }
     }
-
-    /**
-     * A type as written in SQL (by H2's `SCRIPT` or by hand) in the spelling of the catalog import: lower case outside
-     * strings, H2's standard names short (`CHARACTER VARYING(20) ARRAY` → `varchar(20) array`), no space after commas.
-     */
-    internal fun typeOf(written: String): String {
-        val text = StringBuilder()
-        for (t in SqlTokens.tokenize(written).filter { !it.isComment }) {
-            val piece = if (t.kind == Token.Kind.STRING) t.text else t.text.lowercase()
-            val glue = text.isNotEmpty() && t.kind != Token.Kind.SYMBOL && text.last() !in "(,[."
-            if (glue) text.append(' ')
-            text.append(piece)
-        }
-        return LONG_NAMES.entries.fold(text.toString()) { type, (long, short) -> type.replace(Regex("^$long\\b"), short) }
-    }
-
-    private val LONG_NAMES = linkedMapOf(
-        "character varying" to "varchar", "char varying" to "varchar", "character large object" to "clob", "char large object" to "clob",
-        "binary large object" to "blob", "binary varying" to "varbinary", "character" to "char",
-    )
 
     /** `'text'` becomes a value, anything else an expression (names folded back as in [modelSql]). */
     internal fun defaultOf(sql: String): ColumnDefault {

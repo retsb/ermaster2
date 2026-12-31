@@ -1,5 +1,8 @@
 package org.ermaster2.dbimport
 
+import org.ermaster2.dbimport.OracleSpelling.VECTOR
+import org.ermaster2.dbimport.OracleSpelling.indexedColumn
+import org.ermaster2.dbimport.OracleSpelling.names
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
@@ -63,9 +66,6 @@ object OracleImporter {
             connection.isReadOnly = readOnly
         }
     }
-
-    private val config = DialectConfig.of(Database.ORACLE)
-    internal val names = UpperCaseNames(config)
 
     private fun modelName(name: String) = names.modelName(name)
     private fun modelSql(sql: String) = names.modelSql(sql)
@@ -394,55 +394,6 @@ object OracleImporter {
         return typeOf(written)
     }
 
-    /**
-     * A type as written in SQL (by the export, `DBMS_METADATA` or by hand) in the spelling of the catalog import: lower
-     * case, defaults left out (`number(19,0)` → `number(19)`, `timestamp(6)` → `timestamp`, `varchar2(10 byte)` →
-     * `varchar2(10)`), `number(*,0)` as `integer`, vectors as `vector(3, float32)`.
-     */
-    fun typeOf(written: String): String {
-        val text = StringBuilder()
-        for (t in SqlTokens.tokenize(written).filter { !it.isComment }) {
-            val piece = if (t.kind == Token.Kind.QUOTED) t.name else t.text.lowercase()
-            val glue = text.isNotEmpty() && t.kind != Token.Kind.SYMBOL && text.last() !in "(,."
-            if (glue) text.append(' ')
-            text.append(piece)
-        }
-        var type = text.toString()
-        VECTOR.matchEntire(type)?.let { m ->
-            val args = m.groupValues[1].split(',').map { it.trim() }.toMutableList()
-            if (args.lastOrNull() == "dense") args.removeAt(args.size - 1)
-            while (args.lastOrNull() == "*") args.removeAt(args.size - 1)
-            return if (args.isEmpty()) "vector" else "vector(${args.joinToString(", ")})"
-        }
-        for ((pattern, replacement) in SPELLING) type = pattern.replace(type, replacement)
-        return type
-    }
-
-    /**
-     * The column behind an index expression Oracle writes itself: `"CREATED"` for a descending column,
-     * `SYS_EXTRACT_UTC("CREATED")` for a column with time zone in a unique index; `null` for other expressions.
-     */
-    internal fun indexedColumn(expression: String): String? =
-        (INDEXED_COLUMN.matchEntire(expression.trim()) ?: UTC_COLUMN.matchEntire(expression.trim()))?.groupValues?.get(1)
-
-    private val INDEXED_COLUMN = Regex("\"([^\"]+)\"")
-    private val UTC_COLUMN = Regex("(?i)SYS_EXTRACT_UTC\\(\\s*\"([^\"]+)\"\\s*\\)")
-
-    private val VECTOR = Regex("""vector\((.*)\)""")
-
-    private val SPELLING = listOf(
-        Regex("""^number\(\*,0\)$""") to "integer",
-        Regex("""^number\(\*\)$""") to "number",
-        Regex("""^number\((\d+),0\)$""") to "number($1)",
-        Regex("""^float\(126\)$""") to "float",
-        Regex("""\((\d+) byte\)""") to "($1)",
-        Regex("""^timestamp\(6\)""") to "timestamp",
-        Regex("""^interval year\(2\)""") to "interval year",
-        Regex("""^interval day\(2\)""") to "interval day",
-        Regex("""to second\(6\)$""") to "to second",
-        Regex("""^urowid\(4000\)$""") to "urowid",
-    )
-
     /** `'text'` becomes a value, anything else an expression (names folded back as in [UpperCaseNames.modelSql]). */
     internal fun defaultOf(sql: String): ColumnDefault {
         val tokens = SqlTokens.tokenize(sql).filter { !it.isComment }
@@ -467,4 +418,7 @@ object OracleImporter {
     private class ReadTable(
         val relation: Relation, val table: Table, val foreignKeys: List<ConstraintRow>, val uniqueSets: List<Set<String>>, val columns: Map<String, Column>,
     )
+
+    /** A type as written in SQL in the spelling of this import. */
+    fun typeOf(written: String): String = OracleSpelling.typeOf(written)
 }

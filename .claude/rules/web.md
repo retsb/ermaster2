@@ -28,6 +28,9 @@ paths:
 - Browser tests (#227): `./gradlew :web-test:browserTest`, in CI after every Linux build. `WebPage` finds elements by `#<testTag>` or text, because Compose describes them in the
   page for screen readers; the text of a menu entry includes its shortcut. A model with a single table has it in the middle of the canvas (`clickDiagram`). A test also fails when
   the page logs an error or asks another server. Chromium's file dialogs are replaced there as described above.
+- Regular expressions run in Kotlin's own engine there, several times slower than on the JVM: look for a plain word first when a long text is searched (`DdlImporter.guessDatabase`).
+  Keep long texts out of text fields: 100 KB take 10 s, 320 KB over a minute (`PasteTarget`, #244).
+- Slow computers show other bugs than fast ones: `Emulation.setCPUThrottlingRate` in Chromium (test "a slow computer loses no typed letter", #250).
 - `AppDialog` is covered there with one dialog; a new dialog or key that behaves differently in a browser gets a test there.
 - Test typing and keys by hand with Playwright in Chromium, Firefox and WebKit (its stand-in for Safari), with pauses as a person makes them: right after a click the
   name field needs a moment (up to 150 ms in the development build) until it has the focus. For timing use the production build, it is several times faster.

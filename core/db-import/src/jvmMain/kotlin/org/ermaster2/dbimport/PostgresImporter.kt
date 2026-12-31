@@ -1,5 +1,9 @@
 package org.ermaster2.dbimport
 
+import org.ermaster2.dbimport.PostgresSpelling.LANGUAGE_EXTENSION
+import org.ermaster2.dbimport.PostgresSpelling.generatedName
+import org.ermaster2.dbimport.PostgresSpelling.serialSequence
+import org.ermaster2.dbimport.PostgresSpelling.shortType
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.CheckConstraint
@@ -37,9 +41,6 @@ import java.util.Properties
  * The connection is read-only.
  */
 object PostgresImporter {
-
-    /** The extension every database has. */
-    internal const val LANGUAGE_EXTENSION = "plpgsql"
 
     const val DEFAULT_PORT = 5432
 
@@ -485,27 +486,8 @@ object PostgresImporter {
         else -> null
     }
 
-    /**
-     * Name PostgreSQL gives a constraint without a name: `table_col1_col2_key`, `table_col_fkey`, `table_col_check`,
-     * possibly with a number against duplicates; for checks the column is optional ([columns] `null`).
-     */
-    internal fun generatedName(name: String, table: String, columns: List<String>?, suffix: String): Boolean {
-        val stem = if (columns == null) Regex.escape(table) + "(_.+)?" else Regex.escape((listOf(table) + columns).joinToString("_"))
-        return Regex("${stem}_$suffix\\d*").matches(name)
-    }
-
-    /** Name PostgreSQL gives the sequence of a `serial` column. */
-    internal fun serialSequence(table: String, column: String) = "${table}_${column}_seq"
-
     private val NEXTVAL = Regex("""nextval\('([^']+)'::regclass\)""")
     private val SERIAL = mapOf("smallint" to "smallserial", "integer" to "serial", "bigint" to "bigserial")
-
-    /** The usual short spelling of what `format_type` writes out, e.g. `character varying(32)` → `varchar(32)`. */
-    internal fun shortType(type: String): String = type
-        .replace(Regex("""^character varying\b"""), "varchar")
-        .replace(Regex("""^character\b"""), "char")
-        .replace(Regex("""^(timestamp|time)(\(\d+\))? without time zone"""), "$1$2")
-        .replace(Regex("""^bit varying\b"""), "varbit")
 
     /** `'text'::type` and `'text'` become a value, anything else an expression (as PostgreSQL wrote it). */
     internal fun defaultOf(sql: String): ColumnDefault {
@@ -518,7 +500,7 @@ object PostgresImporter {
         return if (tokens.size == 1 || castOnly) ColumnDefault.Literal(string.name) else ColumnDefault.Expression(sql)
     }
 
-    private fun stripParentheses(sql: String) = SqliteImporter.stripParentheses(sql)
+    private fun stripParentheses(sql: String) = SqliteSpelling.stripParentheses(sql)
 
     private fun quote(name: String) =
         if (Regex("[a-z_][a-z0-9_$]*").matches(name)) name else "\"" + name.replace("\"", "\"\"") + "\""
@@ -544,6 +526,3 @@ object PostgresImporter {
         val uniqueSets: List<Set<String>> = emptyList(),
     )
 }
-
-/** A boolean option as PostgreSQL reads it: also `t`, `tr`, `y` …; it keeps the text as it was written. */
-internal fun postgresTrue(value: String): Boolean = value.lowercase().let { it in setOf("on", "1") || (it.isNotEmpty() && ("true".startsWith(it) || "yes".startsWith(it))) }

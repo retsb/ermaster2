@@ -1,5 +1,6 @@
 package org.ermaster2.dbimport
 
+import org.ermaster2.dbimport.SqliteSpelling.stripParentheses
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
@@ -23,9 +24,6 @@ import java.nio.file.Path
 import java.sql.Connection
 import java.sql.Driver
 import java.util.Properties
-
-/** Result of reading a database: the model (all tables at 0,0 – arrange them afterwards) and notes for the user. */
-data class DbImportResult(val diagram: Diagram, val warnings: List<String>)
 
 /**
  * Reads the schema of a SQLite database file into a model for SQLite.
@@ -255,14 +253,6 @@ object SqliteImporter {
         val tokens = SqlTokens.tokenize(sql)
         tokens.singleOrNull()?.takeIf { it.kind == Token.Kind.STRING }?.let { return ColumnDefault.Literal(it.name) }
         return ColumnDefault.Expression(stripParentheses(sql.trim()))
-    }
-
-    /** `(x)` → `x` if the parentheses enclose the whole text. */
-    internal fun stripParentheses(sql: String): String {
-        val tokens = SqlTokens.tokenize(sql)
-        return if (tokens.size >= 2 && tokens.first().isSymbol("(") && SqlTokens.closing(tokens, 0) == tokens.lastIndex) {
-            sql.substring(tokens.first().end, tokens.last().start).trim()
-        } else sql
     }
 
     private data class SchemaEntry(val type: String, val name: String, val table: String, val sql: String)

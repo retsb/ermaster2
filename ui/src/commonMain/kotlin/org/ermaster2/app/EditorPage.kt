@@ -73,6 +73,7 @@ fun PageMenuRow(page: PageState) {
             if (page.host.ownsFiles) Menu("file", Txt.common.file) {
                 Entry(Txt.appMain.new) { page.newModel() } // Ctrl+N belongs to the browser
                 Entry(Txt.appMain.open, "Strg+O") { page.open() }
+                Entry(Txt.editorPage.pasteSql) { page.pasteSql() }
                 Separator()
                 Entry(Txt.appMain.save, "Strg+S") { page.save() }
                 Entry(Txt.common.saveAs, "Strg+$SHIFT+S") { page.save(choose = true) }
@@ -115,6 +116,14 @@ private fun PageDialogs(page: PageState, version: String, runtime: String) {
     }
     when (page.dialog) {
         PageDialog.NEW_MODEL -> NewModelDialog(page.settings.database, page::create, ::close)
+        PageDialog.PASTE_SQL -> SqlPasteDialog(page.settings.database, { sql, database -> page.importSql(sql, database) }, ::close)
+        PageDialog.SQL_FILE -> page.sqlFile?.let { document ->
+            val guess = remember(document) { guessDatabase(document.text) }
+            SqlImportDialog(document.file.displayName, guess, page.settings.database, { page.importSql(document.text, it, document.file) }) {
+                page.closeSqlDialog()
+                editor.focusCanvas()
+            }
+        }
         PageDialog.INSERT_TABLES -> InsertTablesDialog(editor, ::close)
         PageDialog.SQL_EXPORT -> SqlExportDialog(editor, onSaveModel = { page.save() }, onSave = { sql, _ -> page.saveSql(sql) }, ::close)
         PageDialog.NOTES -> NotesDialog(editor, ::close)

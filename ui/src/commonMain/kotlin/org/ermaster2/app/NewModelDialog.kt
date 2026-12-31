@@ -39,9 +39,20 @@ fun NewModelPanel(
     hint: String = Txt.newModelDialog.decidesTypesNamesFeaturesSql,
     action: String = Txt.common.create,
     tag: String = "new-model",
+    /** Says what goes on once [action] was chosen, if that may take a while. */
+    busy: String? = null,
 ) {
     var selected by remember { mutableStateOf(initial) }
-    DialogBody(tag, footer = { DialogFooter(onCancel) { Button(onClick = { onCreate(selected) }) { Text(action) } } }) {
+    var working by remember { mutableStateOf(false) }
+    AfterFrame(working) {
+        onCreate(selected)
+        working = false
+    }
+    DialogBody(tag, footer = {
+        DialogFooter(onCancel, start = { if (working && busy != null) Text(busy, style = MaterialTheme.typography.bodyMedium) }) {
+            Button(onClick = { if (busy == null) onCreate(selected) else working = true }, enabled = !working) { Text(action) }
+        }
+    }) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -75,6 +86,7 @@ fun SqlImportPanel(fileName: String, guess: Database?, fallback: Database, onImp
         hint = if (guess != null) Txt.newModelDialog.guessedHint else Txt.newModelDialog.noGuessHint,
         action = Txt.common.import,
         tag = "sql-import",
+        busy = Txt.sqlImport.reading,
     )
 
 private fun describe(db: Database): String = when (db) {

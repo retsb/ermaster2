@@ -1,5 +1,8 @@
 package org.ermaster2.dbimport
 
+import org.ermaster2.dbimport.SqlServerSpelling.GENERATED_NAME
+import org.ermaster2.dbimport.SqlServerSpelling.defaultOf
+import org.ermaster2.dbimport.SqlServerSpelling.modelSql
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
@@ -69,14 +72,6 @@ object SqlServerImporter {
             connection.isReadOnly = readOnly
         }
     }
-
-    private val config = DialectConfig.of(Database.SQLSERVER)
-
-    /** Names SQL Server gives constraints itself: `PK__customer__3213E83F…`, `FK__tag__parent__693CA210`. */
-    private val GENERATED_NAME = Regex("(PK|UQ|FK|CK|DF)__.*__[0-9A-F]{8,}")
-
-    /** A name SQL Server chose itself. */
-    internal fun generatedName(name: String) = GENERATED_NAME.matches(name)
 
     /** The kinds of index the model has. */
     private val INDEX_TYPES = setOf("CLUSTERED", "NONCLUSTERED")
@@ -377,94 +372,11 @@ object SqlServerImporter {
         return typeOf(written)
     }
 
-    /**
-     * A type as written in SQL (by the export, SSMS or by hand) in the spelling of the catalog import: lower case,
-     * aliases as the built-in type (`integer` → `int`), defaults left out (`datetime2(7)` → `datetime2`, `decimal(18,0)` →
-     * `decimal`, `float(53)` → `float`), except for the types that need a length (`varchar(1)`); brackets off.
-     */
-    fun typeOf(written: String): String {
-        val text = StringBuilder()
-        for (t in SqlTokens.tokenize(written).filter { !it.isComment }) {
-            val piece = if (t.kind == Token.Kind.QUOTED) t.name.lowercase() else t.text.lowercase()
-            val glue = text.isNotEmpty() && t.kind != Token.Kind.SYMBOL && text.last() !in "(,."
-            if (glue) text.append(' ')
-            text.append(piece)
-        }
-        val type = text.toString().replace(" (", "(")
-        val base = type.substringBefore('(').trim()
-        val canonical = config.types.aliases[base]?.lowercase() ?: base
-        val args = type.substringAfter('(', "").removeSuffix(")").takeIf { '(' in type }
-        if (args != null && canonical !in config.types.lengthRequired && config.types.defaultArguments[canonical]?.replace(" ", "") == args) return canonical
-        // float(1) to float(24) is real
-        if (canonical == "float" && args?.toIntOrNull()?.let { it <= 24 } == true) return "real"
-        return if (args == null) canonical else "$canonical($args)"
-    }
-
-    /** Index options with SQL Server's default values: left out, as the catalog import leaves them out. */
-    private val DEFAULT_OPTIONS = setOf(
-        "pad_index = off", "statistics_norecompute = off", "sort_in_tempdb = off", "drop_existing = off", "online = off",
-        "allow_row_locks = on", "allow_page_locks = on", "optimize_for_sequential_key = off", "ignore_dup_key = off",
-        "fillfactor = 0", "fillfactor = 100", "data_compression = none", "statistics_incremental = off", "resumable = off",
-    )
-
-    /** Index options as written (`FILLFACTOR = 90, PAD_INDEX = OFF`) in the spelling of the catalog import: defaults left out. */
-    internal fun indexOptions(written: List<String>): String =
-        DdlImporter.indexOptions(written).split(", ").filter { it.isNotEmpty() }.map { it.lowercase() }.filter { it !in DEFAULT_OPTIONS }.joinToString(", ")
-
     /** The query of a view from its `CREATE VIEW … AS …` text. */
     internal fun viewQuery(definition: String): String {
         val tokens = SqlTokens.tokenize(definition).filter { !it.isComment }
         val at = tokens.indexOfFirst { it.isWord("AS") }.takeIf { it >= 0 } ?: return definition.trim()
         return definition.substring(tokens[at].end).trim().removeSuffix(";").trimEnd()
-    }
-
-    /**
-     * SQL text as SQL Server stores it (defaults, checks, filters) in the model's spelling: outer parentheses off,
-     * names in brackets as the export writes them (`[status]` → `status`, `[Order]` → `"Order"`).
-     */
-    internal fun modelSql(sql: String): String {
-        val text = unwrapped(sql)
-        val out = StringBuilder()
-        var at = 0
-        for (t in SqlTokens.tokenize(text)) {
-            if (t.kind == Token.Kind.QUOTED && t.text.startsWith("[")) {
-                out.append(text, at, t.start).append(config.naming.quote(t.name))
-                at = t.end
-            }
-        }
-        return out.append(text, at, text.length).toString()
-    }
-
-    /** [sql] without the parentheses SQL Server puts around what it stores: `((1))` → `1`. */
-    private fun unwrapped(sql: String): String {
-        val tokens = SqlTokens.tokenize(sql)
-        // the closing parenthesis of each opening one, found in one pass: a script may nest thousands
-        val closing = IntArray(tokens.size) { -1 }
-        val open = ArrayDeque<Int>()
-        tokens.forEachIndexed { i, t ->
-            if (t.isSymbol("(")) open.addLast(i)
-            if (t.isSymbol(")")) open.removeLastOrNull()?.let { closing[it] = i }
-        }
-        var first = 0
-        var last = tokens.lastIndex
-        while (first < last && closing[first] == last) { first++; last-- }
-        return if (first == 0) sql.trim() else sql.substring(tokens[first - 1].end, tokens[last + 1].start).trim()
-    }
-
-    /**
-     * A default as SQL Server stores it: `('text')` and `(N'text')` become a value, `(getdate())` `CURRENT_TIMESTAMP`,
-     * `CONVERT([date],getdate())` `CAST(GETDATE() AS date)`, anything else an expression without its outer parentheses.
-     */
-    internal fun defaultOf(sql: String): ColumnDefault {
-        val types = config.typeSystem
-        // the standard expressions in the spelling the export writes; SQL Server's own spelling has brackets
-        val standard = (types.standardExpression(unwrapped(sql)) ?: types.standardExpression(modelSql(sql)))?.let { types.expression(it) }
-        if (standard != null) return ColumnDefault.Expression(standard)
-        val text = modelSql(sql)
-        val tokens = SqlTokens.tokenize(text).filter { !it.isComment }
-        val string = tokens.singleOrNull()
-        if (string?.kind == Token.Kind.STRING && (string.text.startsWith("'") || string.text.startsWith("N'", ignoreCase = true))) return ColumnDefault.Literal(string.name)
-        return ColumnDefault.Expression(text)
     }
 
     private data class Relation(val id: Int, val schema: String, val name: String, val view: Boolean, val definition: String?)
@@ -480,4 +392,7 @@ object SqlServerImporter {
 
     /** A table read so far, with the column sets that are unique (for the cardinality of foreign keys). */
     private class ReadTable(val relation: Relation, val table: Table, val uniqueSets: List<Set<String>>)
+
+    /** A type as written in SQL in the spelling of this import. */
+    fun typeOf(written: String): String = SqlServerSpelling.typeOf(written)
 }

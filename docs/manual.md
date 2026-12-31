@@ -1645,10 +1645,10 @@ hell, auch wenn die App dunkel dargestellt wird, damit sie in Dokumentationen ei
 
 ## Web-Editor
 
-Der Web-Editor öffnet `.erm2`-Dateien und ERMaster-Dateien (`.erm`) im Browser, ohne Installation, zum Ansehen und Bearbeiten wie in der App.
+Der Web-Editor öffnet `.erm2`-Dateien, ERMaster-Dateien (`.erm`) und SQL-Skripte im Browser, ohne Installation, zum Ansehen und Bearbeiten wie in der App.
 Er ist eine **Beta**: benutzbar, aber jünger als die App und mit weniger Funktionen. Was nicht funktioniert, melde bitte als
 [Issue](https://github.com/retsb/ermaster2/issues), und behalte von wichtigen Modellen eine Kopie.
-Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner; sie wird nicht hochgeladen.
+Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner; sie wird nicht hochgeladen. Das gilt auch für eingefügtes SQL.
 
 **Demo:** <https://retsb.github.io/ermaster2/viewer/?file=shop.erm2> zeigt das Beispielmodell `samples/shop.erm2`.
 
@@ -1658,6 +1658,13 @@ Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner
   ungespeicherten Änderungen.
 - **Öffnen:** **Datei → Öffnen…** oder die Datei auf die Seite ziehen. Mit `?file=<Adresse>` in der Adresse der
   Seite wird eine Datei gleich beim Laden geöffnet, z. B. eine, die neben der Seite auf demselben Server liegt.
+- **SQL einfügen:** **Datei → SQL einfügen…** macht aus eingefügten `CREATE TABLE`-Anweisungen ein neues Modell und ordnet die Tabellen an. Die Datenbank wird am SQL erkannt
+  und lässt sich ändern. Eine `.sql`- oder `.ddl`-Datei öffnest du mit **Datei → Öffnen…** oder ziehst sie auf die Seite. Gelesen wird dasselbe wie beim
+  [Import in der App](#import-aus-einer-sql-datei); was nicht übernommen wurde, zeigt ein Klick auf **… Import-Hinweise** in der Statuszeile. Views, deren Skript keine
+  Spalten nennt, haben im Browser keine; die App ergänzt sie beim Öffnen des Modells. Von einem langen Skript zeigt der Dialog nur den Anfang; ein Dump mit vielen Daten
+  braucht einige Sekunden.
+
+  ![SQL einfügen](images/sql-paste.png)
 - **Speichern:** In Chromium-Browsern (Chrome, Edge …) schreibt **Datei → Speichern** in die geöffnete Datei; beim ersten Mal fragt der Browser um Erlaubnis. Hat ein anderes
   Programm die Datei inzwischen geändert, fragt die Seite vor dem Überschreiben. Firefox und Safari lassen Seiten nicht in Dateien schreiben: Dort landet das Modell bei
   jedem Speichern als neue Datei in den Downloads. Ein Modell, das über einen Link geöffnet wurde, bekommt beim ersten Speichern einen Platz auf deinem Rechner.
@@ -1669,7 +1676,7 @@ Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner
 - **Export:** **Bild (PNG)…** und **SQL…** (mit Vorschau und [Optionen](#sql)) wie in der App; die Dateien landen in den Downloads. Das Bild ist immer hell.
 - **Einstellungen:** Einrasten, Eigenschaften in Dialogen, Sprache und Darstellung; auch die Breiten der Seitenleisten merkt sich der Browser. Ohne eigene Wahl gelten Sprache
   und Darstellung des Browsers.
-- **Nur in der App:** Import aus Datenbanken und SQL-Dateien, Speichern für eine andere Datenbank, Vergleich mit einer älteren Fassung, Bilder als SVG, die KI-Schnittstelle
+- **Nur in der App:** Import aus Datenbanken, Speichern für eine andere Datenbank, Vergleich mit einer älteren Fassung, Bilder als SVG, die KI-Schnittstelle
   und das Beobachten der geöffneten Datei.
 - **Japanische Texte:** Ist die Oberfläche japanisch, enthält das Modell japanische Namen oder Kommentare oder tippst du welche, lädt die Seite einmalig die Schrift
   Noto Sans JP nach (etwa 2,7 MB, die Zeichen von JIS X 0208). Seltene Kanji außerhalb davon erscheinen als Kästchen.
