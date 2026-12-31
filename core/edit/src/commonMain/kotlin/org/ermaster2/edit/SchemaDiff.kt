@@ -293,7 +293,12 @@ private class SchemaComparison(private val old: Diagram, private val new: Diagra
         val kept = pairs.mapNotNull { (a, b) -> if (a != null && b != null) a to b else null }
         val oldOrder = kept.sortedBy { (a, _) -> o.columns.indexOf(a) }
         val moved = oldOrder != kept
-        val columns = pairs.map { (a, b) -> SchemaDiff.Match(a, b, change(a?.let { before.column(it) }, b?.let { after.column(it) })) }
+        val columns = pairs.map { (a, b) ->
+            SchemaDiff.Match(a, b, change(
+                // the type of a computed column follows from its expression, and only a database knows it
+                a?.let { before.column(if (b != null && config.isComputed(a) && config.isComputed(b)) a.copy(type = b.type) else a) }, b?.let { after.column(it) },
+            ))
+        }
         val primaryKey = SchemaDiff.Match(o.takeIf { it.primaryKey.isNotEmpty() }, n.takeIf { it.primaryKey.isNotEmpty() }, change(before.primaryKey(o), after.primaryKey(n)))
         val uniques = matches<UniqueConstraint>(compare(before.uniques(o), after.uniques(n)))
         val checks = matches<CheckConstraint>(compare(before.checks(o), after.checks(n)))

@@ -4,6 +4,7 @@ import org.ermaster2.dialect.Dialect
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.OwnSql
 import org.ermaster2.edit.SchemaStatements
+import org.ermaster2.edit.SqlWords
 import org.ermaster2.model.CheckConstraint
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -37,6 +38,15 @@ object SqlServerDdlGenerator {
     fun generate(diagram: Diagram, options: DdlOptions = diagram.exportOptions): String = Writer(diagram.withSchemasResolved(), options).write()
 
     private val config = DialectConfig.of(Database.SQLSERVER)
+    private val words = SqlWords(Database.SQLSERVER)
+    private val PERSISTED = Regex("""\bPERSISTED\b""", RegexOption.IGNORE_CASE)
+    private val NOT_NULL = Regex("""\s+NOT\s+NULL\b""", RegexOption.IGNORE_CASE)
+
+    /** Where the free text of a computed column says `PERSISTED`: in parentheses it is a name. */
+    internal fun persisted(computed: String): IntRange? {
+        val code = words.keywords(computed)
+        return PERSISTED.findAll(code).map { it.range }.lastOrNull { r -> code.take(r.first).let { before -> before.count { it == '(' } == before.count { it == ')' } } }
+    }
 
     /** Also gives single statements, for a migration. */
     internal class Writer(val diagram: Diagram, val o: DdlOptions) : SchemaStatements {
@@ -123,6 +133,7 @@ object SqlServerDdlGenerator {
         }
 
         private fun definition(c: Column): String {
+            if (config.isComputed(c)) return quoteIdentifier(c.name) + " " + computed(c)
             val parts = mutableListOf(quoteIdentifier(c.name), c.type.trim())
             collation(c)?.let { parts += it }
             // SQL Server refuses a default next to an identity (the model check reports it)
@@ -131,7 +142,14 @@ object SqlServerDdlGenerator {
             return parts.joinToString(" ")
         }
 
-        private fun constraint(c: Column) = c.rawConstraint.trim().let { if (it.isEmpty()) "" else " $it" }
+        /** A computed column has neither type nor default; NOT NULL belongs behind `PERSISTED`, and only there. */
+        private fun computed(c: Column): String {
+            val sql = c.rawConstraint.trim()
+            val persisted = if (c.notNull || c.primaryKey) persisted(sql) else null
+            return if (persisted == null || NOT_NULL.matchesAt(sql, persisted.last + 1)) sql else sql.replaceRange(persisted, sql.substring(persisted) + " NOT NULL")
+        }
+
+        private fun constraint(c: Column) = c.rawConstraint.trim().let { if (it.isEmpty() || config.isComputed(c)) "" else " $it" }
 
         fun collation(c: Column) = c.collation?.trim()?.takeIf { it.isNotEmpty() }?.let { "COLLATE $it" }
 

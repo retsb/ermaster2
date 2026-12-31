@@ -8,6 +8,7 @@ import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Mouse
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.Playwright
+import com.microsoft.playwright.Route
 import com.microsoft.playwright.TimeoutError
 import com.microsoft.playwright.options.FilePayload
 import com.sun.net.httpserver.HttpServer
@@ -19,6 +20,7 @@ import java.net.URLEncoder
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.regex.Pattern
 import kotlin.test.assertEquals
@@ -31,6 +33,10 @@ class BrowserSession(val kind: BrowserKind) : AutoCloseable {
     private val threads = Executors.newCachedThreadPool()
     private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/", SimpleFileServer.createFileHandler(Path.of(System.getProperty("ermaster2.page"))))
+        // the website around it, as .github/assemble-site.sh puts it together
+        createContext("/site/", SimpleFileServer.createFileHandler(Path.of("../site").toRealPath()))
+        createContext("/site/viewer/", SimpleFileServer.createFileHandler(Path.of(System.getProperty("ermaster2.page"))))
+        createContext("/site/viewer/examples/", SimpleFileServer.createFileHandler(Path.of(System.getProperty("ermaster2.corpus"), "public").toRealPath()))
         createContext("/models/", SimpleFileServer.createFileHandler(models.toRealPath()))
         executor = threads
         start()
@@ -45,13 +51,20 @@ class BrowserSession(val kind: BrowserKind) : AutoCloseable {
         BrowserKind.WEBKIT -> playwright.webkit().launch()
     }
 
-    /** Runs [test] on a new page with nothing stored; [model] or [file] is opened through the address; [script] runs before the page, which is there with the element [start]. Fails on errors in the page and on requests to other servers. */
-    fun page(name: String, model: Diagram? = null, settings: Map<String, String> = emptyMap(), script: String = "", start: String = "#menu-file", file: Pair<String, ByteArray>? = null, test: WebPage.() -> Unit) {
+    /** Runs [test] on a new page with nothing stored; [model] or [file] is opened through the address, or [path] of the server; [script] runs before the page, which is there with the element [start]. Fails on errors in the page and on requests to other servers. */
+    fun page(name: String, model: Diagram? = null, settings: Map<String, String> = emptyMap(), script: String = "", start: String = "#menu-file", path: String = "", file: Pair<String, ByteArray>? = null, test: WebPage.() -> Unit) {
         val linked = file ?: model?.let { "$name.erm2" to NativeFormat.write(it).toByteArray() }
         val query = linked?.let { (linkedName, content) -> "?file=models/${URLEncoder.encode(linkedName.also { Files.write(models.resolve(it), content) }, Charsets.UTF_8)}" }.orEmpty()
         browser.newContext(Browser.NewContextOptions().setViewportSize(1300, 800).setLocale("de-DE").setAcceptDownloads(true)).use { context ->
             val faults = mutableListOf<String>()
-            context.onRequest { if (!it.url().startsWith(address) && !it.url().startsWith("blob:") && !it.url().startsWith("data:")) faults += "request to ${it.url()}" }
+            val requests = CopyOnWriteArrayList<String>()
+            if (path.startsWith("site/")) {
+                // pictures are put there later, and the release is asked for at GitHub
+                context.route("**/site/assets/**") { it.fulfill(Route.FulfillOptions().setStatus(200)) }
+                context.route("$GITHUB**") { it.fulfill(Route.FulfillOptions().setStatus(200).setContentType("application/json").setBody("{}")) }
+            }
+            context.onRequest { requests += it.url() + "\n" + it.postData().orEmpty() }
+            context.onRequest { if (!it.url().startsWith(address) && !(path.startsWith("site/") && it.url().startsWith(GITHUB)) && !it.url().startsWith("blob:") && !it.url().startsWith("data:")) faults += "request to ${it.url()}" }
             context.addInitScript(settings.entries.joinToString("\n") { (key, value) -> "localStorage.setItem('ermaster2.$key', '$value');" })
             if (script.isNotEmpty()) context.addInitScript(script)
             // Playwright cannot drive Chromium's file dialogs: they hand out files of the page's private file system instead
@@ -61,8 +74,8 @@ class BrowserSession(val kind: BrowserKind) : AutoCloseable {
             page.onPageError { faults += "exception: $it" }
             page.onConsoleMessage { if (it.type() == "error") faults += "console: ${it.text()}" }
             try {
-                page.navigate(address + query)
-                WebPage(kind, page).apply { waitFor(start) }.test()
+                page.navigate(address + path + query)
+                WebPage(kind, page, requests).apply { waitFor(start) }.test()
                 assertEquals(emptyList(), faults, "faults of the page")
             } catch (e: Throwable) {
                 val shot = Path.of(System.getProperty("ermaster2.shots"), "${kind.name.lowercase()}-$name.png")
@@ -83,9 +96,9 @@ class BrowserSession(val kind: BrowserKind) : AutoCloseable {
 
 /**
  * The editor in a browser. Compose draws on a canvas, but describes its elements for screen readers in the page as well: test tags are
- * the `id` there, so the tests find menus and fields without fixed positions.
+ * the `id` there, so the tests find menus and fields without fixed positions. [requests] are the addresses the page asked for, with what it sent.
  */
-class WebPage(val kind: BrowserKind, val page: Page) {
+class WebPage(val kind: BrowserKind, val page: Page, val requests: List<String>) {
     private val downloads = mutableListOf<Download>()
 
     init {
@@ -197,6 +210,8 @@ class WebPage(val kind: BrowserKind, val page: Page) {
         }
     }
 }
+
+private const val GITHUB = "https://api.github.com/"
 
 /** `e` is the element with the focus, also within the parts of the page Compose closes off. */
 private const val FOCUSED = """

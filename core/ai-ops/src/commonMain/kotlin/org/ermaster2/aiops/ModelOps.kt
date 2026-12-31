@@ -859,7 +859,8 @@ object ModelOps {
     private fun comment(text: String) = if (text.isBlank()) "" else " -- " + text.lines().joinToString(" ")
 
     private fun columnLine(c: Column): String = buildString {
-        append(c.name).append(' ').append(c.type)
+        append(c.name)
+        if (c.type.isNotBlank()) append(' ').append(c.type)
         if (c.primaryKey) append(" PK")
         if (c.notNull && !c.primaryKey) append(" NOT NULL")
         if (c.unique) append(" UNIQUE")
@@ -869,6 +870,7 @@ object ModelOps {
             is ColumnDefault.Literal -> append(" DEFAULT '").append(def.value).append("'")
             null -> {}
         }
+        if (c.rawConstraint.isNotBlank()) append(' ').append(c.rawConstraint.trim().replace(Regex("\\s+"), " "))
     }
 
     private fun relationshipLine(d: Diagram, r: Relationship): String {

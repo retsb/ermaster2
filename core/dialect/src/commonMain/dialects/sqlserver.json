@@ -153,6 +153,7 @@
     "nullsNotDistinct": true,
     "uniqueNullsEqual": true,
     "indexOptions": true,
+    "computedColumnsWithoutType": true,
     "singleKeyGeneration": true,
     "indexNamesPerTable": true,
     "expressionIndexes": false,

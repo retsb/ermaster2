@@ -308,9 +308,11 @@ is SQL Server from 2019 on (tested with SQL Server 2019 and 2025); ERMaster2 loa
 - **What SQL Server creates itself** stays out: names such as `PK__customer__3213E83F…` or `FK__tag__parent__693CA210`.
   A unique constraint or unique index over columns that may be NULL becomes NULLS NOT DISTINCT, since SQL Server admits
   only one NULL there.
+- **Computed columns** have their expression as free text of the column: `AS (price * amount)`, stored `AS (price * amount) PERSISTED`.
+  They need no type, as SQL Server determines it. If there is one, for example after an import, it is for information only.
 - **Not taken over** (listed in the import notes): sequences, triggers, functions and procedures, synonyms, own types
-  (columns keep the type name) and indexes of other kinds (columnstore, XML, spatial, full-text). Computed columns become
-  normal columns without the expression; IDENTITY with another seed or increment becomes `IDENTITY(1,1)`. If a table has
+  (columns keep the type name) and indexes of other kinds (columnstore, XML, spatial, full-text).
+  IDENTITY with another seed or increment becomes `IDENTITY(1,1)`. If a table has
   no clustered index but a nonclustered primary key, the export creates the primary key clustered; the import notes name
   such tables.
 
@@ -1626,11 +1628,12 @@ A file you open or drop onto the page stays on your computer; it is not uploaded
 - **Menu:** **File**, **Edit**, **View**, **Export**, **Settings** and **Help** as in the app. The name of the model stands at the right, with * while there are unsaved
   changes.
 - **Open:** **File → Open…** or drop the file onto the page. With `?file=<address>` in the page's address, a file
-  is opened right when the page loads, e.g. one that lies next to the page on the same server.
+  is opened right when the page loads, e.g. one that lies next to the page on the same server. For an SQL file, `&database=<database>`
+  (`postgresql`, `sqlite`, `mysql`, `mariadb`, `h2`, `oracle` or `sqlserver`) makes the model without asking for the database.
 - **Paste SQL:** **File → Paste SQL…** makes a new model of pasted `CREATE TABLE` statements and arranges the tables. The database is recognized from the SQL and can be
   changed. A `.sql` or `.ddl` file is opened with **File → Open…** or dropped onto the page. The same is read as by the [import in the app](#import-from-an-sql-file);
   a click on **… import notes** in the status bar shows what was not taken over. Views whose script names no columns have none in the browser; the app adds them when it
-  opens the model. Of a long script the dialog shows only the beginning; a dump with much data takes a few seconds.
+  opens the model. The [website](https://retsb.github.io/ermaster2/#sql) has a text field for it, too: it hands the SQL to the web editor inside the browser, without uploading it. Of a long script the dialog shows only the beginning; a dump with much data takes a few seconds.
 
   ![Paste SQL](images/sql-paste-en.png)
 - **Save:** in Chromium browsers (Chrome, Edge …) **File → Save** writes to the file you opened; the browser asks for permission the first time. If another program

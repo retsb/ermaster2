@@ -48,6 +48,7 @@ fun EditorPage(page: PageState, version: String, runtime: String) {
     // how to open a file is no longer of interest once somebody draws; the hints of the tools take its place
     val drawing = editor.tool != Tool.SELECT || editor.history.canUndo
     LaunchedEffect(drawing) { if (drawing && editor.message == Txt.webMain.openFileDropHere) editor.message = null }
+    AfterFrame(page.linkedSql != null, page::importLinkedSql)
     AppTheme {
         // all texts are read during composition: a language change makes the page anew, as in the app
         key(language) {
@@ -116,9 +117,9 @@ private fun PageDialogs(page: PageState, version: String, runtime: String) {
     }
     when (page.dialog) {
         PageDialog.NEW_MODEL -> NewModelDialog(page.settings.database, page::create, ::close)
-        PageDialog.PASTE_SQL -> SqlPasteDialog(page.settings.database, { sql, database -> page.importSql(sql, database) }, ::close)
+        PageDialog.PASTE_SQL -> SqlPasteDialog(page.settings.database, { sql, database -> page.importSql(sql, database) }, page.pastedSql, page.linkedDatabase, ::close)
         PageDialog.SQL_FILE -> page.sqlFile?.let { document ->
-            val guess = remember(document) { guessDatabase(document.text) }
+            val guess = remember(document) { page.linkedDatabase ?: guessDatabase(document.text) }
             SqlImportDialog(document.file.displayName, guess, page.settings.database, { page.importSql(document.text, it, document.file) }) {
                 page.closeSqlDialog()
                 editor.focusCanvas()

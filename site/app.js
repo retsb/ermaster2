@@ -81,6 +81,50 @@
     setTimeout(() => { btn.textContent = TEXT.copy; }, 1500);
   }));
 
+  // SQL to diagram: the text waits in the browser's storage for this tab, where the web editor picks it up; it is never part of an address
+  const sqlForm = byId('sqlForm');
+  if (sqlForm) {
+    const sqlText = byId('sqlText');
+    byId('sqlExample').addEventListener('click', () => {
+      sqlText.value = byId('sqlExampleText').content.textContent;
+      byId('sqlDatabase').value = '';
+      preload();
+    });
+    sqlForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      byId('sqlFailed').hidden = true;
+      if (!sqlText.value.trim()) { sqlText.focus(); return; }
+      try {
+        sessionStorage.setItem('ermaster2.sql', sqlText.value);
+      } catch {
+        // Too long (more than about 5 million characters), or site data is blocked
+        byId('sqlFailed').hidden = false;
+        return;
+      }
+      const database = byId('sqlDatabase').value;
+      location.href = `${sqlForm.getAttribute('action')}?sql${database && `&database=${database}`}`;
+    });
+
+    // Back from the editor: not every browser keeps the text
+    window.addEventListener('pageshow', (e) => {
+      if (!e.persisted && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') return;
+      try { sqlText.value ||= sessionStorage.getItem('ermaster2.sql') ?? ''; } catch { /* site data is blocked */ }
+    });
+
+    // The editor is large on a first visit: load it while the visitor is busy with the text. Its script names the other files
+    let preloaded = false;
+    async function preload() {
+      if (preloaded || navigator.connection?.saveData) return;
+      preloaded = true;
+      try {
+        const base = new URL(sqlForm.getAttribute('action'), location.href);
+        const script = await (await fetch(new URL('ermaster2-viewer.js', base))).text();
+        for (const file of new Set(script.match(/\b[0-9a-f]{16,}\.wasm/g))) await (await fetch(new URL(file, base))).arrayBuffer();
+      } catch { /* the editor loads it itself */ }
+    }
+    sqlText.addEventListener('focus', preload);
+  }
+
   // Cards fade in. Only now hide them: without this script everything stays visible
   const io = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {

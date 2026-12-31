@@ -27,7 +27,13 @@ object SqlServerMigration : MigrationGenerator {
     override fun generate(before: Diagram, after: Diagram): String = Migration(before, after).write()
 }
 
-private class Migration(before: Diagram, after: Diagram) : StepMigration(before, after) {
+/** Computed columns as the export writes them: without what it leaves out, and NOT NULL only where they are stored. */
+private fun withoutDerived(d: Diagram): Diagram {
+    val config = DialectConfig.of(Database.SQLSERVER)
+    return d.copy(tables = d.tables.map { t -> if (t.isView || t.columns.none(config::isComputed)) t else t.copy(columns = t.columns.map { if (config.isComputed(it)) it.copy(notNull = (it.notNull || it.primaryKey) && SqlServerDdlGenerator.persisted(it.rawConstraint) != null, default = null, collation = null, identity = null) else it }) })
+}
+
+private class Migration(before: Diagram, after: Diagram) : StepMigration(withoutDerived(before), withoutDerived(after)) {
     override val rollsBack get() = true
     override val typeBlocksKeys get() = true
     override val indexNamesPerSchema get() = false
@@ -130,9 +136,35 @@ private class Migration(before: Diagram, after: Diagram) : StepMigration(before,
         return if (old == new) false else new?.isKept == true || old?.isKept == true || (old != null && new != null)
     }
 
+    override fun isGenerated(c: Column) = config.isComputed(c)
+    override val dropsExpressionAnew get() = true
+
+    /** The values go through a new column, as nothing makes a computed one ordinary. */
+    override fun dropExpression(table: Table, column: Column): String {
+        val (t, c) = name(table) to q(column.name)
+        val new = generateSequence(1) { it + 1 }.map { if (it == 1) "migration_tmp" else "migration_tmp$it" }.first { n -> table.columns.none { it.name.equals(n, ignoreCase = true) } }
+        return listOfNotNull(
+            // a model from a script does not know the type of the values
+            typeUnknown("$t.$c", column).takeIf { table.columns.any { it.id == column.id && it.type.isBlank() } },
+            "ALTER TABLE $t ADD $new ${column.type.trim()} NULL;",
+            // the server reads a batch as a whole before the column is there
+            "EXEC sp_executesql ${unicode("UPDATE $t SET $new = $c")};",
+            "ALTER TABLE $t DROP COLUMN $c;",
+            rename("$t.$new", column.name, "COLUMN"),
+            "ALTER TABLE $t ALTER COLUMN $c ${column.type.trim()} NOT NULL;".takeIf { required(column) },
+        ).joinToString("\n")
+    }
+
+    private fun typeUnknown(column: String, new: Column) = hint(Txt.migration.computedTypeUnknown(column = column, type = new.type.trim()))
+    override fun copyHints(table: Table, columns: List<SchemaDiff.Match<Column>>) = columns.filter(::hasNewType).map { typeUnknown("${name(table)}.${q(it.new!!.name)}", it.new!!) }
+
+    private fun staysComputed(m: SchemaDiff.Match<Column>) = isGenerated(m.old!!) && isGenerated(m.new!!)
+
+    /** A computed column of unknown type that became ordinary has got its new type already. */
+    private fun hasNewType(m: SchemaDiff.Match<Column>) = m.old!!.type.isBlank() && isGenerated(m.old!!) && !isGenerated(m.new!!)
     private fun isRowversion(c: Column) = config.typeSystem.normalize(c.type) == "rowversion"
-    override fun needsNewColumn(m: SchemaDiff.Match<Column>) = super.needsNewColumn(m) || !SqlServerTypes.converts(m.old!!.type, m.new!!.type) || (isRowversion(m.old!!) && isRetyped(m))
-    override fun isRetyped(m: SchemaDiff.Match<Column>) = m.has(SchemaProperty.TYPE) || m.has(SchemaProperty.COLLATION) || required(m.old!!) != required(m.new!!)
+    override fun needsNewColumn(m: SchemaDiff.Match<Column>) = !staysComputed(m) && (super.needsNewColumn(m) || !SqlServerTypes.converts(m.old!!.type, m.new!!.type) || (isRowversion(m.old!!) && isRetyped(m)))
+    override fun isRetyped(m: SchemaDiff.Match<Column>) = !staysComputed(m) && ((m.has(SchemaProperty.TYPE) && !hasNewType(m)) || m.has(SchemaProperty.COLLATION) || required(m.old!!) != required(m.new!!))
 
     override fun dropColumn(table: Table, column: Column) = (if (hasDefault(column) || DEFAULT.containsMatchIn(" " + words.keywords(column.rawConstraint))) dropDefault(table, column) + "\n" else "") + super.dropColumn(table, column)
 
@@ -144,7 +176,7 @@ private class Migration(before: Diagram, after: Diagram) : StepMigration(before,
         return if (copied.any { it.second.identity != null }) listOf("SET IDENTITY_INSERT ${name(to)} ON;", insert, "SET IDENTITY_INSERT ${name(to)} OFF;") else listOf(insert)
     }
 
-    override fun widens(o: Column, n: Column) = SqlServerTypes.widens(o.type, n.type) &&
+    override fun widens(o: Column, n: Column) = (o.type.isBlank() || SqlServerTypes.widens(o.type, n.type)) &&
         // another code page, unless the type holds every character anyway
         (o.collation.given() == n.collation.given() || config.typeSystem.normalize(n.type).startsWith("n"))
 
@@ -162,7 +194,7 @@ private class Migration(before: Diagram, after: Diagram) : StepMigration(before,
             val collation = n.collation.given()?.let { " COLLATE ${it.trim()}" }.orEmpty()
             // what the change takes away without a word comes again; the rest is in its way
             val free = words.withoutChecks(o).replace(MASKED, " ").replace(SPARSE, " ").trim()
-            if (free.isNotEmpty()) hints += hint(Txt.migration.freeText(column = q(n.name), constraint = free.replace(Regex("\\s+"), " ")))
+            if (free.isNotEmpty() && !isGenerated(o)) hints += hint(Txt.migration.freeText(column = q(n.name), constraint = free.replace(Regex("\\s+"), " ")))
             statements += "ALTER TABLE ${table.newName} ALTER COLUMN ${q(n.name)} ${n.type.trim()}$collation ${if (required(n)) "NOT NULL" else "NULL"};"
             for (option in listOf(MASKED, SPARSE)) option.find(words.withoutChecks(n))?.let { statements += "ALTER TABLE ${table.newName} ALTER COLUMN ${q(n.name)} ADD ${it.value};" }
         }

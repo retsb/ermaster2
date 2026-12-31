@@ -146,6 +146,59 @@ abstract class WebEditorTest(private val kind: BrowserKind) {
         assertTrue(seconds < 20, "took $seconds s")
     }
 
+    /** "Your SQL stays in your browser": it is in no address and no request. */
+    @Test
+    fun `SQL from the website becomes a diagram without leaving the browser`() = browser.page("site", path = "site/de/index.html", start = "#sqlText") {
+        page.fill("#sqlText", "CREATE TABLE secret_customer (id bigserial PRIMARY KEY);\nCREATE TABLE purchase (id bigserial, customer_id bigint REFERENCES secret_customer);")
+        page.click("#sqlForm button[type=submit]")
+        waitForTitle("* ${Txt.editorState.untitled} – ERMaster2")
+        page.getByText(Txt.pageState.sqlImported(tables = 2, relationships = 1)).first().waitFor()
+        assertTrue(page.url().endsWith("/site/viewer/?sql"), page.url())
+        assertTrue(requests.any { ".wasm" in it })
+        assertEquals(emptyList(), requests.filter { "secret_customer" in it || "purchase" in it })
+        page.navigate(page.url().replace("?sql", "?sql&database=sqlite"))
+        waitForTitle("* ${Txt.editorState.untitled} – ERMaster2")
+    }
+
+    @Test
+    fun `SQL too long to hand over says what to do instead`() = browser.page("site-long", path = "site/index.html", start = "#sqlText") {
+        page.click("#sqlExample")
+        assertContains(page.inputValue("#sqlText"), "CREATE TABLE order_item")
+        // as the browser does for more than about 5 million characters, which would keep the text field busy for too long here
+        page.evaluate("() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; }")
+        page.click("#sqlForm button[type=submit]")
+        waitFor("#sqlFailed:visible")
+        assertTrue(page.url().endsWith("index.html"), page.url())
+    }
+
+    @Test
+    fun `the example of the website becomes a diagram, and going back finds it again`() = browser.page("site-example", path = "site/index.html", start = "#sqlText") {
+        page.click("#sqlExample")
+        val example = page.inputValue("#sqlText")
+        assertContains(example, "CREATE TABLE order_item")
+        page.click("#sqlForm button[type=submit]")
+        page.getByText(Txt.pageState.sqlImported(tables = 4, relationships = 3)).first().waitFor()
+        page.onDialog { it.accept() } // the browser asks about the unsaved diagram
+        page.goBack()
+        page.waitForFunction("sql => document.getElementById('sqlText')?.value === sql", example)
+    }
+
+    /** The links name the database, since not every script tells it. */
+    @Test
+    fun `the schemas on the website open as diagrams`() = browser.page("site-schemas", path = "site/index.html", start = "#sql") {
+        val links = page.locator("#sql table a").all().map { it.getAttribute("href")!! }
+        assertEquals(5, links.size)
+        val site = page.url().substringBeforeLast('/') + "/"
+        for (link in links) {
+            page.navigate(site + link)
+            waitForTitle("* ${link.substringAfterLast('/').substringBefore('&')} – ERMaster2")
+            page.getByText(Pattern.compile("^SQL importiert: [1-9]")).first().waitFor()
+        }
+    }
+
+    @Test
+    fun `the address can ask for the dialog to paste SQL`() = browser.page("sql-link", path = "?sql", start = "#sql-text") {}
+
     @Test
     fun `a double click opens the properties in a dialog and Esc closes it from a field`() = browser.page("dialog", customer, IN_DIALOGS) {
         waitForTitle("dialog.erm2 – ERMaster2")

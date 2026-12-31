@@ -27,7 +27,7 @@ It is built around three ideas:
 </picture>
 
 **[Download](https://github.com/retsb/ermaster2/releases)** for Linux, Windows and macOS (see [Installation](#installation)) ·
-[Website](https://retsb.github.io/ermaster2/) · [Try it in the browser](https://retsb.github.io/ermaster2/viewer/?file=shop.erm2) ·
+[Website](https://retsb.github.io/ermaster2/) · [Try it in the browser](https://retsb.github.io/ermaster2/viewer/?file=shop.erm2) · [Paste your SQL](https://retsb.github.io/ermaster2/#sql) ·
 User manual: [English](docs/manual.en.md), [German](docs/manual.md)
 
 > ERMaster2 is an independent project. It is not affiliated with, endorsed by or maintained by the authors of the
@@ -191,7 +191,7 @@ workflow (`.github/workflows/release.yml`) builds all packages and creates a dra
 checksums, which is published by hand.
 
 The **web editor** needs WebGL2 in the browser. Its static files can be served by any web server; `?file=<address>`
-opens a model right away.
+opens a model right away, for an SQL file with `&database=<database>`.
 
 ### Modules
 

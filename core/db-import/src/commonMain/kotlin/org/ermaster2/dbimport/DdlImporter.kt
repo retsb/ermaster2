@@ -321,7 +321,13 @@ object DdlImporter {
     private val ORACLE_COLUMN_KEYWORDS = COLUMN_KEYWORDS + ORACLE_STATES
 
     /** SQL Server: identity, clustering of keys, column options. */
-    private val SQL_SERVER_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("IDENTITY", "ROWGUIDCOL", "SPARSE", "FILESTREAM", "MASKED", "PERSISTED", "FOREIGN", "WITH")
+    private val SQL_SERVER_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("IDENTITY", "ROWGUIDCOL", "SPARSE", "FILESTREAM", "MASKED", "PERSISTED", "FOREIGN", "WITH", "INDEX")
+
+    /** What ends the expression of a computed column of SQL Server. */
+    private val COMPUTED_ENDS = setOf("CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "REFERENCES", "FOREIGN", "INDEX")
+
+    /** What may follow an index behind a column of SQL Server. */
+    private val AFTER_COLUMN_INDEX = setOf("CONSTRAINT", "PRIMARY", "NOT", "NULL", "DEFAULT", "CHECK", "REFERENCES", "FOREIGN", "INDEX")
     private val MYSQL_COLUMN_KEYWORDS = COLUMN_KEYWORDS + setOf("CHARACTER", "CHARSET", "AUTO_INCREMENT", "COMMENT", "ON", "INVISIBLE", "VISIBLE",
         "KEY", "SRID", "STORAGE", "COLUMN_FORMAT", "ENGINE_ATTRIBUTE", "SECONDARY_ENGINE_ATTRIBUTE")
     private val SILENT = setOf("SET", "RESET", "SELECT", "BEGIN", "COMMIT", "END", "ROLLBACK", "START", "SAVEPOINT", "RELEASE", "PRAGMA",
@@ -1413,7 +1419,9 @@ object DdlImporter {
             if (postgres) inheritedColumns(holder, Cursor(sql, s.tokens.drop(close + 1).filter { !it.isComment }), items.map { it.first.first() })
             h2Comment?.let { holder.table = holder.table.copy(comment = it) }
             val primaryKey = mutableListOf<String>()
-            for ((item, comment) in items) {
+            // SQL Server: an index may name columns that stand behind it
+            val (indexes, others) = items.partition { sqlServer && it.first.first().isWord("INDEX") }
+            for ((item, comment) in others) {
                 val head = item.first()
                 try {
                     when {
@@ -1427,9 +1435,26 @@ object DdlImporter {
                 }
             }
             setPrimaryKey(s, holder, primaryKey)
+            indexes.forEach { (item, _) -> inlineIndex(s, holder, item) }
 
             c.k = s.code.indexOfFirst { it === s.tokens[close] } + 1
             options(holder, c)
+        }
+
+        /** SQL Server: `INDEX name [UNIQUE] [CLUSTERED | NONCLUSTERED] (…)` inside `CREATE TABLE`, or without the list behind [column]. */
+        private fun inlineIndex(s: Statement, holder: Holder, item: List<Token>, column: Token? = null) {
+            try {
+                val c = Cursor(sql, item)
+                require(c.accept("INDEX"))
+                val name = ident(c.next())
+                val unique = c.accept("UNIQUE")
+                val method = if (c.accept("CLUSTERED")) "clustered" else null.also { c.accept("NONCLUSTERED") }
+                // COLUMNSTORE and HASH stand before the list
+                val elements = if (column != null) listOf(listOf(column)) else { require(c.isSymbol("(")); SqlTokens.splitTopLevel(c.group()) }
+                addIndex(s, c, holder, name, unique, method, elements)
+            } catch (e: RuntimeException) {
+                warn(item.first().line, Txt.ddlImporter.notUnderstoodSkipped(table = display(holder.table.schema to holder.table.name), text = SqlTokens.text(sql, item).replace(Regex("""\s+"""), " ")))
+            }
         }
 
         /**
@@ -1525,7 +1550,8 @@ object DdlImporter {
             val name = ident(c.next())
             val typeStart = c.k
             var depth = 0
-            while (!c.done) {
+            // a computed column of SQL Server has no type
+            while (!c.done && !(sqlServer && c.k == typeStart && c.peek()!!.isWord("AS"))) {
                 val t = c.peek()!!
                 if (depth == 0 && t.kind == Token.Kind.WORD && t.text.uppercase() in columnKeywords &&
                     (!t.isWord("AS") || c.peek(1)?.isSymbol("(") == true)) break
@@ -1536,6 +1562,7 @@ object DdlImporter {
             var column = Column(id("c"), name, type(SqlTokens.text(sql, c.t.subList(typeStart, c.k))), comment = comment)
             if (config.typeSystem.notNullByDefault(column.type)) column = column.copy(notNull = true)
             val raw = mutableListOf<String>()
+            val indexes = mutableListOf<List<Token>>()
             val table = holder.table.name
             while (!c.done) {
                 val from = c.k
@@ -1597,10 +1624,26 @@ object DdlImporter {
                             raw += modelSql(SqlTokens.text(sql, c.t.subList(from, c.k)))
                         }
                     }
+                    sqlServer && c.accept("INDEX") -> {
+                        c.next()
+                        // a filter may hold NOT and NULL and lasts to the end
+                        while (!c.done && !c.at("WHERE") && AFTER_COLUMN_INDEX.none { c.peek()!!.isWord(it) }) if (c.isSymbol("(")) c.group() else c.k++
+                        if (c.at("WHERE")) c.k = c.t.size
+                        indexes += c.t.subList(from, c.k)
+                    }
+                    sqlServer && c.accept("AS") -> {
+                        // the expression needs no parentheses; none of these words can stand in it outside of some
+                        val start = c.k
+
+                        // PERSISTED may also be a name
+                        fun ends() = COMPUTED_ENDS.any { c.peek()!!.isWord(it) } ||
+                            (c.k > start && c.peek()!!.isWord("PERSISTED") && c.peek(1).let { next -> next == null || (next.isWord("NOT") && c.peek(2)?.isWord("NULL") == true) || COMPUTED_ENDS.any { next.isWord(it) } })
+                        while (!c.done && !ends()) if (c.isSymbol("(")) c.k = SqlTokens.closing(c.t, c.k) + 1 else c.k++
+                        raw += SqlServerSpelling.computed(SqlTokens.text(sql, c.t.subList(start, c.k)), persisted = c.accept("PERSISTED"))
+                    }
                     c.isSymbol("(").not() && c.accept("AS") -> {
                         c.group()
                         if (!c.accept("STORED")) c.accept("VIRTUAL")
-                        if (sqlServer) c.accept("PERSISTED")
                         raw += SqlTokens.text(sql, c.t.subList(from, c.k))
                     }
                     sqlServer && c.accept("CHECK") -> {
@@ -1616,7 +1659,7 @@ object DdlImporter {
                         if (arguments != "1,1") identitySteps += listOfNotNull(holder.table.schema, table, name).joinToString(".")
                         column = column.copy(identity = Identity.AUTOINCREMENT)
                     }
-                    sqlServer && (c.accept("ROWGUIDCOL") || c.accept("SPARSE") || c.accept("FILESTREAM") || c.accept("PERSISTED")) -> Unit
+                    sqlServer && (c.accept("ROWGUIDCOL") || c.accept("SPARSE") || c.accept("FILESTREAM")) -> Unit
                     sqlServer && c.accept("MASKED") -> if (c.accept("WITH")) c.group()
                     sqlServer && c.accept("FOREIGN", "KEY") -> {
                         require(c.accept("REFERENCES"))
@@ -1677,6 +1720,7 @@ object DdlImporter {
                 return
             }
             holder.table = holder.table.copy(columns = holder.table.columns + column)
+            indexes.forEach { inlineIndex(s, holder, it, c.t.first()) }
         }
 
         private fun type(written: String): String {
@@ -2022,6 +2066,7 @@ object DdlImporter {
                         tableConstraint(s, holder, Cursor(sql, a.rest()), primaryKey)
                         setPrimaryKey(s, holder, primaryKey)
                     }
+                    sqlServer && a.k == 1 && a.at("INDEX") -> inlineIndex(s, holder, a.rest())
                     a.k == 1 -> {
                         a.accept("COLUMN")
                         a.accept("IF", "NOT", "EXISTS")
@@ -2205,7 +2250,14 @@ object DdlImporter {
             val using = if (c.accept("USING")) c.next().text.lowercase().takeIf { it != "btree" && !(mysql && it == "hash") } else null
             // H2: CREATE INDEX i ON t COMMENT '…' (…)
             val h2Comment = if (h2 && c.accept("COMMENT")) c.next().name else null
-            val elementTokens = SqlTokens.splitTopLevel(c.group())
+            addIndex(s, c, holder, name, unique, method ?: using, SqlTokens.splitTopLevel(c.group()), nullsNotDistinctBefore, h2Comment)
+        }
+
+        /** An index over [elementTokens]; what follows them stands at [c]. */
+        private fun addIndex(
+            s: Statement, c: Cursor, holder: Holder, name: String?, unique: Boolean, method: String?, elementTokens: List<List<Token>>,
+            nullsNotDistinctBefore: Boolean = false, h2Comment: String? = null,
+        ) {
             val elements = elementTokens.map { element(holder, it) }
             var include = emptyList<String>()
             var nullsNotDistinct = nullsNotDistinctBefore
@@ -2237,7 +2289,7 @@ object DdlImporter {
             val index = Index(
                 id = id("i"),
                 name = name ?: (listOf(holder.table.name) + columnNames + "idx").joinToString("_"),
-                unique = unique, method = method ?: using, columns = elements, includeColumnIds = include, where = where,
+                unique = unique, method = method, columns = elements, includeColumnIds = include, where = where,
                 nullsNotDistinct = nullsNotDistinct, comment = comment, options = options,
             )
             holder.table = holder.table.copy(indexes = holder.table.indexes + index)
@@ -2248,7 +2300,7 @@ object DdlImporter {
             }
             if (lost.isNotEmpty()) {
                 warn(s.line, Txt.common.indexOrderingNotTakenOver(
-                    index = index.name, table = display(tableName), columns = lost.joinToString(", ") { SqlTokens.text(sql, it.first) },
+                    index = index.name, table = display(holder.table.schema to holder.table.name), columns = lost.joinToString(", ") { SqlTokens.text(sql, it.first) },
                 ))
             }
         }

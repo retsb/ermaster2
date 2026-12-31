@@ -147,6 +147,9 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
     /** Copies the rows of a table that got a new one, with the names of both. */
     protected abstract fun copyRows(from: Table, to: Table, columns: List<Pair<Column, Column>>): List<String>
 
+    /** What to say about the values of [columns] before the rows are copied into the new [table]. */
+    protected open fun copyHints(table: Table, columns: List<SchemaDiff.Match<Column>>): List<String> = emptyList()
+
     /** [after]: the column in front of it; [before]: the one behind it if there is none in front; both `null` for the last place. */
     protected open fun addColumn(table: KeptTable, column: Column, after: Column?, before: Column?): String = "ALTER TABLE ${table.newName} ADD ${new.column(column)};"
 
@@ -200,7 +203,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
     protected fun String?.given() = this?.ifBlank { null }
     protected fun schema(t: Table) = t.schema.given() ?: config.identifiers.defaultSchema.orEmpty()
     protected fun required(c: Column) = c.notNull || c.primaryKey || c.identity != null
-    protected fun isGenerated(c: Column) = GENERATED.containsMatchIn(words.keywords(words.withoutChecks(c)))
+    protected open fun isGenerated(c: Column) = GENERATED.containsMatchIn(words.keywords(words.withoutChecks(c)))
 
     /** As [stored], for a name as it stands in SQL. */
     private fun storedAsWritten(name: String): String = words.unquote(name).let { if (it != name) it else if (q(name.lowercase()) == name.lowercase()) stored(name.lowercase()) else stored(name) }
@@ -632,12 +635,13 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
         val from = movedNow.getValue(m.old!!.id)
         val columns = m.columns.filter { it.isKept && !isGenerated(it.new!!) && !needsNewColumn(it) }
         val inDoubt = columns.filter { isRetyped(it) && !widens(it.old!!, it.new!!) }
-        inDoubt.forEach { add(hint(Txt.migration.narrower(column = "${name(n)}.${q(it.new!!.name)}", before = it.old!!.type.trim(), after = it.new!!.type.trim()))) }
+        inDoubt.forEach { add(hint(Txt.migration.narrower(column = "${name(n)}.${q(it.new!!.name)}", before = it.old!!.type.trim().ifEmpty { "?" }, after = it.new!!.type.trim()))) }
         m.columns.filter { (it.old == null || (it.new != null && needsNewColumn(it))) && !isGenerated(it.new!!) && required(it.new!!) && it.new!!.default == null && it.new!!.identity == null }.forEach { add(hint(Txt.migration.addRequired(column = q(it.new!!.name)))) }
         columns.filter { required(it.new!!) && !required(it.old!!) }.forEach { add(hint(Txt.migration.setRequired(column = q(it.new!!.name)))) }
         val left = m.columns.filter { it.old != null && !isGenerated(it.old!!) && (it.new == null || needsNewColumn(it)) }
         if (left.isNotEmpty()) add(hint(Txt.migration.notCopied(columns = left.joinToString(", ") { q(it.old!!.name) })))
         add(hint(Txt.migration.leavesBehind(table = name(n))))
+        addAll(copyHints(n, columns))
         copyRows(from, n, columns.map { it.old!! to it.new!! }).forEach { add(if (inDoubt.isEmpty()) it else comment(it)) }
     }
 
@@ -664,7 +668,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
                     there.add(before?.let { there.indexOf(it) + 1 } ?: 0, n)
                 }
                 o!!.id in t.replaced -> {
-                    add(hint(if (isGenerated(o) != isGenerated(n)) Txt.migration.replaced(column = q(n.name)) else Txt.migration.noConversion(column = q(n.name), before = o.type.trim(), after = n.type.trim(), database = config.name)))
+                    add(hint(if (isGenerated(o) != isGenerated(n)) Txt.migration.replaced(column = q(n.name)) else Txt.migration.noConversion(column = q(n.name), before = o.type.trim().ifEmpty { "?" }, after = n.type.trim(), database = config.name)))
                     if (required(n) && n.default == null && n.identity == null && !isGenerated(n)) add(hint(Txt.migration.addRequired(column = q(n.name))))
                     add(comment(dropColumn(t.new, o.copy(name = n.name))))
                     add(comment(t.new.columns.indexOf(n).let { i -> addColumn(t, complete(n), t.new.columns.getOrNull(i - 1).takeIf { n != t.new.columns.last() }, t.new.columns.getOrNull(1).takeIf { i == 0 }) }))
@@ -683,7 +687,7 @@ abstract class StepMigration(givenBefore: Diagram, givenAfter: Diagram) {
         fun rest(c: Column) = words.withoutChecks(c).let { if (isGenerated(c)) "" else it.trim() }
         if (rest(o) != rest(n)) script.byHand += hint(Txt.migration.columnConstraint(column = "${t.newName}.${q(n.name)}", before = oneLine(o.rawConstraint), after = oneLine(n.rawConstraint)))
         val change = alterColumn(t, m, o, n)
-        if (change.inDoubt && change.statements.isNotEmpty()) add(hint(Txt.migration.narrower(column = q(n.name), before = o.type.trim(), after = n.type.trim())))
+        if (change.inDoubt && change.statements.isNotEmpty()) add(hint(Txt.migration.narrower(column = q(n.name), before = o.type.trim().ifEmpty { "?" }, after = n.type.trim())))
         addAll(change.hints)
         change.statements.forEach { add(if (change.inDoubt) comment(it) else it) }
         addAll(change.always)

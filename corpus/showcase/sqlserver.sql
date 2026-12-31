@@ -66,6 +66,7 @@ CREATE TABLE billing.invoice
 	paid smallmoney,
 	"status" varchar(10) DEFAULT 'open' NOT NULL,
 	document xml,
+	balance AS (total-paid),
 	PRIMARY KEY (id),
 	CONSTRAINT invoice_status CHECK ("status" IN ('open', 'paid', 'reminded', 'cancelled'))
 );

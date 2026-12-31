@@ -37,6 +37,9 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 - SQL in the web editor (2026-12-31, #244): it is part of the editor, no separate program; `core/db-import` is multiplatform for it. The model and the notes are the same as in the
   app (compared for all SQL files of the corpus in three browsers, and for the seven of `corpus/showcase/` in every run of `browserTest`). To guess the database, the data of a dump is left out and at
   most 200,000 characters are read. Known limitations: views without column names in the script have no columns in the browser; the page does not react while it reads a script.
+  The text field of the website hands the SQL over through `sessionStorage` (`viewer/?sql`), never in an address, where it would end up in the history and in logs; a test looks for it in
+  every request. Limit: about 5 million characters, more has to be opened as a file. The table of schemas there says only what tests show (`SiteExamplesTest` compares the numbers
+  with `corpus/public/expected.txt`, the database tests run the exports), gaps included.
 - Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
 - Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
 - `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,
@@ -126,7 +129,7 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   it, so a guard behind each batch, also behind those of own SQL, rolls back and switches the execution off (`SET NOEXEC ON`). A column must not have a key, index, check or
   default while its type or nullability changes (`sp_rename` only returns that it has failed, so the script checks that each time); they are dropped and added again. Which types `ALTER COLUMN` converts is in `SqlServerTypes.converts`, checked against the server for all
   pairs; for the others the column is replaced, as a comment. `IDENTITY` cannot come or go, so the table gets a new one with a copy of the rows. Unnamed constraints are found with
-  `is_system_named`. A table moves to another schema with `ALTER SCHEMA … TRANSFER`. Limits: those of H2; computed columns, which the model does not have for SQL Server.
+  `is_system_named`. A table moves to another schema with `ALTER SCHEMA … TRANSFER`. A computed column that becomes ordinary goes through a new column with its values, in the old type where the model knows it. Limits: those of H2.
 - The migration script for Oracle (`OracleMigration`, 2026-12-29, #203) finds unnamed constraints in PL/SQL blocks. The names in them are variables, so that all blocks share one query:
   Oracle takes longer to parse a query over its dictionary than to run it. Only a larger one of the same type counts as safe with rows (`OracleTypes.widens`, tried
   with values), and large objects not at all (`converts`, checked for all pairs). `NOT NULL` is changed after a look at the column where a key may have set it, as Oracle refuses what is there
@@ -298,8 +301,8 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   filtered unique indexes (`WHERE … IS NOT NULL`), except where a foreign key references them. Cascade paths are
   checked like SQL Server does (self reference, cycles, a second path); saving turns the refused actions into NO ACTION.
   Not checked: IDENTITY on `decimal`/`numeric` with a scale (SQL Server refuses it), `float(n)` with n ≤ 24 against
-  `real` in foreign keys. Not modeled: IDENTITY seed and step (always `(1,1)`), computed columns (raw text in the
-  model, plain columns on import), sequences, synonyms, triggers, columnstore/XML/spatial/full-text indexes,
+  `real` in foreign keys. Computed columns are free text (`AS (…) PERSISTED`, #254) and have no
+  type: the import from a database fills it in for information, the export and the migration leave it out. Not modeled: IDENTITY seed and step (always `(1,1)`), sequences, synonyms, triggers, columnstore/XML/spatial/full-text indexes,
   partitioning and filegroups. The import cannot tell a nonclustered primary key on a heap (warning); `vector`
   refuses a DEFAULT.
 

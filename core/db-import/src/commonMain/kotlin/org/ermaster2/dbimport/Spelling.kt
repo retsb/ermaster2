@@ -265,6 +265,13 @@ internal object SqlServerSpelling {
         return out.append(text, at, text.length).toString()
     }
 
+    /** The free text of a computed column, in one spelling for scripts and the catalog. */
+    fun computed(expression: String, persisted: Boolean): String {
+        val text = modelSql(expression)
+        // without a comment at the end, which would swallow the parenthesis
+        return "AS (${SqlTokens.text(text, SqlTokens.tokenize(text))})" + if (persisted) " PERSISTED" else ""
+    }
+
     /** [sql] without the parentheses SQL Server puts around what it stores: `((1))` → `1`. */
     fun unwrapped(sql: String): String {
         val tokens = SqlTokens.tokenize(sql)

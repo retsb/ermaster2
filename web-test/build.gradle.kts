@@ -40,6 +40,7 @@ tasks.register<Test>("browserTest") {
     dependsOn(":web:wasmJsBrowserDistribution")
     inputs.dir(page).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("page")
     systemProperty("ermaster2.page", page.asFile.absolutePath)
+    inputs.dir(rootProject.layout.projectDirectory.dir("site")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("site")
     val shots = layout.buildDirectory.dir("test-output")
     outputs.dir(shots)
     systemProperty("ermaster2.shots", shots.get().asFile.absolutePath)

@@ -17,6 +17,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SqlServerDdlGeneratorTest {
@@ -40,6 +41,32 @@ class SqlServerDdlGeneratorTest {
         assertTrue("\tnick nvarchar(30) COLLATE Latin1_General_CS_AS DEFAULT N'Kunde ä',\n" in sql, sql)
         assertTrue("\tstatus varchar(10) DEFAULT 'new',\n" in sql, sql)
         assertTrue("@value = N'Customers\nof the shop – 顧客'" in sql, sql)
+    }
+
+    /** Before #254 the expression became the type, in lower case, and NOT NULL stood before AS. */
+    @Test
+    fun `computed columns keep their expression and have no type`() {
+        val sql = "CREATE TABLE t (a int, b int, c AS (a*[b]) PERSISTED NOT NULL, d AS ([a]+[Order]) -- sum\n, e AS ISNULL('AW'+[dbo].[F](a), N'PERSISTED') PERSISTED NOT NULL UNIQUE, " +
+            "f AS Node.GetLevel(), g AS CASE WHEN a IS NOT NULL THEN 1 ELSE NULL END /* why */ PERSISTED CONSTRAINT g_ck CHECK (g > 0));\n" +
+            "CREATE TABLE p (persisted int, c AS persisted * 2, d AS persisted PERSISTED, e AS CASE WHEN persisted NOT IN (1, 2) THEN 1 END, f AS (persisted * 3) PERSISTED PRIMARY KEY);\n" +
+            "ALTER TABLE t ADD h AS UPPER('x') COLLATE Latin1_General_BIN;"
+        val d = DdlImporter.import(sql, Database.SQLSERVER).also { assertEquals(emptyList(), it.warnings) }.diagram
+        assertEquals(listOf("", "AS (persisted * 2)", "AS (persisted) PERSISTED", "AS (CASE WHEN persisted NOT IN (1, 2) THEN 1 END)", "AS (persisted * 3) PERSISTED"), d.tables.single { it.name == "p" }.columns.map { it.rawConstraint })
+        val computed = d.tables.single { it.name == "t" }.columns.drop(2)
+        assertEquals(setOf(""), computed.map { it.type }.toSet())
+        assertEquals(emptyList(), ModelCheck.check(d).filter { it.isError }.map { it.message })
+        val lines = listOf(
+            "c AS (a*b) PERSISTED NOT NULL", "d AS (a+\"Order\")", "e AS (ISNULL('AW'+dbo.F(a), N'PERSISTED')) PERSISTED NOT NULL UNIQUE", "f AS (Node.GetLevel())",
+            "g AS (CASE WHEN a IS NOT NULL THEN 1 ELSE NULL END) PERSISTED", "h AS (UPPER('x') COLLATE Latin1_General_BIN)", "CONSTRAINT g_ck CHECK (g > 0)",
+        )
+        val export = SqlServerDdlGenerator.generate(d)
+        assertTrue(lines.joinToString(",\n") { "\t$it" } in export, export)
+        assertTrue("\tf AS (persisted * 3) PERSISTED NOT NULL,\n" in export, export)
+        assertEquals(computed.map { it.rawConstraint }, DdlImporter.import(export, Database.SQLSERVER).diagram.tables.single { it.name == "t" }.columns.drop(2).map { it.rawConstraint })
+        // a type the import from a database knows is not written, and makes no difference between two versions
+        val typed = d.copy(tables = d.tables.map { t -> t.copy(columns = t.columns.map { if (it in computed) it.copy(type = "int") else it }) })
+        assertEquals(export, SqlServerDdlGenerator.generate(typed))
+        assertFalse("ALTER TABLE" in SqlServerMigration.generate(d, typed))
     }
 
     @Test

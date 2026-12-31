@@ -41,7 +41,7 @@ import kotlin.test.fail
 class SqlServerMigrationDatabaseTest {
     private val images = listOf("mcr.microsoft.com/mssql/server:2019-latest", "mcr.microsoft.com/mssql/server:2025-latest")
     private val containers = mutableListOf<GenericContainer<*>>()
-    private val samples = MigrationSamples(Database.SQLSERVER, int = "int", identity = Identity.AUTOINCREMENT, generated = null)
+    private val samples = MigrationSamples(Database.SQLSERVER, int = "int", identity = Identity.AUTOINCREMENT, generated = { "AS ($it) PERSISTED" })
     private val corpus by lazy { TestCorpus.filesFor(Database.SQLSERVER).map { TestCorpus.label(it) to TestCorpus.loadFor(it, Database.SQLSERVER) } }
 
     private fun table(vararg columns: Column, edit: (Table) -> Table = { it }) = Diagram(database = Database.SQLSERVER, tables = listOf(edit(Table("t", "t", Bounds(0, 0), columns = columns.toList()))))
@@ -55,6 +55,12 @@ class SqlServerMigrationDatabaseTest {
         // what leans on a column of another type or nullability: filter, included column, clustered index, default
         table(id, column("n").copy(default = ColumnDefault.Expression("5")), column("m")) { it.copy(indexes = listOf(Index("i", "ix", method = "clustered", columns = listOf(IndexColumn("n"))), Index("j", "jx", columns = listOf(IndexColumn("m")), where = "n > 0", includeColumnIds = listOf("n")))) } to
             table(id, column("n", "bigint").copy(default = ColumnDefault.Expression("5"), notNull = true), column("m")) { it.copy(indexes = listOf(Index("j", "jx", columns = listOf(IndexColumn("m")), where = "n > 1", includeColumnIds = listOf("n")))) },
+        // a computed column joins the primary key, leaves it, and becomes an ordinary key
+        table(column("n"), column("g").copy(rawConstraint = "AS (ISNULL(n * 2, 0)) PERSISTED")) to table(column("n"), column("g").copy(primaryKey = true, rawConstraint = "AS (ISNULL(n * 2, 0)) PERSISTED")),
+        table(column("n"), column("g").copy(primaryKey = true, rawConstraint = "AS (ISNULL(n * 2, 0))")) to table(column("n"), column("g").copy(rawConstraint = "AS (ISNULL(n * 2, 0))")),
+        table(column("n"), column("g", "").copy(primaryKey = true, rawConstraint = "AS (ISNULL(n * 2, 0)) PERSISTED")) to table(column("n"), column("g").copy(primaryKey = true)),
+        // what the export leaves out of a computed column, and a name that is taken
+        table(id, column("migration_tmp"), column("g", "").copy(default = ColumnDefault.Expression("5"), rawConstraint = "AS (id + 1)")) to table(id, column("migration_tmp"), column("g", "bigint")),
         // the server numbers a rowversion itself
         table(id, column("v", "rowversion")) to table(id, column("v", "bigint"), column("w", "rowversion").copy(notNull = true)),
         table(id, column("s", "varchar(10)").copy(collation = "Latin1_General_BIN")) to table(id, column("s", "varchar(20)").copy(collation = "Latin1_General_CI_AS", notNull = true, default = ColumnDefault.Literal("ä 漢"))),
@@ -62,6 +68,11 @@ class SqlServerMigrationDatabaseTest {
 
     private val ownRows = listOf(
         MigrationSamples.Rows("identity goes, the table is copied", table(id.copy(identity = Identity.AUTOINCREMENT), column("n"), column("v", "rowversion")) to table(id, column("n", "bigint"), column("v", "rowversion")), listOf("INSERT INTO t (n) VALUES (7), (8)"), "SELECT id, n FROM t ORDER BY id", listOf("1|7", "2|8")),
+        MigrationSamples.Rows(
+            "a computed column becomes ordinary and keeps its values",
+            table(id, column("n"), column("g").copy(notNull = true, rawConstraint = "AS (ISNULL(n * 2, 0)) PERSISTED")) to table(id, column("n", "bigint"), column("g", "bigint").copy(notNull = true)),
+            listOf("INSERT INTO t (id, n) VALUES (1, 7)"), "SELECT id, n, g FROM t", listOf("1|7|14"),
+        ),
         MigrationSamples.Rows("another schema", table(id, column("n")) { it.copy(schema = "s1") } to table(id, column("n")) { it.copy(schema = "s2") }, listOf("INSERT INTO s1.t (id, n) VALUES (1, 7)"), "SELECT id, n FROM s2.t", listOf("1|7")),
         MigrationSamples.Rows("a default over a wider column", table(id, column("n").copy(default = ColumnDefault.Expression("5"))) to table(id, column("n", "bigint").copy(default = ColumnDefault.Expression("6"))), listOf("INSERT INTO t (id) VALUES (1)"), "SELECT id, n FROM t", listOf("1|5")),
     )
