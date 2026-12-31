@@ -5,6 +5,7 @@ plugins {
 // The MCP tools for AI clients, shared by the app's HTTP server and the standalone stdio server
 dependencies {
     api(project(":core:ai-ops"))
+    api(platform(libs.ktor.bom))
     api(libs.mcp.kotlin.sdk.server)
     implementation(project(":core:model"))
     implementation(project(":core:edit"))

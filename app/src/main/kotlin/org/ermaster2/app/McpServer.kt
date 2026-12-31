@@ -12,8 +12,6 @@ import io.modelcontextprotocol.kotlin.sdk.server.mcpStatelessStreamableHttp
 import org.ermaster2.mcp.McpTools
 import org.ermaster2.mcp.ModelHost
 import org.ermaster2.mcp.STDIO_OPTION
-import java.net.InetAddress
-import java.net.ServerSocket
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -28,8 +26,6 @@ class McpServer(private val host: ModelHost, val port: Int, private val token: S
 
     /** Starts listening; throws if the port is taken. */
     fun start() {
-        // Ktor also throws a taken port in a coroutine of its own, where nobody can catch it: find out before
-        ServerSocket(port, 1, InetAddress.getByName("127.0.0.1")).close()
         val expected = "Bearer $token".encodeToByteArray()
         val server = embeddedServer(CIO, port = port, host = "127.0.0.1") {
             install(createApplicationPlugin("ERMaster2-Token") {
@@ -42,8 +38,14 @@ class McpServer(private val host: ModelHost, val port: Int, private val token: S
             })
             mcpStatelessStreamableHttp { McpTools.server(host, AppInfo.version) }
         }
-        server.start(wait = false)
         engine = server
+        try {
+            server.start(wait = false)
+        } catch (e: Exception) {
+            // Ktor leaves a server that could not start registered for the program's end
+            runCatching { stop() }
+            throw e
+        }
     }
 
     fun stop() {

@@ -14,6 +14,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   leave the browser (#244) (#251).
 
 ### Changed
+- The AI interface also speaks the MCP protocol of 2026-07-28, which works without a handshake; clients with older versions work as before. A call of an unknown tool is now answered
+  with a protocol error (#252) (#253).
 - The web editor is marked as a beta in the manuals and on the website, and every change is tested in Chromium, Firefox and WebKit (#227) (#248).
 - Without WebGL2, for example with hardware acceleration switched off, the web editor says what to do instead of seeming to load forever (#227) (#248).
 - In the browser, damaged `.erm2` files are repaired on opening, as in the app, and import notes are behind a link in the status bar (#226) (#239).

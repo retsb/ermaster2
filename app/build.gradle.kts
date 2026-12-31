@@ -25,7 +25,6 @@ dependencies {
     implementation(project(":mcp"))
     // the second launcher, ermaster2-cli
     runtimeOnly(project(":cli"))
-    implementation(libs.mcp.kotlin.sdk.server)
     implementation(libs.ktor.server.cio)
     testImplementation(libs.compose.ui.test)
     testImplementation(libs.sqlite.jdbc)

@@ -23,12 +23,14 @@ but contains no code from it and is not affiliated with the original ERMaster pr
 | [Skiko](https://github.com/JetBrains/skiko) (Kotlin bindings and native libraries) | 0.156.1 | Apache-2.0 |
 | [Skia](https://skia.org/), contained in Skiko's native libraries together with the libraries Skia builds on | | BSD-3-Clause; licenses of the bundled libraries: see the Skia and Skiko repositories |
 | [JSqlParser](https://github.com/JSQLParser/JSqlParser) | 5.4 | dual-licensed LGPL-2.1 or Apache-2.0; used under Apache-2.0 |
-| [MCP Kotlin SDK](https://github.com/modelcontextprotocol/kotlin-sdk) (server and core), © 2024-2026 Model Context Protocol a Series of LF Projects, LLC | 0.16.0 | Apache-2.0 (text in LICENSE), older contributions MIT (text below) |
-| [Ktor](https://github.com/ktor/ktor) (server core, CIO engine, SSE, WebSockets, content negotiation, serialization) | 3.5.2 | Apache-2.0 |
-| [kotlin-logging](https://github.com/oshai/kotlin-logging) | 8.0.4 | Apache-2.0 |
-| [SLF4J API](https://www.slf4j.org/), © 2004-2022 QOS.ch Sarl (Switzerland) | 2.0.18 | MIT (text below) |
+| [MCP Kotlin SDK](https://github.com/modelcontextprotocol/kotlin-sdk) (server and core), © 2024-2026 Model Context Protocol a Series of LF Projects, LLC | 0.17.1 | Apache-2.0 (text in LICENSE), older contributions MIT (text below) |
+| [Ktor](https://github.com/ktor/ktor) (server core, CIO engine, SSE, WebSockets, content negotiation, serialization; transitive: OpenAPI, authentication, sessions, CSRF, client core) | 3.6.3 | Apache-2.0 |
+| [Typesafe Config](https://github.com/lightbend/config), [kaml](https://github.com/charleskorn/kaml), [snakeyaml-engine-kmp](https://github.com/krzema12/snakeyaml-engine-kmp), [UrlEncoder](https://github.com/ethauvin/urlencoder), [Okio](https://github.com/square/okio) (transitive, through Ktor) | | Apache-2.0 |
+| [kotlin-logging](https://github.com/oshai/kotlin-logging) | 8.0.7 | Apache-2.0 |
+| [SLF4J API](https://www.slf4j.org/), © 2004-2022 QOS.ch Sarl (Switzerland) | 2.0.20 | MIT (text below) |
 | [kotlinx-io](https://github.com/Kotlin/kotlinx-io), [kotlinx.collections.immutable](https://github.com/Kotlin/kotlinx.collections.immutable) (transitive) | | Apache-2.0 |
 | [JetBrains Java Annotations](https://github.com/JetBrains/java-annotations) | | Apache-2.0 |
+| [Kotlin reflection](https://github.com/JetBrains/kotlin), [JetBrains Runtime API](https://github.com/JetBrains/JetBrainsRuntimeApi) (transitive) | | Apache-2.0 |
 | [JSpecify](https://jspecify.dev/) | 1.0.0 | Apache-2.0 |
 | Java runtime ([Eclipse Temurin](https://adoptium.net/) 25, reduced with jlink) | 25 | GPL-2.0 with Classpath Exception; the notices of the runtime are in its `legal/` folder inside the package |
 
