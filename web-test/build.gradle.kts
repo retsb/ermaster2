@@ -56,6 +56,8 @@ tasks.register<Test>("browserTest") {
     val libraries = classpath
     val java = javaLauncher.map { it.executablePath.asFile.absolutePath }
     val ci = providers.environmentVariable("CI").orNull == "true"
+    systemProperty("ermaster2.firefoxWindow", ci.toString())
+    systemProperty("java.awt.headless", "true") // reading an image must not look for a screen
     doFirst {
         shots.get().asFile.listFiles()?.forEach { it.delete() } // those of an earlier run
         install.run(libraries, java.get(), ci)

@@ -28,6 +28,7 @@ paths:
   run it again with `gh run rerun <id> --failed`.
 - `browserTest` installs the browsers and their system libraries itself (`--with-deps` when `CI` is set), only when its result is not in the build cache.
   They are downloaded in every such run (about 300 MB) and not cached; when that server or apt fails: `gh run rerun <id> --failed`.
+  The runners have no graphics card: Firefox then has WebGL2 only in a window, hence `xvfb-run` and `ermaster2.firefoxWindow` (set when `CI` is `true`).
   Screenshots of failed tests: artifact `web-editor-screenshots`.
 - Packages and the web editor's files are kept on `develop`, weekly and by hand, not in pull requests: Linux (`.deb`, `.rpm`),
   Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts. `.github/check-packages.sh` then checks

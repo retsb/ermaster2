@@ -38,7 +38,8 @@ class BrowserSession(val kind: BrowserKind) : AutoCloseable {
     private val browser: Browser = when (kind) {
         // WebGL2 without a graphics card
         BrowserKind.CHROMIUM -> playwright.chromium().launch(BrowserType.LaunchOptions().setArgs(listOf("--use-angle=swiftshader", "--enable-unsafe-swiftshader")))
-        BrowserKind.FIREFOX -> playwright.firefox().launch()
+        // headless it has WebGL2 only with a graphics card; in a window (in CI on a virtual screen) it computes it in software
+        BrowserKind.FIREFOX -> playwright.firefox().launch(BrowserType.LaunchOptions().setHeadless(!System.getProperty("ermaster2.firefoxWindow").toBoolean()))
         BrowserKind.WEBKIT -> playwright.webkit().launch()
     }
 

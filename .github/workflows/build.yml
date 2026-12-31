@@ -96,7 +96,8 @@ jobs:
       # the page itself comes from the build before; unchanged, the result comes from the build cache (#227)
       - name: Web editor in Chromium, Firefox and WebKit
         if: runner.os == 'Linux'
-        run: ./gradlew :web-test:browserTest ${{ needs.scope.outputs.full == 'true' && '--no-build-cache' || '' }}
+        # with a virtual screen: headless, Firefox has no WebGL2 on a machine without a graphics card
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' ./gradlew :web-test:browserTest ${{ needs.scope.outputs.full == 'true' && '--no-build-cache' || '' }}
       - uses: actions/upload-artifact@v7
         if: failure() && runner.os == 'Linux'
         with:
