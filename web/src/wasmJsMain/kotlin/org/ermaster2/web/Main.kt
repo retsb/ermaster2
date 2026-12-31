@@ -13,8 +13,10 @@ import kotlinx.coroutines.MainScope
 import org.ermaster2.app.EditorPage
 import org.ermaster2.app.PageDocument
 import org.ermaster2.app.PageState
+import org.ermaster2.app.PasteTarget
 import org.ermaster2.app.ProjectLinks
 import org.ermaster2.app.connectClipboard
+import org.ermaster2.app.connectPasteTarget
 import org.ermaster2.app.connectShortcuts
 import org.ermaster2.app.focusPage
 import org.ermaster2.model.Texts
@@ -58,11 +60,12 @@ private fun Page(page: PageState) {
     DisposableEffect(Unit) {
         hideLoadingText()
         val clipboard = connectClipboard { page.editor }
+        val pasteTarget = connectPasteTarget()
         val shortcuts = connectShortcuts({ page.editor }, page::shortcut)
         focusPage("viewer")
-        onDispose { clipboard(); shortcuts() }
+        onDispose { clipboard(); pasteTarget(); shortcuts() }
     }
-    JapaneseFontOnDemand(page.editor, page.editor.name + page.question?.text.orEmpty())
+    JapaneseFontOnDemand(page.editor, page.editor.name + page.question?.text.orEmpty() + PasteTarget.shown)
     val title = (if (page.editor.losesWork) "* " else "") + page.editor.name + " – ERMaster2"
     LaunchedEffect(title) { showTitle(title) }
     EditorPage(page, pageVersion(), browserName())

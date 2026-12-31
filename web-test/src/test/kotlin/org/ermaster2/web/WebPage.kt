@@ -15,8 +15,10 @@ import com.sun.net.httpserver.SimpleFileServer
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.model.Diagram
 import java.net.InetSocketAddress
+import java.net.URLEncoder
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Base64
 import java.util.concurrent.Executors
 import java.util.regex.Pattern
 import kotlin.test.assertEquals
@@ -43,9 +45,10 @@ class BrowserSession(val kind: BrowserKind) : AutoCloseable {
         BrowserKind.WEBKIT -> playwright.webkit().launch()
     }
 
-    /** Runs [test] on a new page with nothing stored; [model] is opened through the address; [script] runs before the page, which is there with the element [start]. Fails on errors in the page and on requests to other servers. */
-    fun page(name: String, model: Diagram? = null, settings: Map<String, String> = emptyMap(), script: String = "", start: String = "#menu-file", test: WebPage.() -> Unit) {
-        val query = if (model == null) "" else "?file=models/${put("$name.erm2", NativeFormat.write(model))}"
+    /** Runs [test] on a new page with nothing stored; [model] or [file] is opened through the address; [script] runs before the page, which is there with the element [start]. Fails on errors in the page and on requests to other servers. */
+    fun page(name: String, model: Diagram? = null, settings: Map<String, String> = emptyMap(), script: String = "", start: String = "#menu-file", file: Pair<String, ByteArray>? = null, test: WebPage.() -> Unit) {
+        val linked = file ?: model?.let { "$name.erm2" to NativeFormat.write(it).toByteArray() }
+        val query = linked?.let { (linkedName, content) -> "?file=models/${URLEncoder.encode(linkedName.also { Files.write(models.resolve(it), content) }, Charsets.UTF_8)}" }.orEmpty()
         browser.newContext(Browser.NewContextOptions().setViewportSize(1300, 800).setLocale("de-DE").setAcceptDownloads(true)).use { context ->
             val faults = mutableListOf<String>()
             context.onRequest { if (!it.url().startsWith(address) && !it.url().startsWith("blob:") && !it.url().startsWith("data:")) faults += "request to ${it.url()}" }
@@ -69,8 +72,6 @@ class BrowserSession(val kind: BrowserKind) : AutoCloseable {
             }
         }
     }
-
-    private fun put(name: String, text: String): String = name.also { Files.writeString(models.resolve(it), text) }
 
     override fun close() {
         playwright.close()
@@ -112,11 +113,27 @@ class WebPage(val kind: BrowserKind, val page: Page) {
         click(selector)
         page.waitForFunction(
             """() => {
-                let e = document.activeElement;
-                while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
+                $FOCUSED
                 return e && (e.isContentEditable || e.matches('input, textarea'));
             }""",
         )
+    }
+
+    /** What stands in the text field that has the focus. */
+    fun fieldText(): String = page.evaluate("() => { $FOCUSED return e.value || e.innerText; }").toString().trim()
+
+    /** Pastes [text] as the browser would, without the clipboard. Firefox takes `data` and `dataType` instead of `clipboardData`. */
+    fun paste(text: String) {
+        page.evaluate(
+            """text => {
+                $FOCUSED
+                const clipboardData = new DataTransfer();
+                clipboardData.setData('text/plain', text);
+                e.dispatchEvent(new ClipboardEvent('paste', { clipboardData, dataType: 'text/plain', data: text, bubbles: true, composed: true, cancelable: true }));
+            }""",
+            text,
+        )
+        pause()
     }
 
     /** The element whose text starts with [text]: that of a menu entry goes on with its shortcut. */
@@ -152,12 +169,15 @@ class WebPage(val kind: BrowserKind, val page: Page) {
     }
 
     /** Chooses a file of this [name] and [content] in the dialog that [action] opens. */
-    fun chooseFile(name: String, content: String, action: () -> Unit) {
+    fun chooseFile(name: String, content: String, action: () -> Unit) = chooseFile(name, content.toByteArray(), action)
+
+    fun chooseFile(name: String, content: ByteArray, action: () -> Unit) {
         if (kind == BrowserKind.CHROMIUM) {
-            page.evaluate("async ([name, text]) => { await window.privateFile(name, text); window.fileToOpen = name; }", listOf(name, content))
+            val base64 = Base64.getEncoder().encodeToString(content)
+            page.evaluate("async ([name, data]) => { await window.privateFile(name, Uint8Array.from(atob(data), c => c.charCodeAt(0))); window.fileToOpen = name; }", listOf(name, base64))
             action()
         } else {
-            page.waitForFileChooser { action() }.setFiles(FilePayload(name, "application/octet-stream", content.toByteArray()))
+            page.waitForFileChooser { action() }.setFiles(FilePayload(name, "application/octet-stream", content))
         }
     }
 
@@ -177,6 +197,12 @@ class WebPage(val kind: BrowserKind, val page: Page) {
         }
     }
 }
+
+/** `e` is the element with the focus, also within the parts of the page Compose closes off. */
+private const val FOCUSED = """
+let e = document.activeElement;
+while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
+"""
 
 /** The pattern runs in the browser, which does not know Java's way of quoting. */
 private val JS_SPECIAL = Regex("""[.*+?^$\\{}()|\[\]\\]""")

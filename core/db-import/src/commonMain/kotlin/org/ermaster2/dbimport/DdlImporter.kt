@@ -75,10 +75,61 @@ object DdlImporter {
      * The database a script is most likely written for (by the `ddlMarkers` of the configurations); `null` = no hint.
      * Different markers count first: one that several databases share (`COMMENT ON`) may appear a hundred times.
      */
-    fun guessDatabase(sql: String): Database? = Database.entries
-        .map { db -> db to DialectConfig.of(db).ddlMarkers.map { Regex(it, RegexOption.IGNORE_CASE).findAll(sql).count() } }
-        .filter { (_, counts) -> counts.any { it > 0 } }
-        .maxWithOrNull(compareBy({ (_, counts) -> counts.count { it > 0 } }, { (_, counts) -> counts.sum() }))?.first
+    fun guessDatabase(sql: String): Database? {
+        // searching for a word is much faster than the expression, above all in the browser (#244); MySQL and MariaDB share markers
+        val text = withoutData(sql)
+        val lower = text.lowercaseAscii()
+        val found = mutableMapOf<String, Int>()
+        fun count(marker: String) = found.getOrPut(marker) {
+            if (startOf(marker)?.let { it.lowercaseAscii() !in lower } == true) 0 else Regex(marker, RegexOption.IGNORE_CASE).findAll(text).count()
+        }
+        return Database.entries
+            .map { db -> db to DialectConfig.of(db).ddlMarkers.map { count(it) } }
+            .filter { (_, counts) -> counts.any { it > 0 } }
+            .maxWithOrNull(compareBy({ (_, counts) -> counts.count { it > 0 } }, { (_, counts) -> counts.sum() }))?.first
+    }
+
+    /** [sql] for [guessDatabase]: of the data in a dump only the start of each statement, and no more than [GUESS_LENGTH] characters. */
+    private fun withoutData(sql: String): String {
+        val text = StringBuilder()
+        var data = false
+        var copy = false
+        var starts = 0
+        for (line in sql.lineSequence()) {
+            if (text.length >= GUESS_LENGTH) break
+            if (copy) {
+                copy = line.trimEnd() != "\\."
+                continue
+            }
+            // not every script ends an INSERT with a semicolon
+            if (data && AFTER_DATA.matchesAt(line, 0)) data = false
+            if (data) {
+                data = !line.trimEnd().endsWith(";")
+                continue
+            }
+            val start = DATA_START.matchAt(line, 0)
+            if (start == null || starts++ < DATA_STARTS) text.append(if (start == null) line else VALUES.split(line.take(DATA_LENGTH), 2).first()).append('\n')
+            if (start == null) continue
+            if (start.value.trimStart().startsWith("COPY", ignoreCase = true)) copy = line.trimEnd().endsWith("stdin;", ignoreCase = true)
+            else data = !line.trimEnd().endsWith(";")
+        }
+        return text.toString()
+    }
+
+    private const val GUESS_LENGTH = 200_000
+    private const val DATA_LENGTH = 200
+    private const val DATA_STARTS = 200
+    private val VALUES = Regex("""\bVALUES\b""", RegexOption.IGNORE_CASE)
+    private val DATA_START = Regex("""\s*(INSERT|COPY)\s""", RegexOption.IGNORE_CASE)
+    private val AFTER_DATA = Regex("""\s*((CREATE|ALTER|INSERT|COMMENT|SET|DROP)\s|GO\s*$|/\s*$)""", RegexOption.IGNORE_CASE)
+
+    /** The plain text every match of [marker] starts with; `null` = none that is certain (alternatives, options). */
+    private fun startOf(marker: String): String? {
+        if ('|' in marker.replace(Regex("""\([^()]*\)"""), "")) return null
+        val rest = marker.removePrefix("\\b")
+        val text = rest.takeWhile { it.isLetterOrDigit() || it in "_ `:" }
+        return (if (rest.getOrNull(text.length)?.let { it in "?*{" } == true) text.dropLast(1) else text).ifEmpty { null }
+    }
 
     private val SQL_PLUS = Regex("""\s*(REM(ARK)?|PRO(MPT)?|SET|CONN(ECT)?|DEF(INE)?|UNDEF(INE)?|WHENEVER|SPO(OL)?|SHO(W)?|ACC(EPT)?|COL(UMN)?|EXIT|QUIT|PAUSE|CLEAR|TTITLE|BTITLE|VAR(IABLE)?|HOST|START|EXEC(UTE)?(?!\s+IMMEDIATE\b)|DESC(RIBE)?|DISC(ONNECT)?|BRE(AK)?|TIMI(NG)?|@@?\S*)(\s.*|;)?""", RegexOption.IGNORE_CASE)
 
@@ -244,7 +295,7 @@ object DdlImporter {
             when {
                 ch == '\\' && body.startsWith("\\\\", k) -> { text.append('\\'); k += 2 }
                 ch == '\\' && k + 1 < body.length && body[k + 1] == '+' && k + 8 <= body.length -> {
-                    text.appendCodePoint(body.substring(k + 2, k + 8).toInt(16)); k += 8
+                    text.append(codePoint(body.substring(k + 2, k + 8).toInt(16))); k += 8
                 }
                 ch == '\\' && k + 5 <= body.length -> { text.append(body.substring(k + 1, k + 5).toInt(16).toChar()); k += 5 }
                 else -> { text.append(ch); k++ }
@@ -252,6 +303,9 @@ object DdlImporter {
         }
         "'" + text.toString().replace("'", "''") + "'"
     }
+
+    /** A number as SQL writes it. */
+    private val NUMBER = Regex("""[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?""")
 
     private val UNICODE_STRING = Regex("""\bU&'((?:[^']|'')*+)'""")
 
@@ -424,7 +478,7 @@ object DdlImporter {
         private val identitySteps = mutableListOf<String>()
 
         /** H2 and Oracle store unquoted names in upper case; the model keeps them as the database import reads them. */
-        private val upperNames = if (h2) H2Importer.names else if (oracle) OracleImporter.names else null
+        private val upperNames = if (h2) H2Spelling.names else if (oracle) OracleSpelling.names else null
         private fun modelSql(text: String) = upperNames?.modelSql(text) ?: text
         private val constraintStart = if (mysql) MYSQL_CONSTRAINT_START else CONSTRAINT_START
         private val columnKeywords = if (mysql) MYSQL_COLUMN_KEYWORDS else if (h2) H2_COLUMN_KEYWORDS else if (oracle) ORACLE_COLUMN_KEYWORDS
@@ -1154,7 +1208,7 @@ object DdlImporter {
         private fun extension(s: Statement, c: Cursor) {
             c.accept("IF", "NOT", "EXISTS")
             val name = ident(c.next())
-            if (name == PostgresImporter.LANGUAGE_EXTENSION) return
+            if (name == PostgresSpelling.LANGUAGE_EXTENSION) return
             extensions += name
             // WITH, VERSION and CASCADE may stand before it
             while (!c.done && !c.at("SCHEMA")) c.k++
@@ -1213,7 +1267,7 @@ object DdlImporter {
                 // together with PUBLIC the others do not count
                 p = p.copy(roles = if ("public" in roles) emptyList() else roles.distinct())
             }
-            fun condition() = SqliteImporter.stripParentheses(SqlTokens.text(sql, c.group()))
+            fun condition() = SqliteSpelling.stripParentheses(SqlTokens.text(sql, c.group()))
             fun searched(by: MutableMap<String, List<String>>) = if (schemaSetting != null) by[p.id] = searchPath else by -= p.id
             if (c.accept("USING")) {
                 p = p.copy(using = condition())
@@ -1305,7 +1359,7 @@ object DdlImporter {
         /** Names PostgreSQL gives constraints itself stay unset, so that an export lets it choose them again. */
         private fun constraintName(name: String?, table: String, columns: List<String>?, suffix: String): String? =
             name?.takeUnless {
-                (postgres && PostgresImporter.generatedName(it, table, columns, suffix)) ||
+                (postgres && PostgresSpelling.generatedName(it, table, columns, suffix)) ||
                     (mysql && suffix == "fkey" && Regex("${Regex.escape(table)}_ibfk_\\d+").matches(it)) ||
                     (mysql && suffix == "check" && Regex("${Regex.escape(table)}_chk_\\d+").matches(it)) ||
                     // newer MariaDB: foreign keys 1, 2 …, check constraints CONSTRAINT_1 …
@@ -1316,7 +1370,7 @@ object DdlImporter {
                     // Oracle: SYS_C… (folded to lower case like every name)
                     (oracle && GENERATED_ORACLE.matches(it)) ||
                     // SQL Server: PK__customer__3213E83F…
-                    (sqlServer && SqlServerImporter.generatedName(it))
+                    (sqlServer && SqlServerSpelling.generatedName(it))
             }
 
         // ------------------------------------------------------------ CREATE TABLE
@@ -1402,7 +1456,7 @@ object DdlImporter {
 
         /** `nextval('table_column_seq'::regclass)`: the default of the `serial` column [column] of [table]. */
         private fun sequenceDefault(table: Table, column: String): String {
-            val name = listOfNotNull(table.schema, PostgresImporter.serialSequence(table.name, column)).joinToString(".") { config.naming.quote(it) }
+            val name = listOfNotNull(table.schema, PostgresSpelling.serialSequence(table.name, column)).joinToString(".") { config.naming.quote(it) }
             return "nextval('${name.replace("'", "''")}'::regclass)"
         }
 
@@ -1520,8 +1574,8 @@ object DdlImporter {
                         }
                         val text = SqlTokens.text(sql, c.t.subList(start, c.k))
                         column = column.copy(default = when {
-                            sqlServer -> SqlServerImporter.defaultOf(text)
-                            mysql -> defaultOf(MysqlImporter.cleanExpression(text, null, database))
+                            sqlServer -> SqlServerSpelling.defaultOf(text)
+                            mysql -> defaultOf(MysqlSpelling.cleanExpression(text, null, database))
                             else -> defaultOf(modelSql(text))
                         })
                     }
@@ -1552,9 +1606,9 @@ object DdlImporter {
                     sqlServer && c.accept("CHECK") -> {
                         // a check constraint like those of the table, as the catalog import reads it
                         c.accept("NOT", "FOR", "REPLICATION")
-                        val expression = SqlServerImporter.modelSql(SqlTokens.text(sql, c.group()))
+                        val expression = SqlServerSpelling.modelSql(SqlTokens.text(sql, c.group()))
                         holder.table = holder.table.copy(checkConstraints = holder.table.checkConstraints +
-                            CheckConstraint(id("k"), constraint?.takeUnless { SqlServerImporter.generatedName(it) }, expression))
+                            CheckConstraint(id("k"), constraint?.takeUnless { SqlServerSpelling.generatedName(it) }, expression))
                     }
                     sqlServer && c.accept("IDENTITY") -> {
                         val arguments = if (c.isSymbol("(")) SqlTokens.text(sql, c.group()).replace(Regex("\\s"), "") else "1,1"
@@ -1574,7 +1628,7 @@ object DdlImporter {
                         if (mysql) {
                             // as the database import writes it
                             val enforced = if (c.accept("NOT", "ENFORCED")) " NOT ENFORCED" else "".also { c.accept("ENFORCED") }
-                            raw += "CHECK (${SqliteImporter.stripParentheses(MysqlImporter.cleanExpression(SqlTokens.text(sql, condition), null, database))})$enforced"
+                            raw += "CHECK (${SqliteSpelling.stripParentheses(MysqlSpelling.cleanExpression(SqlTokens.text(sql, condition), null, database))})$enforced"
                         } else raw += SqlTokens.text(sql, c.t.subList(from, c.k))
                     }
                     h2 && c.accept("COMMENT") -> column = column.copy(comment = c.next().name)
@@ -1586,7 +1640,7 @@ object DdlImporter {
                         while (!c.done && !(c.peek()!!.kind == Token.Kind.WORD && c.peek()!!.text.uppercase() in columnKeywords)) {
                             if (c.isSymbol("(")) c.k = SqlTokens.closing(c.t, c.k) + 1 else c.k++
                         }
-                        raw += "ON UPDATE " + H2Importer.modelSql(SqlTokens.text(sql, c.t.subList(start, c.k)))
+                        raw += "ON UPDATE " + H2Spelling.modelSql(SqlTokens.text(sql, c.t.subList(start, c.k)))
                     }
                     mysql && (c.accept("CHARACTER", "SET") || c.accept("CHARSET")) -> c.next()
                     mysql && c.accept("AUTO_INCREMENT") -> column = column.copy(identity = Identity.AUTOINCREMENT)
@@ -1614,8 +1668,8 @@ object DdlImporter {
             if (raw.isNotEmpty()) column = column.copy(rawConstraint = raw.joinToString(" "))
             if (mysql) {
                 // as the database import reads it: a numeric default is a number, tinyint(1) is boolean, MariaDB's display widths go
-                column = column.copy(type = MysqlImporter.type(column.type, mariadb))
-                (column.default as? ColumnDefault.Literal)?.takeIf { MysqlImporter.numeric(column.type) && it.value.toBigDecimalOrNull() != null }
+                column = column.copy(type = MysqlSpelling.type(column.type, mariadb))
+                (column.default as? ColumnDefault.Literal)?.takeIf { MysqlSpelling.numeric(column.type) && NUMBER.matches(it.value) }
                     ?.let { column = column.copy(default = ColumnDefault.Expression(it.value)) }
             }
             if (holder.column(name) != null) {
@@ -1626,13 +1680,13 @@ object DdlImporter {
         }
 
         private fun type(written: String): String {
-            if (h2) return H2Importer.typeOf(written)
-            if (sqlServer) return SqlServerImporter.typeOf(written)
-            if (oracle) return OracleImporter.typeOf(written)
+            if (h2) return H2Spelling.typeOf(written)
+            if (sqlServer) return SqlServerSpelling.typeOf(written)
+            if (oracle) return OracleSpelling.typeOf(written)
             if (!postgres) return written
             // pg_dump qualifies types: public.mood, pg_catalog."varchar"
             val unqualified = written.replace(Regex("""^(public|pg_catalog)\.""", RegexOption.IGNORE_CASE), "").removeSurrounding("\"")
-            return PostgresImporter.shortType(unqualified)
+            return PostgresSpelling.shortType(unqualified)
         }
 
         private fun collation(c: Cursor): String {
@@ -1690,7 +1744,7 @@ object DdlImporter {
                 }
                 if (tokens.size == 1 || castOnly) return ColumnDefault.Literal(string.name)
             }
-            return ColumnDefault.Expression(SqliteImporter.stripParentheses(text.trim()))
+            return ColumnDefault.Expression(SqliteSpelling.stripParentheses(text.trim()))
         }
 
         /** `REFERENCES table [(columns)] [actions]` behind the cursor. */
@@ -1763,10 +1817,10 @@ object DdlImporter {
                 }
                 c.accept("CHECK") -> {
                     var expression = SqlTokens.text(sql, c.group())
-                    if (mysql) expression = SqliteImporter.stripParentheses(MysqlImporter.cleanExpression(expression, null, database))
-                    if (h2) expression = H2Importer.modelSql(expression).also { c.accept("NOCHECK") }
+                    if (mysql) expression = SqliteSpelling.stripParentheses(MysqlSpelling.cleanExpression(expression, null, database))
+                    if (h2) expression = H2Spelling.modelSql(expression).also { c.accept("NOCHECK") }
                     if (oracle) expression = modelSql(expression)
-                    if (sqlServer) expression = SqlServerImporter.modelSql(expression)
+                    if (sqlServer) expression = SqlServerSpelling.modelSql(expression)
                     if (mysql && c.accept("NOT", "ENFORCED")) {
                         // written like MysqlImporter does
                         val named = name?.let { "CONSTRAINT ${config.naming.quote(it)} " }.orEmpty()
@@ -1780,7 +1834,7 @@ object DdlImporter {
                 sqlServer && c.accept("DEFAULT") -> {
                     val start = c.k
                     while (!c.done && !c.at("FOR")) if (c.isSymbol("(")) c.group() else c.k++
-                    val default = SqlServerImporter.defaultOf(SqlTokens.text(sql, c.t.subList(start, c.k)))
+                    val default = SqlServerSpelling.defaultOf(SqlTokens.text(sql, c.t.subList(start, c.k)))
                     require(c.accept("FOR"))
                     holder.update(ident(c.next())) { it.copy(default = default) }
                 }
@@ -1817,7 +1871,7 @@ object DdlImporter {
             if (unique && method == null && plain && comment.isEmpty()) {
                 val ids = elements.map { it.columnId!! }
                 val first = table.column(ids.first())!!.name
-                val name = written?.takeUnless { MysqlImporter.generatedKeyName(it, first) }
+                val name = written?.takeUnless { MysqlSpelling.generatedKeyName(it, first) }
                 val single = ids.singleOrNull()?.let { id -> table.columns.first { it.id == id } }
                 holder.table = if (single != null && !single.unique) {
                     table.copy(columns = table.columns.map { if (it.id == single.id) it.copy(unique = true, uniqueName = name) else it })
@@ -1858,7 +1912,7 @@ object DdlImporter {
                 !i.unique && i.method == null && i.comment.isEmpty() && i.columns.all { it.columnId != null && !it.descending } &&
                     fks.any { (columns, fk) ->
                         columns == i.columns.map { table.column(it.columnId!!)!!.name.lowercase() } &&
-                            (i.name == fk.writtenName || MysqlImporter.generatedKeyName(i.name, fk.columns.first()))
+                            (i.name == fk.writtenName || MysqlSpelling.generatedKeyName(i.name, fk.columns.first()))
                     }
             }
             if (generated.isNotEmpty()) holder.table = table.copy(indexes = table.indexes - generated.toSet())
@@ -2113,7 +2167,7 @@ object DdlImporter {
                     val base = column.type.trim().lowercase().let { config.types.aliases[it] ?: it }
                     val serial = serialOf[base] ?: continue
                     if (sequenceKey !in sequencesOwned && sequences.any { it.second == sequenceKey } &&
-                        sequenceKey == key(holder.table.schema, PostgresImporter.serialSequence(holder.table.name, column.name))) {
+                        sequenceKey == key(holder.table.schema, PostgresSpelling.serialSequence(holder.table.name, column.name))) {
                         sequencesOwned[sequenceKey] = tableKey to column.name
                     }
                     if (sequencesOwned[sequenceKey] == tableKey to column.name) {
@@ -2166,16 +2220,16 @@ object DdlImporter {
                     sqlServer && c.accept("WHERE") -> {
                         val start = c.k
                         while (!c.done && !c.at("WITH") && !c.at("ON")) if (c.isSymbol("(")) c.group() else c.k++
-                        where = SqlServerImporter.modelSql(SqlTokens.text(sql, c.t.subList(start, c.k)))
+                        where = SqlServerSpelling.modelSql(SqlTokens.text(sql, c.t.subList(start, c.k)))
                     }
-                    sqlServer && c.accept("WITH") -> options = SqlServerImporter.indexOptions(SqlTokens.splitTopLevel(c.group()).map { SqlTokens.text(sql, it) })
+                    sqlServer && c.accept("WITH") -> options = SqlServerSpelling.indexOptions(SqlTokens.splitTopLevel(c.group()).map { SqlTokens.text(sql, it) })
                     sqlServer && c.accept("ON") -> { c.next(); if (c.isSymbol("(")) c.group() }
                     c.accept("INCLUDE") -> include = columnList(c.group()).map { holder.column(it)?.id ?: throw IllegalArgumentException("no column $it") }
                     c.accept("NULLS", "NOT", "DISTINCT") -> nullsNotDistinct = true
                     c.accept("NULLS", "DISTINCT") -> Unit
                     c.accept("WITH") -> options = indexOptions(SqlTokens.splitTopLevel(c.group()).map { SqlTokens.text(sql, it) })
                     c.accept("TABLESPACE") -> c.next()
-                    c.accept("WHERE") -> { where = SqliteImporter.stripParentheses(c.restText()); c.k = c.t.size }
+                    c.accept("WHERE") -> { where = SqliteSpelling.stripParentheses(c.restText()); c.k = c.t.size }
                     else -> throw IllegalArgumentException("index")
                 }
             }
@@ -2214,7 +2268,7 @@ object DdlImporter {
                 if (code.size > 1 && !whole) return IndexColumn(null, direction?.isWord("DESC") == true, modelSql(SqlTokens.text(sql, code)))
             }
             when {
-                c.isSymbol("(") -> expression = SqlTokens.text(sql, c.group()).let { if (mysql) MysqlImporter.cleanExpression(it, null, database) else modelSql(it) }
+                c.isSymbol("(") -> expression = SqlTokens.text(sql, c.group()).let { if (mysql) MysqlSpelling.cleanExpression(it, null, database) else modelSql(it) }
                 // MySQL: name(10) is a prefix of the column; the model has none. MariaDB chooses one itself for TEXT and BLOB.
                 mysql && c.peek(1)?.isSymbol("(") == true && holder.column(ident(c.peek()!!)) != null -> {
                     val name = ident(c.next())
@@ -2229,7 +2283,7 @@ object DdlImporter {
                     c.group()
                     val text = SqlTokens.text(sql, tokens.subList(0, c.k))
                     // Oracle: SYS_EXTRACT_UTC("CREATED") is how Oracle indexes a column with time zone
-                    val column = if (oracle) OracleImporter.indexedColumn(text)?.let { holder.column(upperNames!!.modelName(it)) } else null
+                    val column = if (oracle) OracleSpelling.indexedColumn(text)?.let { holder.column(upperNames!!.modelName(it)) } else null
                     if (column != null) columnId = column.id else expression = modelSql(text)
                 }
                 // Oracle: a constant, so that rows with NULL in every other column are in the index
@@ -2351,7 +2405,7 @@ object DdlImporter {
             val view = Table(
                 id("t"), name.second, Bounds(0, 0), schema = name.first,
                 comment = h2Comment ?: if (inlineComments) leadingComment(s) else "",
-                view = ViewDefinition(SqlTokens.text(sql, query).let { if (mysql) MysqlImporter.cleanExpression(it, null, database) else modelSql(it) }, materialized, invoker),
+                view = ViewDefinition(SqlTokens.text(sql, query).let { if (mysql) MysqlSpelling.cleanExpression(it, null, database) else modelSql(it) }, materialized, invoker),
             )
             tables[key(name.first, name.second)] = Holder(view)
         }

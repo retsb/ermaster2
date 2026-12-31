@@ -50,9 +50,8 @@ while IFS= read -r file; do
         # other databases, and what only unit tests read
         corpus/public/h2/* | corpus/public/sqlite/* | corpus/public/licenses/* | corpus/public/expected.txt | corpus/erm/*.sql | corpus/showcase/*.sql) ;;
         corpus/known-differences-ddl.tsv | corpus/known-differences-import.tsv) ;;
-        */H2Importer.kt | */JdbcDrivers.kt) ;;
-        # everything else, also the configurations of all databases (every test converts the corpus from the others) and
-        # SqliteImporter.kt (other importers use parts of it)
+        */H2Importer.kt | */SqliteImporter.kt | */JdbcDrivers.kt) ;;
+        # everything else, also the configurations of all databases (every test converts the corpus from the others)
         *) add "$all" ;;
     esac
 done <<EOF

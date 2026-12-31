@@ -1,5 +1,9 @@
 package org.ermaster2.dbimport
 
+import org.ermaster2.dbimport.MysqlSpelling.NUMERIC
+import org.ermaster2.dbimport.MysqlSpelling.cleanExpression
+import org.ermaster2.dbimport.MysqlSpelling.generatedKeyName
+import org.ermaster2.dbimport.MysqlSpelling.type
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
@@ -204,7 +208,7 @@ object MysqlImporter {
             for (check in checks.filter { it.columnLevel && it.name.equals(c.name, ignoreCase = true) }) {
                 val clause = expression(check.clause)
                 if (type.equals("longtext", ignoreCase = true) && Regex("""(?i)json_valid\(\s*`?${Regex.escape(c.name)}`?\s*\)""").matches(clause)) type = "json"
-                else raw += "CHECK (${SqliteImporter.stripParentheses(clause)})"
+                else raw += "CHECK (${SqliteSpelling.stripParentheses(clause)})"
             }
             Regex("""on update (current_timestamp(\(\d*\))?)""").find(extra)?.let { raw += "ON UPDATE ${it.groupValues[1].uppercase()}" }
             if ("invisible" in extra) raw += "INVISIBLE"
@@ -278,7 +282,7 @@ object MysqlImporter {
             val checks = mutableListOf<CheckConstraint>()
             val raw = mutableListOf<String>()
             for (c in checkRows.filter { !it.columnLevel }) {
-                val clause = SqliteImporter.stripParentheses(expression(unescape(c.clause)))
+                val clause = SqliteSpelling.stripParentheses(expression(unescape(c.clause)))
                 val name = c.name.takeUnless { Regex("${Regex.escape(r.name)}_chk_\\d+").matches(it) || (mariadb && Regex("CONSTRAINT_\\d+").matches(it)) }
                 if (c.enforced) checks += CheckConstraint(id("k"), name, clause)
                 else raw += "CONSTRAINT ${config.naming.quote(c.name)} CHECK ($clause) NOT ENFORCED"
@@ -357,41 +361,6 @@ object MysqlImporter {
     }
 
     /**
-     * MySQL's text of an expression, as people write it: without the quotes it puts around every name (where the
-     * name needs none), without character set introducers (`_utf8mb4'x'`) and without the database in front of names.
-     */
-    internal fun cleanExpression(sql: String, schema: String?, database: Database = Database.MYSQL): String {
-        val naming = DialectConfig.of(database).naming
-        val tokens = SqlTokens.tokenize(sql, mysql = true)
-        val out = StringBuilder()
-        var at = 0
-        var k = 0
-        while (k < tokens.size) {
-            val t = tokens[k]
-            val next = tokens.getOrNull(k + 1)
-            when {
-                // `db`.`table`.`column` → table.column
-                t.kind == Token.Kind.QUOTED && t.name == schema && next?.isSymbol(".") == true && tokens.getOrNull(k + 2)?.kind == Token.Kind.QUOTED -> {
-                    out.append(sql, at, t.start)
-                    at = next.end
-                    k += 2
-                    continue
-                }
-                t.kind == Token.Kind.WORD && INTRODUCER.matches(t.text) && next?.kind == Token.Kind.STRING && next.start == t.end -> {
-                    out.append(sql, at, t.start)
-                    at = t.end
-                }
-                t.kind == Token.Kind.QUOTED && t.text.startsWith("`") -> {
-                    out.append(sql, at, t.start).append(naming.quote(t.name))
-                    at = t.end
-                }
-            }
-            k++
-        }
-        return out.append(sql, at, sql.length).toString().trim()
-    }
-
-    /**
      * `information_schema` writes defaults, check clauses, generation and index expressions as if inside a string
      * (`_utf8mb4\'x\'`); view definitions it does not.
      */
@@ -403,31 +372,6 @@ object MysqlImporter {
      */
     private fun action(rule: String?, mariadb: Boolean) = ReferentialAction.parse(rule.orEmpty())
         ?.takeIf { it != (if (mariadb) ReferentialAction.RESTRICT else ReferentialAction.NO_ACTION) }
-
-    /** Name MySQL gives a unique key or the index of a foreign key without a name: its first column, possibly with `_2` … */
-    internal fun generatedKeyName(name: String, firstColumn: String) = Regex("${Regex.escape(firstColumn)}(_\\d+)?", RegexOption.IGNORE_CASE).matches(name)
-
-    /**
-     * `tinyint(1)` is what MySQL and MariaDB make of `boolean`. MariaDB writes display widths; the default ones
-     * (`int(11)`, `bigint(20) unsigned` …) go, as the type means the same without them.
-     */
-    internal fun type(columnType: String, mariadb: Boolean = false): String {
-        if (columnType.equals("tinyint(1)", ignoreCase = true)) return "boolean"
-        if (!mariadb) return columnType
-        val m = Regex("""(?i)(tinyint|smallint|mediumint|int|bigint)\((\d+)\)( unsigned)?""").matchEntire(columnType) ?: return columnType
-        val (base, width, unsigned) = m.destructured
-        val default = (if (unsigned.isEmpty()) DISPLAY_WIDTH else UNSIGNED_DISPLAY_WIDTH)[base.lowercase()]
-        return if (width.toInt() == default) base + unsigned else columnType
-    }
-
-    private val DISPLAY_WIDTH = mapOf("tinyint" to 4, "smallint" to 6, "mediumint" to 9, "int" to 11, "bigint" to 20)
-    private val UNSIGNED_DISPLAY_WIDTH = mapOf("tinyint" to 3, "smallint" to 5, "mediumint" to 8, "int" to 10, "bigint" to 20)
-
-    /** A default value of a numeric column is a number, not a string (MySQL reports `'0.00'` for `DEFAULT 0`). */
-    internal fun numeric(type: String) = (DialectConfig.of(Database.MYSQL).typeSystem.classify(type) as? org.ermaster2.dialect.TypeCheck.Known)?.base in NUMERIC + "boolean"
-
-    private val INTRODUCER = Regex("_[A-Za-z0-9]+")
-    private val NUMERIC = setOf("tinyint", "smallint", "mediumint", "int", "bigint", "decimal", "float", "double", "bit")
 
     private data class Relation(val name: String, val type: String, val comment: String, val engine: String?, val createOptions: String, val collation: String?)
 

@@ -968,4 +968,19 @@ class DdlImporterTest {
         assertEquals(emptyList(), result.diagram.tables)
         assertEquals(1, result.warnings.size, result.warnings.toString())
     }
+
+    @Test
+    fun `data does not take part in guessing the database`() {
+        val table = "CREATE TABLE `t` (`id` int AUTO_INCREMENT PRIMARY KEY) ENGINE=InnoDB;\n"
+        val rows = "('NUMBER(1) VARCHAR2 NVARCHAR2 SYSDATE LONG RAW XMLTYPE'),\n".repeat(20_000)
+        val start = System.nanoTime()
+        assertEquals(Database.MYSQL, DdlImporter.guessDatabase("INSERT INTO `t` VALUES\n$rows('x');\n$table"))
+        val one = "INSERT INTO `t` VALUES ${rows.replace("\n", "")}('x');\n"
+        assertEquals(Database.MYSQL, DdlImporter.guessDatabase(one + table))
+        assertTrue(System.nanoTime() - start < 2_000_000_000, "guessing takes too long")
+        assertEquals(Database.MYSQL, DdlImporter.guessDatabase("INSERT INTO some_table_with_a_long_name (a_column, another_column) VALUES (1);\n".repeat(10_000) + table))
+        // COPY, and an INSERT without a semicolon before the next statement
+        assertEquals(Database.POSTGRESQL, DdlImporter.guessDatabase("COPY public.t (a) FROM stdin;\nVARCHAR2;\nSYSDATE\n\\.\nCREATE TABLE u (a jsonb);"))
+        assertEquals(Database.SQLSERVER, DdlImporter.guessDatabase("INSERT INTO [dbo].[t] VALUES (1)\nGO\nCREATE TABLE [dbo].[u] (a DATETIME2)\nGO\n"))
+    }
 }

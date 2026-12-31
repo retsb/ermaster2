@@ -48,7 +48,7 @@ internal data class Token(
             when {
                 c != '\\' || k + 1 >= s.length -> { append(c); k++ }
                 s[k + 1] == '\\' -> { append('\\'); k += 2 }
-                s[k + 1] == '+' && k + 8 <= s.length -> { appendCodePoint(s.substring(k + 2, k + 8).toInt(16)); k += 8 }
+                s[k + 1] == '+' && k + 8 <= s.length -> { append(codePoint(s.substring(k + 2, k + 8).toInt(16))); k += 8 }
                 k + 5 <= s.length -> { append(s.substring(k + 1, k + 5).toInt(16).toChar()); k += 5 }
                 else -> { append(c); k++ }
             }
@@ -206,4 +206,12 @@ internal object SqlTokens {
         if (code.isEmpty()) return ""
         return sql.substring(code.first().start, code.last().end)
     }
+}
+
+/** The character of a code point, as two for those beyond 16 bits; as Java's `appendCodePoint` it refuses what is none. */
+internal fun codePoint(code: Int): String {
+    require(code in 0..0x10FFFF) { "no character: $code" }
+    if (code < 0x10000) return code.toChar().toString()
+    val rest = code - 0x10000
+    return charArrayOf((0xD800 + (rest shr 10)).toChar(), (0xDC00 + (rest and 0x3FF)).toChar()).concatToString()
 }

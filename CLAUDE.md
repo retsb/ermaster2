@@ -61,7 +61,7 @@ texts up to date while working on them (details, dated decisions, links to commi
 | `core/model` | immutable domain model, references by ID only; options of the SQL export (`DdlOptions`); UI language (`Texts`) and the text catalog (`src/commonMain/texts`, generated `Txt`) | free of UI and serialization |
 | `core/edit` | editing steps as pure functions, undo history (`History`), copy/paste (`ClipboardEdits`), tables from TSV (`TsvTables`), the schema differences of two versions of a model (`SchemaDiff`, #178), saving for another database (`DatabaseConversion`: types through `types.portable`, report, choices per rule) | no UI; deleting cleans up dependents |
 | `core/erm-import` | `.erm` importer (JVM + Wasm, XML read per platform); `testFixtures`: parser for reference DDL | reads direct child elements only |
-| `core/db-import` | schema import from a database (one importer per database) and from an SQL file (`DdlImporter`); details: `.claude/rules/database-tests.md` | JVM only; never writes to the database; JDBC drivers are not shipped (`JdbcDrivers` downloads them) |
+| `core/db-import` | schema import from a database (one importer per database) and from an SQL file (`DdlImporter`); details: `.claude/rules/database-tests.md` | the SQL file import is in `commonMain` (web editor, #244), the database importers in `jvmMain`; what both need to know about a database's spelling is in `Spelling.kt`; never writes to the database; JDBC drivers are not shipped (`JdbcDrivers` downloads them) |
 | `core/ai-ops` | operations for an AI by name instead of ID (`ModelOps`: read, validate, DDL, tables, columns, relationships …); refusals throw `AiOpException` with an English message that names what exists | pure, no UI or network; the MCP tools (`mcp`) map onto it |
 | `core/format` | `.erm2` (JSON with `format`/`version`/`database`), own transfer classes | reflect every model change here; incompatible → raise `FORMAT_VERSION` (migration only if the user asks; version 1 was dropped without one) |
 | `core/dialect` | one configuration file per database (`src/commonMain/dialects/<id>.json`, schema `dialect.schema.json`; embedded as `DialectSources` at build time), `TypeSystem`, `Naming`, `ModelCheck`, `Dialect` interface; JVM: `ViewColumns` (view columns from the query, JSqlParser) | database knowledge that is data goes into the JSON, not into code; never hard-code PostgreSQL elsewhere, ask `DialectConfig.of(diagram.database)` |
@@ -81,7 +81,7 @@ Read tool, not through the shell): `app.md` (also `ui`), `web.md` (also `render`
 
 Adding a database: follow the checklist `docs/adding-a-database.md` and extend it.
 
-`core/model`, `core/edit`, `core/erm-import`, `core/ai-ops`, `core/dialect`, `core/format`, `render`, `ui` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
+`core/model`, `core/edit`, `core/erm-import`, `core/db-import`, `core/ai-ops`, `core/dialect`, `core/format`, `render`, `ui` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
 code goes to `commonMain` unless it needs the JDK (then `jvmMain`, e.g. file access, SVG export, `ViewColumns`
 with JSqlParser); tests live in `jvmTest`.
 
@@ -122,7 +122,7 @@ Oracle again 2026-12-21, after #80) on the development machine (8 cores, Docker,
 | `core/model`, `core/format` | `:core:model:jvmTest :core:format:jvmTest`, plus the modules that use the changed part | 2–3 s each |
 | `core/edit`, `core/ai-ops`, `mcp`, `cli` | `:core:edit:jvmTest`, `:core:ai-ops:jvmTest`, `:mcp:test`, `:cli:test` | 2–3 s each |
 | `core/erm-import` | `:core:erm-import:jvmTest` (corpus reference tests) | 2 s |
-| `core/db-import` (DDL import, importers) | `:core:db-import:test`, then the affected dialect's database test (the round trips live there) | 4 s + dialect |
+| `core/db-import` (DDL import, importers) | `:core:db-import:jvmTest`, then the affected dialect's database test (the round trips live there) | 4 s + dialect |
 | `core/dialect` (code, JSON configuration) | `:core:dialect:jvmTest`, then every dialect whose configuration or rules changed | 2 s + dialect |
 | `render` | `:render:jvmTest`; look at `render/build/test-output/` | 5 s |
 | `ui`, `app` | `:ui:compileKotlinWasmJs :app:test` (UI tests, screenshots; `LargeModelTest`: the time of every function grows with the model, not with its square) | 80 s |

@@ -40,6 +40,21 @@ private fun onClipboardEvents(active: () -> Boolean, copy: (Boolean, (String) ->
     }""",
 )
 
+/** Offers pasted text to [PasteTarget] before a text field gets it. Returns what ends it. */
+fun connectPasteTarget(): () -> Unit = onPasteFirst({ PasteTarget.add != null }, PasteTarget::take)
+
+private fun onPasteFirst(active: () -> Boolean, take: (String) -> Boolean): () -> Unit = js(
+    """{
+        const listener = e => {
+            if (!e.clipboardData || !active() || !take(e.clipboardData.getData('text/plain'))) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        };
+        window.addEventListener('paste', listener, true);
+        return () => window.removeEventListener('paste', listener, true);
+    }""",
+)
+
 /**
  * The shortcuts the desktop app has in its menu and that a browser leaves to the page (it keeps Ctrl+N, Ctrl+T and Ctrl+W for itself).
  * [more] has further ones, such as those for files; it returns what the key does, `null` for nothing. A key held down does it once.

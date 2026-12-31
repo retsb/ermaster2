@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.ermaster2.dbimport.DdlImporter
+import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.erm.ErmImporter
@@ -23,7 +25,7 @@ import org.ermaster2.render.ImageExport
 import kotlin.coroutines.cancellation.CancellationException
 
 /** Dialogs of the page besides those of the editor. */
-enum class PageDialog { NEW_MODEL, INSERT_TABLES, SQL_EXPORT, NOTES, ABOUT }
+enum class PageDialog { NEW_MODEL, PASTE_SQL, SQL_FILE, INSERT_TABLES, SQL_EXPORT, NOTES, ABOUT }
 
 /** The web editor: one document, and what the menu does with it. Files and settings come from the [host]. */
 class PageState(val host: PageHost, private val scope: CoroutineScope) {
@@ -64,7 +66,8 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
             question.answer.await()
         } finally {
             this.question = null
-            editor.focusCanvas()
+            // a dialog below the question gets the focus back by itself
+            if (dialog == null) editor.focusCanvas()
         }
     }
 
@@ -109,6 +112,10 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
 
     /** Opens [document], which was dropped onto the page. */
     fun open(document: PageDocument) {
+        if (dialog == PageDialog.PASTE_SQL && question == null && document.isSql) {
+            PasteTarget.add?.invoke(document.text)
+            return
+        }
         if (busy) return
         scope.launch { replace(document) }
     }
@@ -125,7 +132,55 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
         scope.launch { showError(message) }
     }
 
+    /** An SQL file, waiting for the user to say which database it is written for ([PageDialog.SQL_FILE]). */
+    var sqlFile by mutableStateOf<PageDocument?>(null)
+        private set
+
+    fun pasteSql() {
+        scope.launch { if (confirmDiscard()) dialog = PageDialog.PASTE_SQL }
+    }
+
+    /** Makes a model of [sql], which was pasted or is the content of [file]. The dialog stays open if there is no table in it. */
+    fun importSql(sql: String, database: Database, file: FilePath? = null) {
+        val name = file?.displayName ?: Txt.editorState.untitled
+        val result = try {
+            DdlImporter.import(sql, database)
+        } catch (e: Exception) {
+            return openFailed(Txt.pageState.cannotOpen(name = name, message = e.message))
+        }
+        if (result.diagram.tables.isEmpty()) {
+            // the first notes say what the importer saw instead
+            return openFailed((listOf(Txt.pageState.noTables(database = DialectConfig.of(database).name)) + result.warnings.take(3)).joinToString("\n"))
+        }
+        val imported = try {
+            importedEditor(result, name, name, file, fromSqlFile = true)
+        } catch (e: Exception) {
+            return openFailed(Txt.pageState.cannotOpen(name = name, message = e.message))
+        }
+        closeSqlDialog()
+        editor = imported.apply {
+            val tables = diagram.tables.count { !it.isView }
+            val relationships = diagram.relationships.size
+            val notes = result.warnings.size
+            say {
+                if (notes == 0) Txt.pageState.sqlImported(tables = tables, relationships = relationships)
+                else Txt.pageState.sqlImportedWithNotes(tables = tables, relationships = relationships, count = notes)
+            }
+        }
+    }
+
+    fun closeSqlDialog() {
+        dialog = null
+        sqlFile = null
+    }
+
     private suspend fun replace(document: PageDocument) {
+        if (document.isSql) {
+            if (!confirmDiscard()) return
+            sqlFile = document
+            dialog = PageDialog.SQL_FILE
+            return
+        }
         val opened = try {
             read(document)
         } catch (e: Exception) {
@@ -135,6 +190,9 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
         opened.view(ViewCommand.FIT_ALL)
         editor = opened
     }
+
+    /** Only the name tells SQL from a damaged model. */
+    private val PageDocument.isSql get() = file.displayName.substringAfterLast('.', "").lowercase() in listOf("sql", "ddl")
 
     private fun read(document: PageDocument): EditorState {
         val file = document.file

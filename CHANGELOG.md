@@ -10,6 +10,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - The web viewer became a first version of a web editor: models opened in the browser can be edited as in the app, with the same canvas, properties and search (#226) (#239).
 - The web editor has the menu of the app: new, open, save, export as PNG and SQL, tables from a spreadsheet, and settings, which the browser remembers. Chrome and Edge write to the
   opened file, other browsers download it; unsaved changes are asked about (#226) (#245).
+- The web editor makes a model of SQL: paste `CREATE TABLE` statements with File → Paste SQL, or open or drop an `.sql` file. It reads the same as the app, for all seven databases, and the SQL does not
+  leave the browser (#244) (#251).
 
 ### Changed
 - The web editor is marked as a beta in the manuals and on the website, and every change is tested in Chromium, Firefox and WebKit (#227) (#248).
@@ -20,6 +22,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - Clearer descriptions of the AI tools and commands for own SQL, deleting a policy and exporting an image (#220) (#221).
 
 ### Fixed
+- The web editor no longer loses letters typed into the properties on slow computers (#250) (#251).
+- SQL files in UTF-16, as SQL Server Management Studio writes them, are read correctly; the database is recognized much faster in dumps with data (#244) (#251).
 - "Insert tables from a spreadsheet" no longer offers to make a table of a link or a sentence from the clipboard (#226) (#245).
 - Emptying an opened model counts as an unsaved change: the app asks before closing it or opening another one (#226) (#245).
 - The web viewer shows arrows and check marks instead of boxes (#226) (#239).

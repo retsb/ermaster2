@@ -359,20 +359,6 @@ internal fun open(path: Path): EditorState =
 internal fun importSqlite(path: Path, driver: java.sql.Driver): EditorState =
     importedEditor(SqliteImporter.import(path, driver), path.fileName.toString(), path.fileName.toString(), path)
 
-/** Editor for a model read from a database: tables arranged, whole diagram in view, counted in the status bar. */
-internal fun importedEditor(result: DbImportResult, name: String, source: String, file: Path? = null, fromSqlFile: Boolean = false): EditorState {
-    val diagram = AutoArrange.arrange(ViewColumns.refresh(result.diagram), sharedRenderer.style)
-    val tables = diagram.tables.count { !it.isView }
-    return EditorState(diagram, importedFrom = file, importedName = name.takeIf { file == null }, importWarnings = result.warnings).apply {
-        view(ViewCommand.FIT_ALL)
-        say {
-            val relationships = diagram.relationships.size
-            if (fromSqlFile) Txt.appMain.importedFromSqlFile(source = source, tables = tables, relationships = relationships, extension = NativeFormat.EXTENSION)
-            else Txt.appMain.importedFromDatabase(source = source, tables = tables, relationships = relationships, extension = NativeFormat.EXTENSION)
-        }
-    }
-}
-
 // ------------------------------------------------------------ Files
 
 /** Asks before the start of tracked changes is lost, unless their script was saved or copied; `true` = continue. */
@@ -493,12 +479,13 @@ private fun Window.chooseSql(editor: EditorState): Path? = FileChooser.open(
     this, Txt.appMain.importSqlFileDdl, editor.directory, listOf("sql", "ddl"),
 )
 
-/** An SQL file read for the import: UTF-8, or Windows-1252 if it is not valid UTF-8. */
+/** An SQL file read for the import: UTF-16 with a byte order mark (SQL Server Management Studio), UTF-8, or Windows-1252 if it is not valid UTF-8. */
 internal class SqlFile(val path: Path, val text: String) {
     companion object {
         fun read(path: Path): SqlFile {
             val bytes = java.nio.file.Files.readAllBytes(path)
-            val text = runCatching {
+            val utf16 = bytes.size >= 2 && (bytes[0].toInt() and 0xFF) + (bytes[1].toInt() and 0xFF) == 0xFF + 0xFE
+            val text = if (utf16) String(bytes, Charsets.UTF_16) else runCatching {
                 Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
             }.getOrElse { String(bytes, charset("windows-1252")) }
             return SqlFile(path, text.removePrefix("\uFEFF"))

@@ -24,7 +24,8 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 - Keys and clipboard of the web editor (2026-12-30, #225): the page listens to the browser's own events (`PageInput.kt`), because Compose hands on a key typed
   in a text field a frame later, too late to keep the browser from acting on it. Ctrl+N, Ctrl+T and Ctrl+W stay with the browser. Elements are copied and
   pasted with the browser's clipboard events; only the menu entries "Paste" and "Paste here" have to ask for permission. Known limitation: keys that follow each other
-  within about 15 ms can change places while a change of the model takes longer than a frame (seen with automated typing only).
+  within about 15 ms can change places while a change of the model takes longer than a frame. Seen with automated typing only,
+  also at 50 ms per letter with the processor slowed down 16 times (8 of 60 words, none of 60 at 4 and 8 times), in Compose's own text fields as well (2026-12-31).
 - Files and settings of the web editor (2026-12-30, #226): the page reaches files, downloads, stored settings and the warning on leaving only through `PageHost` (`ui`), with `BrowserHost`
   (`web`) as its only implementation, so that another program around it (#240) can bring its own; `ownsFiles = false` takes the file menu and its shortcuts away. Changes of the open
   document from there go through `EditorState.onFileChanged`. Menu entries are written once for app and page (`MenuEntries`). Known limitations: a browser that only downloads does not tell
@@ -33,6 +34,9 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   `web-test` (Playwright for the JVM, so that no second tool chain is needed), task `browserTest`, outside of `build` because it downloads browsers. The tests find elements by the
   description Compose writes into the page for screen readers (test tags are the `id` there). They hold only what needs a browser; the rest is in `PageUiTest`. Not covered:
   Chromium's real file dialogs (replaced by functions of the test) and the real Safari.
+- SQL in the web editor (2026-12-31, #244): it is part of the editor, no separate program; `core/db-import` is multiplatform for it. The model and the notes are the same as in the
+  app (compared for all SQL files of the corpus in three browsers, and for the seven of `corpus/showcase/` in every run of `browserTest`). To guess the database, the data of a dump is left out and at
+  most 200,000 characters are read. Known limitations: views without column names in the script have no columns in the browser; the page does not react while it reads a script.
 - Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
 - Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
 - `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,

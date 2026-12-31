@@ -1,13 +1,21 @@
 package org.ermaster2.app
 
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -22,6 +30,7 @@ import org.ermaster2.model.Diagram
 import org.ermaster2.model.Language
 import org.ermaster2.model.Texts
 import java.nio.file.Path
+import javax.imageio.ImageIO
 import kotlin.io.path.readText
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -160,6 +169,108 @@ class PageUiTest {
         page.open()
         first.complete(document("a.erm2"))
         assertEquals("b.erm2", page.editor.name)
+    }
+
+    private val sql = "CREATE TABLE customer (id bigserial PRIMARY KEY, name text);\nCREATE TABLE purchase (id bigserial PRIMARY KEY, customer_id bigint REFERENCES customer);"
+
+    @Test
+    fun `an SQL file becomes a model once its database is confirmed`() {
+        val host = Host()
+        val page = page(host)
+        page.open(document("a.erm2"))
+        page.draw()
+        page.open(PageDocument(Path.of("shop.SQL"), sql))
+        assertEquals("Ungespeicherte Änderungen", page.question!!.title)
+        page.question!!.answer(1)
+        assertEquals(PageDialog.SQL_FILE, page.dialog)
+        page.importSql(page.sqlFile!!.text, Database.POSTGRESQL, page.sqlFile!!.file)
+        assertNull(page.dialog)
+        assertNull(page.sqlFile)
+        assertEquals("shop.SQL", page.editor.name)
+        assertEquals("SQL importiert: 2 Tabellen, 1 Beziehungen", page.editor.message)
+        assertTrue(page.editor.diagram.tables[0].bounds.x != page.editor.diagram.tables[1].bounds.x || page.editor.diagram.tables[0].bounds.y != page.editor.diagram.tables[1].bounds.y)
+        assertTrue(host.unsaved(), "the model is not stored yet")
+        page.save()
+        assertNull(host.saved.single().first)
+        assertEquals("shop.erm2", host.saved.single().second)
+    }
+
+    @Test
+    fun `SQL without a table keeps the dialog and the model`() {
+        val page = page(Host())
+        page.open(document("a.erm2"))
+        page.pasteSql()
+        page.importSql("Hello, this is no SQL at all.", Database.MYSQL)
+        assertTrue(page.question!!.text.startsWith("Das SQL enthält keine Tabelle, die sich für MySQL lesen lässt."), page.question!!.text)
+        page.question!!.cancel()
+        assertEquals(PageDialog.PASTE_SQL, page.dialog)
+        assertEquals("a.erm2", page.editor.name)
+    }
+
+    @Test
+    fun `an SQL file dropped onto the dialog for pasting is added there`() {
+        val page = page(Host())
+        page.pasteSql()
+        var added = ""
+        PasteTarget.add = { added += it }
+        page.open(PageDocument(Path.of("shop.sql"), sql))
+        page.open(document("b.erm2"))
+        PasteTarget.close()
+        assertEquals(sql, added)
+        assertEquals(PageDialog.PASTE_SQL, page.dialog)
+    }
+
+    @Test
+    fun `the database of pasted SQL is recognized and can be changed`() = runDesktopComposeUiTest(width = 860, height = 580) {
+        var imported: Pair<String, Database>? = null
+        setContent { AppTheme { Surface { SqlPastePanel(Database.POSTGRESQL, { text, database -> imported = text to database }) {} } } }
+        onNodeWithText("Importieren").assertIsNotEnabled()
+        onNodeWithTag("sql-text").performTextInput("CREATE TABLE `t` (`id` int AUTO_INCREMENT PRIMARY KEY) ENGINE=InnoDB;")
+        waitUntil { onAllNodesWithText("Datenbank (am SQL erkannt)").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("database-mysql").assertIsSelected()
+        manualShot("sql-paste") { onRoot().captureToImage().toAwtImage() }
+        onNodeWithTag("database-mariadb").performClick()
+        onNodeWithTag("sql-text").performTextInput("-- x\n")
+        mainClock.advanceTimeBy(1000)
+        onNodeWithTag("database-mariadb").assertIsSelected()
+        onNodeWithText("Importieren").performClick()
+        waitUntil { imported != null }
+        assertEquals(Database.MARIADB, imported!!.second)
+    }
+
+    @Test
+    fun `a long script stays out of the text field`() = runDesktopComposeUiTest(width = 860, height = 580) {
+        var imported: String? = null
+        setContent { AppTheme { Surface { SqlPastePanel(Database.POSTGRESQL, { text, _ -> imported = text }) {} } } }
+        waitForIdle()
+        assertFalse(PasteTarget.take(sql), "a short text belongs to the field")
+        val long = "$sql\n".repeat(200)
+        onNodeWithTag("sql-text").performTextInput("-- first")
+        waitForIdle()
+        assertTrue(PasteTarget.take(long))
+        waitForIdle()
+        onNodeWithTag("sql-long").assertTextEquals("402 Zeilen eingefügt. Der Anfang:")
+        assertTrue(PasteTarget.take("-- last"), "now also a short one")
+        waitForIdle()
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", Path.of("build/test-output/sql-paste-long.png").toFile())
+        onNodeWithText("Importieren").performClick()
+        waitUntil { imported != null }
+        assertEquals("-- first\n$long\n-- last", imported)
+        onNodeWithText("Leeren").performClick()
+        onNodeWithTag("sql-text").assertTextContains("")
+        onNodeWithText("Importieren").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `importing right after pasting does not take the wrong database`() = runDesktopComposeUiTest(width = 1300, height = 800) {
+        var imported: Database? = null
+        mainClock.autoAdvance = false
+        setContent { AppTheme { SqlPastePanel(Database.POSTGRESQL, { _, database -> imported = database }) {} } }
+        onNodeWithTag("sql-text").performTextInput("CREATE TABLE t (id NUMBER(10) PRIMARY KEY, name VARCHAR2(20));")
+        mainClock.advanceTimeByFrame()
+        onNodeWithText("Importieren").performClick()
+        repeat(4) { mainClock.advanceTimeByFrame() }
+        assertEquals(Database.ORACLE, imported)
     }
 
     @Test

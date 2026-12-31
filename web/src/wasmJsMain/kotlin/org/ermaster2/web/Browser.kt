@@ -6,7 +6,7 @@ import kotlin.io.encoding.Base64
 
 /*
  * The few browser functions the page needs, as small pieces of JavaScript.
- * Files are read as text.
+ * Files are read as text ([READ_TEXT]).
  */
 
 /** Language of the browser, e.g. "de-DE". */
@@ -15,19 +15,29 @@ fun browserLanguage(): String = js("navigator.language || 'en'")
 /** Whether the page may write to files the user chose (File System Access API: Chromium, not in a frame of another page). */
 fun writesFiles(): Boolean = js("typeof window.showSaveFilePicker === 'function' && window.self === window.top")
 
+/** The text of a file, as the app reads it: UTF-16 with a byte order mark (SQL Server Management Studio), UTF-8, or Windows-1252 if it is not valid UTF-8. */
+private const val READ_TEXT = """
+        const readText = file => file.arrayBuffer().then(buffer => {
+            const start = new Uint8Array(buffer, 0, Math.min(2, buffer.byteLength));
+            if (start[0] === 0xFF && start[1] === 0xFE) return new TextDecoder('utf-16le').decode(buffer);
+            if (start[0] === 0xFE && start[1] === 0xFF) return new TextDecoder('utf-16be').decode(buffer);
+            try { return new TextDecoder('utf-8', { fatal: true }).decode(buffer); } catch (e) { return new TextDecoder('windows-1252').decode(buffer); }
+        });
+"""
+
 /** Shows the browser's dialog for opening; [onFile] gets the handle of the file, `null` if the browser has none, its name, content and time. */
 fun chooseFile(onFile: (JsAny?, String, String, Double) -> Unit, onCancel: () -> Unit, onError: (String) -> Unit): Unit = js(
-    """{
-        const read = (handle, file) => file.text().then(text => onFile(handle, file.name, text, file.lastModified));
+    "{" + READ_TEXT + """
+        const read = (handle, file) => readText(file).then(text => onFile(handle, file.name, text, file.lastModified));
         const failed = e => e && e.name === 'AbortError' ? onCancel() : onError(String(e && e.message || e));
         if (typeof window.showOpenFilePicker === 'function' && window.self === window.top) {
-            window.showOpenFilePicker({ types: [{ description: 'ERMaster2, ERMaster', accept: { 'application/json': ['.erm2'], 'application/xml': ['.erm'] } }] })
+            window.showOpenFilePicker({ types: [{ description: 'ERMaster2, ERMaster, SQL', accept: { 'application/json': ['.erm2'], 'application/xml': ['.erm'], 'application/sql': ['.sql', '.ddl'] } }] })
                 .then(handles => handles[0].getFile().then(file => read(handles[0], file))).catch(failed);
             return;
         }
         const input = document.createElement('input');
         input.type = 'file';
-        input.accept = '.erm2,.erm,application/json';
+        input.accept = '.erm2,.erm,.sql,.ddl,application/json';
         input.addEventListener('change', () => { if (input.files[0]) read(null, input.files[0]).catch(failed); else onCancel(); });
         input.addEventListener('cancel', () => onCancel());
         input.click();
@@ -36,7 +46,7 @@ fun chooseFile(onFile: (JsAny?, String, String, Double) -> Unit, onCancel: () ->
 
 /** Files dropped anywhere onto the page, as in [chooseFile]. */
 fun onFileDropped(onFile: (JsAny?, String, String, Double) -> Unit, onError: (String) -> Unit): Unit = js(
-    """{
+    "{" + READ_TEXT + """
         document.addEventListener('dragover', e => e.preventDefault());
         document.addEventListener('drop', e => {
             e.preventDefault();
@@ -45,7 +55,7 @@ fun onFileDropped(onFile: (JsAny?, String, String, Double) -> Unit, onError: (St
             if (!file) return;
             // both have to be asked for before the event ends
             const handle = item.getAsFileSystemHandle && window.showSaveFilePicker ? item.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null);
-            Promise.all([handle, file.text()])
+            Promise.all([handle, readText(file)])
                 .then(([h, text]) => onFile(h && h.kind === 'file' ? h : null, file.name, text, file.lastModified))
                 .catch(e => onError(String(e && e.message || e)));
         });
@@ -105,9 +115,9 @@ fun queryParameter(name: String): String? = js("new URLSearchParams(window.locat
 
 /** Loads a file from an address (same server or one that allows it via CORS). */
 fun fetchText(url: String, onText: (String) -> Unit, onError: (String) -> Unit): Unit = js(
-    """{
+    "{" + READ_TEXT + """
         fetch(url)
-            .then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.text(); })
+            .then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return readText(r); })
             .then(onText)
             .catch(e => onError(String(e && e.message || e)));
     }""",

@@ -61,9 +61,9 @@ class OpenFilesTest {
     }
 
     @Test
-    fun `an SQL file is read as UTF-8 with or without a byte order mark, else as Windows-1252`() {
+    fun `an SQL file is read as UTF-8 or UTF-16 with a byte order mark, as UTF-8 without one, else as Windows-1252`() {
         val sql = "CREATE TABLE größe (id integer PRIMARY KEY);"
-        listOf(sql.toByteArray(), "\uFEFF$sql".toByteArray(), sql.toByteArray(charset("windows-1252"))).forEach { bytes ->
+        listOf(sql.toByteArray(), "\uFEFF$sql".toByteArray(), "\uFEFF$sql".toByteArray(Charsets.UTF_16LE), "\uFEFF$sql".toByteArray(Charsets.UTF_16BE), sql.toByteArray(charset("windows-1252"))).forEach { bytes ->
             val file = SqlFile.read(Files.write(dir.resolve("a.sql"), bytes))
             assertEquals(sql, file.text)
         }

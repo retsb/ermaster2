@@ -1,10 +1,13 @@
 package org.ermaster2.web
 
+import com.google.gson.JsonObject
 import com.microsoft.playwright.Locator
 import com.microsoft.playwright.options.WaitForSelectorState
+import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Table
 import org.ermaster2.model.Txt
@@ -13,6 +16,7 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.TestInstance
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.regex.Pattern
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -26,6 +30,7 @@ import kotlin.test.assertTrue
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class WebEditorTest(private val kind: BrowserKind) {
     private lateinit var browser: BrowserSession
+    protected val session get() = browser
 
     @BeforeAll
     fun start() {
@@ -35,7 +40,7 @@ abstract class WebEditorTest(private val kind: BrowserKind) {
     @AfterAll
     fun stop() = browser.close()
 
-    private val customer = Diagram(
+    protected val customer = Diagram(
         tables = listOf(Table("t1", "customer", Bounds(100, 100, 200, 100), columns = listOf(Column("c1", "id", "bigint", notNull = true, primaryKey = true)))),
     )
 
@@ -70,6 +75,75 @@ abstract class WebEditorTest(private val kind: BrowserKind) {
         }
         waitForTitle("schoolapp.erm2 – ERMaster2")
         assertEquals(setOf("STUDENTS", "RECORDS", "SUBJECTS", "SEMESTERS"), names(saved("schoolapp.erm2")).toSet())
+    }
+
+    @Test
+    fun `pasted SQL becomes a model`() = browser.page("sql") {
+        menu("file", Txt.editorPage.pasteSql)
+        waitFor("#sql-text")
+        pause() // the field gets the focus by itself
+        page.keyboard().insertText("CREATE TABLE `customer` (`id` int AUTO_INCREMENT PRIMARY KEY) ENGINE=InnoDB;\nCREATE TABLE `tag` (`id` int);")
+        // once more by the clipboard, as people do it
+        press("ControlOrMeta+a")
+        press("ControlOrMeta+x")
+        press("ControlOrMeta+v")
+        clickText(Txt.sqlImport.databaseRecognized) // waits for it
+        clickText(Txt.common.import)
+        waitForTitle("* ${Txt.editorState.untitled} – ERMaster2")
+        press("ControlOrMeta+s")
+        val name = "${Txt.editorState.untitled}.erm2"
+        if (kind != BrowserKind.CHROMIUM) {
+            waitFor("#question-name")
+            pause()
+            press("Enter")
+        }
+        waitForTitle("$name – ERMaster2")
+        val model = saved(name)
+        assertEquals(Database.MYSQL, model.database)
+        assertEquals(setOf("customer", "tag"), names(model).toSet())
+    }
+
+    @Test
+    fun `after an error the dialog for SQL goes on taking the keys`() = browser.page("no-sql") {
+        menu("file", Txt.editorPage.pasteSql)
+        waitFor("#sql-text")
+        pause()
+        type("hello")
+        press("Tab") // to a button, not into the text
+        assertEquals("hello", element("#sql-text").textContent()?.trim())
+        clickText(Txt.common.import)
+        waitFor("#question")
+        press("Enter")
+        element("#question").waitFor(HIDDEN)
+        clickField("#sql-text")
+        type("x")
+        assertContains(fieldText(), "x")
+        press("Escape")
+        element("#sql-paste").waitFor(HIDDEN)
+    }
+
+    /** SQL Server Management Studio writes UTF-16. */
+    @Test
+    fun `an SQL file of a link is read`() = browser.page("link", file = "größe.sql" to "\uFEFFCREATE TABLE größe (id INT);".toByteArray(Charsets.UTF_16LE), start = "#sql-import") {
+        clickText(Txt.common.import)
+        waitForTitle("* größe.sql – ERMaster2")
+        page.getByText(Pattern.compile("^SQL .* 1 ")).first().waitFor()
+    }
+
+    /** A text field would take minutes for a dump. */
+    @Test
+    fun `a long script is pasted and imported in seconds`() = browser.page("long") {
+        val sql = Files.readString(Path.of(System.getProperty("ermaster2.corpus"), "public/sqlserver/adventureworks.sql"))
+        menu("file", Txt.editorPage.pasteSql)
+        waitFor("#sql-text")
+        pause()
+        val start = System.nanoTime()
+        paste(sql)
+        clickText(Txt.sqlImport.databaseRecognized)
+        clickText(Txt.common.import)
+        waitForTitle("* ${Txt.editorState.untitled} – ERMaster2")
+        val seconds = (System.nanoTime() - start) / 1_000_000_000
+        assertTrue(seconds < 20, "took $seconds s")
     }
 
     @Test
@@ -132,7 +206,54 @@ abstract class WebEditorTest(private val kind: BrowserKind) {
     }
 }
 
-class ChromiumTest : WebEditorTest(BrowserKind.CHROMIUM)
+class ChromiumTest : WebEditorTest(BrowserKind.CHROMIUM) {
+
+    /**
+     * Only Chromium can slow down the processor. Without the fix of #250 four of five tries lost letters. Their order does not count: with a much
+     * slower processor Compose sometimes swaps two neighbours, in its own text fields too (`docs/decisions.md`).
+     */
+    @Test
+    fun `a slow computer loses no typed letter`() = session.page("slow", customer) {
+        waitForTitle("slow.erm2 – ERMaster2")
+        clickDiagram()
+        clickField("#element-name")
+        page.context().newCDPSession(page).send("Emulation.setCPUThrottlingRate", JsonObject().apply { addProperty("rate", 8) })
+        val typed = (1..5).map {
+            press("ControlOrMeta+a")
+            type("client")
+            pause(1000.0)
+            fieldText()
+        }
+        assertEquals(List(5) { "ceilnt" }, typed.map { it.toList().sorted().joinToString("") }, "typed: $typed")
+    }
+
+    /** The page has another engine for regular expressions than Java. It is the same in every browser, so one is enough. */
+    @Test
+    fun `SQL files give the same model as in the app`() = Database.entries.forEach { database ->
+        val name = database.id
+        val sql = Files.readString(Path.of(System.getProperty("ermaster2.corpus"), "showcase/$name.sql"))
+        val expected = DdlImporter.import(sql, database)
+        session.page("import-$name") {
+            // SQL Server Management Studio writes UTF-16
+            if (database == Database.SQLSERVER) chooseFile("$name.sql", "\uFEFF$sql".toByteArray(Charsets.UTF_16LE)) { menu("file", Txt.appMain.open) }
+            else chooseFile("$name.sql", sql) { menu("file", Txt.appMain.open) }
+            waitFor("#sql-import")
+            click("#database-$name")
+            clickText(Txt.common.import)
+            waitForTitle("* $name.sql – ERMaster2")
+            val notes = expected.warnings.size
+            if (notes > 0) page.getByText(Pattern.compile("^SQL .*, $notes ")).first().waitFor()
+            press("ControlOrMeta+s")
+            waitForTitle("$name.erm2 – ERMaster2")
+            assertEquals(NativeFormat.write(withoutPlaces(expected.diagram)), NativeFormat.write(withoutPlaces(saved("$name.erm2"))), name)
+        }
+    }
+
+    /** Without what arranging the tables and the columns of views (JVM only) add. */
+    private fun withoutPlaces(d: Diagram) = d.copy(
+        tables = d.tables.map { it.copy(bounds = Bounds(0, 0, 0, 0), columns = if (it.isView) emptyList() else it.columns) }, relationships = d.relationships.map { it.copy(bendpoints = emptyList()) },
+    )
+}
 class FirefoxTest : WebEditorTest(BrowserKind.FIREFOX)
 class WebkitTest : WebEditorTest(BrowserKind.WEBKIT)
 

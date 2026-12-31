@@ -8,6 +8,7 @@ plugins {
 dependencies {
     testImplementation(project(":core:model"))
     testImplementation(project(":core:format"))
+    testImplementation(project(":core:db-import"))
     testImplementation(libs.playwright)
 }
 
