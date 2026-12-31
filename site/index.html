@@ -269,6 +269,35 @@ CREATE TABLE order_item (
 );</template>
       </form>
 
+      <details class="sql-query" id="sqlQuery">
+        <summary>No script at hand? Get it from your database</summary>
+        <p>Run this query in your database, copy the whole result and paste it into the field above. The query only reads the definitions: no data, and it changes nothing. Many tools show only the first 200 to 1000 rows: lift that limit, the last row has to be <code>-- ERMaster2: end</code>.</p>
+        <div class="sql-actions">
+          <label for="queryDatabase">Database</label>
+          <select id="queryDatabase">
+            <option value="postgresql">PostgreSQL</option>
+            <option value="sqlite">SQLite</option>
+            <option value="mysql">MySQL</option>
+            <option value="mariadb">MariaDB</option>
+            <option value="h2">H2</option>
+            <option value="oracle">Oracle</option>
+            <option value="sqlserver">SQL Server</option>
+          </select>
+          <button class="btn btn-secondary" id="queryCopy" data-copy-target="queryText" type="button">Copy query</button>
+          <a id="queryFile" href="queries/postgresql.sql" download>Download as a file</a>
+        </div>
+        <pre class="code-block" tabindex="0" aria-label="Query that reads the schema"><code id="queryText"></code></pre>
+        <div class="sql-note" id="queryHints">
+          <p data-query="postgresql">PostgreSQL 12 or newer, all schemas except those of the system. With psql: <code>psql -A -P footer=off -f postgresql.sql mydb</code>. Left out: functions, triggers, foreign tables, range types and privileges; <code>pg_dump --schema-only</code> writes them, too. Inside an open transaction the query sets <code>search_path</code> until its end.</p>
+          <p data-query="sqlite" hidden>Gives everything the database holds, also triggers. In the shell: <code>sqlite3 my.db &lt; sqlite.sql</code>.</p>
+          <p data-query="mysql" hidden>MySQL 8.0 or newer. Reads the current database, so choose it first. In the shell: <code>mysql --batch --raw mydb &lt; mysql.sql</code>; in MySQL Workbench copy the rows unquoted. Views need the right <code>SHOW VIEW</code>. Left out: triggers, routines, events and subpartitions; <code>mysqldump --no-data --routines</code> writes them, too.</p>
+          <p data-query="mariadb" hidden>MariaDB 10.11 or newer. Reads the current database, so choose it first. In the shell: <code>mariadb --batch --raw mydb &lt; mariadb.sql</code>. Views need the right <code>SHOW VIEW</code>, and an account that may only read data does not see the <code>ON DELETE</code> and <code>ON UPDATE</code> of foreign keys. Left out: sequences, triggers, routines, events, subpartitions, partitions by <code>SYSTEM_TIME</code> and options of single indexes; <code>mariadb-dump --no-data --routines</code> writes them, too.</p>
+          <p data-query="h2" hidden>Gives everything the database holds. It needs a user with administrator rights; passwords are left out. The result has no last row <code>-- ERMaster2: end</code>.</p>
+          <p data-query="oracle" hidden>Reads the current schema; run it as its owner. The first run can take a minute, and so can index-organized tables. In SQL*Plus first <code>SET LINESIZE 4000 PAGESIZE 0 TRIMSPOOL ON</code>. A comment of more than 900 characters gets line breaks. Left out: types, packages, functions, triggers, privileges and indexes of materialized views; the export of SQL Developer writes them, too.</p>
+          <p data-query="sqlserver" hidden>SQL Server 2019 or newer (compatibility level 130 or higher), all schemas of the current database. In Management Studio copy from the grid; in the shell: <code>sqlcmd -d mydb -y 0 -i sqlserver.sql</code>, since otherwise long lines are cut off (with <code>-C</code> for a server with a certificate of its own). The account needs the right <code>VIEW DEFINITION</code>. Left out: functions, procedures, triggers, synonyms, XML schemas, table types, privileges and what makes a table temporal; “Generate Scripts” in Management Studio writes them, too.</p>
+        </div>
+      </details>
+
       <div class="schemas">
         <h3>Does it work with a real schema?</h3>
         <p>Five schemas of other projects, imported and exported by our tests. Click a name to open its diagram.</p>

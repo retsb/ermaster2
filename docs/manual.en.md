@@ -323,11 +323,14 @@ and without a driver. This can be an SQL export of ERMaster2, the output of `pg_
 `mysqldump --no-data`, `mariadb-dump --no-data`, `sqlite3 … .schema`, H2's `SCRIPT NODATA`, Oracle's
 `DBMS_METADATA.GET_DDL` (as SQL Developer exports it), a script from SQL Server Management Studio (“Generate Scripts”)
 or a hand-written script. The file is only read.
+Without such a tool, the [website](https://retsb.github.io/ermaster2/#sql) helps: it has a query to copy for every database, which only reads and gives the `CREATE` statements as its result,
+and says what is missing (mostly functions, triggers and privileges). The import reads the result as it was copied from the database tool, also with a heading, a row count and quotes
+around every row (pgAdmin). If the tool shows only a limited number of rows or the account lacks rights, the import notes say so.
 
 ![Import an SQL file](images/sql-import-en.png)
 
 - After choosing the file, ERMaster2 asks **which database** the script is written for. Preselected is the database that
-  typical keywords in the file point to (e.g. `bigserial`, `COMMENT ON` or `::` for PostgreSQL, `` `name` ``,
+  the first line names (`-- ERMaster2: MySQL`, the result of a query of the website), otherwise the one that typical keywords in the file point to (e.g. `bigserial`, `COMMENT ON` or `::` for PostgreSQL, `` `name` ``,
   `AUTO_INCREMENT` or `ENGINE=` for MySQL, the same plus `/*M!`, `WITH SYSTEM VERSIONING` or `json_valid` for MariaDB,
   `AUTOINCREMENT` or `WITHOUT ROWID` for SQLite, `CREATE CACHED TABLE`, `NOCHECK` or `RANDOM_UUID()` for H2,
   `varchar2`, `number(` or `CASCADE CONSTRAINTS` for Oracle, `GO` lines, `NVARCHAR`, `IDENTITY(`, `[dbo].`,
@@ -1633,7 +1636,8 @@ A file you open or drop onto the page stays on your computer; it is not uploaded
 - **Paste SQL:** **File → Paste SQL…** makes a new model of pasted `CREATE TABLE` statements and arranges the tables. The database is recognized from the SQL and can be
   changed. A `.sql` or `.ddl` file is opened with **File → Open…** or dropped onto the page. The same is read as by the [import in the app](#import-from-an-sql-file);
   a click on **… import notes** in the status bar shows what was not taken over. Views whose script names no columns have none in the browser; the app adds them when it
-  opens the model. The [website](https://retsb.github.io/ermaster2/#sql) has a text field for it, too: it hands the SQL to the web editor inside the browser, without uploading it. Of a long script the dialog shows only the beginning; a dump with much data takes a few seconds.
+  opens the model. The [website](https://retsb.github.io/ermaster2/#sql) has a text field for it, too: it hands the SQL to the web editor inside the browser, without uploading it.
+  If you have no script, there is a query for every database below the text field; paste its result there. Of a long script the dialog shows only the beginning; a dump with much data takes a few seconds.
 
   ![Paste SQL](images/sql-paste-en.png)
 - **Save:** in Chromium browsers (Chrome, Edge …) **File → Save** writes to the file you opened; the browser asks for permission the first time. If another program

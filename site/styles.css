@@ -287,6 +287,12 @@ html:not(.js) .sql-card { display: none; }
 .sql-note { margin-top: 0.9rem; font-size: 0.88rem; color: var(--text-muted); }
 .sql-card .install-note { margin-top: 0.9rem; }
 .sql-card .install-note a, .schemas a { color: var(--accent); }
+.sql-query { margin-top: 1.2rem; padding: 1rem 1.25rem; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface); }
+html:not(.js) .sql-query { display: none; }
+.sql-query summary { cursor: pointer; font-weight: 600; }
+.sql-query > p { margin-top: 0.8rem; color: var(--text-muted); }
+.sql-query .code-block { max-height: 22rem; margin-top: 1rem; border-radius: 12px; overflow: auto; }
+.sql-query a { color: var(--accent); }
 .schemas { margin-top: 2.6rem; }
 .schemas h3 { font-size: 1.25rem; margin-bottom: 0.4rem; }
 .schemas table { min-width: 760px; }

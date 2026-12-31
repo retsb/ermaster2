@@ -58,6 +58,9 @@ test without Docker, which runs in every build.
   `SqlServerImporter` and the DDL import (the export and an SSMS-style script, `ssms-script.sql`). `SqlServerMigrationDatabaseTest` runs the migration scripts (own container, as `sa`).
   Scripts: `dialect/sqlserver/build/test-output/sql/sqlserver-<version>/`.
 
+The queries of the website that read a schema (`site/queries/<database>.sql`, #244) run beside every dump, by `SchemaQuery` (`core/erm-import` test fixtures); a new model feature the database
+keeps goes into its query as well. Their results: `query*` in the output folder of the scripts.
+
 The DDL scripts of other projects (`corpus/public/<database>/`, #111) run in the test of their database too. A fix of the
 SQL file import is checked there as well, not only by importing the export again: import and export can agree on
 something the database takes differently (a nullable `sysname` that became NOT NULL, a sequence that does not exist, a

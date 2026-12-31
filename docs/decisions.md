@@ -40,6 +40,11 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   The text field of the website hands the SQL over through `sessionStorage` (`viewer/?sql`), never in an address, where it would end up in the history and in logs; a test looks for it in
   every request. Limit: about 5 million characters, more has to be opened as a file. The table of schemas there says only what tests show (`SiteExamplesTest` compares the numbers
   with `corpus/public/expected.txt`, the database tests run the exports), gaps included.
+- Queries that read a schema for the text field (2026-12-31, #244): one file per database in `site/queries/`, the only copy; the page loads it. The result has one row per line of SQL, since
+  tools change or cut off cells with line breaks, and its heading `-- ERMaster2: <database>` is a comment that tells the import which database it is. The last row `-- ERMaster2: end` shows that nothing was cut off (tools limit the rows), a row
+  `-- ERMaster2: hidden <what>` that the account lacks a right; the import warns in both cases (the first needs the heading, which `sqlcmd -y 0` and SQL*Plus leave out; H2's own `SCRIPT` has neither). Functions, triggers and privileges are
+  left out on purpose where the query has to assemble the statements (the database's own dump tool has them); the page says so. Each runs in the database tests wherever a dump is read
+  (`SchemaQuery`), and gives the same model as the import from the database.
 - Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
 - Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
 - `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,

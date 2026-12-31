@@ -197,6 +197,7 @@ object MysqlImporter {
             val raw = mutableListOf<String>()
             var default: ColumnDefault? = null
             when {
+                c.generation == "ROW START" || c.generation == "ROW END" -> raw += "GENERATED ALWAYS AS ${c.generation}"
                 c.generation.isNotBlank() -> raw += "GENERATED ALWAYS AS (${expression(unescape(c.generation))}) " + if ("stored" in extra) "STORED" else "VIRTUAL"
                 // MariaDB: the default as SQL ('x', NULL, an expression); NULL is no default
                 mariadb -> default = c.default?.takeIf { !it.equals("NULL", ignoreCase = true) }?.let { generatedDefault(expression(it)) }
@@ -215,7 +216,7 @@ object MysqlImporter {
             // MySQL: the spatial reference system of a geometry column (point SRID 4326)
             c.srid?.let { raw += "SRID $it" }
             return Column(
-                id = id("c"), name = c.name, type = type, notNull = !c.nullable,
+                id = id("c"), name = c.name, type = type, notNull = !c.nullable && !c.generation.startsWith("ROW "),
                 default = default, rawConstraint = raw.joinToString(" "),
                 collation = c.collation?.takeIf { it != tableCollation && type != "json" },
                 comment = c.comment,

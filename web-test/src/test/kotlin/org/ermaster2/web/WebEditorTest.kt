@@ -196,6 +196,21 @@ abstract class WebEditorTest(private val kind: BrowserKind) {
         }
     }
 
+    /** The queries for people without a script; the database tests run them. */
+    @Test
+    fun `the website shows the query of each database`() = browser.page("site-query", path = "site/de/index.html", start = "#sql") {
+        page.click("#sqlQuery summary")
+        for (database in Database.entries) {
+            page.selectOption("#queryDatabase", database.id)
+            val query = Files.readString(Path.of("../site/queries/${database.id}.sql"))
+            page.waitForFunction("sql => document.getElementById('queryText').textContent === sql", query)
+            assertEquals(listOf(database.id), page.locator("#queryHints p:visible").all().map { it.getAttribute("data-query") })
+            assertTrue(page.locator("#queryFile").getAttribute("href").orEmpty().endsWith("queries/${database.id}.sql"))
+        }
+        page.click("#queryCopy")
+        page.waitForFunction("() => document.getElementById('queryCopy').textContent !== 'Abfrage kopieren'")
+    }
+
     @Test
     fun `the address can ask for the dialog to paste SQL`() = browser.page("sql-link", path = "?sql", start = "#sql-text") {}
 

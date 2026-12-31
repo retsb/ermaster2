@@ -1,5 +1,6 @@
 package org.ermaster2.dbimport
 
+import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.ColumnDefault
 import org.ermaster2.model.Database
@@ -12,6 +13,7 @@ import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.RowSecurity
 import org.ermaster2.model.Table
 import org.ermaster2.model.Texts
+import org.ermaster2.model.Txt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -1007,5 +1009,62 @@ class DdlImporterTest {
         // COPY, and an INSERT without a semicolon before the next statement
         assertEquals(Database.POSTGRESQL, DdlImporter.guessDatabase("COPY public.t (a) FROM stdin;\nVARCHAR2;\nSYSDATE\n\\.\nCREATE TABLE u (a jsonb);"))
         assertEquals(Database.SQLSERVER, DdlImporter.guessDatabase("INSERT INTO [dbo].[t] VALUES (1)\nGO\nCREATE TABLE [dbo].[u] (a DATETIME2)\nGO\n"))
+    }
+
+    /** The queries of the website (`site/queries/`, #244); what tools add when their result is copied. */
+    @Test
+    fun `the copied result of a query is read whatever the tool puts around it`() {
+        val rows = listOf("CREATE TABLE public.item (", "    \"order\" integer NOT NULL,", "    note text DEFAULT 'a \"b\"'::text", ");", "COMMENT ON TABLE public.item IS 'first", "", "third';")
+        val heading = "-- ERMaster2: PostgreSQL"
+        val end = "-- ERMaster2: end"
+        val plain = (listOf(heading) + rows + end).joinToString("\n")
+        fun quoted(row: String) = if (row.isEmpty()) "" else "\"" + row.replace("\"", "\"\"") + "\""
+        val expected = DdlImporter.import(rows.joinToString("\n"), Database.POSTGRESQL).diagram.tables.single()
+        assertEquals(listOf("order", "note") to "first\n\nthird", expected.columns.map { it.name } to expected.comment)
+        for (copied in listOf(
+            plain,
+            "$plain\n(7 rows)\n", "$plain\n\n(7 rows affected)\n", "$plain\r\n\r\n7 rows selected.\r\n",
+            "         $heading      \n-----------------------\n" + rows.joinToString("\n") + "\n$end\n(7 rows)\n\n", (rows + end).joinToString("\n") + "\n\n(7 rows affected)\n",
+            (listOf(heading) + rows + end).joinToString("\n") { quoted(it) }, rows.joinToString("\n") { quoted(it) }, rows.joinToString("\r\n") { quoted(it) } + "\r\n",
+        )) {
+            val result = DdlImporter.import(copied, Database.POSTGRESQL)
+            assertEquals(emptyList(), result.warnings, copied)
+            val table = result.diagram.tables.single()
+            assertEquals(expected.columns.map { it.copy(id = "") } to expected.comment, table.columns.map { it.copy(id = "") } to table.comment.replace("\r", ""), copied)
+            if (heading in copied) assertEquals(Database.POSTGRESQL, DdlImporter.guessDatabase(copied), copied)
+        }
+        // the heading decides, also where the statements look like another database
+        val mysql = "CREATE TABLE `t` (`a` int) ENGINE=InnoDB;"
+        assertEquals(Database.MYSQL, DdlImporter.guessDatabase(mysql))
+        for (database in Database.entries) assertEquals(database, DdlImporter.guessDatabase("-- ERMaster2: ${DialectConfig.of(database).name}\n$mysql"))
+        assertEquals(Database.SQLSERVER, DdlImporter.guessDatabase("\"-- ERMaster2: SQL Server\"\r\n\"CREATE TABLE t (a int);\""))
+        val h2 = DdlImporter.import("SCRIPT\n-- H2 2.6.260;\nCREATE MEMORY TABLE \"PUBLIC\".\"T\"(\"A\" INTEGER);\n(2 rows, 1 ms)", Database.H2)
+        assertEquals(emptyList<String>() to listOf("t"), h2.warnings to h2.diagram.tables.map { it.name })
+    }
+
+    @Test
+    fun `the result of a query says when it is incomplete`() {
+        val sql = "-- ERMaster2: MySQL\nCREATE TABLE `t` (`a` int);\n-- ERMaster2: hidden v\n-- ERMaster2: hidden w x\n-- ERMaster2: end"
+        assertEquals(listOf(Txt.ddlImporter.queryHidden(names = "v, w x")), DdlImporter.import(sql, Database.MYSQL).warnings)
+        assertEquals(listOf(Txt.ddlImporter.queryResultCutOff), DdlImporter.import(sql.lines().take(2).joinToString("\n"), Database.MYSQL).warnings)
+        assertEquals(emptyList(), DdlImporter.import(sql.lines()[1], Database.MYSQL).warnings)
+        // only the rows with a comma or a quote are in quotes
+        val some = "-- ERMaster2: PostgreSQL\nCREATE TABLE a (\n\"    id integer,\"\n\"    \"\"Na me\"\" text\"\n);\n-- ERMaster2: end\n(6 Zeilen)"
+        val partly = DdlImporter.import(some, Database.POSTGRESQL)
+        assertEquals(emptyList(), partly.warnings)
+        assertEquals(listOf("id", "Na me"), partly.diagram.tables.single().columns.map { it.name })
+        // a long row in quotes
+        val labels = (1..5000).joinToString(", ") { "'label $it'" }
+        val quoted = listOf("CREATE TYPE mood AS ENUM ($labels);", "CREATE TABLE t (\"\"m\"\" mood);").joinToString("\n") { "\"$it\"" }
+        val back = DdlImporter.import(quoted, Database.POSTGRESQL).diagram
+        assertEquals(listOf("m"), back.tables.single().columns.map { it.name })
+        assertTrue("'label 5000'" in back.sqlBlocks.single().sql)
+    }
+
+    @Test
+    fun `a script that only looks like a copied result stays as it is`() {
+        val sql = "\"a\"\nCREATE TABLE t (\n\"x\"\n int);\n(12 rows)"
+        assertEquals(listOf("x"), DdlImporter.import("CREATE TABLE t (\n\"x\" int\n);", Database.POSTGRESQL).diagram.tables.single().columns.map { it.name })
+        assertTrue(DdlImporter.import(sql, Database.POSTGRESQL).warnings.isNotEmpty())
     }
 }

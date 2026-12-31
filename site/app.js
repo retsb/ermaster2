@@ -3,7 +3,7 @@
 
   // Shared by all pages, which hold their own texts; a guide has only some of the parts
   const root = document.documentElement;
-  const TEXT = root.lang === 'de' ? { copy: 'Kopieren', copied: 'Kopiert!' } : { copy: 'Copy', copied: 'Copied!' };
+  const COPIED = root.lang === 'de' ? 'Kopiert!' : 'Copied!';
   const byId = (id) => document.getElementById(id);
 
   /** One of several buttons is active. */
@@ -69,16 +69,17 @@
 
   /** The code itself, without the line about the tested versions above it. */
   const copyTarget = (btn) => document.querySelector(`#${btn.dataset.copyTarget}:is(code), #${btn.dataset.copyTarget} code`);
-  document.querySelectorAll('.copy-btn[data-copy-target]').forEach((btn) => btn.addEventListener('click', async () => {
+  document.querySelectorAll('[data-copy-target]').forEach((btn) => btn.addEventListener('click', async () => {
+    const label = btn.dataset.label ??= btn.textContent;
     try {
       await navigator.clipboard.writeText(copyTarget(btn).textContent.trim());
-      btn.textContent = TEXT.copied;
+      btn.textContent = COPIED;
     } catch {
       // No access to the clipboard: select the text for Ctrl+C
       getSelection().selectAllChildren(copyTarget(btn));
       btn.textContent = 'Ctrl+C';
     }
-    setTimeout(() => { btn.textContent = TEXT.copy; }, 1500);
+    setTimeout(() => { btn.textContent = label; }, 1500);
   }));
 
   // SQL to diagram: the text waits in the browser's storage for this tab, where the web editor picks it up; it is never part of an address
@@ -123,6 +124,23 @@
       } catch { /* the editor loads it itself */ }
     }
     sqlText.addEventListener('focus', preload);
+
+    // The queries that read a schema (#244) are files, tested in the databases; the shown one is loaded when it is needed
+    const sqlQuery = byId('sqlQuery');
+    const queryDatabase = byId('queryDatabase');
+    async function showQuery() {
+      const database = queryDatabase.value;
+      const file = new URL(`../queries/${database}.sql`, new URL(sqlForm.getAttribute('action'), location.href));
+      byId('queryFile').href = file;
+      byId('queryHints').querySelectorAll('p').forEach((p) => { p.hidden = p.dataset.query !== database; });
+      const text = await fetch(file).then((r) => (r.ok ? r.text() : ''), () => '');
+      // The visitor may have chosen another one meanwhile; without the text the file is left
+      if (queryDatabase.value !== database) return;
+      byId('queryText').textContent = text;
+      byId('queryCopy').disabled = !text;
+    }
+    sqlQuery.addEventListener('toggle', () => { if (sqlQuery.open) showQuery(); });
+    queryDatabase.addEventListener('change', showQuery);
   }
 
   // Cards fade in. Only now hide them: without this script everything stays visible

@@ -11,6 +11,7 @@ import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.OwnSqlScripts
+import org.ermaster2.erm.SchemaQuery
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
@@ -25,6 +26,7 @@ import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.SqlBlock
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.DynamicContainer
@@ -109,10 +111,10 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
     protected inner class Server(val container: GenericContainer<*>) {
         private val databases = AtomicInteger()
 
-        fun connect(database: String = ""): Connection {
+        fun connect(database: String = "", user: String = "root"): Connection {
             val driver = org.mariadb.jdbc.Driver()
             val properties = Properties().apply {
-                setProperty("user", "root"); setProperty("password", PASSWORD); setProperty("sslMode", sslMode); setProperty("allowMultiQueries", "true")
+                setProperty("user", user); setProperty("password", PASSWORD); setProperty("sslMode", sslMode); setProperty("allowMultiQueries", "true")
             }
             return driver.connect("jdbc:mariadb://${container.host}:${container.getMappedPort(3306)}/$database", properties)
         }
@@ -174,6 +176,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                         DynamicTest.dynamicTest("sample model") { sample(server, image) },
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server, image) },
                         DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
+                        DynamicTest.dynamicTest("query of the website") { websiteQuery(server, image) },
                         DynamicTest.dynamicTest("own SQL") { ownSql(server) },
                         DynamicTest.dynamicTest("own SQL of imported scripts") { importedOwnSql(server, image) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server, image) },
@@ -240,6 +243,93 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             val fromDump = DdlImporter.import(dump, database)
             assertEquals(emptyList(), fromDump.warnings)
             storedModel.assertKeeps(back.diagram, fromDump.diagram)
+            query(c, image, back.diagram, "features")
+        }
+    }
+
+    /** The query of the website reads what the import from the database reads ([expected]). */
+    private fun query(c: Connection, image: String, expected: Diagram, name: String) =
+        SchemaQuery.assertReads(c, storedModel, expected, outDir.resolve("query-${image.substringAfter(':')}").resolve("$name.sql"))
+
+    /** Quotes and backslashes in expressions, generated values, partitions, views: the same as from the dump, also under another `sql_mode`. */
+    private fun websiteQuery(server: Server, image: String) {
+        val db = server.database()
+        server.connect(db).use { c ->
+            c.run(
+                """
+                CREATE TABLE item (
+                    id int PRIMARY KEY, a varchar(20) DEFAULT 'x\\y''z' CHECK (a REGEXP '^\\d+\\.''x'), b varchar(20) DEFAULT (concat('\\', '''')),
+                    c varchar(50) GENERATED ALWAYS AS (concat(a, '\\n''"')) STORED, d varchar(9) DEFAULT 'NULL',
+                    at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3), place point, flags bit(4) DEFAULT b'101', KEY a_start (a(4))
+                );
+                CREATE TABLE part (id int NOT NULL PRIMARY KEY) PARTITION BY HASH (id) PARTITIONS 4;
+                CREATE TABLE part_range (id int NOT NULL PRIMARY KEY) PARTITION BY RANGE (id) (PARTITION low VALUES LESS THAN (10), PARTITION `the rest` VALUES LESS THAN MAXVALUE);
+                CREATE TABLE part_list (id int NOT NULL, kind varchar(5) NOT NULL, PRIMARY KEY (id, kind)) PARTITION BY LIST COLUMNS (kind) (PARTITION a VALUES IN ('a', 'b'), PARTITION c VALUES IN ('c'));
+                CREATE VIEW item_text AS SELECT item.id, 'x\\y''z' AS text FROM item;
+                """.trimIndent(),
+            )
+            val fromDump = DdlImporter.import(server.dump(db), database)
+            fun List<String>.withoutLines() = map { it.replace(Regex("^Zeile \\d+: "), "") }.sorted()
+            fun views(d: Diagram) = d.tables.filter { it.isView }.map { it.name to it.view!!.sql }
+            fun check(name: String) {
+                val back = SchemaQuery.import(c, database, outDir.resolve("query-${image.substringAfter(':')}").resolve("$name.sql"))
+                assertEquals(fromDump.warnings.withoutLines(), back.warnings.withoutLines())
+                assertEquals(1, back.warnings.size, "the prefix length: ${back.warnings}")
+                storedModel.assertKeeps(fromDump.diagram, back.diagram)
+                assertEquals(views(fromDump.diagram), views(back.diagram))
+            }
+            check("special")
+            // the partitions are options of the table: exported they are created again
+            val partitions = "SELECT TABLE_NAME, PARTITION_NAME, PARTITION_METHOD, PARTITION_EXPRESSION, PARTITION_DESCRIPTION FROM information_schema.PARTITIONS " +
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'part%' ORDER BY TABLE_NAME, PARTITION_ORDINAL_POSITION"
+            val back = SchemaQuery.import(c, database, outDir.resolve("query-${image.substringAfter(':')}").resolve("special.sql")).diagram
+            server.connect(server.database()).use { again ->
+                again.run(MysqlDdlGenerator.generate(back.copy(tables = back.tables.filter { it.name.startsWith("part") }, relationships = emptyList())))
+                assertEquals(8, c.rows(partitions).size)
+                assertEquals(c.rows(partitions), again.rows(partitions))
+            }
+            c.run("SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES'")
+            check("special-no-escapes")
+            // an account that may read data, but not the queries of views, and in MariaDB not what foreign keys do
+            c.run("CREATE TABLE part_parent (id int PRIMARY KEY, CHECK (id > 0))")
+            c.run("CREATE TABLE item_ref (a int PRIMARY KEY, CONSTRAINT item_ref_fk FOREIGN KEY (a) REFERENCES part_parent (id) ON DELETE CASCADE)")
+            c.run("CREATE USER IF NOT EXISTS reader IDENTIFIED BY '$PASSWORD'")
+            c.run("GRANT SELECT ON $db.* TO reader")
+            server.connect(db, "reader").use { reader ->
+                val back = SchemaQuery.import(reader, database, outDir.resolve("query-${image.substringAfter(':')}").resolve("special-reader.sql"))
+                assertTrue(Txt.ddlImporter.queryHidden(names = if (database == Database.MARIADB) "item_text, ON DELETE, ON UPDATE" else "item_text") in back.warnings, "${back.warnings}")
+                assertEquals(setOf("item", "part", "part_range", "part_list", "part_parent", "item_ref"), back.diagram.tables.map { it.name }.toSet())
+                assertEquals(1, back.diagram.relationships.size)
+                assertEquals(1, back.diagram.tables.single { it.name == "part_parent" }.checkConstraints.size)
+            }
+            if (database == Database.MARIADB) versioned(server, image)
+            // a table named like the database
+            c.run("CREATE TABLE $db (id int)")
+            c.run("CREATE VIEW same_name AS SELECT id FROM $db")
+            assertTrue(SchemaQuery.run(c, database).lines().any { it.startsWith("CREATE VIEW `same_name`") && "from `$db`.`$db`" in it })
+        }
+    }
+
+    /** MariaDB: tables with a history. */
+    private fun versioned(server: Server, image: String) {
+        val db = server.database()
+        server.connect(db).use { c ->
+            c.run("CREATE TABLE plain (id int PRIMARY KEY) WITH SYSTEM VERSIONING")
+            c.run("CREATE TABLE named (id int PRIMARY KEY, s timestamp(6) GENERATED ALWAYS AS ROW START, e timestamp(6) GENERATED ALWAYS AS ROW END, PERIOD FOR SYSTEM_TIME (s, e)) WITH SYSTEM VERSIONING")
+            val fromDump = DdlImporter.import(server.dump(db), database)
+            val back = SchemaQuery.import(c, database, outDir.resolve("query-${image.substringAfter(':')}").resolve("versioned.sql"))
+            fun said(d: Diagram) = d.tables.map { t -> listOf(t.name, "WITH SYSTEM VERSIONING" in t.rawOptions, t.columns.map { it.name + it.rawConstraint }, t.rawConstraints) }
+            assertEquals(said(fromDump.diagram), said(back.diagram))
+            assertEquals(emptyList(), fromDump.warnings + back.warnings)
+            val named = back.diagram.tables.single { it.name == "named" }
+            assertEquals(listOf("id", "s", "e"), named.columns.map { it.name })
+            assertEquals(listOf("GENERATED ALWAYS AS ROW START", "GENERATED ALWAYS AS ROW END"), named.columns.drop(1).map { it.rawConstraint })
+            assertEquals(named.columns.map { it.rawConstraint }, MysqlImporter.import(c, expected = database).diagram.tables.single { it.name == "named" }.columns.map { it.rawConstraint })
+            // the export creates them again
+            server.connect(server.database()).use { again ->
+                again.run(MysqlDdlGenerator.generate(back.diagram))
+                assertEquals(SchemaQuery.run(c, database), SchemaQuery.run(again, database))
+            }
         }
     }
 
@@ -261,6 +351,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
             val fromDump = DdlImporter.import(dump, database)
             assertEquals(emptyList(), fromDump.warnings)
             storedModel.assertKeeps(back.diagram, fromDump.diagram)
+            query(c, image, back.diagram, "japanese")
         }
     }
 
@@ -453,6 +544,7 @@ abstract class MysqlFamilyDatabaseTest(protected val database: Database) {
                 assertEquals(emptyList(), fromDump.warnings)
                 storedModel.assertKeeps(back.diagram, fromDump.diagram)
             }
+            query(c, image, back.diagram, TestCorpus.label(file).substringBeforeLast('.'))
         }
     }
 

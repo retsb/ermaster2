@@ -1,5 +1,6 @@
 package org.ermaster2.postgres
 
+import org.ermaster2.dbimport.DbImportResult
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dbimport.PostgresImporter
 import org.ermaster2.dialect.ModelCheck
@@ -9,6 +10,7 @@ import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.OwnSqlScripts
+import org.ermaster2.erm.SchemaQuery
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.erm.withStoredSchemas
@@ -498,14 +500,41 @@ class PostgresDatabaseTest {
                     }
                 }
             }
+            val websiteQuery = DynamicTest.dynamicTest("query of the website names every schema") {
+                db.createConnection("").use { conn ->
+                    reset(conn)
+                    conn.createStatement().use {
+                        it.execute(
+                            "CREATE SCHEMA shop; CREATE TYPE shop.mood AS ENUM ('ok'); CREATE TABLE shop.item (id int PRIMARY KEY, m shop.mood, n text DEFAULT 'x'); " +
+                                "CREATE TABLE public.item (id int); CREATE VIEW shop.v AS SELECT id FROM shop.item; " +
+                                "CREATE TABLE shop.child () INHERITS (shop.item); ALTER TABLE shop.child ALTER n SET DEFAULT 'y'; " +
+                                "CREATE TABLE shop.plain () INHERITS (shop.item); ALTER TABLE shop.plain ALTER n DROP DEFAULT, ALTER m SET NOT NULL",
+                        )
+                    }
+                    val usual = SchemaQuery.run(conn, Database.POSTGRESQL)
+                    conn.createStatement().use { it.execute("SET search_path TO shop") }
+                    assertEquals(usual, SchemaQuery.run(conn, Database.POSTGRESQL), "whatever the search path is")
+                    assertTrue("FROM shop.item" in usual && "m shop.mood" in usual, usual)
+                    assertEquals("shop", conn.createStatement().use { st -> st.executeQuery("SHOW search_path").use { it.next(); it.getString(1) } }, "the setting of the session stays")
+                    conn.createStatement().use { it.execute("RESET search_path") }
+                    val child = DdlImporter.import(usual, Database.POSTGRESQL).diagram.tables.single { it.name == "child" }
+                    assertEquals(ColumnDefault.Literal("y"), child.columns.single { it.name == "n" }.default)
+                    val plain = DdlImporter.import(usual, Database.POSTGRESQL).diagram.tables.single { it.name == "plain" }
+                    assertEquals(null, plain.columns.single { it.name == "n" }.default)
+                    assertEquals(listOf("id", "m"), plain.columns.filter { it.notNull }.map { it.name })
+                    conn.createStatement().use { it.execute("DROP SCHEMA shop CASCADE") }
+                }
+            }
             val handWritten = DynamicTest.dynamicTest("import of a hand-written schema") {
                 db.createConnection("").use { conn ->
                     reset(conn)
                     conn.createStatement().use { it.execute("DROP SCHEMA IF EXISTS shop CASCADE; DROP SCHEMA IF EXISTS other CASCADE;") }
                     conn.createStatement().use { it.execute(handWrittenSchema) }
                     var dump = ""
+                    var query: DbImportResult? = null
                     val result = try {
                         dump = dump(db)
+                        query = SchemaQuery.import(conn, Database.POSTGRESQL, outDir.resolve("query-hand-written.sql"))
                         PostgresImporter.import(conn, listOf("shop", "missing"))
                     } finally {
                         conn.createStatement().use { it.execute("DROP SCHEMA shop CASCADE; DROP SCHEMA other CASCADE;") }
@@ -531,6 +560,18 @@ class PostgresDatabaseTest {
                             "Rechte als eigenes SQL übernommen (1 Anweisung(en) wie GRANT oder REVOKE).",
                         ),
                         fromDump.warnings.map { it.replace(Regex("^Zeile \\d+: "), "") },
+                    )
+                    // the query of the website: the same, apart from what it leaves out (functions, triggers, privileges)
+                    val fromQuery = query!!.diagram
+                    val inShop = fromQuery.tables.filter { fromQuery.schemaOf(it) == "shop" }.map { it.id }.toSet()
+                    storedModel.assertKeeps(d, fromQuery.copy(
+                        tables = fromQuery.tables.filter { it.id in inShop },
+                        relationships = fromQuery.relationships.filter { it.childTableId in inShop && it.parentTableId in inShop },
+                    ))
+                    fun List<String>.withoutLines() = map { it.replace(Regex("^Zeile \\d+: "), "") }.sorted()
+                    assertEquals(
+                        fromDump.warnings.withoutLines().filter { w -> listOf("Funktion(en)", "Trigger", "Rechte").none { it in w } },
+                        query!!.warnings.withoutLines(),
                     )
                     assertEquals(
                         listOf(
@@ -583,7 +624,7 @@ class PostgresDatabaseTest {
                     assertTrue(!itemRooms.view!!.materialized && "LEFT JOIN shop.room r ON r.id = i.id" in itemRooms.view!!.sql, itemRooms.view!!.sql)
                 }
             }
-            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, extensions, ownSql, rowSecurity, importedOwnSql, defaultClasses, methodRules, checkedTypes, handWritten) + files.map { file ->
+            DynamicContainer.dynamicContainer(image, listOf(features, japanese, keyOrder, defaultSchema, inherited, uniqueTargets, views, derived, types, pgvector, extensions, ownSql, rowSecurity, importedOwnSql, defaultClasses, methodRules, checkedTypes, websiteQuery, handWritten) + files.map { file ->
                 DynamicTest.dynamicTest(TestCorpus.label(file)) {
                     val diagram = TestCorpus.loadFor(file, Database.POSTGRESQL)
                     Files.createDirectories(outDir)
@@ -629,6 +670,8 @@ class PostgresDatabaseTest {
         val fromDump = DdlImporter.import(dump(db), Database.POSTGRESQL)
         assertEquals(emptyList(), fromDump.warnings)
         storedModel.assertKeeps(first.diagram, fromDump.diagram)
+        // and so does the query of the website
+        SchemaQuery.assertReads(conn, storedModel, first.diagram, outDir.resolve("query-${diagram.tables.first().name}.sql"))
         reset(conn)
         conn.createStatement().use { it.execute(PostgresDdlGenerator.generate(first.diagram)) }
         val second = PostgresImporter.import(conn)

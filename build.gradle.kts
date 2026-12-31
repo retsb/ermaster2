@@ -200,6 +200,9 @@ subprojects {
         systemProperty("ermaster2.corpus", rootProject.file("corpus").absolutePath)
         // input for the build cache besides the code
         inputs.dir(rootProject.file("corpus")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("corpus")
+        // the queries of the website that read a schema, run by the database tests (#244)
+        systemProperty("ermaster2.queries", rootProject.file("site/queries").absolutePath)
+        inputs.dir(rootProject.file("site/queries")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("queries")
         testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     }
 

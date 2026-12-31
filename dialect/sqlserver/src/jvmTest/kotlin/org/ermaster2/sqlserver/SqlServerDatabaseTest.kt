@@ -9,6 +9,7 @@ import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.OwnSqlScripts
+import org.ermaster2.erm.SchemaQuery
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
@@ -22,6 +23,7 @@ import org.ermaster2.model.ReferentialAction
 import org.ermaster2.model.SqlBlock
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
+import org.ermaster2.model.Txt
 import org.ermaster2.model.ViewDefinition
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.DynamicContainer
@@ -173,6 +175,7 @@ class SqlServerDatabaseTest {
                         DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
                         DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
                         DynamicTest.dynamicTest("computed columns") { computedColumns(server) },
+                        DynamicTest.dynamicTest("query of the website by an account that only reads") { queryByReader(server) },
                         DynamicTest.dynamicTest("own SQL") { ownSql(server) },
                         DynamicTest.dynamicTest("own SQL of imported scripts") { importedOwnSql(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
@@ -225,6 +228,7 @@ class SqlServerDatabaseTest {
                 },
             )
             storedModel.assertKeeps(stored, back.diagram)
+            query(server, c, back.diagram, "features")
 
             assertEquals(
                 listOf("active_customer V", "customer U", "purchase U", "tag U"),
@@ -273,6 +277,7 @@ class SqlServerDatabaseTest {
             val fromFile = DdlImporter.import(dump, Database.SQLSERVER)
             assertEquals(emptyList(), fromFile.warnings)
             storedModel.assertKeeps(SqlServerImporter.import(c).diagram, fromFile.diagram)
+            query(server, c, fromFile.diagram, "ssms")
         }
         // indexes inside CREATE TABLE
         server.asDev { c ->
@@ -282,6 +287,34 @@ class SqlServerDatabaseTest {
             assertEquals(emptyList(), fromFile.warnings)
             assertEquals(listOf("ix_a", "ix_ab", "ix_b"), fromFile.diagram.tables.single().indexes.map { it.name }.sorted())
             storedModel.assertKeeps(SqlServerImporter.import(c).diagram, fromFile.diagram)
+            query(server, c, fromFile.diagram, "inline-indexes")
+        }
+    }
+
+    /** The query of the website reads what the import from the database reads ([expected]), with line breaks as LF. */
+    private fun query(server: Server, c: Connection, expected: Diagram, name: String) =
+        SchemaQuery.assertReads(c, storedModel, expected.withLf(), server.outDir.resolve("query").resolve("$name.sql"))
+
+    private fun Diagram.withLf(): Diagram {
+        fun String.lf() = replace("\r\n", "\n")
+        return copy(tables = tables.map { t ->
+            t.copy(comment = t.comment.lf(), columns = t.columns.map { it.copy(comment = it.comment.lf()) }, indexes = t.indexes.map { it.copy(comment = it.comment.lf()) })
+        })
+    }
+
+    /** An account that may only read data gets every column, and the import says that definitions are missing. */
+    private fun queryByReader(server: Server) {
+        server.sa().use { it.run("IF SUSER_ID('reader') IS NULL CREATE LOGIN reader WITH PASSWORD = '$PASSWORD', CHECK_POLICY = OFF") }
+        server.asDev("readable") { c ->
+            c.run("CREATE TYPE dbo.code FROM varchar(10)")
+            c.run("CREATE TABLE item (id int PRIMARY KEY, c dbo.code NOT NULL, d int DEFAULT 1)")
+            c.run("CREATE VIEW item_view AS SELECT id FROM item")
+            server.sa().use { it.run("USE readable; CREATE USER reader FOR LOGIN reader; ALTER ROLE db_datareader ADD MEMBER reader;") }
+            server.connect("reader", PASSWORD, "readable").use { reader ->
+                val back = SchemaQuery.import(reader, Database.SQLSERVER, server.outDir.resolve("query").resolve("reader.sql"))
+                assertEquals(listOf("id", "c", "d"), back.diagram.tables.single().columns.map { it.name })
+                assertEquals(listOf(Txt.ddlImporter.queryHidden(names = "VIEW DEFINITION, [dbo].[item_view]")), back.warnings)
+            }
         }
     }
 
@@ -299,7 +332,7 @@ class SqlServerDatabaseTest {
             c.script(SqlServerDdlGenerator.generate(written.diagram), server.outDir.resolve("computed.sql"))
             c.run(insert)
             assertEquals(expected, c.lines(definitions) to c.values())
-            SqlServerImporter.import(c)
+            SqlServerImporter.import(c).also { query(server, c, it.diagram, "computed") }
         }
         assertEquals(emptyList(), read.warnings)
         assertEquals(listOf("int", "varchar(12)"), read.diagram.tables.single { it.name == "item" }.columns.filter { it.name in listOf("total", "label") }.map { it.type })
@@ -351,6 +384,14 @@ class SqlServerDatabaseTest {
             c.script(sql, server.outDir.resolve("own-sql-$file"))
             val created = c.lines("SELECT name FROM sys.objects WHERE type IN ('SO', 'FN', 'IF', 'TF', 'P', 'TR') AND is_ms_shipped = 0 UNION ALL SELECT name FROM sys.types WHERE is_user_defined = 1 UNION ALL SELECT name FROM sys.triggers WHERE parent_class = 0")
             assertEquals(d.sqlBlocks.map { it.name.substringBefore(" (").substringAfter('.') }.filter { it != "Rechte" }.sorted(), created.sorted(), file)
+            // the query of the website: the tables as the import from the database reads them, with the types and sequences they use
+            val fromQuery = SchemaQuery.import(c, Database.SQLSERVER, server.outDir.resolve("query").resolve("own-sql-$file")).diagram
+
+            // it names the schema of a type, the import does not
+            fun Diagram.plainTypes() = copy(tables = tables.map { t -> t.copy(columns = t.columns.map { it.copy(type = it.type.substringAfter("dbo.").lowercase()) }) })
+            storedModel.assertKeeps(SqlServerImporter.import(c).diagram.withLf().plainTypes(), fromQuery.plainTypes())
+            val used = c.lines("SELECT name FROM sys.sequences UNION ALL SELECT name FROM sys.types WHERE is_user_defined = 1 AND is_table_type = 0")
+            assertEquals(used.sorted(), fromQuery.sqlBlocks.map { it.name.substringAfter('.') }.sorted(), file)
         }
     }
 
@@ -380,6 +421,7 @@ class SqlServerDatabaseTest {
             val back = SqlServerImporter.import(c)
             assertEquals(emptyList(), back.warnings)
             storedModel.assertKeeps(diagram, back.diagram)
+            query(server, c, back.diagram, "japanese")
             val fromFile = DdlImporter.import(sql, Database.SQLSERVER)
             assertEquals(emptyList(), fromFile.warnings)
             storedModel.assertKeeps(diagram, fromFile.diagram)
@@ -629,6 +671,7 @@ class SqlServerDatabaseTest {
                 val back = SqlServerImporter.import(c)
                 assertEquals(emptyList(), back.warnings)
                 storedModel.assertKeeps(diagram, back.diagram)
+                query(server, c, back.diagram, TestCorpus.label(file).substringBeforeLast('.'))
             }
         } finally {
             server.corpusSlots.release()

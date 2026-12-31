@@ -53,7 +53,7 @@ object DdlImporter {
      * (`SET search_path`, `SET SCHEMA`, `CURRENT_SCHEMA`, or its qualified names: the usual schema, else the one most tables name).
      */
     fun import(sql: String, database: Database, existing: List<Table> = emptyList(), defaultSchema: String? = null): DbImportResult =
-        Reader(sql, database, existing, defaultSchema).read()
+        copiedResult(sql).let { text -> Reader(text, database, existing, defaultSchema).read().let { it.copy(warnings = queryNotes(text) + it.warnings) } }
 
     /**
      * Storage parameters of an index (`m='16'`, `m = 16` or `m=16` each) in the model's spelling `m = 16, ef_construction = 64`:
@@ -73,9 +73,11 @@ object DdlImporter {
 
     /**
      * The database a script is most likely written for (by the `ddlMarkers` of the configurations); `null` = no hint.
+     * The result of a query of the website names it in its heading.
      * Different markers count first: one that several databases share (`COMMENT ON`) may appear a hundred times.
      */
     fun guessDatabase(sql: String): Database? {
+        QUERY_HEADING.find(copiedResult(sql.take(HEADING_LENGTH)))?.let { m -> Database.entries.firstOrNull { DialectConfig.of(it).name == m.groupValues[1] }?.let { return it } }
         // searching for a word is much faster than the expression, above all in the browser (#244); MySQL and MariaDB share markers
         val text = withoutData(sql)
         val lower = text.lowercaseAscii()
@@ -116,6 +118,60 @@ object DdlImporter {
         return text.toString()
     }
 
+    /**
+     * The result of a query in `site/queries/` (#244) as tools copy it, without what they add: quotes around every row (pgAdmin), the number of
+     * rows below, the heading of H2's `SCRIPT`. Every line stays in its place. Any other script stays as it is.
+     */
+    private fun copiedResult(sql: String): String {
+        var text = sql
+        if (text.firstOrNull { !it.isWhitespace() } == '"') {
+            val lines = text.split("\n").map { it.trim() }
+            // a row may be cut off at the end of [sql]
+            if (lines.dropLast(1).all { it.isEmpty() || isQuotedRow(it) }) text = lines.joinToString("\n") { unquoted(it) }
+        }
+        // some tools quote only the rows with a comma or a quote
+        if (QUERY_HEADING.containsMatchIn(text) || QUERY_END.containsMatchIn(text)) text = text.split("\n").joinToString("\n") { row -> row.trim().let { if (isQuotedRow(it)) unquoted(it) else row } }
+        if (H2_HEADING.containsMatchIn(text)) text = text.replaceFirst("SCRIPT", "")
+        else if (!QUERY_HEADING.containsMatchIn(text) && !H2_START.containsMatchIn(text) && !QUERY_END.containsMatchIn(text)) return text
+        return ROW_COUNT.replace(text, "")
+    }
+
+    private fun unquoted(row: String) = row.removePrefix("\"").removeSuffix("\"").replace("\"\"", "\"")
+
+    /** In quotes, with those inside doubled; no expression, since those overflow the stack in a long row. */
+    private fun isQuotedRow(row: String): Boolean {
+        if (row.length < 2 || row.first() != '"' || row.last() != '"') return false
+        var i = 1
+        while (i < row.length - 1) {
+            if (row[i] == '"') {
+                if (row[i + 1] != '"' || i + 1 == row.length - 1) return false
+                i++
+            }
+            i++
+        }
+        return true
+    }
+
+    /** What the result of a query in `site/queries/` says about itself: tools show only so many rows, and an account may not see everything. */
+    private fun queryNotes(result: String): List<String> {
+        val hidden = QUERY_HIDDEN.findAll(result).map { it.groupValues[1].trim() }.toList()
+        return listOfNotNull(
+            Txt.ddlImporter.queryResultCutOff.takeIf { QUERY_HEADING.containsMatchIn(result) && !QUERY_END.containsMatchIn(result) },
+            if (hidden.isEmpty()) null else Txt.ddlImporter.queryHidden(names = hidden.joinToString(", ")),
+        )
+    }
+
+    private val QUERY_END = Regex("""(?m)^[ \t]*-- ERMaster2: end[ \t]*\r?$""")
+    private val QUERY_HIDDEN = Regex("""(?m)^[ \t]*-- ERMaster2: hidden ([^\r\n]+)""")
+
+    /** The heading of the result: it says which database wrote the statements. */
+    private val QUERY_HEADING = Regex("""^\s*-- ERMaster2: (\w+(?: \w+)?)[ \t]*(?:\r?\n|$)""")
+    private val H2_HEADING = Regex("""^\s*SCRIPT[ \t]*\r?\n(?=\s*-- H2 )""")
+    private val H2_START = Regex("""^\s*-- H2 \d""")
+
+    /** `(12 rows)`, `(12 rows, 3 ms)`, `(12 rows affected)`, `(12 Zeilen)`, `12 rows selected.` */
+    private val ROW_COUNT = Regex("""\n[ \t]*(\(\d+ rows?(\(s\))?( affected|, \d+ ms)?\)|\(\d+ [^()\r\n]{1,40}\)|\d+ rows selected\.)\s*$""")
+    private const val HEADING_LENGTH = 1000
     private const val GUESS_LENGTH = 200_000
     private const val DATA_LENGTH = 200
     private const val DATA_STARTS = 200
@@ -1426,6 +1482,8 @@ object DdlImporter {
                 try {
                     when {
                         head.kind == Token.Kind.WORD && head.text.uppercase() in constraintStart -> tableConstraint(s, holder, Cursor(sql, item), primaryKey)
+                        mysql && head.isWord("PERIOD") && item.getOrNull(1)?.isWord("FOR") == true ->
+                            holder.table = holder.table.copy(rawConstraints = holder.table.rawConstraints + modelSql(SqlTokens.text(sql, item)))
                         head.isWord("LIKE") -> warn(s.line, Txt.ddlImporter.likeNotTakenOver(table = display(name)))
                         else -> column(s, holder, Cursor(sql, item), if (inlineComments) comment else "")
                     }
@@ -1618,6 +1676,10 @@ object DdlImporter {
                             // Oracle: MINVALUE 1 MAXVALUE … INCREMENT BY 1 START WITH 1 CACHE 20 NOORDER …
                             if (oracle) while (!c.done && !(c.peek()!!.kind == Token.Kind.WORD && c.peek()!!.text.uppercase() in columnKeywords)) c.k++
                             column = column.copy(identity = if (always) Identity.ALWAYS else Identity.BY_DEFAULT)
+                        } else if (mysql && c.accept("ROW")) {
+                            // MariaDB: a table with a history
+                            require(c.accept("START") || c.accept("END"))
+                            raw += modelSql(SqlTokens.text(sql, c.t.subList(from, c.k)))
                         } else {
                             c.group()
                             if (!c.accept("STORED")) c.accept("VIRTUAL")

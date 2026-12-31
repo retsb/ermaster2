@@ -19,5 +19,5 @@ Like the user manual, these exist in German and English; keep both in step.
   (screenshot `erm-import.png` from `ReadmeShotTest`). A new one also goes into `sitemap.xml` and `GUIDES` in `SiteExamplesTest`.
   The text field for SQL (`#sql`, #244) and the schemas below it: `site/app.js` hands the text to the web editor, `assemble-site.sh` copies the scripts the pages link to from `corpus/public/`, `browserTest`
   goes the whole way. Numbers and "left out" follow `expected.txt`; the column on the export follows the database tests (`own SQL of imported scripts`, `known-differences-conversion.tsv`): check it when the
-  importer or those change. The German page says "du".
+  importer or those change. `site/queries/<database>.sql` read a schema (`SchemaQuery` in the database tests; a change runs that database, `affected.sh`): what they leave out stands beside them in both pages, keep it true. The German page says "du".
   Its SQL examples are exports of the models in `site/examples/` (`SiteExamplesTest` in `cli` compares them); its clip comes from `AiClipTest` in `app` (`.claude/rules/app.md`).
