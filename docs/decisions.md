@@ -126,7 +126,7 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   it, so a guard behind each batch, also behind those of own SQL, rolls back and switches the execution off (`SET NOEXEC ON`). A column must not have a key, index, check or
   default while its type or nullability changes (`sp_rename` only returns that it has failed, so the script checks that each time); they are dropped and added again. Which types `ALTER COLUMN` converts is in `SqlServerTypes.converts`, checked against the server for all
   pairs; for the others the column is replaced, as a comment. `IDENTITY` cannot come or go, so the table gets a new one with a copy of the rows. Unnamed constraints are found with
-  `is_system_named`. A table moves to another schema with `ALTER SCHEMA … TRANSFER`. Limits: those of H2; computed columns, which the model does not have for SQL Server.
+  `is_system_named`. A table moves to another schema with `ALTER SCHEMA … TRANSFER`. A computed column that becomes ordinary goes through a new column with its values, in the old type where the model knows it. Limits: those of H2.
 - The migration script for Oracle (`OracleMigration`, 2026-12-29, #203) finds unnamed constraints in PL/SQL blocks. The names in them are variables, so that all blocks share one query:
   Oracle takes longer to parse a query over its dictionary than to run it. Only a larger one of the same type counts as safe with rows (`OracleTypes.widens`, tried
   with values), and large objects not at all (`converts`, checked for all pairs). `NOT NULL` is changed after a look at the column where a key may have set it, as Oracle refuses what is there
@@ -298,8 +298,8 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   filtered unique indexes (`WHERE … IS NOT NULL`), except where a foreign key references them. Cascade paths are
   checked like SQL Server does (self reference, cycles, a second path); saving turns the refused actions into NO ACTION.
   Not checked: IDENTITY on `decimal`/`numeric` with a scale (SQL Server refuses it), `float(n)` with n ≤ 24 against
-  `real` in foreign keys. Not modeled: IDENTITY seed and step (always `(1,1)`), computed columns (raw text in the
-  model, plain columns on import), sequences, synonyms, triggers, columnstore/XML/spatial/full-text indexes,
+  `real` in foreign keys. Computed columns are free text (`AS (…) PERSISTED`, #254) and have no
+  type: the import from a database fills it in for information, the export and the migration leave it out. Not modeled: IDENTITY seed and step (always `(1,1)`), sequences, synonyms, triggers, columnstore/XML/spatial/full-text indexes,
   partitioning and filegroups. The import cannot tell a nonclustered primary key on a heap (warning); `vector`
   refuses a DEFAULT.
 

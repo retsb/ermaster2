@@ -333,6 +333,12 @@
             "id": "c42",
             "name": "document",
             "type": "xml"
+          },
+          {
+            "id": "c100",
+            "name": "balance",
+            "type": "",
+            "rawConstraint": "AS (total-paid)"
           }
         ],
         "indexes": [

@@ -467,6 +467,31 @@ class DdlImporterTest {
         assertEquals(listOf("b_check"), result.diagram.tables[1].checkConstraints.map { it.name })
     }
 
+    /** Before #255 the index at the table was a column named INDEX. */
+    @Test
+    fun `SQL Server indexes inside CREATE TABLE`() {
+        val sql = """
+            CREATE TABLE t (
+                INDEX ix_ab UNIQUE NONCLUSTERED ([a] DESC, b) INCLUDE (c) WHERE a > 0 WITH (FILLFACTOR = 90) ON [PRIMARY],
+                a int INDEX ix_a NOT NULL, b int NULL CONSTRAINT b_d DEFAULT 1 INDEX ix_b CLUSTERED WITH (PAD_INDEX = ON), c AS a + b INDEX ix_c, [index] int,
+                INDEX cs CLUSTERED COLUMNSTORE, INDEX h NONCLUSTERED HASH (a) WITH (BUCKET_COUNT = 8)
+            );
+            ALTER TABLE t ADD d int INDEX ix_d;
+            ALTER TABLE t ADD INDEX ix_e (d);
+        """.trimIndent()
+        val result = DdlImporter.import(sql, Database.SQLSERVER)
+        val t = result.diagram.tables.single()
+        assertEquals(listOf("a int true", "b int false", "c  false", "index int false", "d int false"), t.columns.map { "${it.name} ${it.type} ${it.notNull}" })
+        fun names(ids: List<String?>) = ids.map { id -> t.columns.single { it.id == id }.name }
+        assertEquals(
+            listOf("ix_a false null [a] []  null", "ix_b false clustered [b] [] pad_index = on null", "ix_c false null [c] []  null", "ix_ab true null [a, b] [c] fillfactor = 90 a > 0", "ix_d false null [d] []  null", "ix_e false null [d] []  null"),
+            t.indexes.map { "${it.name} ${it.unique} ${it.method} ${names(it.columns.map { c -> c.columnId })} ${names(it.includeColumnIds)} ${it.options} ${it.where}" },
+        )
+        assertEquals(listOf(true, false), t.indexes.single { it.name == "ix_ab" }.columns.map { it.descending })
+        assertEquals(2, result.warnings.size, result.warnings.toString())
+        assertTrue(result.warnings.any { "COLUMNSTORE" in it } && result.warnings.any { "HASH" in it }, result.warnings.toString())
+    }
+
     @Test
     fun `SQL Server columns that are NOT NULL without saying so`() {
         val sql = "CREATE TABLE t (a sysname, b sysname NULL, c int, d int NOT NULL, e varchar(5) NOT NULL);\n" +

@@ -308,9 +308,11 @@ is SQL Server from 2019 on (tested with SQL Server 2019 and 2025); ERMaster2 loa
 - **What SQL Server creates itself** stays out: names such as `PK__customer__3213E83F…` or `FK__tag__parent__693CA210`.
   A unique constraint or unique index over columns that may be NULL becomes NULLS NOT DISTINCT, since SQL Server admits
   only one NULL there.
+- **Computed columns** have their expression as free text of the column: `AS (price * amount)`, stored `AS (price * amount) PERSISTED`.
+  They need no type, as SQL Server determines it. If there is one, for example after an import, it is for information only.
 - **Not taken over** (listed in the import notes): sequences, triggers, functions and procedures, synonyms, own types
-  (columns keep the type name) and indexes of other kinds (columnstore, XML, spatial, full-text). Computed columns become
-  normal columns without the expression; IDENTITY with another seed or increment becomes `IDENTITY(1,1)`. If a table has
+  (columns keep the type name) and indexes of other kinds (columnstore, XML, spatial, full-text).
+  IDENTITY with another seed or increment becomes `IDENTITY(1,1)`. If a table has
   no clustered index but a nonclustered primary key, the export creates the primary key clustered; the import notes name
   such tables.
 

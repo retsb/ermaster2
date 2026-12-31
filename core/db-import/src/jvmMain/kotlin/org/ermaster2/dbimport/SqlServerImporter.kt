@@ -38,7 +38,7 @@ import java.util.Properties
  * `(getdate())`); brackets and the outer parentheses are taken off, `getdate()` becomes `CURRENT_TIMESTAMP` again.
  * Names SQL Server chose itself (`PK__…`, `FK__…`) stay out of the model. A unique constraint or unique index over
  * columns that may be NULL is NULLS NOT DISTINCT, as SQL Server keeps one NULL only. Sequences, triggers, routines,
- * own types, synonyms and other kinds of indexes are reported; computed columns become normal ones.
+ * own types, synonyms and other kinds of indexes are reported.
  */
 object SqlServerImporter {
 
@@ -140,35 +140,40 @@ object SqlServerImporter {
             val identities = query("SELECT object_id, column_id, CAST(seed_value AS bigint), CAST(increment_value AS bigint) FROM sys.identity_columns WHERE ${inObjects("object_id")}") {
                 (it.getInt(1) to it.getInt(2)) to (it.getLong(3) to it.getLong(4))
             }.toMap()
-            val computed = mutableListOf<String>()
+            val hidden = mutableListOf<String>()
             val ownTypes = mutableListOf<String>()
             val identitySteps = mutableListOf<String>()
             val byId = objects.associateBy { it.id }
             val columns = query(
                 """
                 SELECT c.object_id, c.column_id, c.name, t.name, t.is_user_defined, TYPE_NAME(c.system_type_id), c.max_length, c.precision, c.scale,
-                       c.is_nullable, c.collation_name, c.is_computed, d.definition
+                       c.is_nullable, c.collation_name, c.is_computed, d.definition, cc.definition, cc.is_persisted
                 FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
                 LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id
+                LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id
                 WHERE ${inObjects("c.object_id")} ORDER BY c.object_id, c.column_id
                 """.trimIndent(),
             ) { rs ->
                 val relation = byId.getValue(rs.getInt(1))
                 val name = rs.getString(3)
                 val where = qualified(relation.schema, relation.name) + "." + name
-                if (rs.getBoolean(12)) computed += where
+                // NULL without the right to see the definition
+                val computed = rs.getString(14)?.let { SqlServerSpelling.computed(it, persisted = rs.getBoolean(15)) }
+                if (rs.getBoolean(12) && computed == null) hidden += where
                 if (rs.getBoolean(5)) ownTypes += "$where (${rs.getString(4)})"
                 val identity = identities[relation.id to rs.getInt(2)]
                 if (identity != null && identity != (1L to 1L) && !relation.view) identitySteps += where
                 val columnCollation = rs.getString(11)?.takeIf { !it.equals(collation, ignoreCase = true) }
                 relation.id to Column(
-                    id = id("c"), name = name, type = spell(rs), notNull = !rs.getBoolean(10),
-                    default = rs.getString(13)?.let { defaultOf(it) }, collation = columnCollation,
+                    id = id("c"), name = name, type = spell(rs),
+                    // of the others only the database says whether they take NULL
+                    notNull = !rs.getBoolean(10) && (computed == null || rs.getBoolean(15)), rawConstraint = computed.orEmpty(),
+                    default = rs.getString(13)?.let { defaultOf(it) }, collation = columnCollation.takeIf { computed == null },
                     comment = comments[Triple(1, relation.id, rs.getInt(2))].orEmpty(),
                     identity = if (identity != null) Identity.AUTOINCREMENT else null,
                 ).also { columnIds[relation.id to rs.getInt(2)] = it }
             }.groupBy({ it.first }, { it.second })
-            if (computed.isNotEmpty()) warn(Txt.sqlServerImporter.computedColumnsPlain(columns = computed.joinToString(", ")))
+            if (hidden.isNotEmpty()) warn(Txt.sqlServerImporter.computedColumnsPlain(columns = hidden.joinToString(", ")))
             if (identitySteps.isNotEmpty()) warn(Txt.sqlServerImporter.identityStartStepNotTaken(columns = identitySteps.joinToString(", ")))
             if (ownTypes.isNotEmpty()) warn(Txt.common.notTakenOver(count = ownTypes.size, what = Txt.common.ownTypeColumnsKeepType, names = ownTypes.joinToString(", ")))
 

@@ -1,5 +1,6 @@
 package org.ermaster2.sqlserver
 
+import org.ermaster2.edit.SchemaDiff
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnDefault
@@ -10,6 +11,7 @@ import org.ermaster2.model.SqlBlock
 import org.ermaster2.model.SqlPosition
 import org.ermaster2.model.Table
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -23,6 +25,19 @@ class SqlServerMigrationTest {
     }
 
     private fun table(vararg columns: Column) = Diagram(database = Database.SQLSERVER, tables = listOf(Table("t", "t", Bounds(0, 0), columns = columns.toList())))
+
+    @Test
+    fun `a computed column that becomes ordinary does not lose values without a word`() {
+        fun model(type: String, expression: String) = Diagram(database = Database.SQLSERVER, tables = listOf(Table("t", "t", Bounds(0, 0), columns = listOf(Column("n", "n", "int"), Column("g", "g", type, rawConstraint = expression)))))
+        val known = SqlServerMigration.generate(model("decimal(10,2)", "AS (n * 1.25)"), model("int", ""))
+        assertTrue("ADD migration_tmp decimal(10,2) NULL;" in known && "-- ALTER TABLE t ALTER COLUMN g int NULL;" in known, known)
+        val unknown = SqlServerMigration.generate(model("", "AS (n * 1.25)"), model("int", ""))
+        assertTrue("ADD migration_tmp int NULL;" in unknown && "Das Modell kennt den Typ dieser berechneten Spalte nicht" in unknown, unknown)
+        fun numbered(d: Diagram, identity: Identity?) = d.copy(tables = d.tables.map { t -> t.copy(columns = listOf(Column("id", "id", "int", notNull = true, identity = identity)) + t.columns) })
+        val copied = SqlServerMigration.generate(numbered(model("", "AS (n * 1.25)"), Identity.AUTOINCREMENT), numbered(model("int", ""), null))
+        assertTrue("INSERT INTO t (id, n, g)" in copied && "Das Modell kennt den Typ" in copied, copied)
+        assertEquals(emptyList(), SchemaDiff.of(model("", "AS (n * 2)"), model("int", "AS (n * 2)")).changes)
+    }
 
     @Test
     fun `every batch is guarded, also in own SQL`() {

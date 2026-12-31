@@ -312,9 +312,11 @@ mssql-jdbc.
 - **Was SQL Server selbst anlegt**, bleibt weg: Namen wie `PK__kunde__3213E83F…` oder `FK__tag__parent__693CA210`.
   Ein Unique-Constraint oder Unique-Index über Spalten, die NULL sein dürfen, wird NULLS NOT DISTINCT, weil SQL Server
   dort nur ein NULL zulässt.
+- **Berechnete Spalten** haben ihren Ausdruck als Freitext der Spalte: `AS (preis * menge)`, gespeichert `AS (preis * menge) PERSISTED`.
+  Sie brauchen keinen Typ, weil SQL Server ihn selbst bestimmt. Steht einer da, etwa nach dem Import, dient er nur zur Information.
 - **Nicht übernommen** (steht in den Import-Hinweisen): Sequenzen, Trigger, Funktionen und Prozeduren, Synonyme, eigene
-  Typen (Spalten behalten den Typnamen) und Indizes anderer Art (Columnstore, XML, räumlich, Volltext). Berechnete
-  Spalten werden normale Spalten ohne Ausdruck, IDENTITY mit anderem Start oder Schritt wird `IDENTITY(1,1)`. Hat eine
+  Typen (Spalten behalten den Typnamen) und Indizes anderer Art (Columnstore, XML, räumlich, Volltext).
+  IDENTITY mit anderem Start oder Schritt wird `IDENTITY(1,1)`. Hat eine
   Tabelle keinen Clustered-Index, aber einen nicht gruppierten Primärschlüssel, legt der Export den Primärschlüssel
   gruppiert an; die Import-Hinweise nennen solche Tabellen.
 

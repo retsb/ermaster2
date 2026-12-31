@@ -120,7 +120,7 @@ object ModelCheck {
                 if (!config.types.arrays && types.isArray(c.type)) {
                     error(t.id, Txt.modelCheck.hasNoArrayTypes(what = what, database = config.name), c.id, Field.TYPE)
                 } else when (types.classify(c.type)) {
-                    TypeCheck.Missing -> error(t.id, Txt.modelCheck.typeMissing(what = what), c.id, Field.TYPE)
+                    TypeCheck.Missing -> if (!config.isComputed(c)) error(t.id, Txt.modelCheck.typeMissing(what = what), c.id, Field.TYPE)
                     TypeCheck.Invalid -> error(t.id, Txt.modelCheck.invalidType(what = what, type = c.type), c.id, Field.TYPE)
                     TypeCheck.Unknown -> when {
                         OwnSql.simpleName(c.type) in ownTypes -> Unit
@@ -292,6 +292,8 @@ object ModelCheck {
             for (p in r.columns) {
                 val c = child.column(p.childColumnId) ?: continue
                 val pc = parent.column(p.parentColumnId) ?: continue
+                // the type of a computed column is known to the database only
+                if (listOf(c, pc).any { it.type.isBlank() && config.isComputed(it) }) continue
                 if (features.foreignKeyTypesIdentical) {
                     val problem = when {
                         !types.identical(c.type, pc.type) -> Txt.modelCheck.typeMismatch(what = what, table = child.name, column = c.name, type = c.type, parentTable = parent.name, parentColumn = pc.name, parentType = pc.type)

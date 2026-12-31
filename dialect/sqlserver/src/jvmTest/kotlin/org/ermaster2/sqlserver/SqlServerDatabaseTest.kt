@@ -172,6 +172,7 @@ class SqlServerDatabaseTest {
                         DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
                         DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
                         DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
+                        DynamicTest.dynamicTest("computed columns") { computedColumns(server) },
                         DynamicTest.dynamicTest("own SQL") { ownSql(server) },
                         DynamicTest.dynamicTest("own SQL of imported scripts") { importedOwnSql(server) },
                         DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
@@ -273,6 +274,40 @@ class SqlServerDatabaseTest {
             assertEquals(emptyList(), fromFile.warnings)
             storedModel.assertKeeps(SqlServerImporter.import(c).diagram, fromFile.diagram)
         }
+        // indexes inside CREATE TABLE
+        server.asDev { c ->
+            val script = "CREATE TABLE dbo.t (INDEX ix_ab UNIQUE NONCLUSTERED (a DESC, b) INCLUDE (d) WHERE a > 0 WITH (FILLFACTOR = 90), a int INDEX ix_a, b int NOT NULL INDEX ix_b CLUSTERED, d int)"
+            c.run(script)
+            val fromFile = DdlImporter.import(script, Database.SQLSERVER)
+            assertEquals(emptyList(), fromFile.warnings)
+            assertEquals(listOf("ix_a", "ix_ab", "ix_b"), fromFile.diagram.tables.single().indexes.map { it.name }.sorted())
+            storedModel.assertKeeps(SqlServerImporter.import(c).diagram, fromFile.diagram)
+        }
+    }
+
+    /** In every spelling SQL Server takes: a script, its export, the import from the database and that one's export say the same. */
+    private fun computedColumns(server: Server) {
+        val written = DdlImporter.import(COMPUTED, Database.SQLSERVER)
+        assertEquals(emptyList(), written.warnings)
+        assertEquals(emptyList(), ModelCheck.check(written.diagram).filter { it.isError }.map { it.message })
+        val definitions = "SELECT name, definition, CAST(is_persisted AS int), CAST(is_nullable AS int) FROM sys.computed_columns ORDER BY OBJECT_NAME(object_id), column_id"
+        fun Connection.values() = lines("SELECT total, label, state FROM item")
+        val insert = "INSERT INTO item (id, a, b) VALUES (1, 6, 7)"
+        val expected = server.asDev { c -> c.script(COMPUTED, server.outDir.resolve("computed-written.sql")); c.run(insert); c.lines(definitions) to c.values() }
+        assertEquals(listOf("42 AW1 New"), expected.second)
+        val read = server.asDev { c ->
+            c.script(SqlServerDdlGenerator.generate(written.diagram), server.outDir.resolve("computed.sql"))
+            c.run(insert)
+            assertEquals(expected, c.lines(definitions) to c.values())
+            SqlServerImporter.import(c)
+        }
+        assertEquals(emptyList(), read.warnings)
+        assertEquals(listOf("int", "varchar(12)"), read.diagram.tables.single { it.name == "item" }.columns.filter { it.name in listOf("total", "label") }.map { it.type })
+        server.asDev { c ->
+            c.script(SqlServerDdlGenerator.generate(read.diagram), server.outDir.resolve("computed-read.sql"))
+            c.run(insert)
+            assertEquals(expected, c.lines(definitions) to c.values())
+        }
     }
 
     /** Functions, triggers and types stand in batches of their own. */
@@ -301,14 +336,20 @@ class SqlServerDatabaseTest {
         // types that pubs makes with sp_addtype, which the import does not take over
         val types = if (file != "pubs.sql") emptyList() else listOf("id" to "varchar(11)", "tid" to "varchar(6)", "empid" to "char(9)")
             .map { (name, type) -> SqlBlock("type_$name", name, SqlPosition.BEFORE_TABLES, "CREATE TYPE $name FROM $type NOT NULL") }
-        val d = model.copy(sqlBlocks = types + model.sqlBlocks)
+        // needs a full-text index, which the import does not take over (and the container cannot create)
+        val fullText = model.sqlBlocks.filter { "FREETEXTTABLE" in it.sql }
+        assertEquals(if (file == "adventureworks.sql") listOf("uspSearchCandidateResumes") else emptyList(), fullText.map { it.name.substringAfter('.') }, file)
+        val d = model.copy(sqlBlocks = types + model.sqlBlocks - fullText)
         val sql = SqlServerDdlGenerator.generate(d)
         OwnSqlScripts.assertKeeps(d, sql)
-        // its tables need XML schemas and computed columns, which the model does not have
-        if (file == "adventureworks.sql") return@forEach
+        // the import does not take over XML schemas either
+        val schemas = Regex("""(?ims)^(?:CREATE|ALTER) XML SCHEMA COLLECTION \[(\w+)].*?(?=^GO\b)""").findAll(TestCorpus.scripts(Database.SQLSERVER).firstOrNull { it.fileName.toString() == file }?.let(Files::readString).orEmpty()).toList()
+        assertEquals(file == "adventureworks.sql", schemas.isNotEmpty(), file)
         server.asDev { c ->
+            schemas.map { it.groupValues[1] }.distinct().forEach { c.run("CREATE SCHEMA $it AUTHORIZATION dbo") }
+            schemas.forEach { c.run(it.value) }
             c.script(sql, server.outDir.resolve("own-sql-$file"))
-            val created = c.lines("SELECT name FROM sys.objects WHERE type IN ('SO', 'FN', 'IF', 'TF', 'P', 'TR') AND is_ms_shipped = 0 UNION ALL SELECT name FROM sys.types WHERE is_user_defined = 1")
+            val created = c.lines("SELECT name FROM sys.objects WHERE type IN ('SO', 'FN', 'IF', 'TF', 'P', 'TR') AND is_ms_shipped = 0 UNION ALL SELECT name FROM sys.types WHERE is_user_defined = 1 UNION ALL SELECT name FROM sys.triggers WHERE parent_class = 0")
             assertEquals(d.sqlBlocks.map { it.name.substringBefore(" (").substringAfter('.') }.filter { it != "Rechte" }.sorted(), created.sorted(), file)
         }
     }
@@ -350,7 +391,8 @@ class SqlServerDatabaseTest {
         StoredModel(
             "SQL Server",
             tableName = { listOfNotNull(it.schema, it.name).joinToString(".").lowercase() },
-            type = { SqlServerImporter.typeOf(it.type) },
+            // only the database knows the type of a computed column
+            type = { if (config.isComputed(it)) "" else SqlServerImporter.typeOf(it.type) },
             sql = ::sql,
             check = ::check,
             default = { d ->
@@ -594,6 +636,17 @@ class SqlServerDatabaseTest {
     }
 
     internal companion object {
+        private const val COMPUTED = """
+            CREATE TABLE item (
+                id int NOT NULL PRIMARY KEY, a int, b int,
+                total AS ([a]*[b]) PERSISTED,
+                label AS ISNULL('AW' + CONVERT(varchar(10), [id]), '') PERSISTED NOT NULL CONSTRAINT item_label UNIQUE,
+                state AS CASE WHEN a IS NULL THEN N'Gone' ELSE N'New' END,
+                twice AS a * 2 PERSISTED CHECK (twice > 0)
+            );
+            CREATE TABLE part (id int NOT NULL PRIMARY KEY, item varchar(12) NOT NULL REFERENCES item (label));
+        """
+
         const val PASSWORD = "Test1234!x"
 
         /** Connections that try the reserved words at the same time. */

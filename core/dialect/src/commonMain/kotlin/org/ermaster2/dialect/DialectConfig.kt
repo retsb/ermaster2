@@ -2,6 +2,7 @@ package org.ermaster2.dialect
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.ermaster2.model.Column
 import org.ermaster2.model.Database
 import org.ermaster2.model.DdlOptions
 import org.ermaster2.model.Diagram
@@ -70,6 +71,9 @@ data class DialectConfig(
         named.filter { d.schemaOf(it).equals(wanted, ignoreCase) }.ifEmpty { null }?.let { return it }
         return if (schema == null) named else named.filter { d.schemaOf(it) == null && schema.equals(identifiers.defaultSchema, ignoreCase) }
     }
+
+    /** Whether [c] is a computed column that has no type of its own; one that is given is for information only. */
+    fun isComputed(c: Column): Boolean = features.computedColumnsWithoutType && COMPUTED.containsMatchIn(c.rawConstraint)
 
     /** Schemas a script for [tables] (with their schemas resolved) creates: all but the one every database has. */
     fun schemasToCreate(tables: List<Table>): List<String> = tables.mapNotNull { it.schema?.ifBlank { null } }.distinct()
@@ -437,6 +441,8 @@ data class DialectConfig(
          * CHECK constraint (MySQL, MariaDB).
          */
         val checksExcludeForeignKeyActions: Boolean = false,
+        /** A computed column (free text `AS (…)`) has no type: the database derives it and refuses a written one (SQL Server). */
+        val computedColumnsWithoutType: Boolean = false,
         /** Key generation on one column per table only, and not together with a default (Oracle). */
         val singleKeyGeneration: Boolean = false,
         /**
@@ -556,6 +562,8 @@ data class DialectConfig(
     data class Examples(val tableOptions: String? = null, val freeConstraint: String? = null, val indexOptions: String? = null)
 
     companion object {
+        private val COMPUTED = Regex("""^\s*AS\b""", RegexOption.IGNORE_CASE)
+
         private val json = Json { ignoreUnknownKeys = true }
 
         /** One lazy value per database: parsed on first use, safe when several threads ask at once (MCP server, tests). */
