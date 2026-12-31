@@ -21,7 +21,7 @@ Examples of what matters here:
 - The JDBC driver download accepts a file whose checksum does not match.
 - The AI interface (MCP) answers without the token, or from another computer; its tools read or write other files than models
   and exports.
-- The web viewer runs script from a model file.
+- The web editor runs script from a model file.
 
 Known and not a vulnerability:
 

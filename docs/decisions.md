@@ -29,6 +29,10 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   (`web`) as its only implementation, so that another program around it (#240) can bring its own; `ownsFiles = false` takes the file menu and its shortcuts away. Changes of the open
   document from there go through `EditorState.onFileChanged`. Menu entries are written once for app and page (`MenuEntries`). Known limitations: a browser that only downloads does not tell
   whether the file was really stored, so the model counts as saved; an existing file of another kind (`.erm`) typed into the browser's save dialog is refused, but the browser may have emptied it by then; the file is not watched, only compared by its time before it is overwritten.
+- The web editor is a beta (2026-12-31, #227), so named in the manuals, README and website, not in the page itself. It is tested in Chromium, Firefox and WebKit by the module
+  `web-test` (Playwright for the JVM, so that no second tool chain is needed), task `browserTest`, outside of `build` because it downloads browsers. The tests find elements by the
+  description Compose writes into the page for screen readers (test tags are the `id` there). They hold only what needs a browser; the rest is in `PageUiTest`. Not covered:
+  Chromium's real file dialogs (replaced by functions of the test) and the real Safari.
 - Technology: Kotlin 2.5, Compose Multiplatform 1.13 (desktop), Gradle 9.9, JDK 25 (packages with Temurin 25).
 - Clean rewrite; ERMaster only serves as a reference for usability and for understanding the format.
 - `.erm` is import only. Own, deliberately incompatible format `.erm2`. No logical names,

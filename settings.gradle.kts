@@ -41,4 +41,5 @@ include(
     ":cli",
     ":app",
     ":web",
+    ":web-test",
 )

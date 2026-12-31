@@ -38,7 +38,7 @@ while IFS= read -r file; do
         # documentation, texts of the user interface, files on disk, unit tests: no database notices them
         "" | *.md | docs/* | LICENSE | .gitignore | .editorconfig | .git-blame-ignore-revs | .githooks/* | .claude/* | samples/* | site/*) ;;
         core/model/src/commonMain/texts/* | core/format/src/jvmMain/* | core/*/src/jvmTest/* | core/*/src/test/*) ;;
-        app/* | ui/* | cli/* | mcp/* | web/* | render/* | core/ai-ops/* | dialect/all/* | dialect/h2/* | dialect/sqlite/*) ;;
+        app/* | ui/* | cli/* | mcp/* | web/* | web-test/* | render/* | core/ai-ops/* | dialect/all/* | dialect/h2/* | dialect/sqlite/*) ;;
         # how the database tests themselves are started (this line stands before the next: * also matches a /)
         .github/workflows/build.yml | .github/affected.sh) add "$all" ;;
         .github/check-packages.sh | .github/assemble-site.sh | .github/workflows/release.yml | .github/workflows/pull-request.yml | .github/*.yml | .github/*.png | .github/ISSUE_TEMPLATE/*) ;;

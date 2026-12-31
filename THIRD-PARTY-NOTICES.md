@@ -47,7 +47,7 @@ running session only. The user may load a local driver jar instead.
 | [Oracle JDBC driver](https://www.oracle.com/database/technologies/appdev/jdbc.html) (ojdbc17) | 23.26.4.0.0 | Oracle Free Use Terms and Conditions |
 | [Microsoft JDBC Driver for SQL Server](https://github.com/microsoft/mssql-jdbc) (mssql-jdbc) | 13.6.3.jre11 | MIT |
 
-## Web viewer
+## Web editor
 
 | Component | Version | License |
 |---|---|---|
@@ -59,7 +59,7 @@ running session only. The user may load a local driver jar instead.
 
 ## Build and tests only (not distributed)
 
-Gradle (Apache-2.0), JUnit (EPL-2.0), Testcontainers (MIT), networknt json-schema-validator (Apache-2.0), the JDBC
+Gradle (Apache-2.0), JUnit (EPL-2.0), Testcontainers (MIT), Playwright (Apache-2.0; it downloads the browsers for the tests), networknt json-schema-validator (Apache-2.0), the JDBC
 drivers above as test dependencies, and the container images used by the database tests (PostgreSQL with pgvector,
 MySQL, MariaDB, Oracle Database Free from Docker Hub; SQL Server Developer edition from the Microsoft Container
 Registry), which are pulled by the tests and are not part of this repository.

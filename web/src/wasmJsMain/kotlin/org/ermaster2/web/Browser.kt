@@ -160,6 +160,24 @@ fun keepSelectionInText(): Unit = js(
     }""",
 )
 
+/** Compose draws the page with WebGL2; a browser without a usable graphics card or with hardware acceleration switched off may lack it. */
+fun hasWebGl2(): Boolean = js("!!document.createElement('canvas').getContext('webgl2')")
+
+/** Puts [text] and a link in the place of the loading text, when the user interface cannot start. */
+fun showInsteadOfPage(text: String, link: String, address: String): Unit = js(
+    """{
+        const e = document.getElementById('loading');
+        const a = document.createElement('a');
+        a.href = address;
+        a.textContent = link;
+        const p = document.createElement('p');
+        p.textContent = text;
+        e.className = 'problem';
+        e.setAttribute('role', 'alert');
+        e.replaceChildren(p, a);
+    }""",
+)
+
 /** Hides the loading text of the page once the user interface is there. */
 fun hideLoadingText(): Unit = js("{ const e = document.getElementById('loading'); if (e) e.remove(); }")
 

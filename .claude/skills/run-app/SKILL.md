@@ -28,4 +28,4 @@ Use the helper next to this file (`.claude/skills/run-app/app.sh`, run from the 
 - Stop only what the helper started (`stop`); do not kill other Java processes or the user's X server.
 
 Other ways to look at the UI: UI tests write screenshots to `app/build/test-output/` (headless, faster, reproducible);
-the web viewer is described in `.claude/rules/web.md`.
+the web editor is described in `.claude/rules/web.md`.

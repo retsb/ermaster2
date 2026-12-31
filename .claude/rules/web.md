@@ -1,6 +1,7 @@
 ---
 paths:
   - "web/**"
+  - "web-test/**"
   - "render/**"
 ---
 
@@ -17,14 +18,18 @@ paths:
   `python3 -m http.server`). The development build (`wasmJsBrowserDevelopmentExecutableDistribution`) has function
   names in stack traces.
 - Look at it in Chromium on Xvfb with `--use-angle=swiftshader --enable-unsafe-swiftshader` (WebGL2 without GPU;
-  headless screenshots stay blank). Console and stack traces via `--remote-debugging-port` and the DevTools protocol.
+  screenshots of the full Chromium run headless stayed blank, those of Playwright's headless shell with these flags are fine). Console and stack traces via `--remote-debugging-port` and the DevTools protocol.
 - The page is the editor, there is no reading mode (`docs/decisions.md`). Keys and clipboard: `PageInput.kt` in `ui` (`docs/decisions.md`).
 - `EditorPage`, `PageState` and `PageHost` are in `commonMain` of `ui`, so that `PageUiTest` (`app`) can test menu, files and questions with a made-up host; only `BrowserHost` and
   `Browser.kt` need a browser. File dialogs cannot be driven there: replace `showSaveFilePicker`/`showOpenFilePicker` by functions that return handles of `navigator.storage.getDirectory()`.
   A browser opens only one file dialog per click or key: never put one after another without a question between them.
-- What the desktop's `Main.kt` shows for a state of `EditorState` (such as `PropertiesDialogWindow` for `dialog`), `EditorPage` has to show too. The UI tests cannot see that, since
-  `AppDialog` is a real window on the JVM: check it in the browser, also with "properties in dialogs", and Esc with the caret in a field (#226).
-- Test typing and keys with Playwright in Chromium, Firefox and WebKit (its stand-in for Safari), with pauses as a person makes them: right after a click the
+- What the desktop's `Main.kt` shows for a state of `EditorState` (such as `PropertiesDialogWindow` for `dialog`), `EditorPage` has to show too. The UI tests in `app` cannot see that, since
+  `AppDialog` is a real window on the JVM: test it in the browser (`web-test`), also with "properties in dialogs", and Esc with the caret in a field (#226).
+- Browser tests (#227): `./gradlew :web-test:browserTest`, in CI after every Linux build. `WebPage` finds elements by `#<testTag>` or text, because Compose describes them in the
+  page for screen readers; the text of a menu entry includes its shortcut. A model with a single table has it in the middle of the canvas (`clickDiagram`). A test also fails when
+  the page logs an error or asks another server. Chromium's file dialogs are replaced there as described above.
+- `AppDialog` is covered there with one dialog; a new dialog or key that behaves differently in a browser gets a test there.
+- Test typing and keys by hand with Playwright in Chromium, Firefox and WebKit (its stand-in for Safari), with pauses as a person makes them: right after a click the
   name field needs a moment (up to 150 ms in the development build) until it has the focus. For timing use the production build, it is several times faster.
 - Compose 1.13 can set a selection longer than the text when marked text is typed over, which WebKit answers with an exception that stops the user interface: `keepSelectionInText`
   (`Browser.kt`) prevents it. After an update of Compose try without it: type over marked text about ten times in WebKit, it failed in about one of three.

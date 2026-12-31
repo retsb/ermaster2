@@ -1615,6 +1615,8 @@ dark, so that they look the same in documentation.
 ## Web editor
 
 The web editor opens `.erm2` files and ERMaster files (`.erm`) in the browser, without installation, for viewing and editing as in the app.
+It is a **beta**: usable, but younger than the app and with fewer features. Please report what does not work as an
+[issue](https://github.com/retsb/ermaster2/issues), and keep a copy of important models.
 A file you open or drop onto the page stays on your computer; it is not uploaded.
 
 **Demo:** <https://retsb.github.io/ermaster2/viewer/?file=shop.erm2> shows the sample model `samples/shop.erm2`.
@@ -1640,7 +1642,8 @@ A file you open or drop onto the page stays on your computer; it is not uploaded
   and watching the open file.
 - **Japanese text:** if the user interface is Japanese, the model has Japanese names or comments or you type some, the page loads the font Noto Sans JP once (about
   2.7 MB, the characters of JIS X 0208). Rare kanji outside of it appear as boxes.
-- **Requirement:** a current browser with WebAssembly (including garbage collection) and WebGL2; tested with Chromium, Firefox and WebKit (Safari).
+- **Requirement:** a current browser with WebAssembly (including garbage collection) and WebGL2; tested automatically with Chromium, Firefox and WebKit (the engine of Safari).
+  Without WebGL2, for example with hardware acceleration switched off, the page says what to do.
   The page consists of static files only and can be served by any web server; it is built with
   `./gradlew :web:wasmJsBrowserDistribution` into `web/build/dist/wasmJs/productionExecutable/` and is also attached to
   every CI run as the artifact `ermaster2-viewer`.

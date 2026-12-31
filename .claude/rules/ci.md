@@ -8,7 +8,7 @@ paths:
 `.github/workflows/build.yml` (#144) tests what a change probably affects, and everything only weekly and for a release
 (decided 2026-12-22, builds had become too slow):
 
-- **Pull request:** Linux, the affected databases (one job each, newest version), Windows only for `cli`, `mcp`, files,
+- **Pull request:** Linux with the web editor in three browsers (`browserTest`, #227), the affected databases (one job each, newest version), Windows only for `cli`, `mcp`, files,
   launchers and the build.
 - **`develop`:** Linux and Windows, no databases.
 - **Weekly** (Saturday), **by hand** (`gh workflow run build.yml --ref <branch>`) and **release:** Linux, Windows, macOS and every
@@ -26,7 +26,11 @@ paths:
   the one in `pages.yml` only reads.
   A pull request that changes a library still downloads it in every job; when Maven Central refuses ("429: Too Many Requests"),
   run it again with `gh run rerun <id> --failed`.
-- Packages and the web viewer are built on `develop`, weekly and by hand, not in pull requests: Linux (`.deb`, `.rpm`),
+- `browserTest` installs the browsers and their system libraries itself (`--with-deps` when `CI` is set), only when its result is not in the build cache.
+  They are downloaded in every such run (about 300 MB) and not cached; when that server or apt fails: `gh run rerun <id> --failed`.
+  The runners have no graphics card: Firefox then has WebGL2 only in a window, hence `xvfb-run` and `ermaster2.firefoxWindow` (set when `CI` is `true`).
+  Screenshots of failed tests: artifact `web-editor-screenshots`.
+- Packages and the web editor's files are kept on `develop`, weekly and by hand, not in pull requests: Linux (`.deb`, `.rpm`),
   Windows (`.msi`, `.exe`) and macOS (`.dmg`, unsigned) as artifacts. `.github/check-packages.sh` then checks
   that they open `.erm2` files (#5); a change to packaging is tried on all systems with a run by hand on the branch.
 

@@ -100,8 +100,8 @@ if (providers.gradleProperty("coverage").isPresent) {
     extensions.configure<KoverProjectExtension> {
         merge {
             // Without the projects that hold no code: Kover refuses :dialect beside :core:dialect (same group and name).
-            // The web viewer has no tests.
-            subprojects { it.path !in setOf(":core", ":dialect", ":web") }
+            // The web editor is tested in browsers, where Kover cannot measure.
+            subprojects { it.path !in setOf(":core", ":dialect", ":web", ":web-test") }
             sources { excludedSourceSets.add("testFixtures") }
         }
         // generated at build time: the text catalog and the embedded dialect configurations
@@ -149,7 +149,7 @@ if (providers.gradleProperty("coverage").isPresent) {
             summary.writeText(
                 "## Test coverage\n\n${table.joinToString("\n")}\n\n" +
                     "Without the tests in database servers (`databaseTest`), which are what mainly covers the importers for servers in " +
-                    "`core/db-import`. The web viewer has no tests and is not listed.\n",
+                    "`core/db-import`. The web editor is tested in browsers and not listed.\n",
             )
             logger.lifecycle(summary.readText())
             logger.lifecycle("Line by line: ${reports.resolve("html/index.html").relativeTo(root)}")
