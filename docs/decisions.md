@@ -24,7 +24,8 @@ the limitations that are known and accepted (or not worth an issue). Please keep
 - Keys and clipboard of the web editor (2026-12-30, #225): the page listens to the browser's own events (`PageInput.kt`), because Compose hands on a key typed
   in a text field a frame later, too late to keep the browser from acting on it. Ctrl+N, Ctrl+T and Ctrl+W stay with the browser. Elements are copied and
   pasted with the browser's clipboard events; only the menu entries "Paste" and "Paste here" have to ask for permission. Known limitation: keys that follow each other
-  within about 15 ms can change places while a change of the model takes longer than a frame (seen with automated typing only).
+  within about 15 ms can change places while a change of the model takes longer than a frame. Seen with automated typing only,
+  also at 50 ms per letter with the processor slowed down 16 times (8 of 60 words, none of 60 at 4 and 8 times), in Compose's own text fields as well (2026-12-31).
 - Files and settings of the web editor (2026-12-30, #226): the page reaches files, downloads, stored settings and the warning on leaving only through `PageHost` (`ui`), with `BrowserHost`
   (`web`) as its only implementation, so that another program around it (#240) can bring its own; `ownsFiles = false` takes the file menu and its shortcuts away. Changes of the open
   document from there go through `EditorState.onFileChanged`. Menu entries are written once for app and page (`MenuEntries`). Known limitations: a browser that only downloads does not tell
