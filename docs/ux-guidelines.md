@@ -76,7 +76,8 @@ selection and database, and putting rarely used settings behind a fold, not by l
 - **A generated default must not get in the way of typing.** Names like `column1` or `table1` are selected on focus,
   so the first key replaces them (`selectAllOnFocus` with `DiagramEdits.isGeneratedName`).
 - Defaults are the sensible standard of the database (`newTable` in its configuration), not ERMaster's.
-- Free text with completion is preferred over long drop-down lists (types, operator classes).
+- Free text with completion is preferred over long drop-down lists (types, operator classes). A list worth browsing opens as a whole with **▾** or ↓ (types, 2027-01-01, #260);
+  nothing in it is marked for an empty field, so that Tab and Enter do not fill it.
 - **Several values out of a known set** (PostgreSQL extensions, 2026-12-27, #175) are listed with an icon that removes each, and a
   drop-down list below adds one. Its field on top filters the list and also takes a name that is not in it.
 - **What has no place on the canvas** (own SQL, 2026-12-28, #177) is listed in the overview, and a click opens it in the panel as if it were selected

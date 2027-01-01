@@ -78,15 +78,14 @@ fun PageMenuRow(page: PageState) {
                 Separator()
                 Entry(Txt.appMain.save, "Strg+S") { page.save() }
                 Entry(Txt.common.saveAs, "Strg+$SHIFT+S") { page.save(choose = true) }
-                VersionEntries(editor, onConvert = { page.dialog = PageDialog.CONVERT }, page::compareOlder, page::trackChanges)
+                VersionEntries(editor, onConvert = { page.dialog = PageDialog.CONVERT }, page::compareOlder, page::trackChanges) {
+                    Submenu(Txt.common.export, page.canExport) { ExportEntries(page) }
+                }
             }
             Menu("edit", Txt.appMain.edit) { EditEntries(editor) { page.dialog = PageDialog.INSERT_TABLES } }
             Menu("view", Txt.appMain.view) { ViewEntries(editor) }
-            Menu("export", Txt.common.export, enabled = page.canExport) {
-                Entry(Txt.appMain.imagePng) { page.exportPng() }
-                Entry(Txt.appMain.imageSvg) { page.exportSvg() }
-                Entry("SQL (${DialectConfig.of(editor.diagram.database).name})…", "Strg+$SHIFT+E".takeIf { page.host.ownsFiles }) { page.exportSql() }
-            }
+            // without a menu "File" the export has one of its own
+            if (!page.host.ownsFiles) Menu("export", Txt.common.export, enabled = page.canExport) { ExportEntries(page) }
             Menu("settings", Txt.appMain.settings) {
                 val browser = if (page.settings.systemDark) Txt.common.darkNow else Txt.common.lightNow
                 SettingsEntries(
@@ -106,6 +105,13 @@ fun PageMenuRow(page: PageState) {
             style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+private fun MenuEntries.ExportEntries(page: PageState) {
+    Entry(Txt.appMain.imagePng) { page.exportPng() }
+    Entry(Txt.appMain.imageSvg) { page.exportSvg() }
+    Entry("SQL (${DialectConfig.of(page.editor.diagram.database).name})…", "Strg+$SHIFT+E".takeIf { page.host.ownsFiles }) { page.exportSql() }
 }
 
 private const val SHIFT = "Umschalt"

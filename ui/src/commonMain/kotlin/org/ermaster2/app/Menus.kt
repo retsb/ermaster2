@@ -89,10 +89,12 @@ fun MenuEntries.EditEntries(editor: EditorState, onInsertTables: () -> Unit) {
     Entry(Txt.appMain.find, "Strg+F", Key.F) { editor.openSearch() }
 }
 
-/** What the menu "File" has for other versions of the model. */
+/** What the menu "File" has after saving: other forms of the model ([export] is a submenu) and the comparison with other versions. */
 @Composable
-fun MenuEntries.VersionEntries(editor: EditorState, onConvert: () -> Unit, onCompare: () -> Unit, onTrack: () -> Unit) {
+fun MenuEntries.VersionEntries(editor: EditorState, onConvert: () -> Unit, onCompare: () -> Unit, onTrack: () -> Unit, export: @Composable () -> Unit) {
     Entry(Txt.appMain.saveAnotherDatabase, enabled = editor.diagram.tables.isNotEmpty(), onClick = onConvert)
+    export()
+    Separator()
     Entry(Txt.appMain.compareOlder, onClick = onCompare)
     Entry(Txt.appMain.trackChanges, onClick = onTrack)
 }

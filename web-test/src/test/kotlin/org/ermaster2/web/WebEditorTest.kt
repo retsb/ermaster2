@@ -278,7 +278,7 @@ abstract class WebEditorTest(private val kind: BrowserKind) {
     @Test
     fun `image and SQL are exported`() = browser.page("export", customer) {
         waitForTitle("export.erm2 – ERMaster2")
-        menu("export", Txt.appMain.imagePng)
+        menu("file", Txt.common.export, Txt.appMain.imagePng)
         val image = ImageIO.read(downloaded("export.png").inputStream())
         assertTrue(image.width > 200 && image.height > 100, "size of the image: ${image.width} x ${image.height}")
         val colors = (0 until image.width).flatMap { x -> (0 until image.height).map { y -> image.getRGB(x, y) } }.toSet()
@@ -287,7 +287,7 @@ abstract class WebEditorTest(private val kind: BrowserKind) {
         clickText(Txt.sqlExportDialog.save)
         assertContains(downloaded("export.sql").decodeToString(), "CREATE TABLE customer")
         press("Escape")
-        menu("export", Txt.appMain.imageSvg)
+        menu("file", Txt.common.export, Txt.appMain.imageSvg)
         val svg = downloaded("export.svg").decodeToString()
         assertTrue(svg.startsWith("<?xml") && svg.trim().endsWith("</svg>"), svg)
         assertContains(svg, "customer")

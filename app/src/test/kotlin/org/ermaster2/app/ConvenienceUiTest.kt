@@ -7,18 +7,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Column
 import org.ermaster2.model.ColumnPair
@@ -31,6 +37,7 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Type completion, hints on foreign keys without index, search. */
 @OptIn(ExperimentalTestApi::class)
@@ -100,6 +107,73 @@ class ConvenienceUiTest {
         waitForIdle()
         onNodeWithTag("suggestions").assertDoesNotExist()
         assertEquals("ti", editor.diagram.table("t2")!!.column("o3")!!.type)
+    }
+
+    @Test
+    fun `in a low window the list of types does not cover its field`() = runDesktopComposeUiTest(width = 1400, height = 340) {
+        val editor = editor()
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        editor.selection = setOf("t2")
+        waitForIdle()
+        editor.edit { d -> DiagramEdits.updateColumn(d, "t2", "o3") { it.copy(type = "tstzmultirange") } }
+        waitForIdle()
+        onNodeWithTag("type-o3-open").performScrollTo().performClick()
+        waitForIdle()
+        val field = onNodeWithTag("type-o3").fetchSemanticsNode().boundsInWindow
+        val list = onNodeWithTag("suggestions").fetchSemanticsNode().boundsInWindow
+        assertTrue(field.top < 320 && 340 - field.bottom < 320, "the window leaves room for the whole list: $field")
+        assertTrue(list.bottom <= field.top || list.top >= field.bottom, "$list covers $field")
+        assertTrue(list.top >= 0 && list.bottom <= 340, "outside the window: $list")
+        // the type it has is marked and scrolled into view
+        onNode(hasText("tstzmultirange") and hasAnyAncestor(hasTestTag("suggestions"))).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the type field opens the list of all types`() = runDesktopComposeUiTest(width = 1400, height = 800) {
+        val editor = editor()
+        setContent { AppTheme { Surface { MainLayout(editor) {} } } }
+        editor.selection = setOf("t2")
+        waitForIdle()
+        fun type() = editor.diagram.table("t2")!!.column("o3")!!.type
+        val type = onNodeWithTag("type-o3")
+        val before = type()
+
+        // ▾ shows everything, whatever the field holds, and scrolls; Esc leaves the type as it is
+        onNodeWithTag("type-o3-open").performClick()
+        waitForIdle()
+        onNodeWithTag("suggestions").assertExists()
+        onNodeWithText("tstzmultirange").assertExists()
+        onNode(hasTestTag("scrollbar") and hasAnyAncestor(hasTestTag("suggestions"))).assertExists()
+        manualShot("type-list") { layeredCapture() }
+        type.performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithTag("suggestions").assertDoesNotExist()
+        assertEquals(before, type())
+
+        // typing filters the open list
+        type.performKeyInput { pressKey(Key.DirectionDown) }
+        waitForIdle()
+        onNodeWithTag("suggestions").assertExists()
+        type.performTextReplacement("tstz")
+        waitForIdle()
+        onNodeWithText("tstzmultirange").assertExists()
+        onNodeWithText("smallint").assertDoesNotExist()
+
+        // an empty field shows everything, but Enter takes nothing over before something is chosen
+        type.performTextReplacement("")
+        waitForIdle()
+        onNodeWithText("smallint").assertExists()
+        type.performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithTag("suggestions").assertDoesNotExist()
+        assertEquals("", type())
+
+        onNodeWithTag("type-o3-open").performClick()
+        waitForIdle()
+        onNodeWithText("smallint").performScrollTo().performClick()
+        waitForIdle()
+        assertEquals("smallint", type())
+        onNodeWithTag("suggestions").assertDoesNotExist()
     }
 
     @Test

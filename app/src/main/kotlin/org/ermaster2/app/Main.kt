@@ -212,18 +212,19 @@ private fun app(args: Array<String>) = application {
                         onConvert = { showConvert = true },
                         onCompare = { if (window.window.confirmEndTracking(editor)) window.window.chooseOlder(editor)?.let { editor.comparison = it } },
                         onTrack = { if (window.window.confirmEndTracking(editor)) editor.comparison = OlderVersion.now(editor.diagram) },
-                    )
+                    ) {
+                        Menu(Txt.common.export, enabled = editor.diagram.tables.isNotEmpty() || editor.diagram.notes.isNotEmpty()) {
+                            // exports always reflect a saved state: unsaved changes are saved first (or the export is cancelled)
+                            Item(Txt.appMain.imagePng) { if (window.saveBeforeExport(editor)) window.window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
+                            Item(Txt.appMain.imageSvg) { if (window.saveBeforeExport(editor)) window.window.exportTo(editor, "svg") { ImageExport.svg(it) } }
+                            Item("SQL (${DialectConfig.of(editor.diagram.database).name})…", shortcut = KeyShortcut(Key.E, ctrl = true, shift = true)) { if (window.saveBeforeExport(editor)) showSqlExport = true }
+                        }
+                    }
                     Separator()
                     Item(Txt.appMain.exit) { if (window.confirmDiscard(editor)) { mcp.stop(); exitApplication() } }
                 }
                 Menu(Txt.appMain.edit) { WindowMenu(this).EditEntries(editor) { showTsv = true } }
                 Menu(Txt.appMain.view) { WindowMenu(this).ViewEntries(editor) }
-                Menu(Txt.common.export, enabled = editor.diagram.tables.isNotEmpty() || editor.diagram.notes.isNotEmpty()) {
-                    // exports always reflect a saved state: unsaved changes are saved first (or the export is cancelled)
-                    Item(Txt.appMain.imagePng) { if (window.saveBeforeExport(editor)) window.window.exportTo(editor, "png") { ImageExport.png(it, scale = 2f) } }
-                    Item(Txt.appMain.imageSvg) { if (window.saveBeforeExport(editor)) window.window.exportTo(editor, "svg") { ImageExport.svg(it) } }
-                    Item("SQL (${DialectConfig.of(editor.diagram.database).name})…", shortcut = KeyShortcut(Key.E, ctrl = true, shift = true)) { if (window.saveBeforeExport(editor)) showSqlExport = true }
-                }
                 Menu(Txt.appMain.settings) {
                     WindowMenu(this).SettingsEntries(
                         settings,

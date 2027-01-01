@@ -65,17 +65,16 @@ class TypeSystem(private val config: DialectConfig) {
     /**
      * Suggestions for [input]: matches at the start first, then matches inside the name; within each group types used
      * in [diagram] (most frequent first, with their modifiers such as `varchar(128)`) before built-in types.
-     * The input itself is not suggested.
+     * The input itself is not suggested. Without input: all types, in the same order.
      */
-    fun suggest(input: String, diagram: Diagram, limit: Int = 10): List<String> {
+    fun suggest(input: String, diagram: Diagram): List<String> {
         val q = input.trim().lowercase()
-        if (q.isEmpty()) return emptyList()
         val used = diagram.tables.flatMap { it.columns }.map { it.type.trim() }.filter { it.isNotEmpty() && it != "?" }
             .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
         val all = (used + rules.builtIn + config.extensions.flatMap { it.types }).distinctBy { it.lowercase() }.filter { it.lowercase() != q }
         val prefix = all.filter { it.lowercase().startsWith(q) }
         val inner = all.filter { q in it.lowercase() && it !in prefix }
-        return (prefix + inner).take(limit)
+        return prefix + inner
     }
 
     fun classify(type: String): TypeCheck {

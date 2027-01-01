@@ -20,6 +20,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
   does (#247) (#258).
 
 ### Changed
+- The menu **Export** is now **File → Export**, and a line separates the comparison with other versions in the menu **File** (#260) (#258).
+- The field for the type of a column opens a list of all types of the database, with ▾ or ↓; typing filters it, no longer limited to ten (#260) (#258).
 - The AI interface also speaks the MCP protocol of 2026-07-28, which works without a handshake; clients with older versions work as before. A call of an unknown tool is now answered
   with a protocol error (#252) (#253).
 - The web editor is marked as a beta in the manuals and on the website, and every change is tested in Chromium, Firefox and WebKit (#227) (#248).
@@ -31,7 +33,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 
 ### Fixed
 - A column added to an Oracle model no longer gets the type `text`, which Oracle does not know, but `varchar2(255)`; in SQL Server it is `nvarchar(255)` instead of the deprecated `text`,
-  in H2 `varchar` (#259) (#258).
+  in H2 `varchar`, in MySQL and MariaDB `varchar(255)`, which can be part of a key (#259) (#258).
 - MariaDB: the import of a table with a history and named columns for it (`GENERATED ALWAYS AS ROW START`, `PERIOD FOR SYSTEM_TIME`) no longer makes a wrong column or SQL that MariaDB refuses (#244) (#257).
 - Computed columns of SQL Server are kept as they are. The SQL import took their expression for the type and changed strings in it to lower case, the export wrote `NOT NULL` in a place SQL Server refuses, and the import from a database made them normal columns (#254) (#256).
 - The SQL import reads indexes that SQL Server scripts define inside `CREATE TABLE`; it took those at the table for columns (#255) (#256).

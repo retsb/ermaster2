@@ -761,6 +761,7 @@ class PageUiTest {
         val page = page(Host(ownsFiles = false))
         setContent { EditorPage(page, "1", "test") }
         onNodeWithTag("menu-file").assertDoesNotExist()
+        onNodeWithTag("menu-export").assertIsDisplayed()
         onNodeWithTag("menu-edit").assertIsDisplayed()
         assertNull(page.shortcut("s", shift = false))
         assertNotNull(page(Host()).shortcut("s", shift = false))

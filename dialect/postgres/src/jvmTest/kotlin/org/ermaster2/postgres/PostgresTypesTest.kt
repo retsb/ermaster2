@@ -30,9 +30,11 @@ class PostgresTypesTest {
     }
 
     @Test
-    fun `matches inside the name follow, the input itself and blank input give nothing`() {
+    fun `matches inside the name follow, the input itself is left out and blank input gives all`() {
         assertEquals(listOf("timestamptz", "timetz", "tstzrange", "tstzmultirange"), types.suggest("tz", d))
         assertTrue("text" !in types.suggest("TEXT", d))
-        assertEquals(emptyList(), types.suggest(" ", d))
+        val all = types.suggest(" ", d)
+        assertEquals(listOf("varchar(128)", "varchar(8)", "bigint"), all.take(3))
+        assertTrue(all.containsAll(DialectConfig.of(Database.POSTGRESQL).types.builtIn), all.toString())
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,9 +59,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -71,8 +74,13 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -80,8 +88,12 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
 import org.ermaster2.dialect.DialectConfig
@@ -456,7 +468,7 @@ fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: Boolean,
                 focusRequester = nameFocus, tag = "name-${c.id}")
             Spacer(Modifier.width(4.dp))
             CompactField(c.type, { v -> change("type") { it.copy(type = v) } }, Modifier.weight(1f),
-                suggestions = { DialectConfig.of(editor.diagram.database).typeSystem.suggest(it, editor.diagram) }, focusRequester = typeFocus, tag = "type-${c.id}", error = ModelCheck.Field.TYPE in columnErrors)
+                suggestions = { DialectConfig.of(editor.diagram.database).typeSystem.suggest(it, editor.diagram) }, openable = true, focusRequester = typeFocus, tag = "type-${c.id}", error = ModelCheck.Field.TYPE in columnErrors)
             SmallCheckbox(c.notNull, Modifier.width(24.dp)) { v -> change("nn") { it.copy(notNull = v) } }
             SmallCheckbox(c.unique, Modifier.width(24.dp)) { v -> change("unique") { it.copy(unique = v) } }
         }
@@ -624,7 +636,7 @@ fun ViewColumnList(editor: EditorState, v: Table) {
             if (typeDerived) {
                 Text(c.type, Modifier.weight(1f).padding(horizontal = 6.dp), style = MaterialTheme.typography.bodyMedium)
             } else {
-                CompactField(c.type, { s -> column(c, "type") { it.copy(type = s) } }, Modifier.weight(1f), placeholder = "?", suggestions = { DialectConfig.of(editor.diagram.database).typeSystem.suggest(it, editor.diagram) })
+                CompactField(c.type, { s -> column(c, "type") { it.copy(type = s) } }, Modifier.weight(1f), placeholder = "?", suggestions = { DialectConfig.of(editor.diagram.database).typeSystem.suggest(it, editor.diagram) }, openable = true)
             }
             CompactField(c.comment, { s -> column(c, "comment") { it.copy(comment = s) } }, Modifier.weight(1.3f).testTag("view-column-comment-$i"))
             if (derived == null) {
@@ -992,6 +1004,8 @@ fun CompactField(
     color: Color = MaterialTheme.colorScheme.onSurface,
     /** Completion while typing (e.g. column types): ↑/↓ choose, Enter or Tab take over, Esc closes. */
     suggestions: ((String) -> List<String>)? = null,
+    /** The [suggestions] for an empty text are the whole list: ▾ or ↓ opens it, and so does the empty field when it gets the focus. */
+    openable: Boolean = false,
     /** Test tag of the input itself (with [suggestions], [modifier] belongs to a surrounding box). */
     tag: String? = null,
     /** Invalid input (model check): red frame. */
@@ -1009,10 +1023,14 @@ fun CompactField(
     val state = rememberTextFieldState(value)
     val currentValue by rememberUpdatedState(value)
     val currentOnChange by rememberUpdatedState(onChange)
-    // suggestions appear only after typing, not when the field merely gets the focus
+    // suggestions appear only after typing, not when a field with a text merely gets the focus
     var dismissed by remember { mutableStateOf(true) }
+    // the whole list is open, whatever the field holds
+    var whole by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
-    var active by remember { mutableStateOf(0) }
+    // the marked suggestion: by its text, as the list can change its order while it is open; null = the first one ([markFirst]) or none
+    var mark by remember { mutableStateOf<String?>(null) }
+    var markFirst by remember { mutableStateOf(true) }
     var accepted by remember { mutableStateOf<String?>(null) }
     // typed texts the model has got, but which have not come back as [value] yet
     val sent = remember { mutableListOf<String>() }
@@ -1041,26 +1059,41 @@ fun CompactField(
                     repeat(2) { withFrameNanos { } }
                     if (sent.lastOrNull() == currentValue && seen == currentValue) sent.clear()
                 }
-                if (it != accepted) { dismissed = false; active = 0 }
+                if (it != accepted) {
+                    dismissed = false
+                    whole = false
+                    // nothing typed, nothing marked: Enter and Tab must not put a value into a field just emptied
+                    mark = null
+                    markFirst = it.isNotBlank()
+                }
             }
         }
     }
-    val options = if (suggestions != null && focused && !dismissed) suggestions(state.text.toString()) else emptyList()
+    val options = if (suggestions != null && focused && !dismissed) suggestions(if (whole) "" else state.text.toString()) else emptyList()
+    val active = if (mark == null && markFirst) 0 else options.indexOf(mark)
+    fun openWhole() {
+        whole = true
+        dismissed = false
+        markFirst = false
+        // the type it has is only shown; taking it over changes nothing, not even the spelling
+        mark = suggestions?.invoke("").orEmpty().firstOrNull { it.equals(state.text.toString().trim(), ignoreCase = true) }
+    }
     fun accept(option: String) {
         accepted = option
         dismissed = true
         state.setTextAndPlaceCursorAtEnd(option)
     }
-    var fieldHeight by remember { mutableStateOf(0) }
+    val ownFocus = remember { FocusRequester() }
     val field = @Composable { m: Modifier ->
         BasicTextField(
             state = state,
             modifier = m
                 .let { if (tag != null) it.testTag(tag) else it }
-                .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
+                .let { if (focusRequester != null) it.focusRequester(focusRequester) else if (openable) it.focusRequester(ownFocus) else it }
                 .onFocusChanged {
                     if (it.isFocused && !focused && selectAllOnFocus) markAll()
                     if (!it.isFocused) dismissed = true
+                    else if (!focused && openable && state.text.isBlank()) openWhole()
                     focused = it.isFocused
                 }
                 .let {
@@ -1074,13 +1107,23 @@ fun CompactField(
                         }
                     }
                 }
-                .onSizeChanged { fieldHeight = it.height }
                 .onPreviewKeyEvent { e ->
-                    if (options.isEmpty() || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (options.isEmpty()) return@onPreviewKeyEvent (openable && e.key == Key.DirectionDown).also { if (it) openWhole() }
                     when (e.key) {
-                        Key.DirectionDown -> { active = (active + 1) % options.size; true }
-                        Key.DirectionUp -> { active = (active - 1 + options.size) % options.size; true }
-                        Key.Enter, Key.NumPadEnter, Key.Tab -> { accept(options[active.coerceIn(options.indices)]); true }
+                        Key.DirectionDown -> { mark = options[(active + 1) % options.size]; true }
+                        Key.DirectionUp -> { mark = options[if (active <= 0) options.lastIndex else active - 1]; true }
+                        Key.Enter, Key.NumPadEnter, Key.Tab -> {
+                            val option = options.getOrNull(active)
+                            if (option != null && !option.equals(state.text.toString().trim(), ignoreCase = true)) {
+                                accept(option)
+                                true
+                            } else {
+                                // nothing to take over: Tab goes on to the next field
+                                dismissed = true
+                                e.key != Key.Tab
+                            }
+                        }
                         Key.Escape -> { dismissed = true; true }
                         else -> false
                     }
@@ -1095,7 +1138,7 @@ fun CompactField(
                     },
                     RoundedCornerShape(4.dp),
                 )
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .padding(start = 6.dp, end = if (openable) 18.dp else 6.dp, top = 4.dp, bottom = 4.dp),
             // a text of several lines in a one-line field would lose its colors (and is hard to read)
             lineLimits = if (singleLine && (outputTransformation == null || '\n' !in value)) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = minLines),
             textStyle = textStyle.copy(color = color),
@@ -1115,13 +1158,34 @@ fun CompactField(
         field(modifier)
         return
     }
-    Box(modifier) {
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    Box(modifier.onGloballyPositioned { bounds = it.boundsInWindow() }) {
         field(Modifier.fillMaxWidth())
+        if (openable) {
+            val focus = focusRequester ?: ownFocus
+            Text(
+                "▾",
+                // not reached with Tab: ↓ in the field does the same
+                Modifier.align(Alignment.CenterEnd).focusProperties { canFocus = false }.clickable(role = Role.Button) {
+                    if (options.isNotEmpty()) dismissed = true
+                    else {
+                        focus.requestFocus()
+                        openWhole()
+                    }
+                }.let { if (tag != null) it.testTag("$tag-open") else it }.padding(horizontal = 4.dp, vertical = 3.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (options.isNotEmpty()) {
             // not focusable: typing continues in the field
-            Popup(offset = IntOffset(0, fieldHeight), properties = PopupProperties(focusable = false)) {
-                Column(
-                    Modifier.testTag("suggestions").width(IntrinsicSize.Max).widthIn(min = 160.dp)
+            Popup(popupPositionProvider = BelowOrAbove, properties = PopupProperties(focusable = false)) {
+                // in a low window the list is as high as the larger side allows, so that it never covers the field
+                val window = LocalWindowInfo.current.containerSize.height
+                val room = with(LocalDensity.current) { maxOf(bounds.top, window - bounds.bottom).toDp() }
+                val marked = remember { BringIntoViewRequester() }
+                LaunchedEffect(active, options) { if (active in options.indices) marked.bringIntoView() }
+                ScrollColumn(
+                    Modifier.testTag("suggestions").width(IntrinsicSize.Max).widthIn(min = 160.dp).heightIn(max = room.coerceIn(60.dp, 320.dp))
                         .shadow(4.dp, RoundedCornerShape(4.dp))
                         .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
@@ -1130,8 +1194,8 @@ fun CompactField(
                     options.forEachIndexed { i, option ->
                         Text(
                             option,
-                            Modifier.fillMaxWidth()
-                                .background(if (i == active.coerceIn(options.indices)) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                            (if (i == active) Modifier.bringIntoViewRequester(marked) else Modifier).fillMaxWidth()
+                                .background(if (i == active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                                 .clickable { accept(option) }
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                             style = MaterialTheme.typography.bodyMedium,
@@ -1141,6 +1205,18 @@ fun CompactField(
                 }
             }
         }
+    }
+}
+
+/** A list below its field, or above it where the window has no room below. */
+private object BelowOrAbove : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val above = anchorBounds.top - popupContentSize.height
+        val fitsBelow = anchorBounds.bottom + popupContentSize.height <= windowSize.height
+        return IntOffset(
+            anchorBounds.left.coerceAtMost(windowSize.width - popupContentSize.width).coerceAtLeast(0),
+            if (fitsBelow || above < 0) anchorBounds.bottom else above,
+        )
     }
 }
 
