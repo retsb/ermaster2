@@ -46,6 +46,7 @@
     "typeAs": ["ENUM", "RANGE", "("]
   },
   "types": {
+    "newColumn": "text",
     "createTypes": true,
     "builtIn": [
       "bigint", "integer", "smallint", "text", "varchar", "boolean", "numeric", "date", "timestamp", "timestamptz",

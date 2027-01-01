@@ -48,6 +48,9 @@ fun JapaneseFontOnDemand(editor: EditorState, shown: String) {
     if (!needed) {
         LaunchedEffect(shown) { if (hasJapanese(shown)) needed = true }
         LaunchedEffect(editor) { if (hasJapanese(editor.diagram.toString())) needed = true }
+        // an older version may have names the model no longer has
+        val older = editor.comparison
+        LaunchedEffect(older) { if (older != null && hasJapanese(older.title + older.diagram)) needed = true }
         // what comes in without typing, such as a paste; a large model is long, so not while somebody types
         val diagram = editor.diagram
         val query = editor.searchQuery.orEmpty()

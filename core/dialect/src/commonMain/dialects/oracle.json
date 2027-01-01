@@ -57,6 +57,7 @@
     "typeAs": ["OBJECT", "TABLE", "VARRAY", "VARYING", "OPAQUE", "JSON"]
   },
   "types": {
+    "newColumn": "varchar2(255)",
     "createTypes": true,
     "builtIn": [
       "number", "varchar2", "date", "timestamp", "boolean", "clob", "blob", "char", "nvarchar2", "nchar", "nclob", "raw",

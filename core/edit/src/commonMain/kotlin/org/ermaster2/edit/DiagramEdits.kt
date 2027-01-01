@@ -169,7 +169,7 @@ object DiagramEdits {
     fun addColumn(d: Diagram, tableId: String, afterColumnId: String? = null): Pair<Diagram, String> {
         val id = newId("c")
         val result = updateTable(d, tableId) { t ->
-            val column = Column(id, uniqueName("column", t.columns.map { it.name }), "text")
+            val column = Column(id, uniqueName("column", t.columns.map { it.name }), DialectConfig.of(d.database).types.newColumn)
             val at = t.columns.indexOfFirst { it.id == afterColumnId }.let { if (it < 0) t.columns.size else it + 1 }
             t.copy(columns = t.columns.take(at) + column + t.columns.drop(at))
         }

@@ -151,9 +151,9 @@ class WebPage(val kind: BrowserKind, val page: Page, val requests: List<String>)
 
     /** The element whose text starts with [text]: that of a menu entry goes on with its shortcut. */
     fun clickText(text: String) = click(page.getByText(Pattern.compile("^" + text.replace(JS_SPECIAL, "\\\\$0"))).first())
-    fun menu(menu: String, entry: String) {
+    fun menu(menu: String, vararg entries: String) {
         click("#menu-$menu")
-        clickText(entry)
+        entries.forEach(::clickText)
     }
 
     /** The middle of the canvas, where the only table of a model lies after opening. */

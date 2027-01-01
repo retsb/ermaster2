@@ -76,7 +76,7 @@ fun ConvertPanel(
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             targets.forEach { db ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

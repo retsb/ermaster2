@@ -96,6 +96,8 @@ Contents:
 | **Save** (Ctrl+S) | saves as `.erm2` |
 | **Save As…** (Ctrl+Shift+S) | new file name |
 | **Save for another database…** | copy of the model for another database as a new `.erm2`, see [Save for another database](#save-for-another-database) |
+| **Export → Image (PNG)…, Image (SVG)…** | the diagram as an image, see [Images](#images) |
+| **Export → SQL (…)…** (Ctrl+Shift+E) | SQL script for the database of the model, see [SQL](#sql) |
 | **Compare with an older version…** | shows what has changed since an older `.erm2`, see [Compare with an older version](#compare-with-an-older-version) |
 | **Track changes from now on** | remembers the current state and shows what changes from there, see [Compare with an older version](#compare-with-an-older-version) |
 
@@ -763,7 +765,7 @@ The AI's tools:
 | `validate_model`, `generate_ddl` | the same check and hints as in the app; DDL for the model's database, with the options of the [SQL export](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, only those the database offers). Without them, the options stored in the model hold; one given here holds for that call only |
 | `compare_model` | what changed in the schema since an older version of the model (another `.erm2` file), see [Comparing two versions](#comparing-two-versions) |
 | `generate_migration` | SQL script that takes a database from an older version of the model to this one, see [Migration script](#migration-script); runs nothing |
-| `export_ddl`, `export_image` | write the DDL or the diagram as PNG (scale, default 2 as in the app) or SVG to a file, like the **Export** menu. Default is `<name>.sql` or `<name>.png` next to the model's file; relative paths start in its folder. Only `.sql`/`.ddl` or `.png`/`.svg`; the AI replaces an existing file only explicitly |
+| `export_ddl`, `export_image` | write the DDL or the diagram as PNG (scale, default 2 as in the app) or SVG to a file, like the menu **File → Export**. Default is `<name>.sql` or `<name>.png` next to the model's file; relative paths start in its folder. Only `.sql`/`.ddl` or `.png`/`.svg`; the AI replaces an existing file only explicitly |
 | `show_diagram` | the diagram as an image for the AI itself, e.g. to look at the layout after `auto_arrange` (large diagrams scaled down to at most 2000 pixels) |
 | `add_table`, `update_table`, `drop_tables` | create tables (with columns), rename them, change comment or schema, delete them |
 | `set_default_schema` | set or empty the [default schema](#default-schema) of the model |
@@ -1197,16 +1199,20 @@ In the panel of a table:
 - **Categories:** a check box for each category the table belongs to (only visible if there are categories).
 - **Columns:** per row **PK**, **Name**, **Type** (as written in the database, e.g. `varchar(128)`, `bigint[]`,
   `jsonb`), **NN** (NOT NULL) and **U** (UNIQUE). Primary key columns appear in golden brown, foreign key columns in teal.
-  **+ Column** inserts a new column after the expanded one and puts the cursor into its name field.
+  **+ Column** inserts a new column after the expanded one and puts the cursor into its name field. Its type is at first a text type of the database, for example `text` (PostgreSQL) or `varchar2(255)` (Oracle).
 - **Default names** such as `table1`, `view2`, `column3` or `Category 1` are fully selected when you click into them
   (and after **+ Column**): typing replaces them. For names of your own, a click just places the cursor as usual.
-- **Type completion:** while typing in the field **Type**, a list of matching types appears: first the types already used
-  in the diagram (the most frequent on top, including the length such as `varchar(128)`), then the built-in types of the
-  database. Names that start with the text come before names that only contain it (`tz` finds `timestamptz`). **↑/↓**
+- **Types:** **▾** at the right of the field **Type** or **↓** shows all types sorted by name: the built-in ones of the database and
+  those already used in the diagram, including the length such as `varchar(128)`. With an empty field the list opens by itself.
+  While typing, the matching types remain; names that start with the text come before names that only contain it (`tz` finds
+  `timestamptz`). The likeliest one is marked, preferably one the diagram already uses. **↑/↓**
   choose, **Enter** or **Tab** take the type, a **click** takes it too, **Esc** closes the list. Own types can still be
   typed freely.
 
 ![Type completion](images/type-completion-en.png)
+
+![All types](images/type-list-en.png)
+
 - **Column details:** a click on a row expands it:
   - **Default** as a value (written as a literal, e.g. `medium` → `'medium'`) or, with the check box **SQL**, as an
     expression (e.g. `now()`, `'{}'::jsonb`).
@@ -1494,7 +1500,7 @@ file just opened), with **Export anyway**.
 
 ### SQL
 
-**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…**, **SQL (H2)…**, **SQL (Oracle)…** or **SQL (SQL Server)…** (Ctrl+Shift+E) opens a window
+**File → Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…**, **SQL (H2)…**, **SQL (Oracle)…** or **SQL (SQL Server)…** (Ctrl+Shift+E) opens a window
 with options on the left and a live preview on the right. The options depend on the database and belong to the
 model.
 
@@ -1613,7 +1619,7 @@ indexes on expressions are missing (MariaDB has none).
 
 ### Images
 
-**Export → Image (PNG)…** or **Image (SVG)…** saves the diagram as an image. Exported is what the active tab shows: the
+**File → Export → Image (PNG)…** or **Image (SVG)…** saves the diagram as an image. Exported is what the active tab shows: the
 whole diagram or a category. PNG is generated at double resolution. Images are always light, even if the app is shown
 dark, so that they look the same in documentation.
 
@@ -1628,7 +1634,7 @@ A file you open or drop onto the page stays on your computer; it is not uploaded
 
 ![Web editor](images/web-viewer-en.png)
 
-- **Menu:** **File**, **Edit**, **View**, **Export**, **Settings** and **Help** as in the app. The name of the model stands at the right, with * while there are unsaved
+- **Menu:** **File**, **Edit**, **View**, **Settings** and **Help** as in the app. The name of the model stands at the right, with * while there are unsaved
   changes.
 - **Open:** **File → Open…** or drop the file onto the page. With `?file=<address>` in the page's address, a file
   is opened right when the page loads, e.g. one that lies next to the page on the same server. For an SQL file, `&database=<database>`
@@ -1649,12 +1655,14 @@ A file you open or drop onto the page stays on your computer; it is not uploaded
   The columns of views stay as stored in the file; only the app derives them from the query.
 - **Viewing and editing:** palette, canvas, properties, search and [keyboard shortcuts](#keyboard-shortcuts) as in the app; the browser keeps Ctrl+N, Ctrl+T and
   Ctrl+W for itself. If it asks at **Edit → Paste** whether the page may read the clipboard, **Ctrl+V** works without the question.
-- **Export:** **Image (PNG)…** and **SQL…** (with preview and [options](#sql)) as in the app; the files land in the downloads. The image is always light.
+- **Other versions:** [comparing with an older version](#compare-with-an-older-version), tracking changes and the migration script as in the app; the script lands in the
+  downloads. While tracked changes would be lost, the browser also asks when the page is closed.
+- **[Save for another database](#save-for-another-database):** as in the app. In Firefox and Safari the new model lands in the downloads.
+- **File → Export:** **Image (PNG)…**, **Image (SVG)…** and **SQL…** (with preview and [options](#sql)) as in the app; the files land in the downloads. The images are always light.
 - **Settings:** snapping, properties in dialogs, language and appearance; the browser also remembers the widths of the side panels. Without a choice of your own, the
   browser's language and appearance apply.
-- **Only in the app:** import from databases, saving for another database, comparison with an older version, images as SVG, the AI interface
-  and watching the open file.
-- **Japanese text:** if the user interface is Japanese, the model has Japanese names or comments or you type some, the page loads the font Noto Sans JP once (about
+- **Only in the app:** import from databases, the AI interface and watching the open file.
+- **Japanese text:** if the user interface is Japanese, the model or the older version it is compared with has Japanese names or comments or you type some, the page loads the font Noto Sans JP once (about
   2.7 MB, the characters of JIS X 0208). Rare kanji outside of it appear as boxes.
 - **Requirement:** a current browser with WebAssembly (including garbage collection) and WebGL2; tested automatically with Chromium, Firefox and WebKit (the engine of Safari).
   Without WebGL2, for example with hardware acceleration switched off, the page says what to do.

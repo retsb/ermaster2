@@ -260,6 +260,8 @@ data class DialectConfig(
 
     @Serializable
     data class TypeRules(
+        /** Type of a column just added in the editor. */
+        val newColumn: String,
         val builtIn: List<String>,
         val aliases: Map<String, String> = emptyMap(),
         /** Built-in type → regular expression for spellings with extra words. */

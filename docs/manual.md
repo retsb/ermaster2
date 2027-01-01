@@ -97,6 +97,8 @@ Inhalt:
 | **Speichern** (Strg+S) | speichert als `.erm2` |
 | **Speichern unter…** (Strg+Umschalt+S) | neuer Dateiname |
 | **Für andere Datenbank speichern…** | Kopie des Modells für eine andere Datenbank als neue `.erm2`, siehe [Für andere Datenbank speichern](#für-andere-datenbank-speichern) |
+| **Exportieren → Bild (PNG)…, Bild (SVG)…** | Diagramm als Bild, siehe [Bilder](#bilder) |
+| **Exportieren → SQL (…)…** (Strg+Umschalt+E) | SQL-Skript für die Datenbank des Modells, siehe [SQL](#sql) |
 | **Mit älterer Fassung vergleichen…** | zeigt, was sich gegenüber einer älteren `.erm2` geändert hat, siehe [Mit älterer Fassung vergleichen](#mit-älterer-fassung-vergleichen) |
 | **Änderungen ab jetzt verfolgen** | merkt sich den jetzigen Stand und zeigt, was sich seitdem ändert, siehe [Mit älterer Fassung vergleichen](#mit-älterer-fassung-vergleichen) |
 
@@ -786,7 +788,7 @@ Die Werkzeuge der KI:
 | `validate_model`, `generate_ddl` | dieselbe Prüfung und dieselben Hinweise wie in der App; DDL für die Datenbank des Modells, mit den Optionen des [SQL-Exports](#sql) (`drop_tables`, `foreign_keys`, `indexes`, `comments` …, nur die, die die Datenbank anbietet). Ohne Angabe gelten die im Modell gespeicherten; eine Angabe gilt nur für diesen Aufruf |
 | `compare_model` | was sich am Schema gegenüber einer älteren Fassung des Modells (einer anderen `.erm2`-Datei) geändert hat, siehe [Zwei Fassungen vergleichen](#zwei-fassungen-vergleichen) |
 | `generate_migration` | SQL-Skript, das eine Datenbank von einer älteren Fassung des Modells auf diese bringt, siehe [Migrationsskript](#migrationsskript); führt nichts aus |
-| `export_ddl`, `export_image` | DDL bzw. das Diagramm als PNG (Skalierung, Standard 2 wie in der App) oder SVG in eine Datei schreiben, wie im Menü **Export**. Standard ist `<Name>.sql` bzw. `<Name>.png` neben der Modelldatei; relative Pfade gelten ab ihrem Ordner. Nur `.sql`/`.ddl` bzw. `.png`/`.svg`, eine vorhandene Datei ersetzt die KI nur ausdrücklich |
+| `export_ddl`, `export_image` | DDL bzw. das Diagramm als PNG (Skalierung, Standard 2 wie in der App) oder SVG in eine Datei schreiben, wie im Menü **Datei → Exportieren**. Standard ist `<Name>.sql` bzw. `<Name>.png` neben der Modelldatei; relative Pfade gelten ab ihrem Ordner. Nur `.sql`/`.ddl` bzw. `.png`/`.svg`, eine vorhandene Datei ersetzt die KI nur ausdrücklich |
 | `show_diagram` | das Diagramm als Bild für die KI selbst, z. B. um nach `auto_arrange` das Layout anzusehen (große Diagramme verkleinert auf höchstens 2000 Pixel) |
 | `add_table`, `update_table`, `drop_tables` | Tabellen anlegen (mit Spalten), umbenennen, Kommentar oder Schema ändern, löschen |
 | `set_default_schema` | das [Standardschema](#standardschema) des Modells setzen oder leeren |
@@ -1223,16 +1225,20 @@ Im Panel einer Tabelle:
 - **Kategorien:** Häkchen für jede Kategorie, zu der die Tabelle gehört (nur sichtbar, wenn es Kategorien gibt).
 - **Spalten:** je Zeile **PK**, **Name**, **Typ** (wie in der Datenbank geschrieben, z. B. `varchar(128)`, `bigint[]`, `jsonb`),
   **NN** (NOT NULL) und **U** (UNIQUE). Primärschlüsselspalten erscheinen goldbraun, Fremdschlüsselspalten blaugrün.
-  **+ Spalte** fügt nach der aufgeklappten Spalte eine neue ein und setzt den Cursor in ihr Namensfeld.
+  **+ Spalte** fügt nach der aufgeklappten Spalte eine neue ein und setzt den Cursor in ihr Namensfeld. Ihr Typ ist zunächst ein Texttyp der Datenbank, zum Beispiel `text` (PostgreSQL) oder `varchar2(255)` (Oracle).
 - **Vorgegebene Namen** wie `table1`, `view2`, `column3` oder `Kategorie 1` sind beim Hineinklicken (und nach **+ Spalte**)
   ganz markiert: Tippen ersetzt sie. Bei eigenen Namen setzt ein Klick wie gewohnt nur den Cursor.
-- **Typvervollständigung:** Beim Tippen im Feld **Typ** erscheint eine Liste passender Typen: zuerst die im Diagramm
-  schon verwendeten (die häufigsten oben, samt Länge wie `varchar(128)`), dann die eingebauten Typen der Datenbank.
-  Vorne passende Namen stehen vor Namen, die den Text nur enthalten (`tz` findet `timestamptz`). **↑/↓** wählen,
+- **Typen:** **▾** rechts im Feld **Typ** oder **↓** zeigt alle Typen nach Namen sortiert: die eingebauten der Datenbank und die im
+  Diagramm schon verwendeten samt Länge wie `varchar(128)`. Bei einem leeren Feld öffnet sich die Liste von selbst.
+  Beim Tippen bleiben die passenden Typen übrig; vorne passende Namen stehen vor Namen, die den Text nur enthalten (`tz` findet
+  `timestamptz`). Markiert ist der wahrscheinlichste, am liebsten einer, den das Diagramm schon verwendet. **↑/↓** wählen,
   **Enter** oder **Tab** übernehmen, ein **Klick** übernimmt ebenfalls, **Esc** schließt die Liste. Eigene Typen lassen
   sich weiterhin frei eintippen.
 
 ![Typvervollständigung](images/type-completion.png)
+
+![Alle Typen](images/type-list.png)
+
 - **Spaltendetails:** Ein Klick auf eine Zeile klappt sie auf:
   - **Default** als Wert (wird als Literal geschrieben, z. B. `medium` → `'medium'`) oder mit Häkchen **SQL** als
     Ausdruck (z. B. `now()`, `'{}'::jsonb`).
@@ -1524,7 +1530,7 @@ mit **Trotzdem exportieren**.
 
 ### SQL
 
-**Export → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…**, **SQL (H2)…**, **SQL (Oracle)…** bzw. **SQL (SQL Server)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und
+**Datei → Exportieren → SQL (PostgreSQL)…**, **SQL (MySQL)…**, **SQL (MariaDB)…**, **SQL (SQLite)…**, **SQL (H2)…**, **SQL (Oracle)…** bzw. **SQL (SQL Server)…** (Strg+Umschalt+E) öffnet ein Fenster mit Optionen links und
 einer Live-Vorschau rechts. Die Optionen hängen von der Datenbank ab und gehören zum Modell.
 
 ![SQL-Export mit Vorschau](images/sql-export.png)
@@ -1645,7 +1651,7 @@ Ausdrücke fehlen (MariaDB kennt sie nicht).
 
 ### Bilder
 
-**Export → Bild (PNG)…** oder **Bild (SVG)…** speichert das Diagramm als Bild. Exportiert wird, was der aktive
+**Datei → Exportieren → Bild (PNG)…** oder **Bild (SVG)…** speichert das Diagramm als Bild. Exportiert wird, was der aktive
 Reiter zeigt: das ganze Diagramm oder eine Kategorie. PNG wird in doppelter Auflösung erzeugt. Bilder sind immer
 hell, auch wenn die App dunkel dargestellt wird, damit sie in Dokumentationen einheitlich aussehen.
 
@@ -1660,7 +1666,7 @@ Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner
 
 ![Web-Editor](images/web-viewer.png)
 
-- **Menü:** **Datei**, **Bearbeiten**, **Ansicht**, **Export**, **Einstellungen** und **Hilfe** wie in der App. Rechts daneben steht der Name des Modells, mit * bei
+- **Menü:** **Datei**, **Bearbeiten**, **Ansicht**, **Einstellungen** und **Hilfe** wie in der App. Rechts daneben steht der Name des Modells, mit * bei
   ungespeicherten Änderungen.
 - **Öffnen:** **Datei → Öffnen…** oder die Datei auf die Seite ziehen. Mit `?file=<Adresse>` in der Adresse der
   Seite wird eine Datei gleich beim Laden geöffnet, z. B. eine, die neben der Seite auf demselben Server liegt. Bei einer SQL-Datei macht `&database=<Datenbank>`
@@ -1682,12 +1688,14 @@ Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner
   Statuszeile. Die Spalten von Views bleiben, wie sie in der Datei stehen; nur die App leitet sie aus der Abfrage ab.
 - **Ansehen und Bearbeiten:** Palette, Zeichenfläche, Eigenschaften, Suche und [Tastenkürzel](#tastenkürzel) wie in der App; Strg+N, Strg+T und Strg+W behält
   der Browser. Fragt er bei **Bearbeiten → Einfügen**, ob die Seite die Zwischenablage lesen darf, geht es mit **Strg+V** ohne Frage.
-- **Export:** **Bild (PNG)…** und **SQL…** (mit Vorschau und [Optionen](#sql)) wie in der App; die Dateien landen in den Downloads. Das Bild ist immer hell.
+- **Andere Fassungen:** [Mit älterer Fassung vergleichen](#mit-älterer-fassung-vergleichen), Änderungen verfolgen und das Migrationsskript wie in der App; das Skript landet in den
+  Downloads. Solange verfolgte Änderungen verloren gingen, fragt der Browser auch beim Schließen der Seite.
+- **[Für andere Datenbank speichern](#für-andere-datenbank-speichern):** wie in der App. In Firefox und Safari landet das neue Modell in den Downloads.
+- **Datei → Exportieren:** **Bild (PNG)…**, **Bild (SVG)…** und **SQL…** (mit Vorschau und [Optionen](#sql)) wie in der App; die Dateien landen in den Downloads. Die Bilder sind immer hell.
 - **Einstellungen:** Einrasten, Eigenschaften in Dialogen, Sprache und Darstellung; auch die Breiten der Seitenleisten merkt sich der Browser. Ohne eigene Wahl gelten Sprache
   und Darstellung des Browsers.
-- **Nur in der App:** Import aus Datenbanken, Speichern für eine andere Datenbank, Vergleich mit einer älteren Fassung, Bilder als SVG, die KI-Schnittstelle
-  und das Beobachten der geöffneten Datei.
-- **Japanische Texte:** Ist die Oberfläche japanisch, enthält das Modell japanische Namen oder Kommentare oder tippst du welche, lädt die Seite einmalig die Schrift
+- **Nur in der App:** Import aus Datenbanken, die KI-Schnittstelle und das Beobachten der geöffneten Datei.
+- **Japanische Texte:** Ist die Oberfläche japanisch, enthält das Modell oder die ältere Fassung im Vergleich japanische Namen oder Kommentare oder tippst du welche, lädt die Seite einmalig die Schrift
   Noto Sans JP nach (etwa 2,7 MB, die Zeichen von JIS X 0208). Seltene Kanji außerhalb davon erscheinen als Kästchen.
 - **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; automatisch getestet mit Chromium, Firefox und WebKit (der Technik von Safari). Ohne WebGL2, etwa bei
   ausgeschalteter Hardwarebeschleunigung, sagt die Seite, was zu tun ist. Die Seite besteht nur aus

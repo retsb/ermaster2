@@ -65,6 +65,7 @@
     ]
   },
   "types": {
+    "newColumn": "varchar(255)",
     "builtIn": [
       "int", "bigint", "varchar", "text", "datetime", "timestamp", "date", "decimal", "boolean", "tinyint", "smallint",
       "mediumint", "char", "double", "float", "time", "year", "json", "binary", "varbinary", "blob", "mediumtext",

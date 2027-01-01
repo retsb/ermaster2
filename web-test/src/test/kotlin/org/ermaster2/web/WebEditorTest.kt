@@ -278,7 +278,7 @@ abstract class WebEditorTest(private val kind: BrowserKind) {
     @Test
     fun `image and SQL are exported`() = browser.page("export", customer) {
         waitForTitle("export.erm2 – ERMaster2")
-        menu("export", Txt.appMain.imagePng)
+        menu("file", Txt.common.export, Txt.appMain.imagePng)
         val image = ImageIO.read(downloaded("export.png").inputStream())
         assertTrue(image.width > 200 && image.height > 100, "size of the image: ${image.width} x ${image.height}")
         val colors = (0 until image.width).flatMap { x -> (0 until image.height).map { y -> image.getRGB(x, y) } }.toSet()
@@ -286,6 +286,56 @@ abstract class WebEditorTest(private val kind: BrowserKind) {
         press("ControlOrMeta+Shift+e")
         clickText(Txt.sqlExportDialog.save)
         assertContains(downloaded("export.sql").decodeToString(), "CREATE TABLE customer")
+        press("Escape")
+        menu("file", Txt.common.export, Txt.appMain.imageSvg)
+        val svg = downloaded("export.svg").decodeToString()
+        assertTrue(svg.startsWith("<?xml") && svg.trim().endsWith("</svg>"), svg)
+        assertContains(svg, "customer")
+        assertContains(svg, "Noto Sans, sans-serif")
+    }
+
+    @Test
+    fun `an older version is compared and the script saved`() = browser.page("compare", customer) {
+        val old = customer.copy(tables = customer.tables.map { it.copy(columns = it.columns + Column("c2", "fax", "text")) })
+        chooseFile("old.erm2", NativeFormat.write(old)) { menu("file", Txt.appMain.compareOlder) }
+        waitFor("#compare")
+        clickText(Txt.compare.showScript)
+        waitFor("#migration")
+        clickText(Txt.sqlExportDialog.save)
+        assertContains(downloaded("compare-migration.sql").decodeToString(), "DROP COLUMN fax")
+        press("Escape")
+        element("#migration").waitFor(HIDDEN)
+        waitForTitle("compare.erm2 – ERMaster2")
+    }
+
+    @Test
+    fun `Japanese names of the older version load their font`() = browser.page("compare-japanese", customer) {
+        fun loaded() = requests.any { "NotoSansJP" in it }
+        pause(1500.0)
+        assertEquals(false, loaded())
+        chooseFile("old.erm2", NativeFormat.write(customer.copy(tables = customer.tables.map { it.copy(name = "顧客") }))) { menu("file", Txt.appMain.compareOlder) }
+        waitFor("#compare")
+        pause(1000.0)
+        assertTrue(loaded())
+    }
+
+    private fun WebPage.convert(target: Database) {
+        menu("file", Txt.appMain.saveAnotherDatabase)
+        click("#convert-${target.id}")
+        clickText(Txt.common.saveAs)
+        if (kind != BrowserKind.CHROMIUM) {
+            waitFor("#question-name")
+            pause()
+            press("Enter")
+        }
+    }
+
+    @Test
+    fun `the model is saved for another database and opened`() = browser.page("convert", customer) {
+        convert(Database.MYSQL)
+        clickText(Txt.appMain.openButton)
+        waitForTitle("convert-mysql.erm2 – ERMaster2")
+        assertEquals(Database.MYSQL, saved("convert-mysql.erm2").database)
     }
 }
 
@@ -308,6 +358,26 @@ class ChromiumTest : WebEditorTest(BrowserKind.CHROMIUM) {
             fieldText()
         }
         assertEquals(List(5) { "ceilnt" }, typed.map { it.toList().sorted().joinToString("") }, "typed: $typed")
+    }
+
+    /** Only Chromium gives the page the files; it empties a chosen one before the page hears of it. */
+    @Test
+    fun `the open file is not replaced by the converted model`() = session.page("convert-same") {
+        chooseFile("shop-mysql.erm2", NativeFormat.write(customer)) { menu("file", Txt.appMain.open) }
+        waitForTitle("shop-mysql.erm2 – ERMaster2")
+        // changed by another program, which must not get lost either
+        val changed = NativeFormat.write(customer) + "\n\n"
+        page.evaluate("async text => { await window.privateFile('shop-mysql.erm2', text); window.showSaveFilePicker = async o => window.privateFile(o.suggestedName, ''); }", changed)
+        menu("file", Txt.appMain.saveAnotherDatabase)
+        click("#convert-mysql")
+        clickText(Txt.common.saveAs)
+        waitFor("#question")
+        press("Enter")
+        element("#question").waitFor(HIDDEN)
+        assertEquals(changed, page.evaluate("async () => (await (await window.privateFile('shop-mysql.erm2')).getFile()).text()"))
+        press("Escape")
+        press("ControlOrMeta+s")
+        waitFor("#question") // the change outside is still asked about
     }
 
     /** The page has another engine for regular expressions than Java. It is the same in every browser, so one is enough. */

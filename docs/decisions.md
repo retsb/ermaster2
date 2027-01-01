@@ -30,6 +30,11 @@ the limitations that are known and accepted (or not worth an issue). Please keep
   (`web`) as its only implementation, so that another program around it (#240) can bring its own; `ownsFiles = false` takes the file menu and its shortcuts away. Changes of the open
   document from there go through `EditorState.onFileChanged`. Menu entries are written once for app and page (`MenuEntries`). Known limitations: a browser that only downloads does not tell
   whether the file was really stored, so the model counts as saved; an existing file of another kind (`.erm`) typed into the browser's save dialog is refused, but the browser may have emptied it by then; the file is not watched, only compared by its time before it is overwritten.
+- Other versions of a model in the web editor (2027-01-01, #247): comparison, migration script and saving for another database use the code of the app. The browser's file dialog comes
+  before any question, since it needs a click of its own. If the file of the open model is chosen for the converted one, the page refuses it and writes back what the file held just before
+  the dialog, because Chromium may have emptied it by then. Where the browser only downloads, the page cannot tell one file from another, but a download replaces none. SVG is written by the same code in
+  app and browser (`SVGCanvas` on `DynamicMemoryWStream`). Known limitation: while a comparison is open, each change compares the whole model; with 1000 tables a change takes about 0.5 instead of
+  0.2 seconds in the browser. Noticing changes of the open file by itself is a step of its own, as VS Code (#240) needs the same.
 - The web editor is a beta (2026-12-31, #227), so named in the manuals, README and website, not in the page itself. It is tested in Chromium, Firefox and WebKit by the module
   `web-test` (Playwright for the JVM, so that no second tool chain is needed), task `browserTest`, outside of `build` because it downloads browsers. The tests find elements by the
   description Compose writes into the page for screen readers (test tags are the `id` there). They hold only what needs a browser; the rest is in `PageUiTest`. Not covered:

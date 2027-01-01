@@ -33,10 +33,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.dialects.Dialects
+import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.edit.SchemaDiff
 import org.ermaster2.edit.SchemaElement
 import org.ermaster2.edit.SchemaProperty
+import org.ermaster2.format.NativeFormat
+import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Texts
 import org.ermaster2.model.Txt
@@ -63,6 +68,15 @@ class OlderVersion(val file: FilePath?, val diagram: Diagram, val repaired: Int 
     companion object {
         /** The model as it is now, to follow what changes from here on. */
         fun now(diagram: Diagram) = OlderVersion(null, diagram)
+
+        /** The model in [text], the content of [file]; throws with a message for the user if it cannot be read or is for another database than [database]. */
+        fun read(file: FilePath, text: String, database: Database): OlderVersion {
+            val result = DiagramValidator.repair(NativeFormat.read(text))
+            require(result.diagram.database == database) {
+                Txt.compare.otherDatabase(older = DialectConfig.of(result.diagram.database).name, open = DialectConfig.of(database).name)
+            }
+            return OlderVersion(file, ViewColumns.refresh(result.diagram), result.problems.size)
+        }
     }
 }
 

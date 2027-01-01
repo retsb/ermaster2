@@ -55,6 +55,7 @@
     "typeAs": ["TABLE"]
   },
   "types": {
+    "newColumn": "nvarchar(255)",
     "createTypes": true,
     "builtIn": [
       "int", "bigint", "nvarchar", "varchar", "datetime2", "date", "decimal", "bit", "smallint", "tinyint", "nchar", "char",

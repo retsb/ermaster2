@@ -27,6 +27,7 @@
     "objects": ["INDEX", "TABLE", "TRIGGER", "VIEW"]
   },
   "types": {
+    "newColumn": "TEXT",
     "builtIn": ["INTEGER", "TEXT", "REAL", "BLOB", "NUMERIC", "ANY", "INT", "BOOLEAN", "DATE", "DATETIME", "VARCHAR", "DECIMAL"],
     "arrays": false,
     "freeNames": true,

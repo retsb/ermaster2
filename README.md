@@ -220,7 +220,7 @@ opens a model right away, for an SQL file with `&database=<database>`.
 | `web-test` | tests of the web editor in real browsers (Playwright) |
 
 `core/model`, `core/edit`, `core/dialect`, `core/format`, `render` and the `dialect` modules are Kotlin Multiplatform modules (JVM and
-Wasm); their tests run on the JVM. JVM only: file access, SVG export and deriving view columns (JSqlParser).
+Wasm); their tests run on the JVM. JVM only: file access and deriving view columns (JSqlParser).
 
 Tests with real models use the test corpus in `corpus/`: ERMaster models with the DDL ERMaster generated for them
 (`corpus/erm/`, anonymized real-world models: every name and text replaced, structure and settings kept) and a

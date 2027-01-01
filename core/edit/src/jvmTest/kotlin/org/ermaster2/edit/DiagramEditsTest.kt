@@ -1,5 +1,7 @@
 package org.ermaster2.edit
 
+import org.ermaster2.dialect.DialectConfig
+import org.ermaster2.dialect.ModelCheck
 import org.ermaster2.model.Bounds
 import org.ermaster2.model.Cardinality
 import org.ermaster2.model.Category
@@ -267,6 +269,15 @@ class DiagramEditsTest {
         assertEquals(listOf("id", "column1", "name"), d.table("t1")!!.columns.map { it.name })
         val moved = DiagramEdits.moveColumn(d, "t1", id, 5)
         assertEquals(listOf("id", "name", "column1"), moved.table("t1")!!.columns.map { it.name })
+    }
+
+    @Test
+    fun `a new column has a type the database knows`() {
+        for (database in Database.entries) {
+            val (d, id) = DiagramEdits.addColumn(Diagram(listOf(Table("t", "t", Bounds(0, 0), columns = listOf(Column("c", "id", DialectConfig.of(database).types.newColumn)))), database = database), "t")
+            assertEquals(emptyList(), ModelCheck.check(d).map { it.message }, database.id)
+            assertEquals(if (database == Database.ORACLE) "varchar2(255)" else DialectConfig.of(database).types.newColumn, d.table("t")!!.column(id)!!.type)
+        }
     }
 
     @Test
