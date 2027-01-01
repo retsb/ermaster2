@@ -9,6 +9,7 @@ import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.OwnSqlScripts
+import org.ermaster2.erm.SchemaQuery
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.erm.withFoldedNames
@@ -270,14 +271,14 @@ abstract class H2DatabaseTest {
     }
 
     /**
-     * The DDL import reads the export (the same script again) and what H2's `SCRIPT NODATA` writes (the same as the
+     * The DDL import reads the export (the same script again) and what H2's `SCRIPT NODATA` writes, the query of the website (the same as the
      * database import, [fromDatabase]).
      */
     private fun ddlImport(c: Connection, sql: String, fromDatabase: Diagram, name: String) {
         val fromFile = DdlImporter.import(sql, Database.H2)
         assertEquals(emptyList(), fromFile.warnings)
         assertEquals(sql, H2DdlGenerator.generate(fromFile.diagram, DdlOptions(dropTables = true)))
-        val dump = c.rows("SCRIPT NODATA NOPASSWORDS NOSETTINGS").joinToString("\n") { it.single().toString() }
+        val dump = SchemaQuery.run(c, Database.H2)
         Files.writeString(outDir.resolve("$name-dump.sql"), dump)
         assertEquals(Database.H2, DdlImporter.guessDatabase(dump))
         val fromDump = DdlImporter.import(dump, Database.H2)

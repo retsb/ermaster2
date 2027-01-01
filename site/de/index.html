@@ -265,6 +265,35 @@ CREATE TABLE order_item (
 );</template>
       </form>
 
+      <details class="sql-query" id="sqlQuery">
+        <summary>Kein Skript zur Hand? Hol es aus deiner Datenbank</summary>
+        <p>Führe diese Abfrage in deiner Datenbank aus, kopiere das ganze Ergebnis und füge es oben ins Feld ein. Die Abfrage liest nur die Definitionen: keine Daten, und sie ändert nichts. Viele Werkzeuge zeigen nur die ersten 200 bis 1000 Zeilen: Hebe diese Grenze auf, die letzte Zeile muss <code>-- ERMaster2: end</code> sein.</p>
+        <div class="sql-actions">
+          <label for="queryDatabase">Datenbank</label>
+          <select id="queryDatabase">
+            <option value="postgresql">PostgreSQL</option>
+            <option value="sqlite">SQLite</option>
+            <option value="mysql">MySQL</option>
+            <option value="mariadb">MariaDB</option>
+            <option value="h2">H2</option>
+            <option value="oracle">Oracle</option>
+            <option value="sqlserver">SQL Server</option>
+          </select>
+          <button class="btn btn-secondary" id="queryCopy" data-copy-target="queryText" type="button">Abfrage kopieren</button>
+          <a id="queryFile" href="../queries/postgresql.sql" download>Als Datei herunterladen</a>
+        </div>
+        <pre class="code-block" tabindex="0" aria-label="Abfrage, die das Schema liest"><code id="queryText"></code></pre>
+        <div class="sql-note" id="queryHints">
+          <p data-query="postgresql">Ab PostgreSQL 12, alle Schemas außer denen des Systems. Mit psql: <code>psql -A -P footer=off -f postgresql.sql mydb</code>. Es fehlen Funktionen, Trigger, Foreign Tables, Range-Typen und Rechte; <code>pg_dump --schema-only</code> schreibt auch sie. In einer offenen Transaktion stellt die Abfrage <code>search_path</code> bis zu deren Ende um.</p>
+          <p data-query="sqlite" hidden>Liefert alles, was in der Datenbank steht, auch Trigger. In der Shell: <code>sqlite3 my.db &lt; sqlite.sql</code>.</p>
+          <p data-query="mysql" hidden>Ab MySQL 8.0. Liest die aktuelle Datenbank, wähle sie also vorher aus. In der Shell: <code>mysql --batch --raw mydb &lt; mysql.sql</code>; in MySQL Workbench kopierst du die Zeilen ohne Anführungszeichen („unquoted“). Views brauchen das Recht <code>SHOW VIEW</code>. Es fehlen Trigger, Routinen, Events und Unterpartitionen; <code>mysqldump --no-data --routines</code> schreibt auch sie.</p>
+          <p data-query="mariadb" hidden>Ab MariaDB 10.11. Liest die aktuelle Datenbank, wähle sie also vorher aus. In der Shell: <code>mariadb --batch --raw mydb &lt; mariadb.sql</code>. Views brauchen das Recht <code>SHOW VIEW</code>, und ein Konto, das nur Daten lesen darf, sieht <code>ON DELETE</code> und <code>ON UPDATE</code> der Fremdschlüssel nicht. Es fehlen Sequenzen, Trigger, Routinen, Events, Unterpartitionen, Partitionen nach <code>SYSTEM_TIME</code> und Optionen einzelner Indizes; <code>mariadb-dump --no-data --routines</code> schreibt auch sie.</p>
+          <p data-query="h2" hidden>Liefert alles, was in der Datenbank steht. Dafür brauchst du einen Benutzer mit Administratorrechten; Passwörter bleiben draußen. Das Ergebnis hat keine letzte Zeile <code>-- ERMaster2: end</code>.</p>
+          <p data-query="oracle" hidden>Liest das aktuelle Schema; führe sie als dessen Besitzer aus. Der erste Lauf kann eine Minute dauern, index-organisierte Tabellen ebenso. In SQL*Plus vorher <code>SET LINESIZE 4000 PAGESIZE 0 TRIMSPOOL ON</code>. Ein Kommentar mit mehr als 900 Zeichen bekommt Zeilenumbrüche. Es fehlen Typen, Packages, Funktionen, Trigger, Rechte und Indizes materialisierter Views; der Export des SQL Developer schreibt auch sie.</p>
+          <p data-query="sqlserver" hidden>Ab SQL Server 2019 (Kompatibilitätsgrad 130 oder höher), alle Schemas der aktuellen Datenbank. Im Management Studio kopierst du aus dem Raster; in der Shell: <code>sqlcmd -d mydb -y 0 -i sqlserver.sql</code>, sonst werden lange Zeilen abgeschnitten (mit <code>-C</code> bei einem Server mit eigenem Zertifikat). Das Konto braucht das Recht <code>VIEW DEFINITION</code>. Es fehlen Funktionen, Prozeduren, Trigger, Synonyme, XML-Schemas, Tabellentypen, Rechte und was eine Tabelle temporal macht; „Skripts generieren“ im Management Studio schreibt auch sie.</p>
+        </div>
+      </details>
+
       <div class="schemas">
         <h3>Klappt das mit einem echten Schema?</h3>
         <p>Fünf Schemas anderer Projekte, von unseren Tests importiert und exportiert. Ein Klick auf den Namen öffnet das Diagramm.</p>

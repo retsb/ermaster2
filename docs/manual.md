@@ -327,11 +327,15 @@ Datenbankverbindung und ohne Treiber. Das kann ein SQL-Export von ERMaster2 sein
 `pg_dump --schema-only`, `mysqldump --no-data`, `mariadb-dump --no-data`, `sqlite3 … .schema`, H2s
 `SCRIPT NODATA`, Oracles `DBMS_METADATA.GET_DDL` (wie es der SQL Developer exportiert), ein Skript aus dem SQL Server
 Management Studio („Skripts generieren“) oder ein von Hand geschriebenes Skript. Die Datei wird nur gelesen.
+Ohne ein solches Werkzeug hilft die [Website](https://retsb.github.io/ermaster2/de/#sql): Sie hat für jede Datenbank eine Abfrage zum Kopieren, die nur liest und die `CREATE`-Anweisungen
+als Ergebnis liefert, und nennt dabei, was fehlt (meist Funktionen, Trigger und Rechte). Das Ergebnis liest der Import so, wie es aus dem Datenbankwerkzeug kopiert wurde, auch mit
+Überschrift, Zeilenzahl und Anführungszeichen um jede Zeile (pgAdmin). Zeigt das Werkzeug nur eine begrenzte Zahl von Zeilen oder fehlen dem Konto Rechte, steht das in den
+Import-Hinweisen.
 
 ![SQL-Datei importieren](images/sql-import.png)
 
 - Nach der Dateiauswahl fragt ERMaster2, **für welche Datenbank** das Skript geschrieben ist. Vorausgewählt ist die
-  Datenbank, auf die typische Schlüsselwörter in der Datei hinweisen (z. B. `bigserial`, `COMMENT ON` oder `::` für
+  Datenbank, die in der ersten Zeile steht (`-- ERMaster2: MySQL`, Ergebnis einer Abfrage der Website), sonst die, auf die typische Schlüsselwörter in der Datei hinweisen (z. B. `bigserial`, `COMMENT ON` oder `::` für
   PostgreSQL, `` `Name` ``, `AUTO_INCREMENT` oder `ENGINE=` für MySQL, dieselben und zusätzlich `/*M!`, `WITH SYSTEM VERSIONING` oder
   `json_valid` für MariaDB, `AUTOINCREMENT` oder `WITHOUT ROWID` für SQLite, `CREATE CACHED TABLE`, `NOCHECK` oder
   `RANDOM_UUID()` für H2, `varchar2`, `number(` oder `CASCADE CONSTRAINTS` für Oracle, `GO`-Zeilen, `NVARCHAR`,
@@ -1662,9 +1666,11 @@ Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner
   Seite wird eine Datei gleich beim Laden geöffnet, z. B. eine, die neben der Seite auf demselben Server liegt. Bei einer SQL-Datei macht `&database=<Datenbank>`
   (`postgresql`, `sqlite`, `mysql`, `mariadb`, `h2`, `oracle` oder `sqlserver`) das Modell ohne Frage nach der Datenbank.
 - **SQL einfügen:** **Datei → SQL einfügen…** macht aus eingefügten `CREATE TABLE`-Anweisungen ein neues Modell und ordnet die Tabellen an. Die Datenbank wird am SQL erkannt
-  und lässt sich ändern. Eine `.sql`- oder `.ddl`-Datei öffnest du mit **Datei → Öffnen…** oder ziehst sie auf die Seite. Gelesen wird dasselbe wie beim
+  und lässt sich ändern. Eine `.sql`- oder `.ddl`-Datei öffnest du mit **Datei → Öffnen…** oder ziehst sie auf die Seite. Ist der Dialog offen, kommt ihr Inhalt
+  ins Textfeld; weitere Dateien werden angehängt, wenn du sie nacheinander dorthin ziehst. Gelesen wird dasselbe wie beim
   [Import in der App](#import-aus-einer-sql-datei); was nicht übernommen wurde, zeigt ein Klick auf **… Import-Hinweise** in der Statuszeile. Views, deren Skript keine
-  Spalten nennt, haben im Browser keine; die App ergänzt sie beim Öffnen des Modells. Auch die [Website](https://retsb.github.io/ermaster2/de/#sql) hat ein Textfeld dafür: Sie gibt das SQL innerhalb des Browsers an den Web-Editor weiter, ohne es hochzuladen. Von einem langen Skript zeigt der Dialog nur den Anfang; ein Dump mit vielen Daten
+  Spalten nennt, haben im Browser keine; die App ergänzt sie beim Öffnen des Modells. Auch die [Website](https://retsb.github.io/ermaster2/de/#sql) hat ein Textfeld dafür: Sie gibt das SQL innerhalb des Browsers an den Web-Editor weiter, ohne es hochzuladen.
+  Hast du kein Skript, findest du unter dem Textfeld für jede Datenbank eine Abfrage, deren Ergebnis du dort oder im Dialog einfügst; **Kein Skript zur Hand? …** im Dialog führt dorthin. Von einem langen Skript zeigt der Dialog nur den Anfang; ein Dump mit vielen Daten
   braucht einige Sekunden.
 
   ![SQL einfügen](images/sql-paste.png)

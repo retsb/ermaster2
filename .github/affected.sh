@@ -35,6 +35,11 @@ while IFS= read -r file; do
         build.gradle.kts | settings.gradle.kts | gradle.properties | gradle/* | gradlew* | .github/workflows/build.yml | .github/affected.sh) windows=true ;;
     esac
     case "$file" in
+        # the queries of the website that read a schema, run by the test of their database (#244)
+        site/queries/postgresql.sql) add postgres ;;
+        site/queries/mysql.sql | site/queries/mariadb.sql) add mysql ;;
+        site/queries/oracle.sql) add oracle ;;
+        site/queries/sqlserver.sql) add sqlserver ;;
         # documentation, texts of the user interface, files on disk, unit tests: no database notices them
         "" | *.md | docs/* | LICENSE | .gitignore | .editorconfig | .git-blame-ignore-revs | .githooks/* | .claude/* | samples/* | site/*) ;;
         core/model/src/commonMain/texts/* | core/format/src/jvmMain/* | core/*/src/jvmTest/* | core/*/src/test/*) ;;

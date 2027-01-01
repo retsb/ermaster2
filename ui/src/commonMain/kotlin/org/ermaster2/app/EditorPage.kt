@@ -117,7 +117,7 @@ private fun PageDialogs(page: PageState, version: String, runtime: String) {
     }
     when (page.dialog) {
         PageDialog.NEW_MODEL -> NewModelDialog(page.settings.database, page::create, ::close)
-        PageDialog.PASTE_SQL -> SqlPasteDialog(page.settings.database, { sql, database -> page.importSql(sql, database) }, page.pastedSql, page.linkedDatabase, ::close)
+        PageDialog.PASTE_SQL -> SqlPasteDialog(page.settings.database, { sql, database -> page.importSql(sql, database) }, page.pastedSql, page.linkedDatabase, page.host::show, ::close)
         PageDialog.SQL_FILE -> page.sqlFile?.let { document ->
             val guess = remember(document) { page.linkedDatabase ?: guessDatabase(document.text) }
             SqlImportDialog(document.file.displayName, guess, page.settings.database, { page.importSql(document.text, it, document.file) }) {

@@ -8,6 +8,7 @@ import org.ermaster2.erm.DatabaseVersions
 import org.ermaster2.erm.DefaultSchemaModel
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.OwnSqlScripts
+import org.ermaster2.erm.SchemaQuery
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.erm.withFoldedNames
@@ -168,6 +169,7 @@ class OracleDatabaseTest {
                                 DynamicTest.dynamicTest("Japanese names without quotes") { japaneseNames(server) },
                                 DynamicTest.dynamicTest("default schema of the diagram") { defaultSchema(server) },
                                 DynamicTest.dynamicTest("order of the primary key") { keyOrder(server) },
+                                DynamicTest.dynamicTest("query of the website") { websiteQuery(server) },
                                 DynamicTest.dynamicTest("own SQL") { ownSql(server) },
                                 DynamicTest.dynamicTest("own SQL of imported scripts") { importedOwnSql(server) },
                                 DynamicTest.dynamicTest("reserved words") { reservedWords(server) },
@@ -339,6 +341,11 @@ class OracleDatabaseTest {
         server.connect(user, PASSWORD).use { c ->
             val created = c.lines("SELECT LOWER(object_name) FROM user_objects WHERE object_type IN ('SEQUENCE', 'PACKAGE', 'FUNCTION', 'PROCEDURE', 'TRIGGER', 'TYPE') AND object_name NOT LIKE 'ISEQ$$%'")
             assertEquals(d.sqlBlocks.map { it.name.substringBefore(" (") }.sorted(), created.sorted(), file)
+            // the query of the website: the tables as the import from the database reads them, and the sequences
+            val fromQuery = SchemaQuery.import(c, Database.ORACLE, server.outDir.resolve("query-own-sql-$file")).diagram
+            storedModel(false).assertKeeps(OracleImporter.import(c).diagram, fromQuery)
+            val sequences = c.lines("SELECT LOWER(sequence_name) FROM user_sequences WHERE sequence_name NOT LIKE 'ISEQ$$%'")
+            assertEquals(sequences.sorted(), fromQuery.sqlBlocks.map { it.name.substringAfterLast('.') }.sorted(), file)
         }
     }
 
@@ -392,6 +399,8 @@ class OracleDatabaseTest {
         assertEquals(emptyList(), fromDump.warnings)
         val fromDatabase = server.system().use { OracleImporter.import(it, schemas) }
         storedModel(true).assertKeeps(fromDatabase.diagram, fromDump.diagram)
+        // the query of the website reads the current schema, here as its owner
+        SchemaQuery.assertReads(c, storedModel(true), fromDatabase.diagram, server.outDir.resolve("query-$name.sql"))
     }
 
     /** What `DBMS_METADATA.GET_DDL` writes for the tables, indexes, views and comments of [schemas], as SQL Developer exports it. */
@@ -439,6 +448,27 @@ class OracleDatabaseTest {
         indexComment = indexComments,
         materialized = true,
     )
+
+    /** Lines too long for a row, a key with an index of its own (for which Oracle writes three statements), an index-organized table. */
+    private fun websiteQuery(server: Server) = server.asUser { c ->
+        val long = "größer und ".repeat(280)
+        c.run("CREATE TABLE item (id number(10) NOT NULL, note varchar2(20) DEFAULT 'a;b')")
+        c.run("CREATE UNIQUE INDEX item_key ON item (id)")
+        c.run("ALTER TABLE item ADD CONSTRAINT item_key PRIMARY KEY (id) USING INDEX item_key")
+        c.run("CREATE TABLE tag (name varchar2(20) PRIMARY KEY, item_id number(10) REFERENCES item) ORGANIZATION INDEX")
+        c.run("COMMENT ON TABLE item IS '$long'")
+        val wide = "顧客".repeat(660)
+        c.run("COMMENT ON TABLE tag IS '$wide'")
+        c.run("CREATE VIEW item_text AS SELECT ${(1..600).joinToString(", ") { "id AS größe_$it" }} FROM item")
+        val expected = OracleImporter.import(c)
+        val back = SchemaQuery.import(c, Database.ORACLE, server.outDir.resolve("query-special.sql"))
+        assertEquals(expected.warnings, back.warnings)
+        assertEquals(wide, back.diagram.tables.single { it.name == "tag" }.comment.replace("\n", ""))
+        fun Diagram.oneLine() = copy(tables = tables.map { it.copy(comment = it.comment.replace(Regex("\\s"), "")) })
+        storedModel(false).assertKeeps(expected.diagram.oneLine(), back.diagram.oneLine())
+        assertEquals(long, back.diagram.tables.single { it.name == "item" }.comment.replace("\n", " "))
+        assertTrue("größe_600" in back.diagram.tables.single { it.isView }.view!!.sql.lowercase())
+    }
 
     private fun keyOrder(server: Server) = server.asUser { c ->
         KeyOrder.statements.forEach { c.run(it) }

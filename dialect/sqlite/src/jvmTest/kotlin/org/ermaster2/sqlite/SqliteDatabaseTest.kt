@@ -7,6 +7,7 @@ import org.ermaster2.dialect.ViewAnalysis
 import org.ermaster2.dialect.ViewColumns
 import org.ermaster2.erm.KeyOrder
 import org.ermaster2.erm.OwnSqlScripts
+import org.ermaster2.erm.SchemaQuery
 import org.ermaster2.erm.StoredModel
 import org.ermaster2.erm.TestCorpus
 import org.ermaster2.model.Bounds
@@ -199,11 +200,11 @@ class SqliteDatabaseTest {
                 assertEquals(emptyList(), errors.map { it.message })
                 val (back, schema) = db { c ->
                     c.script(sql)
-                    SqliteImporter.import(c) to c.rows("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL").joinToString(";\n") { it["sql"].toString() }
+                    SqliteImporter.import(c) to SchemaQuery.run(c, Database.SQLITE)
                 }
                 assertEquals(emptyList(), back.warnings)
                 storedModel.assertKeeps(diagram, back.diagram)
-                // the DDL file import reads the export (same script again) and what SQLite stored (like sqlite3 .schema)
+                // the DDL file import reads the export (same script again) and what SQLite stored (the query of the website, like sqlite3 .schema)
                 val fromFile = DdlImporter.import(sql, Database.SQLITE)
                 assertEquals(emptyList(), fromFile.warnings)
                 assertEquals(sql, SqliteDdlGenerator.generate(fromFile.diagram))
@@ -222,7 +223,7 @@ class SqliteDatabaseTest {
         assertTrue("CREATE TABLE 顧客\n" in sql && '"' !in sql, sql)
         val (back, schema) = db { c ->
             c.script(sql)
-            SqliteImporter.import(c) to c.rows("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL").joinToString(";\n") { it["sql"].toString() }
+            SqliteImporter.import(c) to SchemaQuery.run(c, Database.SQLITE)
         }
         assertEquals(emptyList(), back.warnings)
         storedModel.assertKeeps(diagram, back.diagram)

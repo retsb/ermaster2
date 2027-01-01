@@ -291,6 +291,17 @@ class PageUiTest {
     }
 
     @Test
+    fun `the dialog for pasting links to the queries on the website in the language of the page`() = runDesktopComposeUiTest(width = 860, height = 580) {
+        val links = mutableListOf<String>()
+        setContent { AppTheme { Surface { SqlPastePanel(Database.POSTGRESQL, { _, _ -> }, onLink = { links += it }) {} } } }
+        onNodeWithText("Kein Skript zur Hand? Eine Abfrage holt es aus deiner Datenbank").performClick()
+        Texts.language = Language.ENGLISH
+        waitForIdle()
+        onNodeWithTag("sql-queries").performClick()
+        assertEquals(listOf("https://retsb.github.io/ermaster2/de/#sqlQuery", "https://retsb.github.io/ermaster2/#sqlQuery"), links)
+    }
+
+    @Test
     fun `a long script stays out of the text field`() = runDesktopComposeUiTest(width = 860, height = 580) {
         var imported: String? = null
         setContent { AppTheme { Surface { SqlPastePanel(Database.POSTGRESQL, { text, _ -> imported = text }) {} } } }

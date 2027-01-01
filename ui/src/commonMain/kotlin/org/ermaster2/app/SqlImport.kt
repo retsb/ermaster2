@@ -1,5 +1,6 @@
 package org.ermaster2.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.ermaster2.dbimport.DbImportResult
@@ -66,12 +68,12 @@ fun importedEditor(result: DbImportResult, name: String, source: String, file: F
 
 /** Import of pasted SQL. The database is recognized while the text is there, until the user chooses one; without a hint it is [fallback]. */
 @Composable
-fun SqlPasteDialog(fallback: Database, onImport: (String, Database) -> Unit, initial: String, database: Database?, onClose: () -> Unit) {
-    AppDialog(Txt.sqlImport.pasteTitle, 860.dp, 620.dp, onClose) { SqlPastePanel(fallback, onImport, initial, database, onClose) }
+fun SqlPasteDialog(fallback: Database, onImport: (String, Database) -> Unit, initial: String, database: Database?, onLink: (String) -> Unit, onClose: () -> Unit) {
+    AppDialog(Txt.sqlImport.pasteTitle, 860.dp, 620.dp, onClose) { SqlPastePanel(fallback, onImport, initial, database, onLink, onClose) }
 }
 
 @Composable
-fun SqlPastePanel(fallback: Database, onImport: (String, Database) -> Unit, initial: String = "", database: Database? = null, onCancel: () -> Unit) {
+fun SqlPastePanel(fallback: Database, onImport: (String, Database) -> Unit, initial: String = "", database: Database? = null, onLink: (String) -> Unit = {}, onCancel: () -> Unit) {
     var typed by remember { mutableStateOf(initial.takeIf { it.length <= LONG_TEXT }.orEmpty()) }
     // too long for a text field, which takes 10 seconds for 100 KB in a browser: only its beginning is shown
     var block by remember { mutableStateOf(initial.takeIf { it.length > LONG_TEXT }) }
@@ -108,6 +110,11 @@ fun SqlPastePanel(fallback: Database, onImport: (String, Database) -> Unit, init
         }
     }) {
         Text(Txt.sqlImport.pasteHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            Txt.sqlImport.queries,
+            Modifier.clickable(role = Role.Button) { onLink(ProjectLinks.queries) }.testTag("sql-queries"),
+            style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline), color = MaterialTheme.colorScheme.primary,
+        )
         Spacer(Modifier.height(10.dp))
         block?.let { LongText(it, Modifier.fillMaxWidth().weight(1f)) { block = null } } ?: OutlinedTextField(
             typed, { typed = it },

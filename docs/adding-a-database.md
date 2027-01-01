@@ -177,6 +177,8 @@ The database test becomes an abstract base class with one subclass per member (`
   and `identifiers.unquotedCase` if it folds unquoted names; extend the parser for syntax the generator writes and
   add a round trip test export → DDL import → export (same script) and, if the database has a dump tool, its output
   against the database import (see `PostgresDdlImportTest`, `PostgresDatabaseTest`, `SqliteDatabaseTest`).
+  Add the query that reads a schema for the website (`site/queries/<id>.sql`, run by `SchemaQuery` in the database test, with its line in `.github/affected.sh`), and the database
+  to both lists and the hints below the text field on both pages.
   mysqldump writes executable comments (`/*!50001 … */`), keys inside `CREATE TABLE`, `DELIMITER` around triggers and
   every view twice (a placeholder, then `DROP VIEW` and the real one): the parser handles `DROP` generically.
 - [ ] Catalog quirks of a variant differ in details, so probe the real servers before writing code. MariaDB writes

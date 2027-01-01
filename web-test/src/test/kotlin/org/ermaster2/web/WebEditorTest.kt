@@ -196,6 +196,36 @@ abstract class WebEditorTest(private val kind: BrowserKind) {
         }
     }
 
+    /** The queries for people without a script; the database tests run them. */
+    @Test
+    fun `the website shows the query of each database`() = browser.page("site-query", path = "site/de/index.html", start = "#sql") {
+        page.click("#sqlQuery summary")
+        for (database in Database.entries) {
+            page.selectOption("#queryDatabase", database.id)
+            val query = Files.readString(Path.of("../site/queries/${database.id}.sql"))
+            page.waitForFunction("sql => document.getElementById('queryText').textContent === sql", query)
+            assertEquals(listOf(database.id), page.locator("#queryHints p:visible").all().map { it.getAttribute("data-query") })
+            assertTrue(page.locator("#queryFile").getAttribute("href").orEmpty().endsWith("queries/${database.id}.sql"))
+        }
+        page.click("#queryCopy")
+        page.waitForFunction("() => document.getElementById('queryCopy').textContent !== 'Abfrage kopieren'")
+    }
+
+    /** The dialog for pasting SQL links there ([org.ermaster2.app.ProjectLinks.queries]). */
+    @Test
+    fun `the link of the web editor opens the queries on the website`() = browser.page("site-query-link", path = "site/index.html#sqlQuery", start = "#queryText:visible") {
+        val query = Files.readString(Path.of("../site/queries/postgresql.sql"))
+        page.waitForFunction("sql => document.getElementById('queryText').textContent === sql", query)
+        // on the screen, and not behind the header
+        page.waitForFunction("() => { const top = document.querySelector('#sqlQuery summary').getBoundingClientRect().top; return top >= document.querySelector('.site-header').getBoundingClientRect().bottom && top < innerHeight; }")
+    }
+
+    @Test
+    fun `the tab shows the icon of the app`() = browser.page("icon") {
+        val icon = page.evaluate("() => fetch(document.querySelector('link[rel=icon]').href).then(r => r.ok ? r.text() : 'status ' + r.status)")
+        assertEquals(Files.readString(Path.of("../app/icons/ermaster2.svg")), icon)
+    }
+
     @Test
     fun `the address can ask for the dialog to paste SQL`() = browser.page("sql-link", path = "?sql", start = "#sql-text") {}
 

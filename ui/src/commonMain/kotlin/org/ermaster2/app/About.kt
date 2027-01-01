@@ -19,9 +19,11 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import org.ermaster2.model.Language
+import org.ermaster2.model.Texts
 import org.ermaster2.model.Txt
 
-/** Pages of the project on GitHub. */
+/** Pages of the project: GitHub and the website. */
 object ProjectLinks {
     const val PROJECT = "https://github.com/retsb/ermaster2"
     private const val FILES = "$PROJECT/blob/main"
@@ -30,6 +32,9 @@ object ProjectLinks {
 
     /** The manual in the language of the user interface. */
     val manual: String get() = "$FILES/docs/" + Txt.aboutDialog.manualEnMd
+
+    /** The queries on the website that read the schema of an existing database (`site/app.js` opens them); the website is German and English. */
+    val queries: String get() = "https://retsb.github.io/ermaster2/" + (if (Texts.language == Language.GERMAN) "de/" else "") + "#sqlQuery"
 }
 
 /** What the "About" dialogs of the app and the page say; [runtime] is what the program runs on. */
