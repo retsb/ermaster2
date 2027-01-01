@@ -30,6 +30,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - Clearer descriptions of the AI tools and commands for own SQL, deleting a policy and exporting an image (#220) (#221).
 
 ### Fixed
+- A column added to an Oracle model no longer gets the type `text`, which Oracle does not know, but `varchar2(255)`; in SQL Server it is `nvarchar(255)` instead of the deprecated `text`,
+  in H2 `varchar` (#259) (#258).
 - MariaDB: the import of a table with a history and named columns for it (`GENERATED ALWAYS AS ROW START`, `PERIOD FOR SYSTEM_TIME`) no longer makes a wrong column or SQL that MariaDB refuses (#244) (#257).
 - Computed columns of SQL Server are kept as they are. The SQL import took their expression for the type and changed strings in it to lower case, the export wrote `NOT NULL` in a place SQL Server refuses, and the import from a database made them normal columns (#254) (#256).
 - The SQL import reads indexes that SQL Server scripts define inside `CREATE TABLE`; it took those at the table for columns (#255) (#256).

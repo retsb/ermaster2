@@ -1197,7 +1197,7 @@ In the panel of a table:
 - **Categories:** a check box for each category the table belongs to (only visible if there are categories).
 - **Columns:** per row **PK**, **Name**, **Type** (as written in the database, e.g. `varchar(128)`, `bigint[]`,
   `jsonb`), **NN** (NOT NULL) and **U** (UNIQUE). Primary key columns appear in golden brown, foreign key columns in teal.
-  **+ Column** inserts a new column after the expanded one and puts the cursor into its name field.
+  **+ Column** inserts a new column after the expanded one and puts the cursor into its name field. Its type is at first a text type of the database, for example `text` (PostgreSQL) or `varchar2(255)` (Oracle).
 - **Default names** such as `table1`, `view2`, `column3` or `Category 1` are fully selected when you click into them
   (and after **+ Column**): typing replaces them. For names of your own, a click just places the cursor as usual.
 - **Type completion:** while typing in the field **Type**, a list of matching types appears: first the types already used

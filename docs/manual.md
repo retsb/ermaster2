@@ -1223,7 +1223,7 @@ Im Panel einer Tabelle:
 - **Kategorien:** Häkchen für jede Kategorie, zu der die Tabelle gehört (nur sichtbar, wenn es Kategorien gibt).
 - **Spalten:** je Zeile **PK**, **Name**, **Typ** (wie in der Datenbank geschrieben, z. B. `varchar(128)`, `bigint[]`, `jsonb`),
   **NN** (NOT NULL) und **U** (UNIQUE). Primärschlüsselspalten erscheinen goldbraun, Fremdschlüsselspalten blaugrün.
-  **+ Spalte** fügt nach der aufgeklappten Spalte eine neue ein und setzt den Cursor in ihr Namensfeld.
+  **+ Spalte** fügt nach der aufgeklappten Spalte eine neue ein und setzt den Cursor in ihr Namensfeld. Ihr Typ ist zunächst ein Texttyp der Datenbank, zum Beispiel `text` (PostgreSQL) oder `varchar2(255)` (Oracle).
 - **Vorgegebene Namen** wie `table1`, `view2`, `column3` oder `Kategorie 1` sind beim Hineinklicken (und nach **+ Spalte**)
   ganz markiert: Tippen ersetzt sie. Bei eigenen Namen setzt ein Klick wie gewohnt nur den Cursor.
 - **Typvervollständigung:** Beim Tippen im Feld **Typ** erscheint eine Liste passender Typen: zuerst die im Diagramm

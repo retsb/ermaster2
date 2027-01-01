@@ -75,8 +75,9 @@
     "types": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["builtIn"],
+      "required": ["builtIn", "newColumn"],
       "properties": {
+        "newColumn": { "description": "Type a column has when it is added in the editor, e.g. varchar2(255); one that can be part of a key where the database has such a text type.", "type": "string" },
         "builtIn": { "description": "Built-in types in the spelling the DDL uses, roughly ordered by how common they are; offered as suggestions.", "$ref": "#/$defs/words" },
         "aliases": { "description": "Other spellings and their built-in name.", "$ref": "#/$defs/names" },
         "patterns": { "description": "Built-in type → regular expression for spellings with extra words (e.g. interval fields).", "$ref": "#/$defs/names" },

@@ -23,7 +23,7 @@ The database test becomes an abstract base class with one subclass per member (`
 - [ ] `core/dialect/src/commonMain/dialects/<id>.json`, valid against `dialect.schema.json` (checked by `DialectConfigTest`):
   - identifiers: quoting, maximum length, case sensitivity, reserved words
   - types: built-in types and aliases, type classes for completion, affinity rules if types are free, key generation
-    (`identityTypes`, `keyGeneration`), new table (`newTable`)
+    (`identityTypes`, `keyGeneration`), new table (`newTable`), type of a new column (`newColumn`)
   - features: schemas, comments, collation, index methods, partial/expression indexes, referential actions,
     deferrable constraints, materialized views …
   - export: offered options with hints, `examples` (placeholders), `keywords` for highlighting (the fields with SQL add the reserved words and usual SQL)
