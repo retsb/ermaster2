@@ -211,6 +211,21 @@ abstract class WebEditorTest(private val kind: BrowserKind) {
         page.waitForFunction("() => document.getElementById('queryCopy').textContent !== 'Abfrage kopieren'")
     }
 
+    /** The dialog for pasting SQL links there ([org.ermaster2.app.ProjectLinks.queries]). */
+    @Test
+    fun `the link of the web editor opens the queries on the website`() = browser.page("site-query-link", path = "site/index.html#sqlQuery", start = "#queryText:visible") {
+        val query = Files.readString(Path.of("../site/queries/postgresql.sql"))
+        page.waitForFunction("sql => document.getElementById('queryText').textContent === sql", query)
+        // on the screen, and not behind the header
+        page.waitForFunction("() => { const top = document.querySelector('#sqlQuery summary').getBoundingClientRect().top; return top >= document.querySelector('.site-header').getBoundingClientRect().bottom && top < innerHeight; }")
+    }
+
+    @Test
+    fun `the tab shows the icon of the app`() = browser.page("icon") {
+        val icon = page.evaluate("() => fetch(document.querySelector('link[rel=icon]').href).then(r => r.ok ? r.text() : 'status ' + r.status)")
+        assertEquals(Files.readString(Path.of("../app/icons/ermaster2.svg")), icon)
+    }
+
     @Test
     fun `the address can ask for the dialog to paste SQL`() = browser.page("sql-link", path = "?sql", start = "#sql-text") {}
 

@@ -1634,10 +1634,11 @@ A file you open or drop onto the page stays on your computer; it is not uploaded
   is opened right when the page loads, e.g. one that lies next to the page on the same server. For an SQL file, `&database=<database>`
   (`postgresql`, `sqlite`, `mysql`, `mariadb`, `h2`, `oracle` or `sqlserver`) makes the model without asking for the database.
 - **Paste SQL:** **File → Paste SQL…** makes a new model of pasted `CREATE TABLE` statements and arranges the tables. The database is recognized from the SQL and can be
-  changed. A `.sql` or `.ddl` file is opened with **File → Open…** or dropped onto the page. The same is read as by the [import in the app](#import-from-an-sql-file);
+  changed. A `.sql` or `.ddl` file is opened with **File → Open…** or dropped onto the page. While the dialog is open, its content goes
+  into the text field; further files, dropped one after another, are added at the end. The same is read as by the [import in the app](#import-from-an-sql-file);
   a click on **… import notes** in the status bar shows what was not taken over. Views whose script names no columns have none in the browser; the app adds them when it
   opens the model. The [website](https://retsb.github.io/ermaster2/#sql) has a text field for it, too: it hands the SQL to the web editor inside the browser, without uploading it.
-  If you have no script, there is a query for every database below the text field; paste its result there. Of a long script the dialog shows only the beginning; a dump with much data takes a few seconds.
+  If you have no script, there is a query for every database below the text field; paste its result there or into the dialog. **No script at hand? …** in the dialog leads to them. Of a long script the dialog shows only the beginning; a dump with much data takes a few seconds.
 
   ![Paste SQL](images/sql-paste-en.png)
 - **Save:** in Chromium browsers (Chrome, Edge …) **File → Save** writes to the file you opened; the browser asks for permission the first time. If another program

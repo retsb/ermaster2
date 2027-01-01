@@ -141,6 +141,10 @@
     }
     sqlQuery.addEventListener('toggle', () => { if (sqlQuery.open) showQuery(); });
     queryDatabase.addEventListener('change', showQuery);
+    // The web editor links to them
+    const openLinkedQuery = () => { if (location.hash === '#sqlQuery') sqlQuery.open = true; };
+    window.addEventListener('hashchange', openLinkedQuery);
+    openLinkedQuery();
   }
 
   // Cards fade in. Only now hide them: without this script everything stays visible

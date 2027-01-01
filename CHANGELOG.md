@@ -10,11 +10,11 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - The web viewer became a first version of a web editor: models opened in the browser can be edited as in the app, with the same canvas, properties and search (#226) (#239).
 - The web editor has the menu of the app: new, open, save, export as PNG and SQL, tables from a spreadsheet, and settings, which the browser remembers. Chrome and Edge write to the
   opened file, other browsers download it; unsaved changes are asked about (#226) (#245).
-- The web editor makes a model of SQL: paste `CREATE TABLE` statements with File → Paste SQL, or open or drop an `.sql` file. It reads the same as the app, for all seven databases, and the SQL does not
+- The web editor makes a model of SQL: paste `CREATE TABLE` statements with File → Paste SQL, or open or drop an `.sql` file, also into that dialog. It reads the same as the app, for all seven databases, and the SQL does not
   leave the browser (#244) (#251).
 - The website has a text field for SQL that shows the diagram in the web editor, without uploading anything, and five schemas of other projects to open, with what is taken over and what is not (#244) (#256).
 - Below the text field of the website: for each database a query to copy that reads the schema of an existing database, without changing anything. Its result goes into the text field; the SQL import
-  reads it as database tools copy it, also with a heading, a row count or quotes around every row (#244) (#257).
+  reads it as database tools copy it, also with a heading, a row count or quotes around every row. The dialog for pasting SQL in the web editor links to them (#244) (#257).
 - A link to the web editor can open an SQL file without a question: `?file=<address>&database=<database>` (#244) (#256).
 
 ### Changed
@@ -31,6 +31,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - MariaDB: the import of a table with a history and named columns for it (`GENERATED ALWAYS AS ROW START`, `PERIOD FOR SYSTEM_TIME`) no longer makes a wrong column or SQL that MariaDB refuses (#244) (#257).
 - Computed columns of SQL Server are kept as they are. The SQL import took their expression for the type and changed strings in it to lower case, the export wrote `NOT NULL` in a place SQL Server refuses, and the import from a database made them normal columns (#254) (#256).
 - The SQL import reads indexes that SQL Server scripts define inside `CREATE TABLE`; it took those at the table for columns (#255) (#256).
+- The web editor has the icon of the app in the tab of the browser (#244) (#257).
 - The web editor no longer loses letters typed into the properties on slow computers (#250) (#251).
 - SQL files in UTF-16, as SQL Server Management Studio writes them, are read correctly; the database is recognized much faster in dumps with data (#244) (#251).
 - "Insert tables from a spreadsheet" no longer offers to make a table of a link or a sentence from the clipboard (#226) (#245).

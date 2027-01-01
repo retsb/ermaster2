@@ -38,8 +38,9 @@ compose.resources {
     packageOfResClass = "org.ermaster2.web.resources"
 }
 
-// the dialog "About" shows the version
+// the dialog "About" shows the version, the browser's tab the icon of the app
 tasks.named<ProcessResources>("wasmJsProcessResources") {
+    from(rootProject.file("app/icons/ermaster2.svg"))
     val version = project.version.toString()
     inputs.property("version", version)
     filesMatching("index.html") { filter { it.replace("@VERSION@", version) } }
