@@ -207,11 +207,12 @@ private fun app(args: Array<String>) = application {
                     Separator()
                     Item(Txt.appMain.save, shortcut = KeyShortcut(Key.S, ctrl = true)) { window.save(editor) }
                     Item(Txt.common.saveAs, shortcut = KeyShortcut(Key.S, ctrl = true, shift = true)) { window.save(editor, choose = true) }
-                    Item(Txt.appMain.saveAnotherDatabase, enabled = editor.diagram.tables.isNotEmpty()) { showConvert = true }
-                    Item(Txt.appMain.compareOlder) {
-                        if (window.window.confirmEndTracking(editor)) window.window.chooseOlder(editor)?.let { editor.comparison = it }
-                    }
-                    Item(Txt.appMain.trackChanges) { if (window.window.confirmEndTracking(editor)) editor.comparison = OlderVersion.now(editor.diagram) }
+                    WindowMenu(this).VersionEntries(
+                        editor,
+                        onConvert = { showConvert = true },
+                        onCompare = { if (window.window.confirmEndTracking(editor)) window.window.chooseOlder(editor)?.let { editor.comparison = it } },
+                        onTrack = { if (window.window.confirmEndTracking(editor)) editor.comparison = OlderVersion.now(editor.diagram) },
+                    )
                     Separator()
                     Item(Txt.appMain.exit) { if (window.confirmDiscard(editor)) { mcp.stop(); exitApplication() } }
                 }

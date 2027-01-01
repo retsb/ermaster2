@@ -1649,12 +1649,14 @@ A file you open or drop onto the page stays on your computer; it is not uploaded
   The columns of views stay as stored in the file; only the app derives them from the query.
 - **Viewing and editing:** palette, canvas, properties, search and [keyboard shortcuts](#keyboard-shortcuts) as in the app; the browser keeps Ctrl+N, Ctrl+T and
   Ctrl+W for itself. If it asks at **Edit → Paste** whether the page may read the clipboard, **Ctrl+V** works without the question.
-- **Export:** **Image (PNG)…** and **SQL…** (with preview and [options](#sql)) as in the app; the files land in the downloads. The image is always light.
+- **Other versions:** [comparing with an older version](#compare-with-an-older-version), tracking changes and the migration script as in the app; the script lands in the
+  downloads. While tracked changes would be lost, the browser also asks when the page is closed.
+- **[Save for another database](#save-for-another-database):** as in the app. In Firefox and Safari the new model lands in the downloads.
+- **Export:** **Image (PNG)…**, **Image (SVG)…** and **SQL…** (with preview and [options](#sql)) as in the app; the files land in the downloads. The images are always light.
 - **Settings:** snapping, properties in dialogs, language and appearance; the browser also remembers the widths of the side panels. Without a choice of your own, the
   browser's language and appearance apply.
-- **Only in the app:** import from databases, saving for another database, comparison with an older version, images as SVG, the AI interface
-  and watching the open file.
-- **Japanese text:** if the user interface is Japanese, the model has Japanese names or comments or you type some, the page loads the font Noto Sans JP once (about
+- **Only in the app:** import from databases, the AI interface and watching the open file.
+- **Japanese text:** if the user interface is Japanese, the model or the older version it is compared with has Japanese names or comments or you type some, the page loads the font Noto Sans JP once (about
   2.7 MB, the characters of JIS X 0208). Rare kanji outside of it appear as boxes.
 - **Requirement:** a current browser with WebAssembly (including garbage collection) and WebGL2; tested automatically with Chromium, Firefox and WebKit (the engine of Safari).
   Without WebGL2, for example with hardware acceleration switched off, the page says what to do.

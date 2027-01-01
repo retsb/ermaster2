@@ -89,6 +89,14 @@ fun MenuEntries.EditEntries(editor: EditorState, onInsertTables: () -> Unit) {
     Entry(Txt.appMain.find, "Strg+F", Key.F) { editor.openSearch() }
 }
 
+/** What the menu "File" has for other versions of the model. */
+@Composable
+fun MenuEntries.VersionEntries(editor: EditorState, onConvert: () -> Unit, onCompare: () -> Unit, onTrack: () -> Unit) {
+    Entry(Txt.appMain.saveAnotherDatabase, enabled = editor.diagram.tables.isNotEmpty(), onClick = onConvert)
+    Entry(Txt.appMain.compareOlder, onClick = onCompare)
+    Entry(Txt.appMain.trackChanges, onClick = onTrack)
+}
+
 /** Aligning the selected tables and notes, also in the context menu. */
 @Composable
 fun MenuEntries.AlignEntries(editor: EditorState) {

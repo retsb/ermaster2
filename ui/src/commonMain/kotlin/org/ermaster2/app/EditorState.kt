@@ -83,10 +83,10 @@ class EditorState(
     private var saved by mutableStateOf(fileDiagram ?: if (path != null) diagram else Diagram())
 
     /** Unsaved changes; an imported diagram counts as unsaved. */
-    val dirty: Boolean get() = (path == null && imported) || diagram != saved
+    val dirty: Boolean get() = fileLost || (path == null && imported) || diagram != saved
 
     /** Unsaved changes other than the options of the SQL export: only these keep an export waiting for saving. */
-    val unsavedContent: Boolean get() = (path == null && imported) || diagram.copy(exportOptions = saved.exportOptions) != saved
+    val unsavedContent: Boolean get() = fileLost || (path == null && imported) || diagram.copy(exportOptions = saved.exportOptions) != saved
 
     /** Work would be lost with this document; an empty model that belongs to no file is none. */
     val losesWork: Boolean get() = dirty && (path != null || imported || diagram != Diagram(database = diagram.database))
@@ -334,10 +334,23 @@ class EditorState(
         cleanSelection()
     }
 
+    /** The file no longer holds the model, though nobody changed it here: it counts as unsaved until it is written again. */
+    private var fileLost by mutableStateOf(false)
+
+    fun markFileLost() {
+        fileLost = true
+    }
+
+    /** The file is as it was, but the page knows more about it now, such as its time. */
+    fun fileRestored(file: FilePath) {
+        path = file
+    }
+
     /** [target] holds [written], which is older than the model if somebody went on working while it was written. */
     fun markSaved(target: FilePath, written: Diagram = diagram) {
         path = target
         saved = written
+        fileLost = false
     }
 
     fun deleteSelection() {

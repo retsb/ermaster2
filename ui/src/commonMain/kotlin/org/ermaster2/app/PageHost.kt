@@ -21,11 +21,11 @@ interface PageHost {
     fun setting(key: String): String?
     fun keepSetting(key: String, value: String)
 
-    /** Lets the user choose a model; `null` when cancelled. */
-    suspend fun open(): PageDocument?
+    /** Lets the user choose a model, an ERMaster file or SQL, with [onlyModels] only a model; `null` when cancelled. */
+    suspend fun open(onlyModels: Boolean = false): PageDocument?
 
-    /** Writes the model to [file], or with `null` as [name] to a new place. With [overwrite] also over changes of another program. */
-    suspend fun save(file: FilePath?, name: String, text: String, overwrite: Boolean = false): SaveResult
+    /** Writes the model to [file], or with `null` as [name] to a new place, which must not be the file [not]. With [overwrite] also over changes of another program. */
+    suspend fun save(file: FilePath?, name: String, text: String, overwrite: Boolean = false, not: FilePath? = null): SaveResult
 
     /** Hands an exported file to the user. */
     fun export(name: String, bytes: ByteArray, type: String)
@@ -47,6 +47,9 @@ sealed interface SaveResult {
 
     /** Nothing was written: another program changed the file since it was read or written here. */
     data object ChangedOutside : SaveResult
+
+    /** The user chose the file that must not be written to. [file]: with its content as before, which the browser may have emptied; `null` if that failed. */
+    class Excluded(val file: FilePath?) : SaveResult
 
     /** The user or the browser did not allow writing to the file. */
     data object Refused : SaveResult

@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import org.ermaster2.dbimport.DdlImporter
 import org.ermaster2.dialect.DialectConfig
 import org.ermaster2.dialect.ViewColumns
+import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.edit.DiagramValidator
 import org.ermaster2.erm.ErmImporter
 import org.ermaster2.format.NativeFormat
@@ -22,10 +23,11 @@ import org.ermaster2.model.Database
 import org.ermaster2.model.Diagram
 import org.ermaster2.model.Txt
 import org.ermaster2.render.ImageExport
+import org.ermaster2.render.svg
 import kotlin.coroutines.cancellation.CancellationException
 
 /** Dialogs of the page besides those of the editor. */
-enum class PageDialog { NEW_MODEL, PASTE_SQL, SQL_FILE, INSERT_TABLES, SQL_EXPORT, NOTES, ABOUT }
+enum class PageDialog { NEW_MODEL, PASTE_SQL, SQL_FILE, INSERT_TABLES, SQL_EXPORT, CONVERT, MIGRATION, NOTES, ABOUT }
 
 /** The web editor: one document, and what the menu does with it. Files and settings come from the [host]. */
 class PageState(val host: PageHost, private val scope: CoroutineScope) {
@@ -39,7 +41,7 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
         private set
 
     init {
-        host.askBeforeLeaving { editor.losesWork }
+        host.askBeforeLeaving { editor.losesWork || editor.losesTracking }
     }
 
     // ------------------------------------------------------------ Questions
@@ -91,11 +93,14 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
     }
 
     /** Lets the user choose a file. Only then asks about unsaved changes: a browser shows one file dialog per click, and saving may need it. */
-    fun open() {
+    fun open() = choose { replace(it) }
+
+    /** Calls [then] with the file the user chooses. */
+    private fun choose(onlyModels: Boolean = false, then: suspend (PageDocument) -> Unit) {
         choosing?.cancel()
         choosing = scope.launch {
             val document = try {
-                host.open()
+                host.open(onlyModels)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -103,7 +108,7 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
             } finally {
                 choosing = null // from here on it is no longer cancelled
             }
-            if (document != null) replace(document)
+            if (document != null) then(document)
         }
     }
 
@@ -262,8 +267,18 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
         }
     }
 
-    /** Asks about unsaved changes, again if somebody went on working while they were saved; `true` = continue. */
+    private val EditorState.losesTracking: Boolean get() = comparison?.wouldLose(diagram) == true
+
+    /** Asks before the start of tracked changes is lost, unless their script was saved or copied; `true` = continue. */
+    private suspend fun confirmEndTracking(editor: EditorState): Boolean {
+        if (!editor.losesTracking) return true
+        val options = listOf(Txt.appMain.endTracking, Txt.common.cancel)
+        return ask(Question(Txt.appMain.trackedChanges, Txt.appMain.endTrackingQuestion, options, preselected = options.lastIndex)) == 0
+    }
+
+    /** Asks about tracked and unsaved changes, the latter again if somebody went on working while they were saved; `true` = continue. */
     private suspend fun confirmDiscard(): Boolean {
+        if (!confirmEndTracking(editor)) return false
         while (editor.losesWork) {
             val options = listOf(Txt.appMain.save, Txt.appMain.discard, Txt.common.cancel)
             when (ask(Question(Txt.appMain.unsavedChanges, Txt.appMain.saveChanges(editorName = editor.name), options))) {
@@ -316,7 +331,7 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
 
             is SaveResult.Failed -> showError(Txt.appMain.savingFailed(message = result.message))
             SaveResult.Refused -> showError(Txt.editorPage.writingRefused(name = shownName))
-            SaveResult.Cancelled, SaveResult.ChangedOutside -> {}
+            SaveResult.Cancelled, SaveResult.ChangedOutside, is SaveResult.Excluded -> {}
         }
         return false
     }
@@ -345,6 +360,88 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
         return false
     }
 
+    // ------------------------------------------------------------ Other versions
+
+    /** Lists what changed since the older version the user chooses. As with [open], the browser's dialog comes first. */
+    fun compareOlder() {
+        choose(onlyModels = true) { document ->
+            val editor = editor // another one may have been opened meanwhile
+            val older = try {
+                OlderVersion.read(document.file, document.text, editor.diagram.database)
+            } catch (e: Exception) {
+                return@choose showError(Txt.pageState.cannotOpen(name = document.file.displayName, message = e.message))
+            }
+            if (confirmEndTracking(editor)) editor.comparison = older
+        }
+    }
+
+    /** Lists what changes from now on. */
+    fun trackChanges() {
+        val editor = editor
+        scope.launch { if (confirmEndTracking(editor)) editor.comparison = OlderVersion.now(editor.diagram) }
+    }
+
+    fun endComparison() {
+        val editor = editor
+        scope.launch { if (confirmEndTracking(editor)) editor.comparison = null }
+    }
+
+    fun showMigration() {
+        scope.launch {
+            if (confirmDespiteErrors(editor, Txt.appMain.exportAnywayQuestion, Txt.appMain.exportAnywayButton) && editor.comparison != null) dialog = PageDialog.MIGRATION
+        }
+    }
+
+    fun saveMigration(older: OlderVersion, sql: String) {
+        val diagram = editor.diagram
+        export("sql", sql.encodeToByteArray(), SQL_TYPE, suffix = "-migration")
+        older.scriptTaken = diagram
+    }
+
+    /** Saves the model converted for [target] as a file of its own and offers to open it; the open model stays as it is. */
+    fun saveConverted(target: Database, choices: Map<String, Int>, result: DatabaseConversion.Result) {
+        if (!saving.tryLock()) return // a second click
+        settings.keepConvert(target, choices)
+        val editor = editor
+        scope.launch {
+            val text = NativeFormat.write(result.diagram)
+            val file = try {
+                writeConverted(editor, target, text)
+            } finally {
+                saving.unlock()
+            } ?: return@launch
+            dialog = null
+            val name = DialectConfig.of(target).name
+            editor.say { Txt.appMain.savedFor(name = name, file = file.displayName) }
+            val options = listOf(Txt.appMain.openButton, Txt.appMain.doNotOpen)
+            val open = ask(Question(Txt.appMain.savedAnotherDatabase, Txt.appMain.modelSavedOpenNow(ofName = name, file = file.displayName), options)) == 0
+            if (open) replace(PageDocument(file, text))
+        }
+    }
+
+    /** The new file; `null` if there is none. */
+    private suspend fun writeConverted(editor: EditorState, target: Database, text: String): FilePath? {
+        var name = NativeFormat.fileNameFor(editor.name, target)
+        if (!host.asksWhere) name = askName(name) ?: return null
+        when (val result = host.save(null, name, text, not = editor.path)) {
+            is SaveResult.Saved -> return result.file
+            is SaveResult.Failed -> showError(Txt.appMain.savingFailed(message = result.message))
+            SaveResult.Refused -> showError(Txt.editorPage.writingRefused(name = name))
+            is SaveResult.Excluded -> {
+                val own = Txt.appMain.modelNeedsFileOwnOpen(name = DialectConfig.of(target).name)
+                if (result.file != null) {
+                    editor.fileRestored(result.file)
+                    showError(own)
+                } else {
+                    editor.markFileLost()
+                    showError(Txt.editorPage.fileLost(name = editor.name))
+                }
+            }
+            SaveResult.Cancelled, SaveResult.ChangedOutside -> {}
+        }
+        return null
+    }
+
     // ------------------------------------------------------------ Export
 
     val canExport: Boolean get() = editor.diagram.run { tables.isNotEmpty() || notes.isNotEmpty() }
@@ -364,13 +461,16 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
         return true
     }
 
-    fun exportPng() {
+    // the shared renderer is the light one, also in the dark theme
+    fun exportPng() = exportImage("png", "image/png") { ImageExport.png(it, scale = 2f, renderer = sharedRenderer) }
+    fun exportSvg() = exportImage("svg", "image/svg+xml") { ImageExport.svg(it, sharedRenderer) }
+
+    private fun exportImage(extension: String, type: String, image: (Diagram) -> ByteArray) {
         if (!canExport) return
         scope.launch {
             if (!saveBeforeExport()) return@launch
             try {
-                // the shared renderer is the light one, also in the dark theme
-                export("png", ImageExport.png(editor.visibleDiagram, scale = 2f, renderer = sharedRenderer), "image/png")
+                export(extension, image(editor.visibleDiagram), type)
             } catch (e: Exception) {
                 showError(Txt.appMain.exportFailed(message = e.message))
             }
@@ -382,10 +482,10 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
         scope.launch { if (saveBeforeExport()) dialog = PageDialog.SQL_EXPORT }
     }
 
-    fun saveSql(sql: String) = export("sql", sql.encodeToByteArray(), "text/plain;charset=utf-8")
+    fun saveSql(sql: String) = export("sql", sql.encodeToByteArray(), SQL_TYPE)
 
-    private fun export(extension: String, bytes: ByteArray, type: String) {
-        val name = editor.name.substringBeforeLast('.') + "." + extension
+    private fun export(extension: String, bytes: ByteArray, type: String, suffix: String = "") {
+        val name = editor.name.substringBeforeLast('.') + suffix + "." + extension
         host.export(name, bytes, type)
         editor.say { Txt.editorPage.downloaded(name = name) }
     }
@@ -397,6 +497,10 @@ class PageState(val host: PageHost, private val scope: CoroutineScope) {
         key == "s" -> { -> save(choose = shift) }
         key == "e" && shift -> ::exportSql
         else -> null
+    }
+
+    private companion object {
+        const val SQL_TYPE = "text/plain;charset=utf-8"
     }
 }
 
@@ -427,6 +531,19 @@ class PageSettings(private val host: PageHost) : EditorSettings {
     var database: Database
         get() = read("database").let { id -> Database.entries.firstOrNull { it.id == id } } ?: Database.POSTGRESQL
         set(value) = keep("database", value.id)
+
+    /** Target last chosen in "Save for another database"; a database other than [source]. */
+    fun convertTarget(source: Database): Database = Database.entries.firstOrNull { it.id == read("convert-target") && it != source } ?: Database.entries.first { it != source }
+
+    /** Choices per rule of the conversion to [target] (rule key → option). */
+    fun convertChoices(target: Database): Map<String, Int> = read("convert-${target.id}").orEmpty().lines().mapNotNull { line ->
+        line.substringAfterLast('=').toIntOrNull()?.let { line.substringBeforeLast('=') to it }
+    }.toMap()
+
+    fun keepConvert(target: Database, choices: Map<String, Int>) {
+        keep("convert-target", target.id)
+        keep("convert-${target.id}", choices.entries.joinToString("\n") { (rule, option) -> "$rule=$option" })
+    }
 
     var panelWidths: PanelWidths
         get() = PanelWidths(width("palette-width", PanelWidths.PALETTE), width("properties-width", PanelWidths.PROPERTIES))

@@ -29,9 +29,10 @@ class BrowserHost : PageHost {
     override fun setting(key: String): String? = storedValue(key)
     override fun keepSetting(key: String, value: String) = storeValue(key, value)
 
-    override suspend fun open(): PageDocument? {
+    override suspend fun open(onlyModels: Boolean): PageDocument? {
         val result = suspendCancellableCoroutine<Result<PageDocument?>> { done ->
             chooseFile(
+                onlyModels,
                 { handle, name, text, time -> done.resume(Result.success(PageDocument(PageFile(name, handle, time), text))) },
                 onCancel = { done.resume(Result.success(null)) },
                 onError = { done.resume(Result.failure(IllegalStateException(it))) },
@@ -40,7 +41,7 @@ class BrowserHost : PageHost {
         return result.getOrThrow()
     }
 
-    override suspend fun save(file: FilePath?, name: String, text: String, overwrite: Boolean): SaveResult {
+    override suspend fun save(file: FilePath?, name: String, text: String, overwrite: Boolean, not: FilePath?): SaveResult {
         if (!asksWhere) {
             download(name, text.encodeToByteArray(), "application/json")
             return SaveResult.Saved(PageFile(name), downloaded = true)
@@ -48,9 +49,14 @@ class BrowserHost : PageHost {
         val known = file as? PageFile
         if (known?.handle != null) return write(known, known.handle, text, if (overwrite) 0.0 else known.time)
         // a new place, also for a file opened by a link; the browser has asked before replacing a file there
+        val excluded = not as? PageFile
         val place = suspendCancellableCoroutine<Any> { done ->
             choosePlace(
-                name, { handle, chosen -> done.resume(PageFile(chosen, handle)) },
+                name, excluded?.handle, { handle, chosen -> done.resume(PageFile(chosen, handle)) },
+                onExcluded = { before, now ->
+                    // after a change of another program the old time stays, so that saving still asks
+                    done.resume(SaveResult.Excluded(if (now == 0.0) null else PageFile(excluded!!.name, excluded.handle, if (before == excluded.time) now else excluded.time)))
+                },
                 onCancel = { done.resume(SaveResult.Cancelled) }, onError = { done.resume(SaveResult.Failed(it)) },
             )
         }

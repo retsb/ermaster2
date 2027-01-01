@@ -25,19 +25,19 @@ private const val READ_TEXT = """
         });
 """
 
-/** Shows the browser's dialog for opening; [onFile] gets the handle of the file, `null` if the browser has none, its name, content and time. */
-fun chooseFile(onFile: (JsAny?, String, String, Double) -> Unit, onCancel: () -> Unit, onError: (String) -> Unit): Unit = js(
+/** Shows the browser's dialog for opening, with [onlyModels] only for `.erm2`; [onFile] gets the handle of the file, `null` if the browser has none, its name, content and time. */
+fun chooseFile(onlyModels: Boolean, onFile: (JsAny?, String, String, Double) -> Unit, onCancel: () -> Unit, onError: (String) -> Unit): Unit = js(
     "{" + READ_TEXT + """
         const read = (handle, file) => readText(file).then(text => onFile(handle, file.name, text, file.lastModified));
         const failed = e => e && e.name === 'AbortError' ? onCancel() : onError(String(e && e.message || e));
         if (typeof window.showOpenFilePicker === 'function' && window.self === window.top) {
-            window.showOpenFilePicker({ types: [{ description: 'ERMaster2, ERMaster, SQL', accept: { 'application/json': ['.erm2'], 'application/xml': ['.erm'], 'application/sql': ['.sql', '.ddl'] } }] })
+            window.showOpenFilePicker({ types: [onlyModels ? { description: 'ERMaster2', accept: { 'application/json': ['.erm2'] } } : { description: 'ERMaster2, ERMaster, SQL', accept: { 'application/json': ['.erm2'], 'application/xml': ['.erm'], 'application/sql': ['.sql', '.ddl'] } }] })
                 .then(handles => handles[0].getFile().then(file => read(handles[0], file))).catch(failed);
             return;
         }
         const input = document.createElement('input');
         input.type = 'file';
-        input.accept = '.erm2,.erm,.sql,.ddl,application/json';
+        input.accept = onlyModels ? '.erm2,application/json' : '.erm2,.erm,.sql,.ddl,application/json';
         input.addEventListener('change', () => { if (input.files[0]) read(null, input.files[0]).catch(failed); else onCancel(); });
         input.addEventListener('cancel', () => onCancel());
         input.click();
@@ -62,12 +62,24 @@ fun onFileDropped(onFile: (JsAny?, String, String, Double) -> Unit, onError: (St
     }""",
 )
 
-/** Asks for a place to save at; [onHandle] gets the handle of the file and its name. */
-fun choosePlace(name: String, onHandle: (JsAny, String) -> Unit, onCancel: () -> Unit, onError: (String) -> Unit): Unit = js(
+/**
+ * Asks for a place to save at; [onHandle] gets the handle of the file and its name. If it is the file [not], which the browser may have
+ * emptied by then, its content is written back, and [onExcluded] gets its time before and now (0: that failed).
+ */
+fun choosePlace(name: String, not: JsAny?, onHandle: (JsAny, String) -> Unit, onExcluded: (Double, Double) -> Unit, onCancel: () -> Unit, onError: (String) -> Unit): Unit = js(
     """{
-        window.showSaveFilePicker({ suggestedName: name, excludeAcceptAllOption: true, types: [{ description: 'ERMaster2', accept: { 'application/json': ['.erm2'] } }] })
-            .then(handle => onHandle(handle, handle.name))
-            .catch(e => e && e.name === 'AbortError' ? onCancel() : onError(String(e && e.message || e)));
+        (async () => {
+            // read before, and not from what the page knows: another program may have changed it
+            const before = not && await not.getFile().then(async file => ({ time: file.lastModified, content: await file.arrayBuffer() })).catch(() => null);
+            const handle = await window.showSaveFilePicker({ suggestedName: name, excludeAcceptAllOption: true, types: [{ description: 'ERMaster2', accept: { 'application/json': ['.erm2'] } }] });
+            if (!not || !await handle.isSameEntry(not)) return onHandle(handle, handle.name);
+            try {
+                const out = await handle.createWritable();
+                await out.write(before.content);
+                await out.close();
+                onExcluded(before.time, (await handle.getFile()).lastModified);
+            } catch (e) { onExcluded(0, 0); }
+        })().catch(e => e && e.name === 'AbortError' ? onCancel() : onError(String(e && e.message || e)));
     }""",
 )
 

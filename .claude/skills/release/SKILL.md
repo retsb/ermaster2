@@ -42,6 +42,7 @@ admins. 1.2.0 was made this way; correct these steps when a release shows that s
    | [Glama](https://glama.ai/mcp/servers/retsb/ermaster2) | version in the build steps (Admin → Dockerfile), then "Build & Release"; afterwards read the ratings of the tools (public on the page of each tool) | user, ratings Claude |
    | [PostgreSQL wiki](https://wiki.postgresql.org/wiki/Design_Tools) | the entry, once there is one | user |
    | GitHub | description and topics of the repository (`gh repo edit`), after asking the user | Claude |
+   | [Page of the GitHub project](https://github.com/users/retsb/projects/2?pane=info) | README ("Done, in the next release" is released now), short description, a new status update | Claude |
    | Lists such as awesome-sqlite | only when a statement is no longer true | pull request |
 
    Entries at mcpservers.org cannot be changed (2026-12-30). New entries that #97 gains go into this table. Also do what issues and notes keep for "after the next release" (`gh issue list --search "next release"`).

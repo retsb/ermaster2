@@ -23,6 +23,7 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import org.ermaster2.edit.DatabaseConversion
 import org.ermaster2.edit.DiagramEdits
 import org.ermaster2.format.NativeFormat
 import org.ermaster2.model.Database
@@ -34,6 +35,7 @@ import javax.imageio.ImageIO
 import kotlin.io.path.readText
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -59,9 +61,15 @@ class PageUiTest {
         override fun setting(key: String) = settings[key]
         override fun keepSetting(key: String, value: String) { settings[key] = value }
         var chosen: CompletableDeferred<PageDocument?>? = null
-        override suspend fun open() = chosen?.await() ?: document
-        override suspend fun save(file: FilePath?, name: String, text: String, overwrite: Boolean): SaveResult {
+        var onlyModels = false
+        override suspend fun open(onlyModels: Boolean): PageDocument? {
+            this.onlyModels = onlyModels
+            return chosen?.await() ?: document
+        }
+        var not: FilePath? = null
+        override suspend fun save(file: FilePath?, name: String, text: String, overwrite: Boolean, not: FilePath?): SaveResult {
             saved += Triple(file, name, text)
+            this.not = not
             return answer(name, overwrite)
         }
         override fun export(name: String, bytes: ByteArray, type: String) { exported += name }
@@ -288,6 +296,166 @@ class PageUiTest {
         onNodeWithText("Importieren").performClick()
         waitUntil { imported != null }
         assertEquals(Database.MARIADB, imported!!.second)
+    }
+
+    // ------------------------------------------------------------ Other versions
+
+    private fun opened(host: Host, diagram: Diagram = table("t")) = page(host).apply { open(document("shop.erm2", diagram)) }
+
+    @Test
+    fun `an older version is compared and its script downloaded`() {
+        val host = Host()
+        val page = opened(host, table("extra", table("t")))
+        host.document = document("old.erm2")
+        page.compareOlder()
+        assertTrue(host.onlyModels)
+        val older = assertNotNull(page.editor.comparison)
+        assertEquals("Vergleich mit old.erm2", older.title)
+        assertEquals("shop.erm2", page.editor.name, "the open model stays")
+        page.showMigration()
+        assertEquals(PageDialog.MIGRATION, page.dialog)
+        page.saveMigration(older, "ALTER")
+        assertEquals(listOf("shop-migration.sql"), host.exported)
+        page.dialog = null
+        page.endComparison()
+        assertNull(page.editor.comparison)
+        assertNull(page.question)
+    }
+
+    @Test
+    fun `a version for another database or a file that is no model is not compared`() {
+        val host = Host()
+        val page = opened(host)
+        for (document in listOf(document("old.erm2", table("t").copy(database = Database.MYSQL)), PageDocument(Path.of("old.erm2"), "hello"))) {
+            host.document = document
+            page.compareOlder()
+            assertEquals("Fehler", page.question!!.title)
+            page.question!!.cancel()
+            assertNull(page.editor.comparison)
+        }
+    }
+
+    @Test
+    fun `tracked changes are not lost without a question`() {
+        val host = Host()
+        val page = opened(host)
+        page.trackChanges()
+        assertFalse(host.unsaved())
+        page.draw()
+        page.save()
+        assertFalse(page.editor.losesWork)
+        assertTrue(host.unsaved(), "leaving the page would lose them")
+        for (action in listOf(page::newModel, page::pasteSql, page::trackChanges, page::endComparison, page::compareOlder, { page.open(document("b.erm2")) })) {
+            host.document = document("old.erm2")
+            val before = page.editor to page.editor.comparison
+            action()
+            assertEquals("Verfolgte Änderungen", page.question!!.title)
+            page.question!!.cancel()
+            assertEquals(before, page.editor to page.editor.comparison)
+            assertNull(page.dialog)
+        }
+        page.saveMigration(page.editor.comparison!!, "ALTER")
+        assertFalse(host.unsaved(), "the script has them")
+        page.draw()
+        page.endComparison()
+        page.question!!.answer(0)
+        assertNull(page.editor.comparison)
+    }
+
+    private fun PageState.convert(target: Database) =
+        saveConverted(target, mapOf("text" to 1), DatabaseConversion.convert(editor.diagram, target, emptyMap()))
+
+    @Test
+    fun `the model for another database gets a file of its own and can be opened`() {
+        val host = Host()
+        val page = opened(host)
+        for (open in listOf(false, true)) {
+            page.dialog = PageDialog.CONVERT
+            page.convert(Database.MYSQL)
+            val (file, name, text) = host.saved.last()
+            assertNull(file)
+            assertEquals("shop-mysql.erm2", name)
+            assertEquals(Path.of("shop.erm2"), host.not)
+            assertEquals(Database.MYSQL, NativeFormat.read(text).database)
+            assertNull(page.dialog)
+            assertEquals("Das Modell für MySQL ist gespeichert:\nshop-mysql.erm2\n\nJetzt öffnen?", page.question!!.text)
+            page.question!!.answer(if (open) 0 else 1)
+            assertEquals(if (open) Database.MYSQL else Database.POSTGRESQL, page.editor.diagram.database)
+        }
+        assertEquals("shop-mysql.erm2", page.editor.name)
+        assertFalse(page.editor.dirty)
+    }
+
+    @Test
+    fun `a browser without a dialog for saving asks for the name of the converted model`() {
+        val host = Host(asksWhere = false)
+        val page = opened(host)
+        page.dialog = PageDialog.CONVERT
+        page.convert(Database.H2)
+        assertEquals("shop-h2.erm2", page.question!!.name)
+        page.question!!.cancel()
+        assertEquals(PageDialog.CONVERT, page.dialog, "the choices stay")
+        assertTrue(host.saved.isEmpty())
+    }
+
+    @Test
+    fun `the file of the open model is no place for the converted one`() {
+        val host = Host()
+        val page = opened(host)
+        for (restored in listOf(true, false)) {
+            host.answer = { _, _ -> SaveResult.Excluded(Path.of("shop.erm2").takeIf { restored }) }
+            page.dialog = PageDialog.CONVERT
+            page.convert(Database.MYSQL)
+            assertContains(page.question!!.text, if (restored) "braucht eine eigene Datei" else "Speichere das offene Modell jetzt.")
+            page.question!!.cancel()
+            assertEquals(PageDialog.CONVERT, page.dialog)
+            assertEquals(!restored, page.editor.dirty)
+            assertEquals(!restored, host.unsaved())
+        }
+        page.dialog = null
+        host.answer = { name, _ -> SaveResult.Saved(Path.of(name), downloaded = false) }
+        page.save()
+        assertFalse(page.editor.dirty)
+    }
+
+    @Test
+    fun `a second click does not save the converted model twice`() {
+        val answer = CompletableDeferred<SaveResult>()
+        val host = Host()
+        val page = opened(host)
+        host.answer = { _, _ -> answer.await() }
+        page.convert(Database.MYSQL)
+        page.convert(Database.MYSQL)
+        answer.complete(SaveResult.Cancelled)
+        assertEquals(1, host.saved.size)
+        page.convert(Database.MYSQL)
+        assertEquals(2, host.saved.size, "cancelled, it can be tried again")
+    }
+
+    @Test
+    fun `an older version chosen late belongs to the model that is open then`() {
+        val host = Host()
+        val page = opened(host)
+        val chosen = CompletableDeferred<PageDocument?>()
+        host.chosen = chosen
+        page.compareOlder()
+        page.open(document("b.erm2"))
+        chosen.complete(document("old.erm2"))
+        assertEquals("b.erm2", page.editor.name)
+        assertNotNull(page.editor.comparison)
+    }
+
+    @Test
+    fun `target and choices of the conversion are kept`() {
+        val host = Host()
+        val settings = PageSettings(host)
+        assertEquals(Database.entries.first { it != Database.POSTGRESQL }, settings.convertTarget(Database.POSTGRESQL))
+        settings.keepConvert(Database.ORACLE, mapOf("text" to 1, "a=b" to 2))
+        val later = PageSettings(host)
+        assertEquals(Database.ORACLE, later.convertTarget(Database.POSTGRESQL))
+        assertEquals(Database.entries.first { it != Database.ORACLE }, later.convertTarget(Database.ORACLE))
+        assertEquals(mapOf("text" to 1, "a=b" to 2), later.convertChoices(Database.ORACLE))
+        assertEquals(emptyMap(), later.convertChoices(Database.MYSQL))
     }
 
     @Test

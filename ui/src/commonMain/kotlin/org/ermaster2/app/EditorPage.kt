@@ -57,7 +57,7 @@ fun EditorPage(page: PageState, version: String, runtime: String) {
                     PageMenuRow(page)
                     HorizontalDivider()
                     Box(Modifier.weight(1f)) {
-                        MainLayout(editor, remember { settings.panelWidths }, { settings.panelWidths = it }) { page.dialog = PageDialog.NOTES }
+                        MainLayout(editor, remember { settings.panelWidths }, { settings.panelWidths = it }, page::showMigration, page::endComparison) { page.dialog = PageDialog.NOTES }
                     }
                 }
             }
@@ -78,11 +78,13 @@ fun PageMenuRow(page: PageState) {
                 Separator()
                 Entry(Txt.appMain.save, "Strg+S") { page.save() }
                 Entry(Txt.common.saveAs, "Strg+$SHIFT+S") { page.save(choose = true) }
+                VersionEntries(editor, onConvert = { page.dialog = PageDialog.CONVERT }, page::compareOlder, page::trackChanges)
             }
             Menu("edit", Txt.appMain.edit) { EditEntries(editor) { page.dialog = PageDialog.INSERT_TABLES } }
             Menu("view", Txt.appMain.view) { ViewEntries(editor) }
             Menu("export", Txt.common.export, enabled = page.canExport) {
                 Entry(Txt.appMain.imagePng) { page.exportPng() }
+                Entry(Txt.appMain.imageSvg) { page.exportSvg() }
                 Entry("SQL (${DialectConfig.of(editor.diagram.database).name})…", "Strg+$SHIFT+E".takeIf { page.host.ownsFiles }) { page.exportSql() }
             }
             Menu("settings", Txt.appMain.settings) {
@@ -127,6 +129,8 @@ private fun PageDialogs(page: PageState, version: String, runtime: String) {
         }
         PageDialog.INSERT_TABLES -> InsertTablesDialog(editor, ::close)
         PageDialog.SQL_EXPORT -> SqlExportDialog(editor, onSaveModel = { page.save() }, onSave = { sql, _ -> page.saveSql(sql) }, ::close)
+        PageDialog.CONVERT -> ConvertDialog(editor.diagram, page.settings.convertTarget(editor.diagram.database), page.settings::convertChoices, page::saveConverted, ::close)
+        PageDialog.MIGRATION -> editor.comparison?.let { older -> MigrationDialog(editor, older, onSave = { sql, _ -> page.saveMigration(older, sql) }, ::close) }
         PageDialog.NOTES -> NotesDialog(editor, ::close)
         PageDialog.ABOUT -> AppDialog(Txt.aboutDialog.title, 640.dp, 420.dp, ::close) { PageAboutPanel(version, runtime, page.host::show, ::close) }
         null -> {}

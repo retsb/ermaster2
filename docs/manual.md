@@ -1682,12 +1682,14 @@ Eine Datei, die du öffnest oder auf die Seite ziehst, bleibt auf deinem Rechner
   Statuszeile. Die Spalten von Views bleiben, wie sie in der Datei stehen; nur die App leitet sie aus der Abfrage ab.
 - **Ansehen und Bearbeiten:** Palette, Zeichenfläche, Eigenschaften, Suche und [Tastenkürzel](#tastenkürzel) wie in der App; Strg+N, Strg+T und Strg+W behält
   der Browser. Fragt er bei **Bearbeiten → Einfügen**, ob die Seite die Zwischenablage lesen darf, geht es mit **Strg+V** ohne Frage.
-- **Export:** **Bild (PNG)…** und **SQL…** (mit Vorschau und [Optionen](#sql)) wie in der App; die Dateien landen in den Downloads. Das Bild ist immer hell.
+- **Andere Fassungen:** [Mit älterer Fassung vergleichen](#mit-älterer-fassung-vergleichen), Änderungen verfolgen und das Migrationsskript wie in der App; das Skript landet in den
+  Downloads. Solange verfolgte Änderungen verloren gingen, fragt der Browser auch beim Schließen der Seite.
+- **[Für andere Datenbank speichern](#für-andere-datenbank-speichern):** wie in der App. In Firefox und Safari landet das neue Modell in den Downloads.
+- **Export:** **Bild (PNG)…**, **Bild (SVG)…** und **SQL…** (mit Vorschau und [Optionen](#sql)) wie in der App; die Dateien landen in den Downloads. Die Bilder sind immer hell.
 - **Einstellungen:** Einrasten, Eigenschaften in Dialogen, Sprache und Darstellung; auch die Breiten der Seitenleisten merkt sich der Browser. Ohne eigene Wahl gelten Sprache
   und Darstellung des Browsers.
-- **Nur in der App:** Import aus Datenbanken, Speichern für eine andere Datenbank, Vergleich mit einer älteren Fassung, Bilder als SVG, die KI-Schnittstelle
-  und das Beobachten der geöffneten Datei.
-- **Japanische Texte:** Ist die Oberfläche japanisch, enthält das Modell japanische Namen oder Kommentare oder tippst du welche, lädt die Seite einmalig die Schrift
+- **Nur in der App:** Import aus Datenbanken, die KI-Schnittstelle und das Beobachten der geöffneten Datei.
+- **Japanische Texte:** Ist die Oberfläche japanisch, enthält das Modell oder die ältere Fassung im Vergleich japanische Namen oder Kommentare oder tippst du welche, lädt die Seite einmalig die Schrift
   Noto Sans JP nach (etwa 2,7 MB, die Zeichen von JIS X 0208). Seltene Kanji außerhalb davon erscheinen als Kästchen.
 - **Voraussetzung:** ein aktueller Browser mit WebAssembly (inkl. Garbage Collection) und WebGL2; automatisch getestet mit Chromium, Firefox und WebKit (der Technik von Safari). Ohne WebGL2, etwa bei
   ausgeschalteter Hardwarebeschleunigung, sagt die Seite, was zu tun ist. Die Seite besteht nur aus

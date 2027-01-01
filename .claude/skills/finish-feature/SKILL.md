@@ -142,6 +142,8 @@ When the user says the pull request is merged:
   boxes, and name the parts still open. When nothing is open any more, propose to close it.
 - GitHub project: the item of a closed issue is on "Done" (GraphQL needs the `read:project` scope; if `gh` lacks it, ask
   the user to run `! gh auth refresh -h github.com -s read:project,project`).
+- Page of the GitHub project (https://github.com/users/retsb/projects/2?pane=info): after a larger feature bring its README ("Done, in the next release", "Next topics"), the short
+  description and the status update up to date (`gh project edit 2 --owner retsb --readme … --description …`, GraphQL `createProjectV2StatusUpdate`).
 - CI: `gh run list --branch develop --limit 1`; report the result, or that it still runs.
 - Clean up what this session started: probe containers (by name, never other containers), background tasks,
   files in the scratchpad. Container images the database tests use stay; mention their size if asked.

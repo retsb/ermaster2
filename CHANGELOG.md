@@ -16,6 +16,8 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 - Below the text field of the website: for each database a query to copy that reads the schema of an existing database, without changing anything. Its result goes into the text field; the SQL import
   reads it as database tools copy it, also with a heading, a row count or quotes around every row. The dialog for pasting SQL in the web editor links to them (#244) (#257).
 - A link to the web editor can open an SQL file without a question: `?file=<address>&database=<database>` (#244) (#256).
+- The web editor compares a model with an older version, tracks changes, writes the migration script, saves a model for another database and exports images as SVG, as the app
+  does (#247) (#258).
 
 ### Changed
 - The AI interface also speaks the MCP protocol of 2026-07-28, which works without a handshake; clients with older versions work as before. A call of an unknown tool is now answered

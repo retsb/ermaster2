@@ -82,7 +82,7 @@ Read tool, not through the shell): `app.md` (also `ui`), `web.md` (also `render`
 Adding a database: follow the checklist `docs/adding-a-database.md` and extend it.
 
 `core/model`, `core/edit`, `core/erm-import`, `core/db-import`, `core/ai-ops`, `core/dialect`, `core/format`, `render`, `ui` and the `dialect` modules are Kotlin Multiplatform (JVM + wasmJs):
-code goes to `commonMain` unless it needs the JDK (then `jvmMain`, e.g. file access, SVG export, `ViewColumns`
+code goes to `commonMain` unless it needs the JDK (then `jvmMain`, e.g. file access, `ViewColumns`
 with JSqlParser); tests live in `jvmTest`.
 
 ## Build and test
