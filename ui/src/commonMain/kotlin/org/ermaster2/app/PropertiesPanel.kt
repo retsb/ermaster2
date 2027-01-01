@@ -468,7 +468,7 @@ fun ColumnRow(editor: EditorState, table: Table, c: Column, foreignKey: Boolean,
                 focusRequester = nameFocus, tag = "name-${c.id}")
             Spacer(Modifier.width(4.dp))
             CompactField(c.type, { v -> change("type") { it.copy(type = v) } }, Modifier.weight(1f),
-                suggestions = { DialectConfig.of(editor.diagram.database).typeSystem.suggest(it, editor.diagram) }, openable = true, focusRequester = typeFocus, tag = "type-${c.id}", error = ModelCheck.Field.TYPE in columnErrors)
+                suggestions = { DialectConfig.of(editor.diagram.database).typeSystem.suggest(it, editor.diagram) }, openable = true, likeliest = { DialectConfig.of(editor.diagram.database).typeSystem.likeliest(it, editor.diagram) }, focusRequester = typeFocus, tag = "type-${c.id}", error = ModelCheck.Field.TYPE in columnErrors)
             SmallCheckbox(c.notNull, Modifier.width(24.dp)) { v -> change("nn") { it.copy(notNull = v) } }
             SmallCheckbox(c.unique, Modifier.width(24.dp)) { v -> change("unique") { it.copy(unique = v) } }
         }
@@ -636,7 +636,7 @@ fun ViewColumnList(editor: EditorState, v: Table) {
             if (typeDerived) {
                 Text(c.type, Modifier.weight(1f).padding(horizontal = 6.dp), style = MaterialTheme.typography.bodyMedium)
             } else {
-                CompactField(c.type, { s -> column(c, "type") { it.copy(type = s) } }, Modifier.weight(1f), placeholder = "?", suggestions = { DialectConfig.of(editor.diagram.database).typeSystem.suggest(it, editor.diagram) }, openable = true)
+                CompactField(c.type, { s -> column(c, "type") { it.copy(type = s) } }, Modifier.weight(1f), placeholder = "?", suggestions = { DialectConfig.of(editor.diagram.database).typeSystem.suggest(it, editor.diagram) }, openable = true, likeliest = { DialectConfig.of(editor.diagram.database).typeSystem.likeliest(it, editor.diagram) })
             }
             CompactField(c.comment, { s -> column(c, "comment") { it.copy(comment = s) } }, Modifier.weight(1.3f).testTag("view-column-comment-$i"))
             if (derived == null) {
@@ -1006,6 +1006,8 @@ fun CompactField(
     suggestions: ((String) -> List<String>)? = null,
     /** The [suggestions] for an empty text are the whole list: ▾ or ↓ opens it, and so does the empty field when it gets the focus. */
     openable: Boolean = false,
+    /** The one of the [suggestions] for a typed text that is marked, so that Enter takes it; default: the first. */
+    likeliest: ((String) -> String?)? = null,
     /** Test tag of the input itself (with [suggestions], [modifier] belongs to a surrounding box). */
     tag: String? = null,
     /** Invalid input (model check): red frame. */
@@ -1063,7 +1065,7 @@ fun CompactField(
                     dismissed = false
                     whole = false
                     // nothing typed, nothing marked: Enter and Tab must not put a value into a field just emptied
-                    mark = null
+                    mark = if (it.isBlank()) null else likeliest?.invoke(it)
                     markFirst = it.isNotBlank()
                 }
             }

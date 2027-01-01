@@ -93,8 +93,8 @@ class ConvenienceUiTest {
         // popups are separate roots: draw all layers on top of each other
         manualShot("type-completion") { layeredCapture() }
 
-        // ↓ moves to the second suggestion, Enter takes it over and closes the list
-        type.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.Enter) }
+        // the type used already is marked, ↑ moves to the one before it, Enter takes it over and closes the list
+        type.performKeyInput { pressKey(Key.DirectionUp); pressKey(Key.Enter) }
         waitForIdle()
         assertEquals("varchar", editor.diagram.table("t2")!!.column("o3")!!.type)
         onNodeWithTag("suggestions").assertDoesNotExist()

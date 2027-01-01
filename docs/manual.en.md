@@ -1202,10 +1202,10 @@ In the panel of a table:
   **+ Column** inserts a new column after the expanded one and puts the cursor into its name field. Its type is at first a text type of the database, for example `text` (PostgreSQL) or `varchar2(255)` (Oracle).
 - **Default names** such as `table1`, `view2`, `column3` or `Category 1` are fully selected when you click into them
   (and after **+ Column**): typing replaces them. For names of your own, a click just places the cursor as usual.
-- **Types:** **▾** at the right of the field **Type** or **↓** shows all types; with an empty field the list opens by itself.
-  While typing in the field **Type**, the matching types remain: first the types already used
-  in the diagram (the most frequent on top, including the length such as `varchar(128)`), then the built-in types of the
-  database. Names that start with the text come before names that only contain it (`tz` finds `timestamptz`). **↑/↓**
+- **Types:** **▾** at the right of the field **Type** or **↓** shows all types sorted by name: the built-in ones of the database and
+  those already used in the diagram, including the length such as `varchar(128)`. With an empty field the list opens by itself.
+  While typing, the matching types remain; names that start with the text come before names that only contain it (`tz` finds
+  `timestamptz`). The likeliest one is marked, preferably one the diagram already uses. **↑/↓**
   choose, **Enter** or **Tab** take the type, a **click** takes it too, **Esc** closes the list. Own types can still be
   typed freely.
 

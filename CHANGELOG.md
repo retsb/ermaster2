@@ -21,7 +21,7 @@ All notable changes to ERMaster2. The version lives in `gradle.properties`; a ta
 
 ### Changed
 - The menu **Export** is now **File → Export**, and a line separates the comparison with other versions in the menu **File** (#260) (#258).
-- The field for the type of a column opens a list of all types of the database, with ▾ or ↓; typing filters it, no longer limited to ten (#260) (#258).
+- The field for the type of a column opens a sorted list of all types of the database, with ▾ or ↓; typing filters it, no longer limited to ten (#260) (#258).
 - The AI interface also speaks the MCP protocol of 2026-07-28, which works without a handshake; clients with older versions work as before. A call of an unknown tool is now answered
   with a protocol error (#252) (#253).
 - The web editor is marked as a beta in the manuals and on the website, and every change is tested in Chromium, Firefox and WebKit (#227) (#248).

@@ -1228,10 +1228,10 @@ Im Panel einer Tabelle:
   **+ Spalte** fügt nach der aufgeklappten Spalte eine neue ein und setzt den Cursor in ihr Namensfeld. Ihr Typ ist zunächst ein Texttyp der Datenbank, zum Beispiel `text` (PostgreSQL) oder `varchar2(255)` (Oracle).
 - **Vorgegebene Namen** wie `table1`, `view2`, `column3` oder `Kategorie 1` sind beim Hineinklicken (und nach **+ Spalte**)
   ganz markiert: Tippen ersetzt sie. Bei eigenen Namen setzt ein Klick wie gewohnt nur den Cursor.
-- **Typen:** **▾** rechts im Feld **Typ** oder **↓** zeigt alle Typen; bei einem leeren Feld öffnet sich die Liste von selbst.
-  Beim Tippen im Feld **Typ** bleiben die passenden Typen übrig: zuerst die im Diagramm
-  schon verwendeten (die häufigsten oben, samt Länge wie `varchar(128)`), dann die eingebauten Typen der Datenbank.
-  Vorne passende Namen stehen vor Namen, die den Text nur enthalten (`tz` findet `timestamptz`). **↑/↓** wählen,
+- **Typen:** **▾** rechts im Feld **Typ** oder **↓** zeigt alle Typen nach Namen sortiert: die eingebauten der Datenbank und die im
+  Diagramm schon verwendeten samt Länge wie `varchar(128)`. Bei einem leeren Feld öffnet sich die Liste von selbst.
+  Beim Tippen bleiben die passenden Typen übrig; vorne passende Namen stehen vor Namen, die den Text nur enthalten (`tz` findet
+  `timestamptz`). Markiert ist der wahrscheinlichste, am liebsten einer, den das Diagramm schon verwendet. **↑/↓** wählen,
   **Enter** oder **Tab** übernehmen, ein **Klick** übernimmt ebenfalls, **Esc** schließt die Liste. Eigene Typen lassen
   sich weiterhin frei eintippen.
 
